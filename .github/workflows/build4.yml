@@ -1,4 +1,4 @@
-name: Create and build signed apks and code V3
+name: Create and build signed apks and code V4 No Shrinking
 
 on:
   push:
