@@ -67,6 +67,13 @@ jobs:
 
       - name: Apply Universal APK Size Optimizations to Gradle
         run: |
+          cat << 'EOF' >> app/proguard-rules.pro
+
+          # smbj references desktop Java GSS/Kerberos classes not present on Android
+          -dontwarn org.ietf.jgss.**
+          -dontwarn javax.security.auth.login.**
+          EOF
+
           cat << 'EOF' >> app/build.gradle.kts
 
           android {
@@ -79,6 +86,10 @@ jobs:
                 isCrunchPngs = false
                 isMinifyEnabled = true
                 isShrinkResources = true
+                proguardFiles(
+                  getDefaultProguardFile("proguard-android-optimize.txt"),
+                  "proguard-rules.pro"
+                )
               }
             }
 
