@@ -152,6 +152,15 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
 
+        com.frostysys.ui.tv.RnaFloatingWebPipController.onRequestExpandUrl = { url, _ ->
+            val expandIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_OPEN_TV_LAUNCHER, true)
+                putExtra(EXTRA_OPEN_TV_BROWSER_URL, url)
+            }
+            startActivity(expandIntent)
+        }
+
         handleIncomingIntent(intent)
 
         setContent {
@@ -521,6 +530,8 @@ fun MainAppScreen(
                 prefs = prefs
             )
         }
+
+        com.frostysys.ui.tv.RnaInAppFloatingPipOverlayHost()
     }
 }
 

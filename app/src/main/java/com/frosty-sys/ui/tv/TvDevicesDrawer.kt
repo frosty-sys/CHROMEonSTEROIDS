@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Smartphone
@@ -486,14 +487,40 @@ fun TvDevicesSideDrawer(
                             // Connected Controllers List
                             if (connectedControllers.isNotEmpty()) {
                                 item {
-                                    Text(
-                                        text = "CONNECTED PHONE CONTROLLERS (${connectedControllers.size}/2)",
-                                        color = CyanPrimary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.8.sp,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "CONNECTED PHONES (${connectedControllers.size}/2)",
+                                            color = CyanPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.8.sp
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                RnaControllerNetworkBridge.triggerFindMyPhone()
+                                                Toast.makeText(context, "Pinging connected phone...", Toast.LENGTH_SHORT).show()
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, AmberAccent.copy(alpha = 0.7f)),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("tv_devices_find_phone_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.NotificationsActive,
+                                                contentDescription = "Find Phone",
+                                                tint = AmberAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Find Phone", color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
 
                                 items(

@@ -6,24 +6,119 @@ import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.SettingsInputHdmi
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.frostysys.RnaHomeInterceptorService
+import org.json.JSONObject
+
+data class TvCustomInputMeta(
+    val customName: String = "",
+    val iconKey: String = "hdmi"
+)
 
 data class TvInputSourceOption(
     val id: String,
     val label: String,
     val subtitle: String,
-    val isPreviousToken: Boolean = false
+    val isPreviousToken: Boolean = false,
+    val iconKey: String = "hdmi"
 )
 
 /**
- * Unified Android TV Hardware Input / HDMI Source discovery, persistence, and launcher.
- * Shared across the launcher top bar, Setup Wizard, boot warm-up, and Triggers & Macros.
+ * Unified Android TV Hardware Input / HDMI Source discovery, custom aliases/icons, CEC status, and launcher.
+ * Shared across the launcher top bar, Home Quick Switcher, Setup Wizard, boot warm-up, and Triggers & Macros.
  */
 object TvInputSourceManager {
     const val SOURCE_PREVIOUS = "PREVIOUS"
     const val PREF_KEY_LAST_TV_INPUT_SOURCE = "selected_tv_input_source"
     const val PREF_KEY_LAST_TV_INPUT_LABEL = "selected_tv_input_source_label"
+    private const val PREF_KEY_CUSTOM_INPUT_META_JSON = "custom_tv_input_meta_v1"
+
+    val INPUT_ICON_OPTIONS: List<Pair<String, String>> = listOf(
+        "hdmi" to "HDMI",
+        "console" to "Console",
+        "pc" to "PC",
+        "stick" to "Streaming",
+        "sound" to "Audio / ARC",
+        "cable" to "AV / Cable",
+        "tv" to "Live TV"
+    )
+
+    fun resolveInputIconVector(iconKey: String): ImageVector = when (iconKey.lowercase()) {
+        "console" -> Icons.Default.SportsEsports
+        "pc" -> Icons.Default.Computer
+        "stick" -> Icons.Default.Cast
+        "sound" -> Icons.Default.Speaker
+        "cable" -> Icons.Default.Cable
+        "tv" -> Icons.Default.LiveTv
+        "hdmi" -> Icons.Default.SettingsInputHdmi
+        else -> Icons.Default.Tv
+    }
+
+    fun isHdmiCecEnabled(context: Context): Boolean {
+        return runCatching {
+            val globalVal = Settings.Global.getInt(context.contentResolver, "hdmi_control_enabled", -1)
+            if (globalVal >= 0) return globalVal == 1
+            val mgr = context.getSystemService("hdmi_control")
+            mgr != null
+        }.getOrDefault(false)
+    }
+
+    private fun loadAllCustomMeta(context: Context): MutableMap<String, TvCustomInputMeta> {
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(PREF_KEY_CUSTOM_INPUT_META_JSON, "{}") ?: "{}"
+        val result = mutableMapOf<String, TvCustomInputMeta>()
+        runCatching {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val child = obj.optJSONObject(k) ?: continue
+                result[k] = TvCustomInputMeta(
+                    customName = child.optString("name", "").trim(),
+                    iconKey = child.optString("icon", "hdmi").ifBlank { "hdmi" }
+                )
+            }
+        }
+        return result
+    }
+
+    fun getCustomInputMeta(context: Context, sourceId: String): TvCustomInputMeta? {
+        val map = loadAllCustomMeta(context)
+        return map.entries.firstOrNull { it.key.equals(sourceId.trim(), ignoreCase = true) }?.value
+    }
+
+    fun setCustomInputAlias(context: Context, sourceId: String, customName: String, iconKey: String) {
+        val cleanId = sourceId.trim()
+        if (cleanId.isBlank()) return
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        val obj = runCatching { JSONObject(prefs.getString(PREF_KEY_CUSTOM_INPUT_META_JSON, "{}") ?: "{}") }
+            .getOrDefault(JSONObject())
+        val trimmedName = customName.trim()
+        if (trimmedName.isBlank() && iconKey == "hdmi") {
+            obj.remove(cleanId)
+        } else {
+            obj.put(cleanId, JSONObject().apply {
+                put("name", trimmedName)
+                put("icon", iconKey.ifBlank { "hdmi" })
+            })
+        }
+        prefs.edit().putString(PREF_KEY_CUSTOM_INPUT_META_JSON, obj.toString()).apply()
+        if (getLastOpenedSourceId(context).equals(cleanId, ignoreCase = true)) {
+            val updatedLabel = trimmedName.ifBlank { formatSourceDisplayName(context, cleanId) }
+            prefs.edit().putString(PREF_KEY_LAST_TV_INPUT_LABEL, updatedLabel).apply()
+        }
+    }
 
     fun getLastOpenedSourceId(context: Context): String {
         val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
@@ -36,18 +131,22 @@ object TvInputSourceManager {
     }
 
     fun getLastOpenedSourceLabel(context: Context): String {
+        val id = getLastOpenedSourceId(context)
+        val custom = getCustomInputMeta(context, id)?.customName.orEmpty()
+        if (custom.isNotBlank()) return custom
         val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
         val savedLabel = prefs.getString(PREF_KEY_LAST_TV_INPUT_LABEL, null).orEmpty().trim()
         if (savedLabel.isNotBlank() && !savedLabel.equals(SOURCE_PREVIOUS, ignoreCase = true)) {
             return savedLabel
         }
-        return formatSourceDisplayName(context, getLastOpenedSourceId(context))
+        return formatSourceDisplayName(context, id)
     }
 
     fun recordOpenedSource(context: Context, sourceId: String, label: String? = null) {
         val cleanId = sourceId.trim()
         if (cleanId.isBlank() || cleanId.equals(SOURCE_PREVIOUS, ignoreCase = true)) return
-        val cleanLabel = label?.trim().orEmpty().ifBlank { formatSourceDisplayName(context, cleanId) }
+        val customName = getCustomInputMeta(context, cleanId)?.customName.orEmpty()
+        val cleanLabel = customName.ifBlank { label?.trim().orEmpty() }.ifBlank { formatSourceDisplayName(context, cleanId) }
         context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(PREF_KEY_LAST_TV_INPUT_SOURCE, cleanId)
@@ -69,6 +168,8 @@ object TvInputSourceManager {
         if (trimmed.isBlank() || trimmed.equals(SOURCE_PREVIOUS, ignoreCase = true)) {
             return "Previously Opened HDMI / TV Source"
         }
+        val custom = getCustomInputMeta(context, trimmed)?.customName.orEmpty()
+        if (custom.isNotBlank()) return custom
         val tvInputManager = context.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
         val matched = runCatching {
             tvInputManager?.tvInputList?.firstOrNull { it.id.equals(trimmed, ignoreCase = true) }
@@ -80,6 +181,8 @@ object TvInputSourceManager {
     }
 
     private fun resolveTvInputInfoLabel(context: Context, info: TvInputInfo): String {
+        val customAlias = getCustomInputMeta(context, info.id)?.customName.orEmpty()
+        if (customAlias.isNotBlank()) return customAlias
         val custom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             runCatching { info.loadCustomLabel(context)?.toString()?.trim() }.getOrNull().orEmpty()
         } else {
@@ -154,29 +257,49 @@ object TvInputSourceManager {
                 }
                 if (seenIds.add(info.id.lowercase())) {
                     seenLabels.add(label.lowercase().replace(" ", ""))
+                    val meta = getCustomInputMeta(context, info.id)
+                    val defaultIcon = when (info.type) {
+                        TvInputInfo.TYPE_TUNER -> "tv"
+                        TvInputInfo.TYPE_COMPOSITE, TvInputInfo.TYPE_COMPONENT -> "cable"
+                        else -> "hdmi"
+                    }
                     result.add(
                         TvInputSourceOption(
                             id = info.id,
-                            label = label,
-                            subtitle = typeDesc
+                            label = meta?.customName?.takeIf { it.isNotBlank() } ?: label,
+                            subtitle = typeDesc,
+                            iconKey = meta?.iconKey ?: defaultIcon
                         )
                     )
                 }
             }
 
         val standardPresets = listOf(
-            Triple("HDMI 1", "HDMI 1", "Switch directly to HDMI Port 1"),
-            Triple("HDMI 2", "HDMI 2", "Switch directly to HDMI Port 2"),
-            Triple("HDMI 3", "HDMI 3", "Switch directly to HDMI Port 3"),
-            Triple("HDMI 4", "HDMI 4", "Switch directly to HDMI Port 4"),
-            Triple("AV", "AV", "Switch to AV / Composite input"),
-            Triple("TV", "Live TV", "Switch to TV Tuner / Live Channels")
+            Triple("HDMI 1", "HDMI 1", "HDMI Port 1"),
+            Triple("HDMI 2", "HDMI 2", "HDMI Port 2"),
+            Triple("HDMI 3", "HDMI 3", "HDMI Port 3"),
+            Triple("HDMI 4", "HDMI 4", "HDMI Port 4"),
+            Triple("AV", "AV", "AV / Composite"),
+            Triple("TV", "Live TV", "TV Tuner")
         )
         standardPresets.forEach { (id, label, subtitle) ->
             val normLabel = label.lowercase().replace(" ", "")
             val normId = id.lowercase().replace(" ", "")
             if (normLabel !in seenLabels && normId !in seenLabels && seenIds.add(id.lowercase())) {
-                result.add(TvInputSourceOption(id = id, label = label, subtitle = subtitle))
+                val meta = getCustomInputMeta(context, id)
+                val defaultIcon = when (id) {
+                    "AV" -> "cable"
+                    "TV" -> "tv"
+                    else -> "hdmi"
+                }
+                result.add(
+                    TvInputSourceOption(
+                        id = id,
+                        label = meta?.customName?.takeIf { it.isNotBlank() } ?: label,
+                        subtitle = subtitle,
+                        iconKey = meta?.iconKey ?: defaultIcon
+                    )
+                )
             }
         }
 

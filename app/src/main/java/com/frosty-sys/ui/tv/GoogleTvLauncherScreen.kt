@@ -19,6 +19,9 @@ import android.speech.SpeechRecognizer
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.frostysys.RnaFileExplorerActivity
+import com.frostysys.util.RealWatchNextProgram
+import com.frostysys.util.TvWatchNextHelper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -261,7 +264,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.frostysys.RnaFileExplorerActivity
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.frostysys.RnaHomeInterceptorService
 import com.frostysys.RnaTvInputMethodService
 import com.frostysys.data.TvAppCustomEntity
@@ -804,11 +807,25 @@ fun GoogleTvLauncherScreen(
     var homeWidgetsEnabled by remember {
         mutableStateOf(prefs.getBoolean(KEY_HOME_WIDGETS_ENABLED, false))
     }
+    var showContinueWatchingShelf by remember {
+        mutableStateOf(TvWatchNextHelper.isContinueWatchingEnabled(context))
+    }
+    var showSmartRecommendations by remember {
+        mutableStateOf(TvSmartRecommendationsEngine.isEnabled(context))
+    }
+    var continueWatchingPrograms by remember {
+        mutableStateOf<List<RealWatchNextProgram>>(emptyList())
+    }
+    var homeNowPlayingState by remember {
+        mutableStateOf(TvMediaSessionMonitor.readNowPlayingState(context))
+    }
+    var continueWatchingRefreshNonce by remember { mutableIntStateOf(0) }
 
     // v3.9 Dialog & Modal States
     var showParentsAppDialog by remember { mutableStateOf(false) }
     var showBackupRestoreDialog by remember { mutableStateOf(false) }
     var showScreenTimeDialog by remember { mutableStateOf(false) }
+    var showStartupBlockerDialog by remember { mutableStateOf(false) }
     var showCustomDisplayDialog by remember { mutableStateOf(false) }
     var showSlideshowManagerDialog by remember { mutableStateOf(false) }
     var pendingParentalPinTitle by remember { mutableStateOf("") }
@@ -969,6 +986,56 @@ fun GoogleTvLauncherScreen(
         mutableStateOf(prefs.getString("selected_tv_input_source", "HDMI 1") ?: "HDMI 1")
     }
 
+    LaunchedEffect(showContinueWatchingShelf, isLauncherActivityResumed, tvTab, continueWatchingRefreshNonce) {
+        if (!showContinueWatchingShelf) return@LaunchedEffect
+        continueWatchingPrograms = TvWatchNextHelper.loadRealPlayNextPrograms(context)
+        homeNowPlayingState = TvMediaSessionMonitor.readNowPlayingState(context)
+    }
+
+    LaunchedEffect(showContinueWatchingShelf, isLauncherActivityResumed, tvTab) {
+        while (showContinueWatchingShelf && isLauncherActivityResumed && tvTab == 0) {
+            delay(4_500L)
+            homeNowPlayingState = TvMediaSessionMonitor.readNowPlayingState(context)
+            continueWatchingPrograms = TvWatchNextHelper.loadRealPlayNextPrograms(context)
+        }
+    }
+
+    fun handleResumeContinueWatching(program: RealWatchNextProgram) {
+        if (program.targetUrlOrIntent.startsWith("RNA_FILE_VIDEO:")) {
+            val videoPath = program.targetUrlOrIntent.removePrefix("RNA_FILE_VIDEO:")
+            runCatching {
+                context.startActivity(
+                    Intent(context, RnaFileExplorerActivity::class.java).apply {
+                        putExtra(RnaFileExplorerActivity.EXTRA_AUTO_PLAY_VIDEO_PATH, videoPath)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+            return
+        }
+        TvWatchNextHelper.launchWatchNextProgram(
+            context = context,
+            program = program,
+            onLaunchAstroDodge = {
+                browserTargetUrl = "https://poki.com"
+                isBrowserTopBarAutoHidden = true
+                tvTab = 2
+            },
+            onLaunchDirectUrl = { url, _ ->
+                browserTargetUrl = url
+                isBrowserTopBarAutoHidden = true
+                tvTab = 2
+            }
+        )
+    }
+
+    fun handleDismissContinueWatching(program: RealWatchNextProgram) {
+        scope.launch {
+            TvWatchNextHelper.removePlayNextItem(context, program.id)
+            continueWatchingRefreshNonce++
+        }
+    }
+
     var contextMenuApp by remember { mutableStateOf<UnifiedLauncherApp?>(null) }
     var appDetailsTarget by remember { mutableStateOf<UnifiedLauncherApp?>(null) }
     var customizingApp by remember { mutableStateOf<UnifiedLauncherApp?>(null) }
@@ -1118,6 +1185,8 @@ fun GoogleTvLauncherScreen(
         showRnaAiFullScreenApp ||
         showHelpAppScreen ||
         showAdbAppScreen ||
+        showStartupBlockerDialog ||
+        showScreenTimeDialog ||
         pendingUpdateReminder != null ||
         showKeyRemapperScreen ||
         showTriggersAndMacrosScreen ||
@@ -1683,6 +1752,10 @@ fun GoogleTvLauncherScreen(
         }
     }
 
+    val smartRecommendations = remember(showSmartRecommendations, unifiedApps, tvTab) {
+        if (showSmartRecommendations) TvSmartRecommendationsEngine.computeRecommendations(context, unifiedApps) else null
+    }
+
     val favoriteApps = remember(unifiedApps) {
         unifiedApps.filter { it.isFavorite }.sortedBy { it.favoriteOrder }
     }
@@ -1879,13 +1952,22 @@ fun GoogleTvLauncherScreen(
         launchUnifiedApp(context, app, onLaunchRnaApp)
     }
 
-    // Wire Scheduled Trigger Ambient Mode callback
+    // Wire Scheduled Trigger callbacks (Ambient Mode, Night Warmth, Wallpaper)
     DisposableEffect(Unit) {
         RnaTriggersExecutor.onStartAmbientModeInMainActivity = {
             showAmbientScreensaver = true
         }
+        RnaTriggersExecutor.onApplyNightWarmthInMainActivity = { value ->
+            nightWarmthIntensity = value.coerceIn(0f, 1f)
+            prefs.edit().putFloat("night_warmth_intensity", nightWarmthIntensity).apply()
+        }
+        RnaTriggersExecutor.onApplyWallpaperInMainActivity = { uri ->
+            applyWallpaperWithAnimation(uri)
+        }
         onDispose {
             RnaTriggersExecutor.onStartAmbientModeInMainActivity = null
+            RnaTriggersExecutor.onApplyNightWarmthInMainActivity = null
+            RnaTriggersExecutor.onApplyWallpaperInMainActivity = null
         }
     }
 
@@ -1919,6 +2001,7 @@ fun GoogleTvLauncherScreen(
             showParentsAppDialog = false
             showBackupRestoreDialog = false
             showScreenTimeDialog = false
+            showStartupBlockerDialog = false
             showCustomDisplayDialog = false
             showSlideshowManagerDialog = false
             pendingParentalPinAction = null
@@ -1964,6 +2047,8 @@ fun GoogleTvLauncherScreen(
         showHdmiInputSelectorDialog ||
         showRecentAppsOverlayInLauncher ||
         showQuickAppsTaskbarInLauncher ||
+        showStartupBlockerDialog ||
+        showScreenTimeDialog ||
         contextMenuApp != null ||
         customizingApp != null ||
         appDetailsTarget != null
@@ -2648,6 +2733,11 @@ fun GoogleTvLauncherScreen(
                         UltraLiteHomeTab(
                             showRecentAppsRow = showRecentAppsRow,
                             singleRowHomeApps = singleRowHomeApps,
+                            showContinueWatchingShelf = showContinueWatchingShelf,
+                            continueWatchingPrograms = continueWatchingPrograms,
+                            nowPlayingState = homeNowPlayingState,
+                            selectedTvInputSource = selectedTvInputSource,
+                            smartRecommendations = smartRecommendations,
                             showYoutubeSearchBar = showYoutubeSearchBar,
                             youtubeSearchQuery = youtubeSearchQuery,
                             onYoutubeSearchQueryChange = { youtubeSearchQuery = it },
@@ -2675,12 +2765,26 @@ fun GoogleTvLauncherScreen(
                             onLongPressRecentApp = { app -> contextMenuApp = app },
                             onLongPressApp = { app -> contextMenuApp = app },
                             onAddExistingAppsClick = { showAddFavoritesDialog = true },
-                            onCreateRnaAppClick = { onOpenCreateWizard() }
+                            onCreateRnaAppClick = { onOpenCreateWizard() },
+                            onResumeWatchNext = { prog -> handleResumeContinueWatching(prog) },
+                            onDismissWatchNext = { prog -> handleDismissContinueWatching(prog) },
+                            onQuickSwitchHdmi = { inputId -> launchTvHardwareInput(context, inputId) },
+                            onOpenHdmiSwitcher = { showHdmiInputSelectorDialog = true },
+                            onHideContinueWatchingShelf = {
+                                showContinueWatchingShelf = false
+                                TvWatchNextHelper.setContinueWatchingEnabled(context, false)
+                            },
+                            onApplyRecommendedWallpaper = { wpUri -> applyWallpaperWithAnimation(wpUri) }
                         )
                     } else {
                         GoogleTvHomeTab(
                             showRecentAppsRow = showRecentAppsRow,
                             singleRowHomeApps = singleRowHomeApps,
+                            showContinueWatchingShelf = showContinueWatchingShelf,
+                            continueWatchingPrograms = continueWatchingPrograms,
+                            nowPlayingState = homeNowPlayingState,
+                            selectedTvInputSource = selectedTvInputSource,
+                            smartRecommendations = smartRecommendations,
                             showYoutubeSearchBar = showYoutubeSearchBar,
                             youtubeSearchQuery = youtubeSearchQuery,
                             onYoutubeSearchQueryChange = { youtubeSearchQuery = it },
@@ -2715,7 +2819,16 @@ fun GoogleTvLauncherScreen(
                             },
                             onAddExistingAppsClick = { showAddFavoritesDialog = true },
                             onCreateRnaAppClick = { onOpenCreateWizard() },
-                            onOpenRnaManagerClick = { onOpenRnaStudio(0) }
+                            onOpenRnaManagerClick = { onOpenRnaStudio(0) },
+                            onResumeWatchNext = { prog -> handleResumeContinueWatching(prog) },
+                            onDismissWatchNext = { prog -> handleDismissContinueWatching(prog) },
+                            onQuickSwitchHdmi = { inputId -> launchTvHardwareInput(context, inputId) },
+                            onOpenHdmiSwitcher = { showHdmiInputSelectorDialog = true },
+                            onHideContinueWatchingShelf = {
+                                showContinueWatchingShelf = false
+                                TvWatchNextHelper.setContinueWatchingEnabled(context, false)
+                            },
+                            onApplyRecommendedWallpaper = { wpUri -> applyWallpaperWithAnimation(wpUri) }
                         )
                     }
                     1 -> if (ultraModeEnabled) {
@@ -2846,6 +2959,52 @@ fun GoogleTvLauncherScreen(
             }
         }
 
+        val findTvAlert by RnaControllerNetworkBridge.findTvAlertMessage.collectAsState()
+        if (!findTvAlert.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 26.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xF51A1220),
+                    border = BorderStroke(2.dp, CoralAccent),
+                    shadowElevation = 20.dp,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { RnaControllerNetworkBridge.dismissFindTvAlert() }
+                        .testTag("tv_find_tv_alert_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = CoralAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = findTvAlert.orEmpty(),
+                            color = Color.White,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Dismiss",
+                            color = CyanPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+
         // 3. Night Eye-Care / Blue-Light Warmth Filter Overlay
         if (nightWarmthIntensity > 0.01f) {
             Box(
@@ -2910,9 +3069,9 @@ fun GoogleTvLauncherScreen(
             )
         }
 
-        // A1. Custom RNA. TV Input Selector Dialog (HDMI 1, HDMI 2, HDMI 3, AV, TV)
+        // A1. Upgraded RNA. TV Input Selector & Port Customizer Dialog
         if (showHdmiInputSelectorDialog) {
-            RnaTvInputSelectorDialog(
+            TvEnhancedInputSelectorDialog(
                 selectedInput = selectedTvInputSource,
                 onSelectInput = { chosenInput ->
                     selectedTvInputSource = chosenInput
@@ -3236,6 +3395,21 @@ fun GoogleTvLauncherScreen(
                     showScreenTimeAsApp = enabled
                     prefs.edit().putBoolean(KEY_SHOW_SCREEN_TIME_AS_APP, enabled).apply()
                 },
+                showContinueWatchingShelf = showContinueWatchingShelf,
+                onToggleContinueWatchingShelf = { enabled ->
+                    showContinueWatchingShelf = enabled
+                    TvWatchNextHelper.setContinueWatchingEnabled(context, enabled)
+                },
+                showSmartRecommendations = showSmartRecommendations,
+                onToggleSmartRecommendations = { enabled ->
+                    showSmartRecommendations = enabled
+                    TvSmartRecommendationsEngine.setEnabled(context, enabled)
+                },
+                onOpenStartupBlocker = {
+                    returnToControlPanelTabOnClose = controlPanelLastTab
+                    showTvPowerHubDialog = false
+                    showStartupBlockerDialog = true
+                },
                 showNowPlayingWidget = showNowPlayingWidget,
                 onToggleNowPlayingWidget = { enabled ->
                     showNowPlayingWidget = enabled
@@ -3318,6 +3492,15 @@ fun GoogleTvLauncherScreen(
             TvScreenTimeDashboardDialog(
                 onDismiss = {
                     showScreenTimeDialog = false
+                    reopenControlPanelIfNeeded()
+                }
+            )
+        }
+
+        if (showStartupBlockerDialog) {
+            TvStartupBlockerAndRamTrimDialog(
+                onDismiss = {
+                    showStartupBlockerDialog = false
                     reopenControlPanelIfNeeded()
                 }
             )
@@ -3857,6 +4040,14 @@ fun GoogleTvLauncherScreen(
                         context.startActivity(launchIntent)
                     }
                 }
+            }
+            RnaControllerNetworkBridge.onRemoteOpenBrowserUrl = { targetUrl ->
+                showRnaAiFullScreenApp = false
+                showDevicesDrawer = false
+                showUpdatesDrawer = false
+                browserTargetUrl = targetUrl
+                isBrowserTopBarAutoHidden = true
+                tvTab = 2
             }
         }
 
@@ -4533,6 +4724,11 @@ private fun LauncherControlPanelSwitch(
     onLaunchAmbientMode: () -> Unit,
     showScreenTimeAsApp: Boolean = false,
     onToggleScreenTimeAsApp: (Boolean) -> Unit = {},
+    showContinueWatchingShelf: Boolean = true,
+    onToggleContinueWatchingShelf: (Boolean) -> Unit = {},
+    showSmartRecommendations: Boolean = false,
+    onToggleSmartRecommendations: (Boolean) -> Unit = {},
+    onOpenStartupBlocker: () -> Unit = {},
     showNowPlayingWidget: Boolean = false,
     onToggleNowPlayingWidget: (Boolean) -> Unit = {},
     homeWidgetsEnabled: Boolean = false,
@@ -4613,6 +4809,11 @@ private fun LauncherControlPanelSwitch(
             onLaunchAmbientMode = onLaunchAmbientMode,
             showScreenTimeAsApp = showScreenTimeAsApp,
             onToggleScreenTimeAsApp = onToggleScreenTimeAsApp,
+            showContinueWatchingShelf = showContinueWatchingShelf,
+            onToggleContinueWatchingShelf = onToggleContinueWatchingShelf,
+            showSmartRecommendations = showSmartRecommendations,
+            onToggleSmartRecommendations = onToggleSmartRecommendations,
+            onOpenStartupBlocker = onOpenStartupBlocker,
             showNowPlayingWidget = showNowPlayingWidget,
             onToggleNowPlayingWidget = onToggleNowPlayingWidget,
             homeWidgetsEnabled = homeWidgetsEnabled,
@@ -4693,6 +4894,11 @@ private fun LauncherControlPanelSwitch(
             onLaunchAmbientMode = onLaunchAmbientMode,
             showScreenTimeAsApp = showScreenTimeAsApp,
             onToggleScreenTimeAsApp = onToggleScreenTimeAsApp,
+            showContinueWatchingShelf = showContinueWatchingShelf,
+            onToggleContinueWatchingShelf = onToggleContinueWatchingShelf,
+            showSmartRecommendations = showSmartRecommendations,
+            onToggleSmartRecommendations = onToggleSmartRecommendations,
+            onOpenStartupBlocker = onOpenStartupBlocker,
             showNowPlayingWidget = showNowPlayingWidget,
             onToggleNowPlayingWidget = onToggleNowPlayingWidget,
             homeWidgetsEnabled = homeWidgetsEnabled,
@@ -5225,6 +5431,11 @@ private fun TvTopIconButton(
 private fun GoogleTvHomeTab(
     showRecentAppsRow: Boolean,
     singleRowHomeApps: Boolean,
+    showContinueWatchingShelf: Boolean = true,
+    continueWatchingPrograms: List<RealWatchNextProgram> = emptyList(),
+    nowPlayingState: TvNowPlayingState = TvNowPlayingState(),
+    selectedTvInputSource: String = "HDMI 1",
+    smartRecommendations: TvSmartRecommendationsResult? = null,
     showYoutubeSearchBar: Boolean = false,
     youtubeSearchQuery: String = "",
     onYoutubeSearchQueryChange: (String) -> Unit = {},
@@ -5248,10 +5459,20 @@ private fun GoogleTvHomeTab(
     onLongPressApp: (UnifiedLauncherApp) -> Unit,
     onAddExistingAppsClick: () -> Unit,
     onCreateRnaAppClick: () -> Unit,
-    onOpenRnaManagerClick: () -> Unit
+    onOpenRnaManagerClick: () -> Unit,
+    onResumeWatchNext: (RealWatchNextProgram) -> Unit = {},
+    onDismissWatchNext: (RealWatchNextProgram) -> Unit = {},
+    onQuickSwitchHdmi: (String) -> Unit = {},
+    onOpenHdmiSwitcher: () -> Unit = {},
+    onHideContinueWatchingShelf: () -> Unit = {},
+    onApplyRecommendedWallpaper: (String) -> Unit = {}
 ) {
     val recentVisible = showRecentAppsRow && recentApps.isNotEmpty()
+    val smartVisible = smartRecommendations != null &&
+        (smartRecommendations.suggestedApps.isNotEmpty() || smartRecommendations.suggestedWallpaperUri.isNotBlank())
+    val firstContinueFocusRequester = remember { FocusRequester() }
     val firstRecentItemFocusRequester = remember { FocusRequester() }
+    val firstSmartFocusRequester = remember { FocusRequester() }
     val firstFavAppFocusRequester = remember { FocusRequester() }
     val homeListState = rememberLazyListState()
     val singleRowListState = rememberLazyListState()
@@ -5300,10 +5521,11 @@ private fun GoogleTvHomeTab(
         // 0. Optional YouTube Search Bar Above Apps (Toggleable in Control Panel -> Home & Layout)
         if (showYoutubeSearchBar) {
             item(key = "section_youtube_search_bar") {
-                val downFromYoutubeBar = if (recentVisible) {
-                    firstRecentItemFocusRequester
-                } else {
-                    firstFavAppFocusRequester
+                val downFromYoutubeBar = when {
+                    showContinueWatchingShelf -> firstContinueFocusRequester
+                    recentVisible -> firstRecentItemFocusRequester
+                    smartVisible -> firstSmartFocusRequester
+                    else -> firstFavAppFocusRequester
                 }
                 HomeYoutubeSearchBar(
                     query = youtubeSearchQuery,
@@ -5322,13 +5544,39 @@ private fun GoogleTvHomeTab(
             }
         }
 
+        // 0.5 Unified Continue Watching & Live HDMI Quick Switcher Shelf (above Recent Apps / Favorites)
+        if (showContinueWatchingShelf) {
+            item(key = "section_continue_watching") {
+                TvContinueWatchingShelf(
+                    programs = continueWatchingPrograms,
+                    nowPlayingState = nowPlayingState,
+                    selectedTvInputSource = selectedTvInputSource,
+                    isUltraMode = false,
+                    firstShelfItemFocusRequester = firstContinueFocusRequester,
+                    attachFirstContentFocus = !showYoutubeSearchBar,
+                    firstContentFocusRequester = firstContentFocusRequester,
+                    upFocusRequester = if (showYoutubeSearchBar) youtubeSearchFocusRequester else topBarFocusRequester,
+                    downFocusRequester = when {
+                        recentVisible -> firstRecentItemFocusRequester
+                        smartVisible -> firstSmartFocusRequester
+                        else -> firstFavAppFocusRequester
+                    },
+                    onResumeProgram = onResumeWatchNext,
+                    onDismissProgram = onDismissWatchNext,
+                    onQuickSwitchHdmi = onQuickSwitchHdmi,
+                    onOpenHdmiSwitcherDialog = onOpenHdmiSwitcher,
+                    onHideShelf = onHideContinueWatchingShelf
+                )
+            }
+        }
+
         // 1. 'Recent Apps' Row (Disabled by default; can be turned ON or OFF from Control Panel)
         if (recentVisible) {
             item(key = "section_recent_apps") {
-                val upTargetFromRecent = if (showYoutubeSearchBar) {
-                    youtubeSearchFocusRequester
-                } else {
-                    topBarFocusRequester
+                val upTargetFromRecent = when {
+                    showContinueWatchingShelf -> firstContinueFocusRequester
+                    showYoutubeSearchBar -> youtubeSearchFocusRequester
+                    else -> topBarFocusRequester
                 }
                 Column(
                     modifier = Modifier
@@ -5377,7 +5625,7 @@ private fun GoogleTvHomeTab(
                             val itemMod = Modifier
                                 .then(
                                     if (index == 0) {
-                                        if (!showYoutubeSearchBar) {
+                                        if (!showYoutubeSearchBar && !showContinueWatchingShelf) {
                                             Modifier
                                                 .focusRequester(firstContentFocusRequester)
                                                 .focusRequester(firstRecentItemFocusRequester)
@@ -5392,7 +5640,7 @@ private fun GoogleTvHomeTab(
                                     if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                                         when (event.nativeKeyEvent.keyCode) {
                                             KeyEvent.KEYCODE_DPAD_UP -> upTargetFromRecent.safeRequestFocus()
-                                            KeyEvent.KEYCODE_DPAD_DOWN -> firstFavAppFocusRequester.safeRequestFocus()
+                                            KeyEvent.KEYCODE_DPAD_DOWN -> (if (smartVisible) firstSmartFocusRequester else firstFavAppFocusRequester).safeRequestFocus()
                                             else -> false
                                         }
                                     } else {
@@ -5410,6 +5658,30 @@ private fun GoogleTvHomeTab(
                         }
                     }
                 }
+            }
+        }
+
+        // 1.5 Optional Smart Time-of-Day Recommendations Strip
+        if (smartVisible && smartRecommendations != null) {
+            item(key = "section_smart_recommendations") {
+                val upFromSmart = when {
+                    recentVisible -> firstRecentItemFocusRequester
+                    showContinueWatchingShelf -> firstContinueFocusRequester
+                    showYoutubeSearchBar -> youtubeSearchFocusRequester
+                    else -> topBarFocusRequester
+                }
+                val attachSmartFirstFocus = !showYoutubeSearchBar && !showContinueWatchingShelf && !recentVisible
+                TvSmartRecommendationsStrip(
+                    recommendations = smartRecommendations,
+                    isUltraMode = false,
+                    firstSmartFocusRequester = firstSmartFocusRequester,
+                    attachFirstContentFocus = attachSmartFirstFocus,
+                    firstContentFocusRequester = firstContentFocusRequester,
+                    upFocusRequester = upFromSmart,
+                    downFocusRequester = firstFavAppFocusRequester,
+                    onLaunchApp = onLaunchApp,
+                    onApplyWallpaper = onApplyRecommendedWallpaper
+                )
             }
         }
 
@@ -5433,7 +5705,9 @@ private fun GoogleTvHomeTab(
             Spacer(modifier = Modifier.height(12.dp))
 
             val upTargetFromTopAppsRow = when {
+                smartVisible -> firstSmartFocusRequester
                 recentVisible -> firstRecentItemFocusRequester
+                showContinueWatchingShelf -> firstContinueFocusRequester
                 showYoutubeSearchBar -> youtubeSearchFocusRequester
                 else -> topBarFocusRequester
             }
@@ -5460,7 +5734,7 @@ private fun GoogleTvHomeTab(
                             val iconModifier = Modifier
                                 .then(
                                     if (index == 0) {
-                                        if (!recentVisible && !showYoutubeSearchBar) {
+                                        if (!recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf) {
                                             Modifier
                                                 .focusRequester(firstContentFocusRequester)
                                                 .focusRequester(firstFavAppFocusRequester)
@@ -5499,7 +5773,7 @@ private fun GoogleTvHomeTab(
                         }
 
                         item(key = "action_add_apps") {
-                            val attachFirstFocus = favoriteApps.isEmpty() && !recentVisible && !showYoutubeSearchBar
+                            val attachFirstFocus = favoriteApps.isEmpty() && !recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf
                             Box(modifier = if (TvPerformanceMode.animationsDisabled) Modifier else Modifier.animateItem()) {
                                 CircularActionIcon(
                                     title = "Add Apps",
@@ -5574,7 +5848,7 @@ private fun GoogleTvHomeTab(
                             val iconModifier = Modifier
                                 .then(
                                     if (index == 0) {
-                                        if (!recentVisible && !showYoutubeSearchBar) {
+                                        if (!recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf) {
                                             Modifier
                                                 .focusRequester(firstContentFocusRequester)
                                                 .focusRequester(firstFavAppFocusRequester)
@@ -5620,7 +5894,7 @@ private fun GoogleTvHomeTab(
 
                         // Action items at the end of the 2-row favorites grid
                         item(key = "action_add_apps") {
-                            val attachFirstFocus = favoriteApps.isEmpty() && !recentVisible && !showYoutubeSearchBar
+                            val attachFirstFocus = favoriteApps.isEmpty() && !recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf
                             val isTopRowAddApps = (favoriteApps.size % 2 == 0)
                             Box(modifier = if (TvPerformanceMode.animationsDisabled) Modifier else Modifier.animateItem()) {
                                 CircularActionIcon(
@@ -8051,6 +8325,11 @@ private fun TvPowerHubDialog(
     onLaunchAmbientMode: () -> Unit,
     showScreenTimeAsApp: Boolean = false,
     onToggleScreenTimeAsApp: (Boolean) -> Unit = {},
+    showContinueWatchingShelf: Boolean = true,
+    onToggleContinueWatchingShelf: (Boolean) -> Unit = {},
+    showSmartRecommendations: Boolean = false,
+    onToggleSmartRecommendations: (Boolean) -> Unit = {},
+    onOpenStartupBlocker: () -> Unit = {},
     showNowPlayingWidget: Boolean = false,
     onToggleNowPlayingWidget: (Boolean) -> Unit = {},
     homeWidgetsEnabled: Boolean = false,
@@ -8575,6 +8854,36 @@ private fun TvPowerHubDialog(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .testTag("toggle_now_playing_widget")
+                                                )
+                                            }
+                                        }
+
+                                        item {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                ExpressiveToggleTile(
+                                                    title = "Continue Watching",
+                                                    badge = "",
+                                                    icon = Icons.Default.PlayCircleOutline,
+                                                    checked = showContinueWatchingShelf,
+                                                    accentColor = CyanPrimary,
+                                                    onCheckedChange = onToggleContinueWatchingShelf,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("toggle_continue_watching_shelf")
+                                                )
+                                                ExpressiveToggleTile(
+                                                    title = "Smart Time Picks",
+                                                    badge = "",
+                                                    icon = Icons.Default.AutoAwesome,
+                                                    checked = showSmartRecommendations,
+                                                    accentColor = VioletSecondary,
+                                                    onCheckedChange = onToggleSmartRecommendations,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("toggle_smart_recommendations")
                                                 )
                                             }
                                         }
@@ -9817,6 +10126,16 @@ private fun TvPowerHubDialog(
                                                 accentColor = VioletSecondary,
                                                 onClick = onOpenScreenTime,
                                                 modifier = Modifier.testTag("btn_open_screen_time_from_hub")
+                                            )
+                                        }
+                                        item {
+                                            ExpressiveFunctionCard(
+                                                title = "Startup & RAM Trim",
+                                                badge = "",
+                                                icon = Icons.Default.Memory,
+                                                accentColor = AmberAccent,
+                                                onClick = onOpenStartupBlocker,
+                                                modifier = Modifier.testTag("btn_open_startup_blocker_from_hub")
                                             )
                                         }
                                         item {

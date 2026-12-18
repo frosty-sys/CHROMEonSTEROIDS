@@ -53,6 +53,12 @@ class RnaFileExplorerActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(incomingIntent: Intent?) {
+        val autoPlayVideoPath = incomingIntent?.getStringExtra(EXTRA_AUTO_PLAY_VIDEO_PATH)
+        if (!autoPlayVideoPath.isNullOrBlank()) {
+            resolvedInitialPath = autoPlayVideoPath
+            resolvedInitialCategory = null
+            return
+        }
         val explicitPath = incomingIntent?.getStringExtra(EXTRA_INITIAL_PATH)
         val explicitCategory = incomingIntent?.getStringExtra(EXTRA_INITIAL_CATEGORY)
         if (!explicitPath.isNullOrBlank()) {
@@ -155,5 +161,6 @@ class RnaFileExplorerActivity : ComponentActivity() {
     companion object {
         const val EXTRA_INITIAL_PATH = "extra_initial_path"
         const val EXTRA_INITIAL_CATEGORY = "extra_initial_category"
+        const val EXTRA_AUTO_PLAY_VIDEO_PATH = "extra_auto_play_video_path"
     }
 }

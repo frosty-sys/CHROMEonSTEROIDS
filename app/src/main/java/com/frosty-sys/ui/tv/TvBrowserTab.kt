@@ -158,11 +158,15 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -557,11 +561,38 @@ fun TvBrowserTab(
     var outOfMemoryReason by remember { mutableStateOf("Device ran out of memory") }
     var webViewReloadEpoch by remember { mutableIntStateOf(0) }
 
-    var currentUrl by remember(initialUrl) {
-        mutableStateOf(initialUrl.ifBlank { "https://www.google.com" })
+    var initialTabPair = remember(bookmarkNamespace) {
+        TvBrowserTabsManager.loadInitialTabs(context, bookmarkNamespace, initialUrl)
+    }
+    var browserTabs by remember(bookmarkNamespace) { mutableStateOf(initialTabPair.first) }
+    var activeTabId by remember(bookmarkNamespace) { mutableStateOf(initialTabPair.second) }
+    var showTabsSwitcherDialog by remember { mutableStateOf(false) }
+    var reopenLastTabs by remember {
+        mutableStateOf(TvBrowserTabsManager.isReopenLastTabsEnabled(context))
+    }
+    var disableSafeRamKill by remember {
+        mutableStateOf(TvBrowserTabsManager.isSafeRamAutoKillDisabled(context))
+    }
+    var cookieAutoDismissEnabled by remember {
+        mutableStateOf(TvBrowserAdBlocker.isCookieAutoDismissEnabled(context))
+    }
+
+    var currentUrl by remember(bookmarkNamespace) {
+        mutableStateOf(
+            browserTabs.firstOrNull { it.id == activeTabId }?.url
+                ?: initialUrl.ifBlank { "https://www.google.com" }
+        )
+    }
+    LaunchedEffect(initialUrl) {
+        val clean = initialUrl.trim()
+        if (clean.isNotBlank() && clean != currentUrl && !clean.equals("https://www.google.com", true)) {
+            currentUrl = clean
+            webViewRef?.loadUrl(clean)
+        }
     }
 
     fun killWebpageToProtectApp(reason: String) {
+        if (disableSafeRamKill) return
         if (outOfMemoryKilledUrl != null) return
         val failedUrl = currentUrl
         val wv = webViewRef
@@ -586,11 +617,13 @@ fun TvBrowserTab(
         val memCallback = object : ComponentCallbacks2 {
             override fun onConfigurationChanged(newConfig: Configuration) {}
             override fun onLowMemory() {
+                if (TvBrowserTabsManager.isSafeRamAutoKillDisabled(context)) return
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     killWebpageToProtectApp("Device ran out of memory — webpage closed to keep RNA. TV running.")
                 }
             }
             override fun onTrimMemory(level: Int) {
+                if (TvBrowserTabsManager.isSafeRamAutoKillDisabled(context)) return
                 if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
                     level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
                 ) {
@@ -607,11 +640,11 @@ fun TvBrowserTab(
     }
 
     // Proactive low-RAM watchdog every 5s while a webpage is mounted
-    LaunchedEffect(isWebViewMounted, outOfMemoryKilledUrl) {
-        if (!isWebViewMounted || outOfMemoryKilledUrl != null) return@LaunchedEffect
+    LaunchedEffect(isWebViewMounted, outOfMemoryKilledUrl, disableSafeRamKill) {
+        if (!isWebViewMounted || outOfMemoryKilledUrl != null || disableSafeRamKill) return@LaunchedEffect
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@LaunchedEffect
         val memInfo = ActivityManager.MemoryInfo()
-        while (isWebViewMounted && outOfMemoryKilledUrl == null) {
+        while (isWebViewMounted && outOfMemoryKilledUrl == null && !disableSafeRamKill) {
             delay(5000L)
             am.getMemoryInfo(memInfo)
             val availMb = memInfo.availMem / (1024L * 1024L)
@@ -621,11 +654,16 @@ fun TvBrowserTab(
             }
         }
     }
-    var currentTitle by remember { mutableStateOf("RNA. TV Browser") }
+    var currentTitle by remember {
+        mutableStateOf(
+            browserTabs.firstOrNull { it.id == activeTabId }?.title?.ifBlank { "RNA. TV Browser" }
+                ?: "RNA. TV Browser"
+        )
+    }
     var pageProgress by remember { mutableIntStateOf(0) }
     var isForcedDark by remember { mutableStateOf(false) }
     var adBlockEnabled by remember {
-        mutableStateOf(controlPrefs.getBoolean("browser_adblock_enabled", true))
+        mutableStateOf(TvBrowserAdBlocker.isGlobalEnabled(context))
     }
     var browserFastPerformanceMode by remember {
         mutableStateOf(
@@ -670,7 +708,28 @@ fun TvBrowserTab(
     var showUrlInputDialog by remember { mutableStateOf(false) }
     var showBrowserSettingsDialog by remember { mutableStateOf(false) }
     var showBrowserHistoryDialog by remember { mutableStateOf(false) }
-    var isPrivateMode by remember { mutableStateOf(false) }
+    var isPrivateMode by remember {
+        mutableStateOf(browserTabs.firstOrNull { it.id == activeTabId }?.isPrivate ?: false)
+    }
+    var adBlockSiteEnabled by remember(currentUrl, adBlockEnabled) {
+        mutableStateOf(TvBrowserAdBlocker.isActiveForSite(context, currentUrl))
+    }
+
+    LaunchedEffect(currentUrl, currentTitle, isPrivateMode, activeTabId, reopenLastTabs) {
+        val updated = browserTabs.map { t ->
+            if (t.id == activeTabId) {
+                t.copy(
+                    url = currentUrl,
+                    title = currentTitle.ifBlank { TvBrowserAdBlocker.normalizeSiteHost(currentUrl).ifBlank { "Tab" } },
+                    isPrivate = isPrivateMode
+                )
+            } else {
+                t
+            }
+        }
+        browserTabs = updated
+        TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, updated, activeTabId)
+    }
     var showConvertToRnaDialog by remember { mutableStateOf(false) }
     var convertSnapshotUrl by remember { mutableStateOf("") }
     var convertSnapshotTitle by remember { mutableStateOf("") }
@@ -892,6 +951,7 @@ fun TvBrowserTab(
         showUrlInputDialog,
         showBrowserSettingsDialog,
         showBrowserHistoryDialog,
+        showTabsSwitcherDialog,
         showConvertToRnaDialog,
         showBrowserDownloadsDialog,
         showWebTextFieldInputModal
@@ -901,6 +961,7 @@ fun TvBrowserTab(
             !showUrlInputDialog &&
             !showBrowserSettingsDialog &&
             !showBrowserHistoryDialog &&
+            !showTabsSwitcherDialog &&
             !showConvertToRnaDialog &&
             !showBrowserDownloadsDialog &&
             !showWebTextFieldInputModal
@@ -1800,24 +1861,94 @@ fun TvBrowserTab(
                         }
                     )
 
-                    // Ad & Popup Shield Toggle
+                    // Per-site Ad, Tracker & Cookie Shield Toggle
                     TvFocusableIconBtn(
                         icon = Icons.Default.Shield,
-                        contentDescription = "Ad & Popup Shield",
-                        tint = if (adBlockEnabled) EmeraldSuccess else Color(0xFF90909E),
+                        contentDescription = "Ad & Cookie Shield",
+                        tint = if (adBlockSiteEnabled) EmeraldSuccess else Color(0xFF90909E),
                         onFocused = { notifyTopBarActivity() },
                         onUpToTopBar = { focusLauncherTopBarSafely() },
                         onDownToWeb = { focusDownFromToolbarRowSafely() },
                         onClick = {
                             notifyTopBarActivity()
-                            adBlockEnabled = !adBlockEnabled
-                            controlPrefs.edit().putBoolean("browser_adblock_enabled", adBlockEnabled).apply()
+                            val nextForSite = TvBrowserAdBlocker.toggleForCurrentSite(context, currentUrl)
+                            adBlockSiteEnabled = nextForSite
+                            val host = TvBrowserAdBlocker.normalizeSiteHost(currentUrl).ifBlank { "this site" }
                             Toast.makeText(
                                 context,
-                                if (adBlockEnabled) "RNA. Ad & Popup Shield ON ($blockedAdsCount blocked)" else "Ad Shield OFF",
+                                if (nextForSite) "Ad & Cookie Shield ON for $host ($blockedAdsCount blocked)" else "Shield paused on $host",
                                 Toast.LENGTH_SHORT
                             ).show()
+                        },
+                        modifier = Modifier.testTag("tv_browser_adblock_btn")
+                    )
+
+                    // Multi-Tab Switcher Button (3–6 lightweight tabs)
+                    var tabsBtnFocused by remember { mutableStateOf(false) }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (tabsBtnFocused) Color.White else Color(0xFF222534),
+                        border = BorderStroke(1.dp, if (tabsBtnFocused) CyanPrimary else Color(0x33FFFFFF)),
+                        modifier = Modifier
+                            .onFocusChanged {
+                                tabsBtnFocused = it.isFocused
+                                if (it.isFocused) notifyTopBarActivity()
+                            }
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                                    when (ev.nativeKeyEvent.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_UP -> focusLauncherTopBarSafely()
+                                        KeyEvent.KEYCODE_DPAD_DOWN -> focusDownFromToolbarRowSafely()
+                                        else -> false
+                                    }
+                                } else false
+                            }
+                            .clickable {
+                                notifyTopBarActivity()
+                                showTabsSwitcherDialog = true
+                            }
+                            .testTag("tv_browser_tabs_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tab,
+                                contentDescription = "Tabs",
+                                tint = if (tabsBtnFocused) Color(0xFF12131A) else CyanPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${browserTabs.size}",
+                                color = if (tabsBtnFocused) Color(0xFF12131A) else Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp
+                            )
                         }
+                    }
+
+                    // Pin Current Stream/Page to Floating Corner Mini-WebView (PiP)
+                    TvFocusableIconBtn(
+                        icon = Icons.Default.PictureInPictureAlt,
+                        contentDescription = "Pin Mini-WebView",
+                        tint = CyanPrimary,
+                        onFocused = { notifyTopBarActivity() },
+                        onUpToTopBar = { focusLauncherTopBarSafely() },
+                        onDownToWeb = { focusDownFromToolbarRowSafely() },
+                        onClick = {
+                            notifyTopBarActivity()
+                            val liveUrl = webViewRef?.url?.takeIf { it.isNotBlank() && !it.startsWith("about:") } ?: currentUrl
+                            val liveTitle = webViewRef?.title?.takeIf { it.isNotBlank() } ?: currentTitle
+                            RnaFloatingWebPipController.showFloatingPip(
+                                context = context,
+                                url = liveUrl,
+                                title = liveTitle,
+                                isPrivate = isPrivateMode
+                            )
+                        },
+                        modifier = Modifier.testTag("tv_browser_pip_btn")
                     )
 
                     // Bookmark Toggle Button
@@ -2507,13 +2638,11 @@ fun TvBrowserTab(
                                         request: WebResourceRequest?
                                     ): WebResourceResponse? {
                                         val reqUrl = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
-                                        if ((adBlockEnabled || browserFastPerformanceMode) && isAdUrl(reqUrl)) {
+                                        if (TvBrowserAdBlocker.isActiveForSite(context, currentUrl) &&
+                                            (TvBrowserAdBlocker.isAdOrTrackerUrl(reqUrl) || isAdUrl(reqUrl))
+                                        ) {
                                             blockedAdsCount++
-                                            return WebResourceResponse(
-                                                "text/plain",
-                                                "utf-8",
-                                                ByteArrayInputStream(ByteArray(0))
-                                            )
+                                            return TvBrowserAdBlocker.emptyBlockedResponse()
                                         }
                                         return super.shouldInterceptRequest(view, request)
                                     }
@@ -2545,6 +2674,7 @@ fun TvBrowserTab(
                                             view?.loadUrl(WebContainerActivity.JS_FAST_BROWSER_OPTIMIZER)
                                         }
                                         view?.evaluateJavascript(RnaControllerNetworkBridge.buildXboxGamepadSpoofJs(), null)
+                                        TvBrowserAdBlocker.injectCookieAndNagAutoDismissIfEnabled(context, view, url ?: currentUrl)
                                         if (isForcedDark) {
                                             view?.loadUrl(WebContainerActivity.CSS_FORCE_DARK)
                                         }
@@ -2556,7 +2686,9 @@ fun TvBrowserTab(
                                         request: WebResourceRequest?
                                     ): Boolean {
                                         val target = request?.url?.toString() ?: return false
-                                        if (adBlockEnabled && isAdUrl(target)) {
+                                        if (TvBrowserAdBlocker.isActiveForSite(context, currentUrl) &&
+                                            (TvBrowserAdBlocker.isAdOrTrackerUrl(target) || isAdUrl(target))
+                                        ) {
                                             blockedAdsCount++
                                             return true
                                         }
@@ -3320,6 +3452,70 @@ fun TvBrowserTab(
         )
     }
 
+    if (showTabsSwitcherDialog) {
+        TvBrowserTabsSwitcherDialog(
+            tabs = browserTabs,
+            activeTabId = activeTabId,
+            reopenLastTabs = reopenLastTabs,
+            onToggleReopenLastTabs = { enabled ->
+                reopenLastTabs = enabled
+                TvBrowserTabsManager.setReopenLastTabsEnabled(context, enabled)
+                TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, browserTabs, activeTabId)
+            },
+            onSelectTab = { targetId ->
+                val target = browserTabs.firstOrNull { it.id == targetId }
+                if (target != null) {
+                    activeTabId = target.id
+                    currentUrl = target.url
+                    currentTitle = target.title
+                    isPrivateMode = target.isPrivate
+                    TvBrowserHistoryStore.applyPrivateModeToWebView(webViewRef, target.isPrivate)
+                    webViewRef?.loadUrl(target.url)
+                }
+                showTabsSwitcherDialog = false
+                focusWebCanvasSafely()
+            },
+            onNewTab = {
+                if (browserTabs.size < TvBrowserTabsManager.MAX_TABS) {
+                    val created = TvBrowserTabState(
+                        url = "https://www.google.com",
+                        title = "New Tab",
+                        isPrivate = isPrivateMode
+                    )
+                    val updated = browserTabs + created
+                    browserTabs = updated
+                    activeTabId = created.id
+                    currentUrl = created.url
+                    currentTitle = created.title
+                    TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, updated, created.id)
+                    webViewRef?.loadUrl(created.url)
+                }
+                showTabsSwitcherDialog = false
+                focusWebCanvasSafely()
+            },
+            onCloseTab = { closeId ->
+                if (browserTabs.size > 1) {
+                    val remaining = browserTabs.filterNot { it.id == closeId }
+                    browserTabs = remaining
+                    if (activeTabId == closeId) {
+                        val fallback = remaining.last()
+                        activeTabId = fallback.id
+                        currentUrl = fallback.url
+                        currentTitle = fallback.title
+                        isPrivateMode = fallback.isPrivate
+                        TvBrowserHistoryStore.applyPrivateModeToWebView(webViewRef, fallback.isPrivate)
+                        webViewRef?.loadUrl(fallback.url)
+                    }
+                    TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, remaining, activeTabId)
+                }
+            },
+            onDismiss = {
+                showTabsSwitcherDialog = false
+                focusWebCanvasSafely()
+            }
+        )
+    }
+
     // Dialog 2: Full-Screen Browser Settings (Renamed to "Browser Settings", subtext removed)
     if (showBrowserSettingsDialog) {
         Dialog(
@@ -3521,7 +3717,8 @@ fun TvBrowserTab(
                         OutlinedButton(
                             onClick = {
                                 adBlockEnabled = !adBlockEnabled
-                                controlPrefs.edit().putBoolean("browser_adblock_enabled", adBlockEnabled).apply()
+                                TvBrowserAdBlocker.setGlobalEnabled(context, adBlockEnabled)
+                                adBlockSiteEnabled = TvBrowserAdBlocker.isActiveForSite(context, currentUrl)
                             }
                         ) {
                             Icon(
@@ -3532,10 +3729,83 @@ fun TvBrowserTab(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                if (adBlockEnabled) "Ad Shield: ON ($blockedAdsCount)" else "Ad Shield: OFF",
+                                if (adBlockEnabled) "Global Ad Blocker: ON ($blockedAdsCount)" else "Global Ad Blocker: OFF",
                                 color = Color.White,
                                 fontSize = 13.sp
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                cookieAutoDismissEnabled = !cookieAutoDismissEnabled
+                                TvBrowserAdBlocker.setCookieAutoDismissEnabled(context, cookieAutoDismissEnabled)
+                            }
+                        ) {
+                            Text(
+                                if (cookieAutoDismissEnabled) "Cookie Auto-Dismiss: ON" else "Cookie Auto-Dismiss: OFF",
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val next = !reopenLastTabs
+                                reopenLastTabs = next
+                                TvBrowserTabsManager.setReopenLastTabsEnabled(context, next)
+                                TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, browserTabs, activeTabId)
+                            }
+                        ) {
+                            Icon(Icons.Default.Tab, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                if (reopenLastTabs) "Reopen Last Tabs: ON" else "Reopen Last Tabs: OFF",
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (disableSafeRamKill) Color(0x33EF4444) else Color(0xFF1F2434),
+                            border = BorderStroke(1.dp, if (disableSafeRamKill) Color(0xFFEF4444) else Color(0x33FFFFFF)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    val next = !disableSafeRamKill
+                                    disableSafeRamKill = next
+                                    TvBrowserTabsManager.setSafeRamAutoKillDisabled(context, next)
+                                }
+                                .testTag("tv_browser_disable_ram_kill_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Disable Safe RAM Website Auto-Kill (Dangerous)",
+                                    color = if (disableSafeRamKill) Color(0xFFFCA5A5) else Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Switch(
+                                    checked = disableSafeRamKill,
+                                    onCheckedChange = null,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFFEF4444)
+                                    )
+                                )
+                            }
                         }
                     }
                 }

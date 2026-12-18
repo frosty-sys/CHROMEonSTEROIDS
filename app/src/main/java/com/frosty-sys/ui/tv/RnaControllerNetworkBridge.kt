@@ -317,6 +317,15 @@ object RnaControllerNetworkBridge {
     private val _phoneAvailableTvApps = MutableStateFlow<List<TvExportedAppInfo>>(emptyList())
     val phoneAvailableTvApps: StateFlow<List<TvExportedAppInfo>> = _phoneAvailableTvApps.asStateFlow()
 
+    private val _findTvAlertMessage = MutableStateFlow<String?>(null)
+    val findTvAlertMessage: StateFlow<String?> = _findTvAlertMessage.asStateFlow()
+
+    @Volatile
+    private var pendingFindPhonePingId: String = ""
+
+    @Volatile
+    private var pendingFindPhoneTriggeredAtMs: Long = 0L
+
     @Volatile
     private var activePhoneTvIp: String = ""
 
@@ -338,6 +347,7 @@ object RnaControllerNetworkBridge {
     var onRemoteOpenTaskbar: (() -> Unit)? = null
     var onRemoteOpenAiBar: (() -> Unit)? = null
     var onRemoteLaunchAppByPackage: ((String) -> Unit)? = null
+    var onRemoteOpenBrowserUrl: ((String) -> Unit)? = null
     var onRemoteInjectComposeText: ((String) -> Boolean)? = null
 
     @Volatile
@@ -652,6 +662,19 @@ object RnaControllerNetworkBridge {
                     val arg = parts.getOrNull(3).orEmpty()
                     touchControllerActivity(deviceId, senderIp, "Remote: $cmd")
                     executeRemoteCommandOnTv(cmd, arg)
+                }
+            }
+
+            msg.startsWith("TP|") -> {
+                // Touchpad Air-Mouse UDP frame: TP|<deviceId>|<dx>|<dy>|<action>
+                val parts = msg.split("|", limit = 5)
+                if (parts.size >= 5) {
+                    val deviceId = parts[1]
+                    val dx = parts[2].toFloatOrNull() ?: 0f
+                    val dy = parts[3].toFloatOrNull() ?: 0f
+                    val action = parts[4].trim().ifBlank { "MOVE" }
+                    touchControllerActivity(deviceId, senderIp, "Touchpad: $action")
+                    handleTouchpadPacketOnTv(dx, dy, action)
                 }
             }
         }
@@ -1074,6 +1097,128 @@ object RnaControllerNetworkBridge {
                     }
                 }
 
+                "BEAM_CLIPBOARD" -> {
+                    val deviceId = req.optString("deviceId")
+                    val text = req.optString("text").trim()
+                    val beamMode = req.optString("mode", "CLIPBOARD").uppercase(java.util.Locale.US)
+                    touchControllerActivity(deviceId, senderIp, "Beam: $beamMode")
+                    val ctx = appContextRef?.get()
+                    if (ctx == null || text.isBlank()) {
+                        writer.println(JSONObject().apply {
+                            put("status", "ERROR")
+                            put("message", "Empty content")
+                        }.toString())
+                    } else {
+                        when (beamMode) {
+                            "CLIPBOARD" -> {
+                                mainHandler.post {
+                                    runCatching {
+                                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("RNA Beam", text))
+                                        android.widget.Toast.makeText(ctx, "Copied to TV clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                writer.println(JSONObject().apply {
+                                    put("status", "OK")
+                                    put("message", "Copied to TV clipboard")
+                                }.toString())
+                            }
+                            "TYPE" -> {
+                                mainHandler.post {
+                                    runCatching {
+                                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("RNA Beam", text))
+                                    }
+                                }
+                                val injected = injectRemoteTextIfTextBoxOpen(text)
+                                writer.println(JSONObject().apply {
+                                    put("status", "OK")
+                                    put("message", if (injected) "Typed on TV & copied" else "Copied to TV clipboard")
+                                }.toString())
+                            }
+                            "OPEN_BROWSER" -> {
+                                val normalized = normalizeBeamedBrowserUrl(text)
+                                mainHandler.post {
+                                    val opened = onRemoteOpenBrowserUrl != null
+                                    onRemoteOpenBrowserUrl?.invoke(normalized)
+                                    if (!opened) {
+                                        ctx.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+                                            .edit()
+                                            .putString("pending_external_browser_url", normalized)
+                                            .apply()
+                                        runCatching {
+                                            val intent = android.content.Intent(ctx, com.frostysys.MainActivity::class.java).apply {
+                                                addFlags(
+                                                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                                        android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                                )
+                                                putExtra(com.frostysys.MainActivity.EXTRA_OPEN_TV_LAUNCHER, true)
+                                                putExtra(com.frostysys.MainActivity.EXTRA_OPEN_TV_BROWSER_URL, normalized)
+                                            }
+                                            ctx.startActivity(intent)
+                                        }
+                                    }
+                                }
+                                writer.println(JSONObject().apply {
+                                    put("status", "OK")
+                                    put("message", "Opened on TV Browser")
+                                }.toString())
+                            }
+                            "DOWNLOAD" -> {
+                                val dlUrl = normalizeBeamedDownloadUrl(text)
+                                if (dlUrl == null) {
+                                    writer.println(JSONObject().apply {
+                                        put("status", "ERROR")
+                                        put("message", "Enter an HTTP or HTTPS URL")
+                                    }.toString())
+                                } else {
+                                    scope.launch(Dispatchers.IO) {
+                                        val savedName = downloadBeamedUrlToTv(ctx, dlUrl)
+                                        mainHandler.post {
+                                            val toastText = if (savedName != null) {
+                                                "Downloaded $savedName"
+                                            } else {
+                                                "Download failed"
+                                            }
+                                            android.widget.Toast.makeText(ctx, toastText, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    writer.println(JSONObject().apply {
+                                        put("status", "OK")
+                                        put("message", "Downloading on TV...")
+                                    }.toString())
+                                }
+                            }
+                            else -> {
+                                writer.println(JSONObject().apply {
+                                    put("status", "ERROR")
+                                    put("message", "Unsupported mode")
+                                }.toString())
+                            }
+                        }
+                    }
+                }
+
+                "FIND_TV" -> {
+                    val deviceId = req.optString("deviceId")
+                    touchControllerActivity(deviceId, senderIp, "Find My TV Ping")
+                    val ctx = appContextRef?.get()
+                    playFindMyTvAlertOnTv(ctx)
+                    writer.println(JSONObject().apply { put("status", "OK") }.toString())
+                }
+
+                "POLL_STATUS" -> {
+                    val now = System.currentTimeMillis()
+                    val ageMs = if (pendingFindPhoneTriggeredAtMs > 0L) (now - pendingFindPhoneTriggeredAtMs).coerceAtLeast(0L) else Long.MAX_VALUE
+                    writer.println(JSONObject().apply {
+                        put("status", "OK")
+                        put("volumePercent", getTvCurrentVolumePercent())
+                        put("findPhonePingId", if (ageMs <= 25_000L) pendingFindPhonePingId else "")
+                        put("findPhoneAgeMs", ageMs)
+                    }.toString())
+                }
+
                 "DISCONNECT" -> {
                     val deviceId = req.optString("deviceId")
                     disconnectController(deviceId)
@@ -1360,6 +1505,106 @@ object RnaControllerNetworkBridge {
                     }
                 }
             }
+        }
+    }
+
+    private fun handleTouchpadPacketOnTv(dx: Float, dy: Float, action: String) {
+        val service = RnaHomeInterceptorService.instance
+        if (service != null) {
+            service.handleRemoteTouchpadInput(dx, dy, action)
+            return
+        }
+        val act = activeForegroundActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        val webView = activeWebViewRef?.get()
+        mainHandler.post {
+            if (action.equals("SCROLL_Y", ignoreCase = true) && webView != null) {
+                webView.scrollBy(0, (-dy).toInt())
+            } else if (action.equals("TAP", ignoreCase = true) && act != null) {
+                dispatchTvKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
+            }
+        }
+    }
+
+    fun dismissFindTvAlert() {
+        _findTvAlertMessage.value = null
+    }
+
+    fun triggerFindMyPhone() {
+        pendingFindPhonePingId = UUID.randomUUID().toString()
+        pendingFindPhoneTriggeredAtMs = System.currentTimeMillis()
+        _lastActionStatus.value = "Pinging connected phone..."
+    }
+
+    private fun playFindMyTvAlertOnTv(ctx: Context?) {
+        _findTvAlertMessage.value = "Phone is pinging this TV"
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val tg = android.media.ToneGenerator(AudioManager.STREAM_ALARM, 95)
+                try {
+                    repeat(6) {
+                        if (_findTvAlertMessage.value == null) return@repeat
+                        tg.startTone(android.media.ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 450)
+                        kotlinx.coroutines.delay(580L)
+                    }
+                } finally {
+                    tg.release()
+                }
+            }
+            kotlinx.coroutines.delay(1500L)
+            if (_findTvAlertMessage.value != null) {
+                _findTvAlertMessage.value = null
+            }
+        }
+        if (ctx != null) {
+            mainHandler.post {
+                android.widget.Toast.makeText(ctx, "Find My TV Ping!", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun normalizeBeamedBrowserUrl(raw: String): String {
+        val clean = raw.trim()
+        return when {
+            clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true) -> clean
+            clean.contains(".") && !clean.contains(" ") -> "https://$clean"
+            else -> "https://www.google.com/search?q=${android.net.Uri.encode(clean)}"
+        }
+    }
+
+    private fun normalizeBeamedDownloadUrl(raw: String): String? {
+        val clean = raw.trim()
+        return if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+            clean
+        } else {
+            null
+        }
+    }
+
+    private fun downloadBeamedUrlToTv(ctx: Context, urlStr: String): String? {
+        return try {
+            val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                instanceFollowRedirects = true
+            }
+            conn.connect()
+            val disp = conn.getHeaderField("Content-Disposition").orEmpty()
+            val rawName = Regex("filename=\"?([^\";]+)\"?").find(disp)?.groupValues?.getOrNull(1)
+                ?: android.net.Uri.parse(urlStr).lastPathSegment?.takeIf { it.isNotBlank() }
+                ?: "rna_beam_${System.currentTimeMillis()}"
+            val safeName = rawName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+            val dlDir = (android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                ?: java.io.File(ctx.filesDir, "received_files")).apply { mkdirs() }
+            val outFile = java.io.File(dlDir, safeName)
+            conn.inputStream.use { inp ->
+                java.io.FileOutputStream(outFile).use { fos ->
+                    inp.copyTo(fos, 16 * 1024)
+                }
+            }
+            conn.disconnect()
+            safeName
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -3352,6 +3597,89 @@ object RnaControllerNetworkBridge {
                 isPpssppMode = isPpssppMode,
                 proportionalAnalog = proportionalAnalog
             )
+        )
+    }
+
+    fun sendPhoneTouchpadPacketUdp(dx: Float, dy: Float, action: String) {
+        val tvIp = activePhoneTvIp.ifBlank { return }
+        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        udpOrderedExecutor.execute {
+            try {
+                val sock = clientUdpSocket ?: DatagramSocket().also { clientUdpSocket = it }
+                val targetAddr = if (cachedUdpTargetIp == tvIp && cachedUdpInetAddress != null) {
+                    cachedUdpInetAddress!!
+                } else {
+                    InetAddress.getByName(tvIp).also {
+                        cachedUdpTargetIp = tvIp
+                        cachedUdpInetAddress = it
+                    }
+                }
+                val msg = String.format(
+                    java.util.Locale.US,
+                    "TP|%s|%.2f|%.2f|%s",
+                    devId,
+                    dx,
+                    dy,
+                    action
+                )
+                val bytes = msg.toByteArray(Charsets.UTF_8)
+                sock.send(DatagramPacket(bytes, bytes.size, targetAddr, UDP_PORT))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    suspend fun beamClipboardOrLinkToTv(text: String, mode: String): Pair<Boolean, String> {
+        val tvIp = activePhoneTvIp.ifBlank { return false to "Not connected to TV" }
+        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val resp = sendPhoneBridgeRequest(
+            tvIp = tvIp,
+            payload = JSONObject().apply {
+                put("type", "BEAM_CLIPBOARD")
+                put("deviceId", devId)
+                put("text", text)
+                put("mode", mode)
+            },
+            timeoutMs = 10_000
+        ) ?: return false to "Could not reach TV"
+        val ok = resp.optString("status") == "OK"
+        return ok to resp.optString("message", if (ok) "Sent" else "Failed")
+    }
+
+    suspend fun pingFindMyTv(): Boolean {
+        val tvIp = activePhoneTvIp.ifBlank { return false }
+        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val resp = sendPhoneBridgeRequest(
+            tvIp = tvIp,
+            payload = JSONObject().apply {
+                put("type", "FIND_TV")
+                put("deviceId", devId)
+            },
+            timeoutMs = 5_000
+        )
+        return resp?.optString("status") == "OK"
+    }
+
+    data class TvCompanionPollStatus(
+        val volumePercent: Int = 50,
+        val findPhonePingId: String = "",
+        val findPhoneAgeMs: Long = Long.MAX_VALUE
+    )
+
+    suspend fun pollTvCompanionStatus(): TvCompanionPollStatus? {
+        val tvIp = activePhoneTvIp.ifBlank { return null }
+        val resp = sendPhoneBridgeRequest(
+            tvIp = tvIp,
+            payload = JSONObject().put("type", "POLL_STATUS"),
+            timeoutMs = 3_500
+        ) ?: return null
+        if (resp.optString("status") != "OK") return null
+        val vol = resp.optInt("volumePercent", 50).coerceIn(0, 100)
+        _phoneTvVolumePercent.value = vol
+        return TvCompanionPollStatus(
+            volumePercent = vol,
+            findPhonePingId = resp.optString("findPhonePingId"),
+            findPhoneAgeMs = resp.optLong("findPhoneAgeMs", Long.MAX_VALUE)
         )
     }
 }

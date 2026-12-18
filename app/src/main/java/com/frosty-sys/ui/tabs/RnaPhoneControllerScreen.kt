@@ -71,7 +71,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.Wifi
@@ -101,6 +103,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -154,6 +157,7 @@ import com.frostysys.ui.tv.RnaControllerNetworkBridge
 import com.frostysys.ui.tv.XboxButtonBits
 import com.frostysys.ui.wizard.decodeDataUriToImageBitmap
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -246,10 +250,28 @@ fun RnaPhoneControllerModal(
         prefs.edit().putString(PREF_SAVED_REMOTE_SHORTCUT_PKGS, arr.toString()).apply()
     }
 
+    var showFindMyPhoneAlert by remember { mutableStateOf(false) }
+    var lastSeenFindPhonePingId by remember { mutableStateOf("") }
+
     // Automatically attempt zero-PIN auto-reconnect if previously paired on the same Wi-Fi or Hotspot
     LaunchedEffect(Unit) {
         if (!isConnected) {
             RnaControllerNetworkBridge.attemptPhoneAutoReconnect(context)
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        while (isConnected) {
+            val poll = RnaControllerNetworkBridge.pollTvCompanionStatus()
+            if (poll != null &&
+                poll.findPhonePingId.isNotBlank() &&
+                poll.findPhonePingId != lastSeenFindPhonePingId &&
+                poll.findPhoneAgeMs < 20_000L
+            ) {
+                lastSeenFindPhonePingId = poll.findPhonePingId
+                showFindMyPhoneAlert = true
+            }
+            delay(2_400L)
         }
     }
 
@@ -435,6 +457,12 @@ fun RnaPhoneControllerModal(
                         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                         onDismiss()
                     }
+                )
+            }
+
+            if (showFindMyPhoneAlert) {
+                FindMyPhoneAlertDialog(
+                    onDismiss = { showFindMyPhoneAlert = false }
                 )
             }
 
@@ -1270,11 +1298,18 @@ private fun ExpressiveTvRemoteView(
     onDisconnect: () -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val view = LocalView.current
+    var remoteInputTab by remember { mutableIntStateOf(0) }
     var sliderVolume by remember(tvVolumePercent) { mutableFloatStateOf(tvVolumePercent.toFloat()) }
     var lastNonZeroVolume by remember { mutableFloatStateOf(tvVolumePercent.coerceAtLeast(25).toFloat()) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var isEditingApps by remember { mutableStateOf(false) }
+    val launchMicDictation = rememberPhoneMicDictationLauncher { spokenText ->
+        RnaControllerNetworkBridge.sendTextToTvOpenTextBox(spokenText)
+        Toast.makeText(context, "Sent: $spokenText", Toast.LENGTH_SHORT).show()
+    }
 
     val pinnedApps = remember(availableTvApps, pinnedAppPackages.toList()) {
         pinnedAppPackages.mapNotNull { pkg ->
@@ -1514,8 +1549,17 @@ private fun ExpressiveTvRemoteView(
                 }
             }
 
-            // 2. Sculpted Circular D-Pad Wheel (Focal Point)
-            Box(
+            // 1.5 Remote Mode Switcher (D-Pad • Touchpad • Clip Beam)
+            PhoneRemoteModeTabRow(
+                selectedTab = remoteInputTab,
+                onSelectTab = { remoteInputTab = it }
+            )
+
+            // 2. Sculpted Circular D-Pad / Touchpad Air-Mouse / Clipboard Beam
+            when (remoteInputTab) {
+                1 -> PhoneRemoteTouchpadSurface()
+                2 -> PhoneClipboardBeamPanel()
+                else -> Box(
                 modifier = Modifier
                     .padding(vertical = 4.dp)
                     .size(244.dp)
@@ -1636,11 +1680,12 @@ private fun ExpressiveTvRemoteView(
                     }
                 }
             }
+            }
 
-            // 3. Borderless Primary Navigation Row (Back • Home • Keyboard)
+            // 3. Borderless Primary Navigation Row (Back • Home • Keyboard • Mic)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TonalRemotePillButton(
                     label = "Back",
@@ -1669,7 +1714,7 @@ private fun ExpressiveTvRemoteView(
                 )
 
                 TonalRemotePillButton(
-                    label = "Keyboard",
+                    label = "Type",
                     icon = Icons.Default.Keyboard,
                     containerColor = surfaceBase,
                     contentColor = textPrimary,
@@ -1678,6 +1723,19 @@ private fun ExpressiveTvRemoteView(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         onOpenKeyboard()
+                    }
+                )
+
+                TonalRemotePillButton(
+                    label = "Mic",
+                    icon = Icons.Default.Mic,
+                    containerColor = VioletSecondary.copy(alpha = 0.16f),
+                    contentColor = VioletSecondary,
+                    testTag = "phone_remote_mic_btn",
+                    modifier = Modifier.weight(0.92f),
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        launchMicDictation()
                     }
                 )
             }
@@ -1811,6 +1869,32 @@ private fun ExpressiveTvRemoteView(
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             RnaControllerNetworkBridge.sendRemoteCommandFromPhone("RNA_AI_BAR")
+                        }
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(24.dp)
+                            .background(hairline)
+                    )
+
+                    DockedUtilitySegment(
+                        label = "Find TV",
+                        icon = Icons.Default.NotificationsActive,
+                        tint = AmberAccent,
+                        testTag = "phone_remote_find_tv_btn",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            scope.launch {
+                                val ok = RnaControllerNetworkBridge.pingFindMyTv()
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Pinging TV!" else "TV did not respond",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     )
                 }

@@ -172,11 +172,22 @@ class RnaHomeInterceptorService : AccessibilityService() {
 
     private val screenOnTriggerReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_ON) {
-                com.frostysys.ui.tv.RnaTriggersExecutor.executeTriggersForType(
-                    this@RnaHomeInterceptorService,
-                    com.frostysys.ui.tv.RnaTriggerType.SCREEN_ON
-                )
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> {
+                    com.frostysys.ui.tv.TvScreenTimeEngine.recordForegroundPackage(
+                        this@RnaHomeInterceptorService,
+                        currentForegroundPackage.ifBlank { packageName }
+                    )
+                    com.frostysys.ui.tv.RnaTriggersExecutor.executeTriggersForType(
+                        this@RnaHomeInterceptorService,
+                        com.frostysys.ui.tv.RnaTriggerType.SCREEN_ON
+                    )
+                }
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SHUTDOWN -> {
+                    com.frostysys.ui.tv.TvScreenTimeEngine.onScreenOffOrShutdown(
+                        this@RnaHomeInterceptorService
+                    )
+                }
             }
         }
     }
@@ -256,7 +267,8 @@ class RnaHomeInterceptorService : AccessibilityService() {
         parentalGuardJob?.cancel()
         parentalGuardJob = serviceScope.launch {
             while (true) {
-                kotlinx.coroutines.delay(20_000L)
+                kotlinx.coroutines.delay(10_000L)
+                com.frostysys.ui.tv.TvScreenTimeEngine.flushActiveSession(this@RnaHomeInterceptorService)
                 val fg = currentForegroundPackage
                 if (fg.isNotBlank() && fg != packageName) {
                     val blockReason = com.frostysys.ui.tv.TvParentalControlsEngine.evaluateForegroundBlock(
@@ -270,6 +282,12 @@ class RnaHomeInterceptorService : AccessibilityService() {
                 runCatching {
                     com.frostysys.ui.tv.RnaTriggersExecutor.checkAndRunScheduledTriggers(
                         this@RnaHomeInterceptorService
+                    )
+                }
+                runCatching {
+                    com.frostysys.ui.tv.TvResourceOptimizer.runScheduledRamTrimIfDue(
+                        context = this@RnaHomeInterceptorService,
+                        activeForegroundPackage = fg.takeIf { it.isNotBlank() && it != packageName }
                     )
                 }
             }
@@ -305,7 +323,11 @@ class RnaHomeInterceptorService : AccessibilityService() {
 
     private fun registerScreenOnTriggerReceiver() {
         try {
-            val filter = android.content.IntentFilter(Intent.ACTION_SCREEN_ON)
+            val filter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SHUTDOWN)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(screenOnTriggerReceiver, filter, Context.RECEIVER_EXPORTED)
             } else {
@@ -1180,6 +1202,7 @@ class RnaHomeInterceptorService : AccessibilityService() {
                 val previousPkg = currentForegroundPackage
                 if (pkgName != previousPkg) {
                     currentForegroundPackage = pkgName
+                    com.frostysys.ui.tv.TvScreenTimeEngine.recordForegroundPackage(this, pkgName)
                     if (isEligiblePreviousAppPackage(this, pkgName)) {
                         lastNonLauncherForegroundPackage = pkgName
                     }
@@ -1353,6 +1376,20 @@ class RnaHomeInterceptorService : AccessibilityService() {
                 return true
             }
             return false
+        }
+
+        // 1B2. Floating Mini-WebView PiP: Back closes PiP & saves to Continue Watching when enabled
+        if (com.frostysys.ui.tv.RnaFloatingWebPipController.state.value.visible &&
+            event.keyCode == KeyEvent.KEYCODE_BACK
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                ignoreNextBackUpAfterOverlayDismiss = true
+                clearPendingGestureStateForKey(KeyEvent.KEYCODE_BACK)
+                mainHandler.post {
+                    com.frostysys.ui.tv.RnaFloatingWebPipController.closeWithContinueWatchingSave(this@RnaHomeInterceptorService)
+                }
+            }
+            return true
         }
 
         // 1C. Universal Mouse Cursor Mode (active over ALL apps)
@@ -2062,6 +2099,84 @@ class RnaHomeInterceptorService : AccessibilityService() {
         } else if (RnaAdbEngine.isConnected) {
             serviceScope.launch(Dispatchers.IO) {
                 RnaAdbEngine.executeShell("input swipe ${startX.toInt()} ${startY.toInt()} ${endX.toInt()} ${endY.toInt()} 200")
+            }
+        }
+    }
+
+    fun handleRemoteTouchpadInput(dx: Float, dy: Float, action: String) {
+        mainHandler.post {
+            if (action.equals("HIDE", ignoreCase = true)) {
+                dismissUniversalMouseCursor()
+                return@post
+            }
+            if (!universalCursorActive) {
+                showUniversalMouseCursor()
+            }
+            val (maxW, maxH) = getDisplayBoundsPx()
+            val cur = universalCursorState.value
+            val nx = (cur.x + dx).coerceIn(4f, maxW - 4f)
+            val ny = (cur.y + dy).coerceIn(4f, maxH - 4f)
+            when (action.uppercase(Locale.US)) {
+                "MOVE" -> {
+                    if (dx != 0f || dy != 0f) {
+                        universalCursorState.value = cur.copy(x = nx, y = ny)
+                    }
+                }
+                "TAP" -> {
+                    universalCursorState.value = cur.copy(x = nx, y = ny, isPressed = true)
+                    performUniversalCursorTap(nx, ny)
+                    mainHandler.postDelayed({
+                        universalCursorState.value = universalCursorState.value.copy(isPressed = false)
+                    }, 120L)
+                }
+                "LONG_PRESS" -> {
+                    universalCursorState.value = cur.copy(x = nx, y = ny, isPressed = true)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        val holdPath = Path().apply { moveTo(nx, ny) }
+                        val stroke = GestureDescription.StrokeDescription(holdPath, 0L, 650L)
+                        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+                        dispatchGesture(gesture, null, null)
+                    } else if (RnaAdbEngine.isConnected) {
+                        serviceScope.launch(Dispatchers.IO) {
+                            RnaAdbEngine.executeShell("input swipe ${nx.toInt()} ${ny.toInt()} ${nx.toInt()} ${ny.toInt()} 650")
+                        }
+                    }
+                    mainHandler.postDelayed({
+                        universalCursorState.value = universalCursorState.value.copy(isPressed = false)
+                    }, 680L)
+                }
+                "SCROLL_Y" -> {
+                    val deltaY = dy.coerceIn(-420f, 420f)
+                    if (abs(deltaY) < 4f) return@post
+                    val cx = nx.coerceIn(maxW * 0.14f, maxW * 0.86f)
+                    val cy = ny.coerceIn(maxH * 0.2f, maxH * 0.8f)
+                    val label = if (deltaY < 0f) "DOWN" else "UP"
+                    universalCursorState.value = cur.copy(scrollPulseLabel = label)
+                    mainHandler.postDelayed({
+                        universalCursorState.value = universalCursorState.value.copy(scrollPulseLabel = "")
+                    }, 220L)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        val endY = (cy + deltaY).coerceIn(32f, maxH - 32f)
+                        val p1 = Path().apply {
+                            moveTo((cx - 26f).coerceAtLeast(16f), cy)
+                            lineTo((cx - 26f).coerceAtLeast(16f), endY)
+                        }
+                        val p2 = Path().apply {
+                            moveTo((cx + 26f).coerceAtMost(maxW - 16f), cy)
+                            lineTo((cx + 26f).coerceAtMost(maxW - 16f), endY)
+                        }
+                        val g = GestureDescription.Builder()
+                            .addStroke(GestureDescription.StrokeDescription(p1, 0L, 140L))
+                            .addStroke(GestureDescription.StrokeDescription(p2, 0L, 140L))
+                            .build()
+                        dispatchGesture(g, null, null)
+                    } else if (RnaAdbEngine.isConnected) {
+                        val endY = (cy + deltaY).coerceIn(32f, maxH - 32f)
+                        serviceScope.launch(Dispatchers.IO) {
+                            RnaAdbEngine.executeShell("input swipe ${cx.toInt()} ${cy.toInt()} ${cx.toInt()} ${endY.toInt()} 150")
+                        }
+                    }
+                }
             }
         }
     }

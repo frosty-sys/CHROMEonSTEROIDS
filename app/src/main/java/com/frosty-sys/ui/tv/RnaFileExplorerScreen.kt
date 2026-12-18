@@ -98,6 +98,7 @@ import com.frostysys.MainActivity
 import com.frostysys.ui.theme.BodyFontFamily
 import com.frostysys.ui.theme.DisplayFontFamily
 import com.frostysys.ui.theme.MonoFontFamily
+import com.frostysys.util.TvWatchNextHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -364,6 +365,19 @@ fun buildFileExplorerDashboardTiles(context: Context): List<StorageVolumeTile> {
             categoryKey = "SYSTEM_APPS",
             icon = Icons.Default.Apps,
             accentColor = Color(0xFFEF4444)
+        )
+    )
+
+    // 9. Network Shares (SMB / WebDAV)
+    tiles.add(
+        StorageVolumeTile(
+            id = "cat_network_shares",
+            title = "Network Shares",
+            subtitle = "",
+            path = null,
+            categoryKey = "NETWORK_SHARES",
+            icon = Icons.Default.Lan,
+            accentColor = Color(0xFF0EA5E9)
         )
     )
 
@@ -728,6 +742,13 @@ fun RnaFileExplorerScreen(
     var activeImageViewerFile by remember { mutableStateOf<File?>(null) }
     var activeAudioPlayerFile by remember { mutableStateOf<File?>(null) }
     var activeVideoPlayerFile by remember { mutableStateOf<File?>(null) }
+    var activeVideoStreamUrl by remember { mutableStateOf<String?>(null) }
+    var activeVideoStreamTitle by remember { mutableStateOf<String?>(null) }
+    var activeVideoIdentityKey by remember { mutableStateOf<String?>(null) }
+
+    // SMB / WebDAV Network Share navigation state
+    var activeNetworkShare by remember { mutableStateOf<SavedNetworkShare?>(null) }
+    var networkShareSubPath by remember { mutableStateOf("") }
 
     // Load files or installed apps when directory or category changes
     LaunchedEffect(currentDirectory, activeCategory, appsCategorySubTab, refreshTrigger, hasStoragePerm) {
@@ -756,6 +777,10 @@ fun RnaFileExplorerScreen(
             directoryFiles = list
             isLoadingFiles = false
         } else if (activeCategory != null) {
+            if (activeCategory == "NETWORK_SHARES") {
+                isLoadingFiles = false
+                return@LaunchedEffect
+            }
             isLoadingFiles = true
             if (activeCategory == "SYSTEM_APPS") {
                 if (appsCategorySubTab == 0) {
@@ -907,11 +932,35 @@ fun RnaFileExplorerScreen(
     }
 
     LaunchedEffect(initialPath) {
-        if (!initialPath.isNullOrBlank()) {
-            val f = File(initialPath)
-            if (f.exists() && f.isFile) {
-                currentDirectory = f.parentFile
-                handleFileActivate(f)
+        val rawInit = initialPath
+        if (!rawInit.isNullOrBlank()) {
+            if (rawInit.startsWith(SavedNetworkShare.SHARE_VIDEO_KEY_PREFIX)) {
+                val payload = rawInit.removePrefix(SavedNetworkShare.SHARE_VIDEO_KEY_PREFIX)
+                val shareId = payload.substringBefore('|')
+                val relPath = payload.substringAfter('|', "")
+                val share = RnaNetworkShareEngine.findShareById(context, shareId)
+                if (share != null && relPath.isNotBlank()) {
+                    val fileName = relPath.substringAfterLast('/')
+                    val entry = RemoteShareEntry(
+                        name = fileName,
+                        relativePath = relPath,
+                        isDirectory = false,
+                        sizeBytes = 0L,
+                        mimeType = RnaNetworkShareEngine.guessMimeType(fileName)
+                    )
+                    activeCategory = "NETWORK_SHARES"
+                    activeNetworkShare = share
+                    networkShareSubPath = relPath.substringBeforeLast('/', "").takeIf { relPath.contains('/') } ?: ""
+                    activeVideoStreamUrl = RnaNetworkShareEngine.StreamProxy.registerStream(share, entry)
+                    activeVideoStreamTitle = fileName
+                    activeVideoIdentityKey = rawInit
+                }
+            } else {
+                val f = File(rawInit)
+                if (f.exists() && f.isFile) {
+                    currentDirectory = f.parentFile
+                    handleFileActivate(f)
+                }
             }
         }
     }
@@ -943,7 +992,12 @@ fun RnaFileExplorerScreen(
 
     BackHandler {
         when {
-            activeVideoPlayerFile != null -> activeVideoPlayerFile = null
+            activeVideoPlayerFile != null || activeVideoStreamUrl != null -> {
+                activeVideoPlayerFile = null
+                activeVideoStreamUrl = null
+                activeVideoStreamTitle = null
+                activeVideoIdentityKey = null
+            }
             activeAudioPlayerFile != null -> activeAudioPlayerFile = null
             activeImageViewerFile != null -> activeImageViewerFile = null
             showApkPermissionDialog -> showApkPermissionDialog = false
@@ -965,6 +1019,14 @@ fun RnaFileExplorerScreen(
                 } else {
                     currentDirectory = null
                 }
+            }
+            activeCategory == "NETWORK_SHARES" && networkShareSubPath.isNotBlank() -> {
+                val clean = networkShareSubPath.trim('/')
+                networkShareSubPath = if (clean.contains('/')) clean.substringBeforeLast('/') else ""
+            }
+            activeCategory == "NETWORK_SHARES" && activeNetworkShare != null -> {
+                activeNetworkShare = null
+                networkShareSubPath = ""
             }
             activeCategory != null && !isMediaPickerMode -> {
                 activeCategory = null
@@ -1022,6 +1084,12 @@ fun RnaFileExplorerScreen(
                                     } else {
                                         currentDirectory = null
                                     }
+                                } else if (activeCategory == "NETWORK_SHARES" && networkShareSubPath.isNotBlank()) {
+                                    val clean = networkShareSubPath.trim('/')
+                                    networkShareSubPath = if (clean.contains('/')) clean.substringBeforeLast('/') else ""
+                                } else if (activeCategory == "NETWORK_SHARES" && activeNetworkShare != null) {
+                                    activeNetworkShare = null
+                                    networkShareSubPath = ""
                                 } else if (activeCategory != null && !isMediaPickerMode) {
                                     activeCategory = null
                                 } else {
@@ -1053,6 +1121,7 @@ fun RnaFileExplorerScreen(
                                     pickerMode == FileExplorerPickerMode.VIDEOS_FOR_LIVE_WALLPAPER -> "File Explorer • Live Wallpaper"
                                     currentDirectory != null -> currentDirectory?.name?.ifBlank { "Storage" } ?: "Storage"
                                     activeCategory == "SYSTEM_APPS" -> "File Explorer • Apps & APKs"
+                                    activeCategory == "NETWORK_SHARES" -> "File Explorer • Network Shares"
                                     activeCategory != null -> "File Explorer • ${activeCategory?.lowercase()?.replaceFirstChar { it.uppercase() }}"
                                     else -> "File Explorer"
                                 },
@@ -1287,6 +1356,39 @@ fun RnaFileExplorerScreen(
                         }
                     }
                 }
+            } else if (currentDirectory == null && activeCategory == "NETWORK_SHARES") {
+                NetworkShareBrowserStage(
+                    activeShare = activeNetworkShare,
+                    currentSubPath = networkShareSubPath,
+                    isUltraMode = false,
+                    firstItemFocusRequester = firstItemFocusRequester,
+                    onSelectShare = { share ->
+                        activeNetworkShare = share
+                        networkShareSubPath = ""
+                    },
+                    onNavigateSubPath = { sub ->
+                        networkShareSubPath = sub
+                    },
+                    onStreamRemoteVideo = { url, title, idKey ->
+                        activeVideoStreamUrl = url
+                        activeVideoStreamTitle = title
+                        activeVideoIdentityKey = idKey
+                    },
+                    onOpenDownloadedAudio = { f -> activeAudioPlayerFile = f },
+                    onOpenDownloadedImage = { f -> activeImageViewerFile = f },
+                    onRequestApkInstall = { apk ->
+                        if (canInstallUnknownPackages(context)) {
+                            launchPackageInstallerForApk(context, apk)
+                        } else {
+                            pendingApkInstallFile = apk
+                            showApkPermissionDialog = true
+                        }
+                    },
+                    onCloseSharesRoot = {
+                        activeNetworkShare = null
+                        networkShareSubPath = ""
+                    }
+                )
             } else if (currentDirectory == null && activeCategory == "SYSTEM_APPS" && appsCategorySubTab == 0) {
                 // Installed Apps ("Apps" Pill)
                 if (isLoadingFiles) {
@@ -2036,11 +2138,19 @@ fun RnaFileExplorerScreen(
             )
         }
 
-        // Built-in Full-Screen Video / .MKV / .MOV Player
-        if (activeVideoPlayerFile != null) {
+        // Built-in Full-Screen Video / .MKV / .MOV / Network Stream Player
+        if (activeVideoPlayerFile != null || !activeVideoStreamUrl.isNullOrBlank()) {
             BuiltInVideoPlayerOverlay(
-                file = activeVideoPlayerFile!!,
-                onClose = { activeVideoPlayerFile = null }
+                file = activeVideoPlayerFile,
+                streamUrl = activeVideoStreamUrl,
+                streamTitle = activeVideoStreamTitle,
+                playbackIdentityKey = activeVideoIdentityKey,
+                onClose = {
+                    activeVideoPlayerFile = null
+                    activeVideoStreamUrl = null
+                    activeVideoStreamTitle = null
+                    activeVideoIdentityKey = null
+                }
             )
         }
     }
@@ -3427,11 +3537,28 @@ internal fun BuiltInAudioPlayerOverlay(
  */
 @Composable
 fun BuiltInVideoPlayerOverlay(
-    file: File,
+    file: File? = null,
+    streamUrl: String? = null,
+    streamTitle: String? = null,
+    playbackIdentityKey: String? = null,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val mediaIdentityKey = remember(file?.absolutePath, playbackIdentityKey, streamUrl) {
+        playbackIdentityKey?.takeIf { it.isNotBlank() }
+            ?: file?.absolutePath
+            ?: streamUrl.orEmpty()
+    }
+    val displayTitle = remember(file?.absolutePath, streamTitle) {
+        streamTitle?.substringBeforeLast('.')?.ifBlank { streamTitle }
+            ?: file?.let { it.nameWithoutExtension.ifBlank { it.name } }
+            ?: "Video"
+    }
+    val displayExt = remember(file?.absolutePath, streamTitle) {
+        (streamTitle ?: file?.name).orEmpty().substringAfterLast('.', "").uppercase().ifBlank { "VIDEO" }
+    }
+
     var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
     var isVideoPrepared by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -3452,24 +3579,24 @@ fun BuiltInVideoPlayerOverlay(
     var showAudioDialog by remember { mutableStateOf(false) }
 
     // Embedded Subtitle Tracks (.mkv / .mp4) + Optional Imported External Subtitle File
-    var embeddedSubtitleTracks by remember(file.absolutePath) { mutableStateOf<List<MediaTrackOption>>(emptyList()) }
-    var selectedEmbeddedSubtitleIndex by remember(file.absolutePath) { mutableIntStateOf(-1) }
-    var embeddedTimedTextCue by remember(file.absolutePath) { mutableStateOf<String?>(null) }
-    var parsedEmbeddedSubtitles by remember(file.absolutePath) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
-    var isExtractingEmbeddedSubtitles by remember(file.absolutePath) { mutableStateOf(false) }
-    var mkvParsedHeader by remember(file.absolutePath) { mutableStateOf<MkvParsedHeader?>(null) }
-    var mkvInspectionDone by remember(file.absolutePath) { mutableStateOf(false) }
-    var fallbackDiscoveredSubs by remember(file.absolutePath) { mutableStateOf<List<MediaTrackOption>>(emptyList()) }
-    var subtitleExtractionJob by remember(file.absolutePath) { mutableStateOf<Job?>(null) }
-    var userManuallyDisabledSubtitles by remember(file.absolutePath) { mutableStateOf(false) }
-    val isLikelyMatroska = remember(file.absolutePath) {
-        file.extension.equals("mkv", ignoreCase = true) ||
-            file.extension.equals("webm", ignoreCase = true)
+    var embeddedSubtitleTracks by remember(mediaIdentityKey) { mutableStateOf<List<MediaTrackOption>>(emptyList()) }
+    var selectedEmbeddedSubtitleIndex by remember(mediaIdentityKey) { mutableIntStateOf(-1) }
+    var embeddedTimedTextCue by remember(mediaIdentityKey) { mutableStateOf<String?>(null) }
+    var parsedEmbeddedSubtitles by remember(mediaIdentityKey) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var isExtractingEmbeddedSubtitles by remember(mediaIdentityKey) { mutableStateOf(false) }
+    var mkvParsedHeader by remember(mediaIdentityKey) { mutableStateOf<MkvParsedHeader?>(null) }
+    var mkvInspectionDone by remember(mediaIdentityKey) { mutableStateOf(false) }
+    var fallbackDiscoveredSubs by remember(mediaIdentityKey) { mutableStateOf<List<MediaTrackOption>>(emptyList()) }
+    var subtitleExtractionJob by remember(mediaIdentityKey) { mutableStateOf<Job?>(null) }
+    var userManuallyDisabledSubtitles by remember(mediaIdentityKey) { mutableStateOf(false) }
+    val isLikelyMatroska = remember(mediaIdentityKey) {
+        val n = streamTitle ?: file?.name ?: ""
+        n.endsWith(".mkv", ignoreCase = true) || n.endsWith(".webm", ignoreCase = true)
     }
 
-    var activeExternalSubtitleFile by remember(file.absolutePath) { mutableStateOf<File?>(null) }
-    var parsedExternalSubtitles by remember(file.absolutePath) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
-    var subtitlesEnabled by remember(file.absolutePath) { mutableStateOf(false) }
+    var activeExternalSubtitleFile by remember(mediaIdentityKey) { mutableStateOf<File?>(null) }
+    var parsedExternalSubtitles by remember(mediaIdentityKey) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var subtitlesEnabled by remember(mediaIdentityKey) { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showSubtitleFileImporterDialog by remember { mutableStateOf(false) }
     var availableDeviceSubtitleFiles by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -3518,6 +3645,13 @@ fun BuiltInVideoPlayerOverlay(
             if (mp.isPlaying) {
                 mp.pause()
                 isPlaying = false
+                TvWatchNextHelper.saveVideoPlaybackPosition(
+                    context = context,
+                    videoKey = mediaIdentityKey,
+                    title = displayTitle,
+                    positionMs = currentPosMs,
+                    durationMs = durationMs
+                )
             } else {
                 mp.start()
                 isPlaying = true
@@ -3544,12 +3678,17 @@ fun BuiltInVideoPlayerOverlay(
         if (track.isEmbeddedPlayerTrack) {
             runCatching { mediaPlayerRef?.selectTrack(track.index) }
         }
+        val localSourceFile = file
+        if (localSourceFile == null || !localSourceFile.exists()) {
+            isExtractingEmbeddedSubtitles = false
+            return
+        }
         isExtractingEmbeddedSubtitles = true
         val targetIndex = track.index
         subtitleExtractionJob = scope.launch {
             val cues = withContext(Dispatchers.IO) {
                 extractEmbeddedSubtitleCues(
-                    file = file,
+                    file = localSourceFile,
                     targetExtractorTrackIndex = track.extractorTrackIndex,
                     subtitleOrdinal = track.subtitleOrdinal,
                     mkvTrackNumber = track.mkvTrackNumber,
@@ -3574,11 +3713,17 @@ fun BuiltInVideoPlayerOverlay(
     // Native Matroska (.mkv/.webm) EBML Subtitle Track Discovery on IO dispatcher
     // Catches ALL embedded S_TEXT/UTF8, S_TEXT/ASS, S_TEXT/SSA, S_TEXT/WEBVTT tracks even when
     // Android TV MediaExtractor/MediaPlayer ignores them, and auto-activates the default track!
-    LaunchedEffect(file.absolutePath) {
+    LaunchedEffect(mediaIdentityKey) {
+        val localSourceFile = file
+        if (localSourceFile == null || !localSourceFile.exists()) {
+            mkvParsedHeader = null
+            mkvInspectionDone = true
+            return@LaunchedEffect
+        }
         mkvInspectionDone = false
         val header = withContext(Dispatchers.IO) {
-            if (isLikelyMatroska || MkvSubtitleParser.isMatroskaFile(file)) {
-                MkvSubtitleParser.inspectHeader(file)
+            if (isLikelyMatroska || MkvSubtitleParser.isMatroskaFile(localSourceFile)) {
+                MkvSubtitleParser.inspectHeader(localSourceFile)
             } else {
                 null
             }
@@ -3654,11 +3799,23 @@ fun BuiltInVideoPlayerOverlay(
     }
 
     LaunchedEffect(mediaPlayerRef, isPlaying, isVideoPrepared, subtitlesEnabled) {
+        var lastSavedAt = 0L
         while (isPlaying && isVideoPrepared) {
             try {
                 val mp = mediaPlayerRef
                 if (mp != null && mp.isPlaying) {
                     currentPosMs = mp.currentPosition.toLong()
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastSavedAt >= 4_000L && durationMs > 0L) {
+                        lastSavedAt = now
+                        TvWatchNextHelper.saveVideoPlaybackPosition(
+                            context = context,
+                            videoKey = mediaIdentityKey,
+                            title = displayTitle,
+                            positionMs = currentPosMs,
+                            durationMs = durationMs
+                        )
+                    }
                 }
             } catch (_: Exception) {}
             delay(if (subtitlesEnabled) 80L else 180L)
@@ -3667,6 +3824,15 @@ fun BuiltInVideoPlayerOverlay(
 
     DisposableEffect(Unit) {
         onDispose {
+            if (durationMs > 0L) {
+                TvWatchNextHelper.saveVideoPlaybackPosition(
+                    context = context,
+                    videoKey = mediaIdentityKey,
+                    title = displayTitle,
+                    positionMs = currentPosMs,
+                    durationMs = durationMs
+                )
+            }
             subtitleExtractionJob?.cancel()
             isVideoPrepared = false
             try {
@@ -3800,7 +3966,13 @@ fun BuiltInVideoPlayerOverlay(
                                     val mp = MediaPlayer()
                                     mediaPlayerRef = mp
                                     mp.setDisplay(holder)
-                                    mp.setDataSource(file.absolutePath)
+                                    if (!streamUrl.isNullOrBlank()) {
+                                        mp.setDataSource(streamUrl)
+                                    } else if (file != null) {
+                                        mp.setDataSource(file.absolutePath)
+                                    } else {
+                                        return
+                                    }
                                     mp.setOnErrorListener { _, _, _ ->
                                         isVideoPrepared = false
                                         isPlaying = false
@@ -3813,6 +3985,19 @@ fun BuiltInVideoPlayerOverlay(
                                         if (mediaPlayerRef !== player) return@setOnPreparedListener
                                         isVideoPrepared = true
                                         durationMs = player.duration.toLong().coerceAtLeast(1L)
+                                        val savedResumeMs = TvWatchNextHelper.getVideoPlaybackPositionMs(context, mediaIdentityKey)
+                                        if (savedResumeMs in 5_000L until (durationMs - 15_000L)) {
+                                            runCatching {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                    player.seekTo(savedResumeMs, MediaPlayer.SEEK_CLOSEST)
+                                                } else {
+                                                    player.seekTo(savedResumeMs.toInt())
+                                                }
+                                                currentPosMs = savedResumeMs
+                                                seekOverlayText = "Resumed • ${formatDurationMs(savedResumeMs)}"
+                                                seekOverlaySeq++
+                                            }
+                                        }
                                         runCatching {
                                             player.start()
                                             isPlaying = true
@@ -3824,24 +4009,26 @@ fun BuiltInVideoPlayerOverlay(
                                         // Inspect container via MediaExtractor first so we capture exact MKV/MP4 subtitle track indices
                                         val extractorAudioTracks = mutableListOf<Triple<Int, String, String>>()
                                         val extractorSubtitleTracks = mutableListOf<Triple<Int, String, String>>()
-                                        try {
-                                            val extractor = MediaExtractor()
-                                            extractor.setDataSource(file.absolutePath)
-                                            for (i in 0 until extractor.trackCount) {
-                                                val fmt = extractor.getTrackFormat(i)
-                                                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
-                                                val lang = if (fmt.containsKey(MediaFormat.KEY_LANGUAGE)) {
-                                                    fmt.getString(MediaFormat.KEY_LANGUAGE)
-                                                        ?.takeIf { it.isNotBlank() && it != "und" } ?: "Default"
-                                                } else "Default"
-                                                if (mime.startsWith("audio/")) {
-                                                    extractorAudioTracks.add(Triple(i, mime, lang))
-                                                } else if (isSubtitleMimeType(mime)) {
-                                                    extractorSubtitleTracks.add(Triple(i, mime, lang))
+                                        if (file != null && file.exists()) {
+                                            try {
+                                                val extractor = MediaExtractor()
+                                                extractor.setDataSource(file.absolutePath)
+                                                for (i in 0 until extractor.trackCount) {
+                                                    val fmt = extractor.getTrackFormat(i)
+                                                    val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+                                                    val lang = if (fmt.containsKey(MediaFormat.KEY_LANGUAGE)) {
+                                                        fmt.getString(MediaFormat.KEY_LANGUAGE)
+                                                            ?.takeIf { it.isNotBlank() && it != "und" } ?: "Default"
+                                                    } else "Default"
+                                                    if (mime.startsWith("audio/")) {
+                                                        extractorAudioTracks.add(Triple(i, mime, lang))
+                                                    } else if (isSubtitleMimeType(mime)) {
+                                                        extractorSubtitleTracks.add(Triple(i, mime, lang))
+                                                    }
                                                 }
-                                            }
-                                            extractor.release()
-                                        } catch (_: Exception) {}
+                                                extractor.release()
+                                            } catch (_: Exception) {}
+                                        }
 
                                         // Discover MediaPlayer tracks and link embedded subtitle tracks to their MediaExtractor index
                                         try {
@@ -4040,7 +4227,7 @@ fun BuiltInVideoPlayerOverlay(
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = file.extension.uppercase().ifBlank { "VIDEO" },
+                                text = displayExt,
                                 color = Color(0xFF7DD3FC),
                                 fontFamily = MonoFontFamily,
                                 fontSize = 11.sp,
@@ -4050,7 +4237,7 @@ fun BuiltInVideoPlayerOverlay(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = file.nameWithoutExtension.ifBlank { file.name },
+                                text = displayTitle,
                                 color = Color.White,
                                 fontFamily = DisplayFontFamily,
                                 fontSize = 19.sp,

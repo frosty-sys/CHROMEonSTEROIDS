@@ -71,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -234,6 +235,24 @@ enum class RnaTriggerActionType(
         subtitle = "Starts the Ambient Mode screensaver",
         category = "Display"
     ),
+    SET_BLUE_LIGHT_FILTER(
+        id = "SET_BLUE_LIGHT_FILTER",
+        title = "Set Blue Light Filter",
+        subtitle = "Sets Night Eye-Care filter warmth percentage",
+        category = "Display"
+    ),
+    SET_WALLPAPER(
+        id = "SET_WALLPAPER",
+        title = "Switch Wallpaper",
+        subtitle = "Applies a Day, Sunset, or Night wallpaper preset",
+        category = "Display"
+    ),
+    RUN_RAM_TRIM_AND_BLOCKLIST(
+        id = "RUN_RAM_TRIM_AND_BLOCKLIST",
+        title = "Trim RAM & Stop Bloatware",
+        subtitle = "Runs RAM trim and stops startup-blocked apps",
+        category = "System"
+    ),
     DELAY_MS(
         id = "DELAY_MS",
         title = "Wait / Delay",
@@ -282,6 +301,9 @@ data class RnaTriggerActionItem(
             "Open TV Source: $src"
         }
         RnaTriggerActionType.SET_VOLUME_PERCENT -> "Set Volume to ${volumePercent.coerceIn(0, 100)}%"
+        RnaTriggerActionType.SET_BLUE_LIGHT_FILTER -> "Blue Light Filter ${volumePercent.coerceIn(0, 100)}%"
+        RnaTriggerActionType.SET_WALLPAPER -> "Wallpaper: ${targetLabel.ifBlank { "Preset" }}"
+        RnaTriggerActionType.RUN_RAM_TRIM_AND_BLOCKLIST -> "Trim RAM & Stop Bloatware"
         RnaTriggerActionType.OPEN_APP -> "Open App: ${targetLabel.ifBlank { targetPackage.ifBlank { "App" } }}"
         RnaTriggerActionType.PRESS_BUTTON -> "Press Button: ${formatTriggerButtonLabel(keyCode)}"
         RnaTriggerActionType.DELAY_MS -> {
@@ -644,6 +666,10 @@ object RnaTriggersExecutor {
     private var pendingBootExecution: Boolean = false
     @Volatile
     var onStartAmbientModeInMainActivity: (() -> Unit)? = null
+    @Volatile
+    var onApplyNightWarmthInMainActivity: ((Float) -> Unit)? = null
+    @Volatile
+    var onApplyWallpaperInMainActivity: ((String) -> Unit)? = null
     private val lastScheduledRunMinuteByRuleId = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun checkAndRunScheduledTriggers(context: Context) {
@@ -921,6 +947,38 @@ object RnaTriggersExecutor {
                             onStartAmbientModeInMainActivity?.invoke()
                         }
                         delay(200L)
+                    }
+                    RnaTriggerActionType.SET_BLUE_LIGHT_FILTER -> {
+                        val intensity = (action.volumePercent.coerceIn(0, 100) / 100f)
+                        prefs.edit().putFloat("night_warmth_intensity", intensity).apply()
+                        mainHandler.post {
+                            onApplyNightWarmthInMainActivity?.invoke(intensity)
+                        }
+                        delay(120L)
+                    }
+                    RnaTriggerActionType.SET_WALLPAPER -> {
+                        val wpUri = action.targetPackage.ifBlank { PRESET_WALLPAPER_ASSET_URIS.first() }
+                        prefs.edit()
+                            .putString("wallpaper_uri", wpUri)
+                            .putString("selected_tv_wallpaper", wpUri)
+                            .putString("wallpaper_mode_type", "STATIC")
+                            .apply()
+                        mainHandler.post {
+                            onApplyWallpaperInMainActivity?.invoke(wpUri)
+                        }
+                        delay(150L)
+                    }
+                    RnaTriggerActionType.RUN_RAM_TRIM_AND_BLOCKLIST -> {
+                        TvResourceOptimizer.runStartupAppBlocker(appCtx)
+                        if (RnaAdbEngine.isConnected) {
+                            TvResourceOptimizer.killUnusedAppsViaAdb(
+                                context = appCtx,
+                                activeForegroundPackage = null,
+                                trimCaches = true,
+                                tryAutoConnect = false
+                            )
+                        }
+                        delay(150L)
                     }
                 }
             }
@@ -1253,11 +1311,15 @@ fun TvTriggersAndMacrosScreen(
 
     var showAddAppTriggerDialog by remember { mutableStateOf(false) }
     var showAddScheduleTriggerDialog by remember { mutableStateOf(false) }
+    var showAiRoutineBuilderDialog by remember { mutableStateOf(false) }
     var showAddActionDialog by remember { mutableStateOf(false) }
     var showPickAppForActionDialog by remember { mutableStateOf(false) }
     var showPickButtonForActionDialog by remember { mutableStateOf(false) }
     var showPickVolumeDialog by remember { mutableStateOf(false) }
     var editingVolumeActionId by remember { mutableStateOf<String?>(null) }
+    var showPickBlueLightDialog by remember { mutableStateOf(false) }
+    var editingBlueLightActionId by remember { mutableStateOf<String?>(null) }
+    var showPickWallpaperDialog by remember { mutableStateOf(false) }
     var showPickDelayDialog by remember { mutableStateOf(false) }
     var editingDelayActionId by remember { mutableStateOf<String?>(null) }
     var showPickTvSourceDialog by remember { mutableStateOf(false) }
@@ -1439,6 +1501,31 @@ fun TvTriggersAndMacrosScreen(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Schedule", color = Color(0xFF071A12), fontWeight = FontWeight.Black, fontSize = 13.sp)
                                 }
+                            }
+                        }
+
+                        // AI Routine Builder Button (Gemini 3.5 Flash-Lite)
+                        var aiBuilderFocused by remember { mutableStateOf(false) }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (aiBuilderFocused) Color.White else VioletSecondary,
+                            border = BorderStroke(if (aiBuilderFocused) 2.5.dp else 1.dp, Color.White),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .onFocusChanged { aiBuilderFocused = it.isFocused }
+                                .clickable { showAiRoutineBuilderDialog = true }
+                                .focusable()
+                                .testTag("btn_ai_routine_builder")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFF090D16), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("AI Routine Builder", color = Color(0xFF090D16), fontWeight = FontWeight.Black, fontSize = 13.sp)
                             }
                         }
 
@@ -2050,6 +2137,13 @@ fun TvTriggersAndMacrosScreen(
                                 editingVolumeActionId = null
                                 showPickVolumeDialog = true
                             }
+                            RnaTriggerActionType.SET_BLUE_LIGHT_FILTER -> {
+                                editingBlueLightActionId = null
+                                showPickBlueLightDialog = true
+                            }
+                            RnaTriggerActionType.SET_WALLPAPER -> {
+                                showPickWallpaperDialog = true
+                            }
                             RnaTriggerActionType.DELAY_MS -> {
                                 editingDelayActionId = null
                                 showPickDelayDialog = true
@@ -2215,6 +2309,70 @@ fun TvTriggersAndMacrosScreen(
                         editingTvSourceActionId = null
                         showPickTvSourceDialog = false
                     }
+                )
+            }
+
+            // ── MODAL I: Pick Blue Light Warmth % ──
+            if (showPickBlueLightDialog && selectedRule != null) {
+                val initialPct = selectedRule.actions.firstOrNull { it.id == editingBlueLightActionId }?.volumePercent ?: 50
+                PickTriggerVolumeDialog(
+                    initialPercent = initialPct,
+                    onConfirmPercent = { pct ->
+                        val editId = editingBlueLightActionId
+                        if (editId != null) {
+                            updateSelectedRule { r ->
+                                r.copy(actions = r.actions.map { a -> if (a.id == editId) a.copy(volumePercent = pct) else a })
+                            }
+                        } else {
+                            updateSelectedRule { r ->
+                                r.copy(
+                                    actions = r.actions + RnaTriggerActionItem(
+                                        type = RnaTriggerActionType.SET_BLUE_LIGHT_FILTER,
+                                        volumePercent = pct
+                                    )
+                                )
+                            }
+                        }
+                        editingBlueLightActionId = null
+                        showPickBlueLightDialog = false
+                    },
+                    onDismiss = {
+                        editingBlueLightActionId = null
+                        showPickBlueLightDialog = false
+                    }
+                )
+            }
+
+            // ── MODAL J: Pick Wallpaper Preset ──
+            if (showPickWallpaperDialog && selectedRule != null) {
+                PickTriggerWallpaperDialog(
+                    onSelectWallpaper = { uri, label ->
+                        updateSelectedRule { r ->
+                            r.copy(
+                                actions = r.actions + RnaTriggerActionItem(
+                                    type = RnaTriggerActionType.SET_WALLPAPER,
+                                    targetPackage = uri,
+                                    targetLabel = label
+                                )
+                            )
+                        }
+                        showPickWallpaperDialog = false
+                    },
+                    onDismiss = { showPickWallpaperDialog = false }
+                )
+            }
+
+            // ── MODAL K: AI Routine Builder (Gemini 3.5 Flash-Lite -> Visual Trigger & Actions Preview) ──
+            if (showAiRoutineBuilderDialog) {
+                AiRoutineBuilderDialog(
+                    allApps = allApps,
+                    onSaveGeneratedRule = { generated ->
+                        rules = RnaTriggersStore.upsertRule(prefs, generated)
+                        selectedRuleId = generated.id
+                        showAiRoutineBuilderDialog = false
+                        Toast.makeText(context, "Routine saved: ${generated.title}", Toast.LENGTH_SHORT).show()
+                    },
+                    onDismiss = { showAiRoutineBuilderDialog = false }
                 )
             }
         }
@@ -3162,3 +3320,378 @@ private fun PickTriggerTvSourceDialog(
         }
     }
 }
+
+@Composable
+private fun PickTriggerWallpaperDialog(
+    onSelectWallpaper: (uri: String, label: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val presets = remember {
+        listOf(
+            "Day Horizon" to PRESET_WALLPAPER_ASSET_URIS.getOrElse(0) { PRESET_WALLPAPER_ASSET_URIS.first() },
+            "Sunset Glow" to PRESET_WALLPAPER_ASSET_URIS.getOrElse(1) { PRESET_WALLPAPER_ASSET_URIS.first() },
+            "Evening Mist" to PRESET_WALLPAPER_ASSET_URIS.getOrElse(2) { PRESET_WALLPAPER_ASSET_URIS.first() },
+            "Night Sky" to PRESET_WALLPAPER_ASSET_URIS.getOrElse(3) { PRESET_WALLPAPER_ASSET_URIS.first() }
+        )
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF8121626)),
+            border = BorderStroke(1.5.dp, CyanPrimary),
+            modifier = Modifier.width(460.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Select Wallpaper Preset", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                presets.forEach { (label, uri) ->
+                    var focused by remember { mutableStateOf(false) }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (focused) Color.White else Color(0xFF1A2036),
+                        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) CyanPrimary else Color(0x28FFFFFF)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focused = it.isFocused }
+                            .clickable { onSelectWallpaper(uri, label) }
+                            .focusable()
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (focused) Color(0xFF090D16) else Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("Cancel", color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiRoutineBuilderDialog(
+    allApps: List<UnifiedLauncherApp>,
+    onSaveGeneratedRule: (RnaTriggerRule) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var promptText by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var draftRule by remember { mutableStateOf<RnaTriggerRule?>(null) }
+
+    val quickExamples = remember {
+        listOf(
+            "At 10:00 PM set Blue Light Filter to 60%, switch to Night wallpaper, and set volume to 20%",
+            "When YouTube opens set volume to 35%",
+            "At 7:00 AM trim RAM, switch to Day wallpaper, and open HDMI 1"
+        )
+    }
+
+    fun generateRoutineFromAi() {
+        val clean = promptText.trim()
+        if (clean.isBlank() || isGenerating) return
+        isGenerating = true
+        errorMsg = null
+        scope.launch {
+            val appsSummary = allApps.take(40).joinToString(", ") { "${it.title} (${it.packageName})" }
+            val wp0 = PRESET_WALLPAPER_ASSET_URIS.getOrElse(0) { "" }
+            val wp1 = PRESET_WALLPAPER_ASSET_URIS.getOrElse(1) { wp0 }
+            val wp2 = PRESET_WALLPAPER_ASSET_URIS.getOrElse(2) { wp0 }
+            val wp3 = PRESET_WALLPAPER_ASSET_URIS.getOrElse(3) { wp0 }
+
+            val sysInstruction = """
+                You convert user Android TV automation requests into ONE JSON object only (no markdown fences).
+                Schema:
+                {
+                  "title": "Short Routine Title",
+                  "triggerType": "SCHEDULED" | "APP_OPEN" | "SCREEN_ON" | "DEVICE_BOOT",
+                  "scheduleHour": 0-23,
+                  "scheduleMinute": 0-59,
+                  "targetPackage": "com.example.app or empty",
+                  "targetAppLabel": "App Name or empty",
+                  "actions": [
+                    {
+                      "type": "SET_BLUE_LIGHT_FILTER" | "SET_WALLPAPER" | "SET_VOLUME_PERCENT" | "OPEN_APP" | "OPEN_TV_INPUT_SOURCE" | "RUN_RAM_TRIM_AND_BLOCKLIST" | "LAUNCH_AMBIENT_MODE" | "RNA_HOME" | "RNA_BROWSER" | "DELAY_MS" | "PRESS_BUTTON",
+                      "volumePercent": 0-100,
+                      "targetPackage": "package or wallpaper URI or HDMI 1..4 / AV / TV / PREVIOUS",
+                      "targetLabel": "display name",
+                      "delayMs": 1000,
+                      "keyCode": 0
+                    }
+                  ]
+                }
+                Wallpapers: Day=$wp0, Sunset=$wp1, Evening=$wp2, Night=$wp3.
+                Installed Apps: $appsSummary
+            """.trimIndent()
+
+            val outcome = RnaFreeAiRouter.generateTextOrVision(
+                context = context,
+                prompt = clean,
+                systemInstruction = sysInstruction,
+                temperature = 0.15f,
+                source = "ai_routine_builder",
+                userDisplayPrompt = clean
+            )
+            isGenerating = false
+            val raw = outcome.text.trim()
+            if (raw.isBlank()) {
+                errorMsg = "AI could not generate a routine"
+                return@launch
+            }
+            val parsed = parseAiGeneratedRuleJson(raw, clean)
+            if (parsed == null) {
+                errorMsg = "Could not parse AI routine JSON"
+            } else {
+                draftRule = parsed
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF8101524)),
+            border = BorderStroke(1.5.dp, VioletSecondary),
+            modifier = Modifier
+                .width(680.dp)
+                .fillMaxSize(0.84f)
+                .testTag("ai_routine_builder_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = VioletSecondary, modifier = Modifier.size(22.dp))
+                        Text("AI Routine Builder", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                    }
+                    OutlinedButton(onClick = onDismiss) {
+                        Text("Close", color = Color.White)
+                    }
+                }
+
+                androidx.compose.material3.OutlinedTextField(
+                    value = promptText,
+                    onValueChange = { promptText = it },
+                    label = { Text("Describe routine", color = Color(0xFF94A3B8)) },
+                    maxLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_routine_prompt_input")
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(quickExamples) { idx, ex ->
+                        var exFocused by remember { mutableStateOf(false) }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (exFocused) Color.White else Color(0xFF1A2036),
+                            border = BorderStroke(1.dp, if (exFocused) CyanPrimary else Color(0x28FFFFFF)),
+                            modifier = Modifier
+                                .onFocusChanged { exFocused = it.isFocused }
+                                .clickable { promptText = ex }
+                                .focusable()
+                                .testTag("ai_routine_preset_$idx")
+                        ) {
+                            Text(
+                                text = ex,
+                                color = if (exFocused) Color(0xFF090D16) else Color(0xFFCBD5E1),
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .width(220.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = { generateRoutineFromAi() },
+                        enabled = !isGenerating && promptText.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = VioletSecondary, contentColor = Color(0xFF090D16)),
+                        modifier = Modifier.testTag("ai_routine_generate_btn")
+                    ) {
+                        Text(if (isGenerating) "Building..." else "Generate Visual Routine", fontWeight = FontWeight.Black)
+                    }
+                }
+
+                errorMsg?.let {
+                    Text(it, color = CoralAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // Visual Preview of Draft Routine
+                val preview = draftRule
+                if (preview != null) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFF171E32),
+                        border = BorderStroke(1.5.dp, CyanPrimary.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(preview.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                                Surface(shape = RoundedCornerShape(8.dp), color = CyanPrimary.copy(alpha = 0.2f)) {
+                                    val triggerBadge = when (preview.type) {
+                                        RnaTriggerType.SCHEDULED -> RnaTriggersStore.formatScheduleLabel(preview.scheduleHour, preview.scheduleMinute, preview.scheduleDaysMask)
+                                        RnaTriggerType.APP_OPEN -> "When ${preview.targetAppLabel.ifBlank { preview.targetPackage }} opens"
+                                        else -> preview.type.label
+                                    }
+                                    Text(
+                                        text = triggerBadge,
+                                        color = CyanPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                itemsIndexed(preview.actions) { idx, action ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF212942),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}. ${action.displayTitle()}",
+                                                color = Color.White,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = CoralAccent.copy(alpha = 0.2f),
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .clickable {
+                                                        draftRule = preview.copy(actions = preview.actions.filterIndexed { i, _ -> i != idx })
+                                                    }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Remove step",
+                                                    tint = CoralAccent,
+                                                    modifier = Modifier
+                                                        .padding(6.dp)
+                                                        .size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = { onSaveGeneratedRule(preview) },
+                                enabled = preview.actions.isNotEmpty(),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = Color(0xFF071A12)),
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .testTag("ai_routine_save_btn")
+                            ) {
+                                Text("Save Routine", fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+private fun parseAiGeneratedRuleJson(raw: String, fallbackTitle: String): RnaTriggerRule? {
+    val start = raw.indexOf('{')
+    val end = raw.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    val slice = raw.substring(start, end + 1)
+    return runCatching {
+        val obj = JSONObject(slice)
+        val type = RnaTriggerType.fromId(obj.optString("triggerType", "SCHEDULED"))
+        val title = obj.optString("title", fallbackTitle.take(36)).ifBlank { fallbackTitle.take(36) }
+        val hour = obj.optInt("scheduleHour", 22).coerceIn(0, 23)
+        val minute = obj.optInt("scheduleMinute", 0).coerceIn(0, 59)
+        val targetPkg = obj.optString("targetPackage", "").trim()
+        val targetLabel = obj.optString("targetAppLabel", "").trim()
+        val actionsArr = obj.optJSONArray("actions") ?: JSONArray()
+        val actions = mutableListOf<RnaTriggerActionItem>()
+        for (i in 0 until actionsArr.length()) {
+            val a = actionsArr.optJSONObject(i) ?: continue
+            val actType = RnaTriggerActionType.fromId(a.optString("type", "RNA_HOME"))
+            actions.add(
+                RnaTriggerActionItem(
+                    type = actType,
+                    targetPackage = a.optString("targetPackage", ""),
+                    targetLabel = a.optString("targetLabel", ""),
+                    keyCode = a.optInt("keyCode", 0),
+                    volumePercent = a.optInt("volumePercent", 35).coerceIn(0, 100),
+                    delayMs = a.optLong("delayMs", 1000L).coerceAtLeast(100L)
+                )
+            )
+        }
+        RnaTriggerRule(
+            id = "ai_rule_${UUID.randomUUID().toString().take(8)}",
+            type = type,
+            title = title,
+            targetPackage = targetPkg,
+            targetAppLabel = targetLabel,
+            enabled = true,
+            isBuiltIn = false,
+            actions = actions,
+            scheduleHour = hour,
+            scheduleMinute = minute,
+            scheduleDaysMask = 0b1111111
+        )
+    }.getOrNull()
+}
+

@@ -103,7 +103,8 @@ data class TvParentalControlsConfig(
     val bedtimeEndHour: Int = 7,
     val bedtimeEndMinute: Int = 0,
     val restrictControlPanelForKids: Boolean = true,
-    val restrictSettingsForKids: Boolean = true
+    val restrictSettingsForKids: Boolean = true,
+    val enforceAppLimitsOnAllProfiles: Boolean = false
 )
 
 object TvParentalControlsEngine {
@@ -175,7 +176,8 @@ object TvParentalControlsEngine {
                 bedtimeEndHour = obj.optInt("bedtimeEndHour", 7).coerceIn(0, 23),
                 bedtimeEndMinute = obj.optInt("bedtimeEndMinute", 0).coerceIn(0, 59),
                 restrictControlPanelForKids = obj.optBoolean("restrictControlPanelForKids", true),
-                restrictSettingsForKids = obj.optBoolean("restrictSettingsForKids", true)
+                restrictSettingsForKids = obj.optBoolean("restrictSettingsForKids", true),
+                enforceAppLimitsOnAllProfiles = obj.optBoolean("enforceAppLimitsOnAllProfiles", false)
             )
         }.getOrDefault(TvParentalControlsConfig())
     }
@@ -197,6 +199,7 @@ object TvParentalControlsEngine {
             put("bedtimeEndMinute", config.bedtimeEndMinute)
             put("restrictControlPanelForKids", config.restrictControlPanelForKids)
             put("restrictSettingsForKids", config.restrictSettingsForKids)
+            put("enforceAppLimitsOnAllProfiles", config.enforceAppLimitsOnAllProfiles)
         }
         prefs.edit().putString(KEY_PARENTAL_CONFIG_JSON, obj.toString()).apply()
     }
@@ -267,66 +270,76 @@ object TvParentalControlsEngine {
     }
 
     fun isPackagePinLockedForProfile(context: Context, profile: TvUserProfile, pkg: String): Boolean {
-        if (!profile.isChildProfile || profile.isParentProfile) return false
-        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
-        if (!hasAnyParentProfile(loadTvProfiles(prefs))) return false
         if (isTemporarilyUnlocked(pkg)) return false
         val config = loadConfig(context)
-        if (pkg in config.lockedPackages) return true
-        if (config.restrictSettingsForKids && pkg in SETTINGS_PACKAGES) return true
-        if (isInBedtimeWindow(config)) return true
-        val limitMins = config.appDailyLimitMinutes[pkg] ?: 0
-        if (limitMins > 0 && getAppDailyUsageMinutes(context, pkg) >= limitMins) return true
+        val isChild = profile.isChildProfile && !profile.isParentProfile
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        val hasParent = hasAnyParentProfile(loadTvProfiles(prefs))
+        if (isChild && hasParent) {
+            if (pkg in config.lockedPackages) return true
+            if (config.restrictSettingsForKids && pkg in SETTINGS_PACKAGES) return true
+            if (isInBedtimeWindow(config)) return true
+        }
+        if ((isChild && hasParent) || (config.enforceAppLimitsOnAllProfiles && !profile.isParentProfile)) {
+            val limitMins = config.appDailyLimitMinutes[pkg] ?: 0
+            if (limitMins > 0 && getAppDailyUsageMinutes(context, pkg) >= limitMins) return true
+        }
         return false
     }
 
     fun getAppDailyUsageMinutes(context: Context, packageName: String): Int {
-        if (!KeyRemapperBridge.hasUsageStatsPermission(context)) return 0
-        return runCatching {
-            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-                ?: return 0
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val start = cal.timeInMillis
-            val end = System.currentTimeMillis()
-            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
-            val totalMs = stats.orEmpty()
-                .filter { it.packageName == packageName }
-                .sumOf { it.totalTimeInForeground }
-            (totalMs / 60_000L).toInt()
-        }.getOrDefault(0)
+        return TvScreenTimeEngine.getTodayUsageMinutes(context, packageName)
+    }
+
+    fun setAppDailyLimitMinutes(context: Context, packageName: String, limitMinutes: Int) {
+        val current = loadConfig(context)
+        val updatedLimits = current.appDailyLimitMinutes.toMutableMap()
+        if (limitMinutes <= 0) {
+            updatedLimits.remove(packageName)
+        } else {
+            updatedLimits[packageName] = limitMinutes
+        }
+        saveConfig(
+            context,
+            current.copy(
+                appDailyLimitMinutes = updatedLimits,
+                enforceAppLimitsOnAllProfiles = if (limitMinutes > 0) true else current.enforceAppLimitsOnAllProfiles
+            )
+        )
     }
 
     /**
      * Called by RnaHomeInterceptorService whenever a foreground package changes or on periodic tick.
-     * Returns a short block reason if the foreground app must be blocked for the active Child profile.
+     * Returns a short block reason if the foreground app must be blocked for the active Child profile
+     * or an app with an active Screen Time daily limit.
      */
     fun evaluateForegroundBlock(context: Context, packageName: String): String? {
         if (packageName.isBlank() || packageName == context.packageName) return null
         if (packageName == "android" || packageName == "com.android.systemui") return null
-        if (!isActiveProfileChild(context)) return null
         val config = loadConfig(context)
+        val isChild = isActiveProfileChild(context)
+        val activeProfile = getActiveProfile(context)
 
-        if (config.restrictSettingsForKids && packageName in SETTINGS_PACKAGES) {
-            if (!isTemporarilyUnlocked(packageName)) {
-                return "Settings restricted for child profile"
+        if (isChild) {
+            if (config.restrictSettingsForKids && packageName in SETTINGS_PACKAGES) {
+                if (!isTemporarilyUnlocked(packageName)) {
+                    return "Settings restricted for child profile"
+                }
+            }
+            if (packageName in config.hiddenPackages && !isTemporarilyUnlocked(packageName)) {
+                return "App hidden by Parental Controls"
+            }
+            if (packageName in config.lockedPackages && !isTemporarilyUnlocked(packageName)) {
+                return "App locked by Parental Controls"
+            }
+            if (isInBedtimeWindow(config) && !isTemporarilyUnlocked(packageName)) {
+                return "Bedtime active (${formatHm(config.bedtimeStartHour, config.bedtimeStartMinute)} – ${formatHm(config.bedtimeEndHour, config.bedtimeEndMinute)})"
             }
         }
-        if (packageName in config.hiddenPackages && !isTemporarilyUnlocked(packageName)) {
-            return "App hidden by Parental Controls"
-        }
-        if (packageName in config.lockedPackages && !isTemporarilyUnlocked(packageName)) {
-            return "App locked by Parental Controls"
-        }
-        if (isInBedtimeWindow(config) && !isTemporarilyUnlocked(packageName)) {
-            return "Bedtime active (${formatHm(config.bedtimeStartHour, config.bedtimeStartMinute)} – ${formatHm(config.bedtimeEndHour, config.bedtimeEndMinute)})"
-        }
+
+        val shouldEnforceLimit = isChild || (config.enforceAppLimitsOnAllProfiles && activeProfile?.isParentProfile != true)
         val limitMins = config.appDailyLimitMinutes[packageName] ?: 0
-        if (limitMins > 0 && !isTemporarilyUnlocked(packageName)) {
+        if (shouldEnforceLimit && limitMins > 0 && !isTemporarilyUnlocked(packageName)) {
             val used = getAppDailyUsageMinutes(context, packageName)
             if (used >= limitMins) {
                 return "Daily limit reached (${limitMins}m)"

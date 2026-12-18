@@ -77,21 +77,25 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -368,24 +372,56 @@ internal fun UltraLiteBrowserTab(
         mutableStateOf(loadUltraBookmarks(controlPrefs, bookmarkNamespace))
     }
 
-    val startUrl = remember(initialUrl) {
-        initialUrl.trim().ifBlank { "https://www.google.com" }
+    val initialTabPair = remember(bookmarkNamespace) {
+        TvBrowserTabsManager.loadInitialTabs(context, bookmarkNamespace, initialUrl)
+    }
+    var browserTabs by remember(bookmarkNamespace) { mutableStateOf(initialTabPair.first) }
+    var activeTabId by remember(bookmarkNamespace) { mutableStateOf(initialTabPair.second) }
+    var reopenLastTabs by remember {
+        mutableStateOf(TvBrowserTabsManager.isReopenLastTabsEnabled(context))
+    }
+    var disableSafeRamKill by remember {
+        mutableStateOf(TvBrowserTabsManager.isSafeRamAutoKillDisabled(context))
+    }
+    var cookieAutoDismissEnabled by remember {
+        mutableStateOf(TvBrowserAdBlocker.isCookieAutoDismissEnabled(context))
+    }
+    var globalAdBlockEnabled by remember {
+        mutableStateOf(TvBrowserAdBlocker.isGlobalEnabled(context))
+    }
+
+    val startUrl = remember(bookmarkNamespace) {
+        browserTabs.firstOrNull { it.id == activeTabId }?.url
+            ?: initialUrl.trim().ifBlank { "https://www.google.com" }
     }
     var urlInput by remember(startUrl) { mutableStateOf(startUrl) }
     var activeUrl by remember(startUrl) { mutableStateOf(startUrl) }
-    var currentPageTitle by remember { mutableStateOf("RNA Browser") }
+    var currentPageTitle by remember {
+        mutableStateOf(
+            browserTabs.firstOrNull { it.id == activeTabId }?.title?.ifBlank { "RNA Browser" }
+                ?: "RNA Browser"
+        )
+    }
     var isLoading by remember { mutableStateOf(false) }
     var loadProgress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     // Feature states matching standard RNA Browser
-    var isPrivateMode by remember { mutableStateOf(false) }
+    var isPrivateMode by remember {
+        mutableStateOf(browserTabs.firstOrNull { it.id == activeTabId }?.isPrivate ?: false)
+    }
     var isDesktopUa by remember { mutableStateOf(true) }
     var textZoomPercent by remember { mutableIntStateOf(100) }
     var isMouseMode by remember { mutableStateOf(false) }
     var showUrlModal by remember { mutableStateOf(false) }
     var showBookmarksDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
+    var showTabsDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var adBlockSiteEnabled by remember(activeUrl, globalAdBlockEnabled) {
+        mutableStateOf(TvBrowserAdBlocker.isActiveForSite(context, activeUrl))
+    }
+    var blockedCount by remember { mutableIntStateOf(0) }
 
     // HTML5 Fullscreen custom video view
     var customVideoView by remember { mutableStateOf<View?>(null) }
@@ -396,6 +432,31 @@ internal fun UltraLiteBrowserTab(
     var cursorX by remember { mutableFloatStateOf(0.5f) }
     var cursorY by remember { mutableFloatStateOf(0.45f) }
     val webCanvasFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(activeUrl, currentPageTitle, isPrivateMode, activeTabId, reopenLastTabs) {
+        val updated = browserTabs.map { t ->
+            if (t.id == activeTabId) {
+                t.copy(
+                    url = activeUrl,
+                    title = currentPageTitle.ifBlank { TvBrowserAdBlocker.normalizeSiteHost(activeUrl).ifBlank { "Tab" } },
+                    isPrivate = isPrivateMode
+                )
+            } else {
+                t
+            }
+        }
+        browserTabs = updated
+        TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, updated, activeTabId)
+    }
+
+    LaunchedEffect(initialUrl) {
+        val clean = initialUrl.trim()
+        if (clean.isNotBlank() && clean != activeUrl && !clean.equals("https://www.google.com", true)) {
+            urlInput = clean
+            activeUrl = clean
+            webViewRef?.loadUrl(clean)
+        }
+    }
 
     val isCurrentBookmarked = remember(bookmarks, activeUrl) {
         bookmarks.any { it.url.equals(activeUrl, ignoreCase = true) }
@@ -459,6 +520,8 @@ internal fun UltraLiteBrowserTab(
             showUrlModal -> showUrlModal = false
             showBookmarksDialog -> showBookmarksDialog = false
             showHistoryDialog -> showHistoryDialog = false
+            showTabsDialog -> showTabsDialog = false
+            showSettingsDialog -> showSettingsDialog = false
             isMouseMode -> {
                 isMouseMode = false
                 firstToolbarFocusRequester.safeRequestFocus()
@@ -719,6 +782,57 @@ internal fun UltraLiteBrowserTab(
                         testTag = "ultra_browser_zoom_in"
                     )
 
+                    // Per-site Ad & Cookie Shield
+                    UltraFlatIconBtn(
+                        icon = Icons.Default.Shield,
+                        contentDescription = "Ad & Cookie Shield",
+                        accent = EmeraldSuccess,
+                        active = adBlockSiteEnabled,
+                        onClick = {
+                            val next = TvBrowserAdBlocker.toggleForCurrentSite(context, activeUrl)
+                            adBlockSiteEnabled = next
+                            val host = TvBrowserAdBlocker.normalizeSiteHost(activeUrl).ifBlank { "site" }
+                            Toast.makeText(
+                                context,
+                                if (next) "Ad Shield ON ($host • $blockedCount blocked)" else "Ad Shield OFF ($host)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        testTag = "ultra_browser_adblock"
+                    )
+
+                    // Multi-Tab Switcher
+                    UltraFlatPillBtn(
+                        label = "Tabs ${browserTabs.size}",
+                        accent = CyanPrimary,
+                        onClick = { showTabsDialog = true },
+                        testTag = "ultra_browser_tabs"
+                    )
+
+                    // Pin to Floating Corner Mini-WebView (PiP)
+                    UltraFlatIconBtn(
+                        icon = Icons.Default.PictureInPictureAlt,
+                        contentDescription = "Pin Mini-WebView",
+                        accent = CyanPrimary,
+                        onClick = {
+                            RnaFloatingWebPipController.showFloatingPip(
+                                context = context,
+                                url = webViewRef?.url?.takeIf { it.isNotBlank() && !it.startsWith("about:") } ?: activeUrl,
+                                title = webViewRef?.title?.takeIf { it.isNotBlank() } ?: currentPageTitle,
+                                isPrivate = isPrivateMode
+                            )
+                        },
+                        testTag = "ultra_browser_pip"
+                    )
+
+                    UltraFlatIconBtn(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Browser Settings",
+                        accent = CyanPrimary,
+                        onClick = { showSettingsDialog = true },
+                        testTag = "ultra_browser_settings"
+                    )
+
                     UltraFlatIconBtn(
                         icon = Icons.Default.Fullscreen,
                         contentDescription = "Fullscreen",
@@ -859,11 +973,31 @@ internal fun UltraLiteBrowserTab(
                                 }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): android.webkit.WebResourceResponse? {
+                                    val reqUrl = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+                                    if (TvBrowserAdBlocker.isActiveForSite(ctx, activeUrl) &&
+                                        TvBrowserAdBlocker.isAdOrTrackerUrl(reqUrl)
+                                    ) {
+                                        blockedCount++
+                                        return TvBrowserAdBlocker.emptyBlockedResponse()
+                                    }
+                                    return super.shouldInterceptRequest(view, request)
+                                }
+
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView?,
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val u = request?.url?.toString().orEmpty()
+                                    if (TvBrowserAdBlocker.isActiveForSite(ctx, activeUrl) &&
+                                        TvBrowserAdBlocker.isAdOrTrackerUrl(u)
+                                    ) {
+                                        blockedCount++
+                                        return true
+                                    }
                                     if (u.startsWith("http://") || u.startsWith("https://")) {
                                         return false
                                     }
@@ -882,6 +1016,7 @@ internal fun UltraLiteBrowserTab(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     isLoading = false
                                     loadProgress = 100
+                                    TvBrowserAdBlocker.injectCookieAndNagAutoDismissIfEnabled(ctx, view, url ?: activeUrl)
                                     if (!url.isNullOrBlank()) {
                                         urlInput = url
                                         activeUrl = url
@@ -1326,6 +1461,166 @@ internal fun UltraLiteBrowserTab(
             },
             onDismiss = { showHistoryDialog = false }
         )
+    }
+
+    // Multi-Tab Switcher
+    if (showTabsDialog) {
+        TvBrowserTabsSwitcherDialog(
+            tabs = browserTabs,
+            activeTabId = activeTabId,
+            reopenLastTabs = reopenLastTabs,
+            onToggleReopenLastTabs = { enabled ->
+                reopenLastTabs = enabled
+                TvBrowserTabsManager.setReopenLastTabsEnabled(context, enabled)
+                TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, browserTabs, activeTabId)
+            },
+            onSelectTab = { targetId ->
+                val target = browserTabs.firstOrNull { it.id == targetId }
+                if (target != null) {
+                    activeTabId = target.id
+                    urlInput = target.url
+                    activeUrl = target.url
+                    currentPageTitle = target.title
+                    isPrivateMode = target.isPrivate
+                    TvBrowserHistoryStore.applyPrivateModeToWebView(webViewRef, target.isPrivate)
+                    webViewRef?.loadUrl(target.url)
+                }
+                showTabsDialog = false
+            },
+            onNewTab = {
+                if (browserTabs.size < TvBrowserTabsManager.MAX_TABS) {
+                    val created = TvBrowserTabState(
+                        url = "https://www.google.com",
+                        title = "New Tab",
+                        isPrivate = isPrivateMode
+                    )
+                    val updated = browserTabs + created
+                    browserTabs = updated
+                    activeTabId = created.id
+                    urlInput = created.url
+                    activeUrl = created.url
+                    currentPageTitle = created.title
+                    TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, updated, created.id)
+                    webViewRef?.loadUrl(created.url)
+                }
+                showTabsDialog = false
+            },
+            onCloseTab = { closeId ->
+                if (browserTabs.size > 1) {
+                    val remaining = browserTabs.filterNot { it.id == closeId }
+                    browserTabs = remaining
+                    if (activeTabId == closeId) {
+                        val fallback = remaining.last()
+                        activeTabId = fallback.id
+                        urlInput = fallback.url
+                        activeUrl = fallback.url
+                        currentPageTitle = fallback.title
+                        isPrivateMode = fallback.isPrivate
+                        TvBrowserHistoryStore.applyPrivateModeToWebView(webViewRef, fallback.isPrivate)
+                        webViewRef?.loadUrl(fallback.url)
+                    }
+                    TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, remaining, activeTabId)
+                }
+            },
+            onDismiss = { showTabsDialog = false }
+        )
+    }
+
+    // Ultra Browser Settings Modal
+    if (showSettingsDialog) {
+        Dialog(
+            onDismissRequest = { showSettingsDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xD905070D)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(UltraPanel)
+                        .border(1.5.dp, CyanPrimary, RoundedCornerShape(18.dp))
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        UltraTextLabel(
+                            text = "Browser Settings",
+                            color = UltraText,
+                            fontSize = 18f,
+                            fontWeight = FontWeight.Bold,
+                            useDisplay = true
+                        )
+                        UltraFlatIconBtn(
+                            icon = Icons.Default.Close,
+                            contentDescription = "Close",
+                            onClick = { showSettingsDialog = false },
+                            testTag = "ultra_browser_settings_close"
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        UltraFlatPillBtn(
+                            label = if (globalAdBlockEnabled) "Global Ad Blocker: ON" else "Global Ad Blocker: OFF",
+                            accent = if (globalAdBlockEnabled) EmeraldSuccess else UltraBorder,
+                            selected = globalAdBlockEnabled,
+                            onClick = {
+                                globalAdBlockEnabled = !globalAdBlockEnabled
+                                TvBrowserAdBlocker.setGlobalEnabled(context, globalAdBlockEnabled)
+                                adBlockSiteEnabled = TvBrowserAdBlocker.isActiveForSite(context, activeUrl)
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "ultra_settings_adblock"
+                        )
+                        UltraFlatPillBtn(
+                            label = if (cookieAutoDismissEnabled) "Cookie Auto-Dismiss: ON" else "Cookie Auto-Dismiss: OFF",
+                            accent = if (cookieAutoDismissEnabled) CyanPrimary else UltraBorder,
+                            selected = cookieAutoDismissEnabled,
+                            onClick = {
+                                cookieAutoDismissEnabled = !cookieAutoDismissEnabled
+                                TvBrowserAdBlocker.setCookieAutoDismissEnabled(context, cookieAutoDismissEnabled)
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "ultra_settings_cookies"
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        UltraFlatPillBtn(
+                            label = if (reopenLastTabs) "Reopen Last Tabs: ON" else "Reopen Last Tabs: OFF",
+                            accent = if (reopenLastTabs) CyanPrimary else UltraBorder,
+                            selected = reopenLastTabs,
+                            onClick = {
+                                reopenLastTabs = !reopenLastTabs
+                                TvBrowserTabsManager.setReopenLastTabsEnabled(context, reopenLastTabs)
+                                TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, browserTabs, activeTabId)
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "ultra_settings_reopen_tabs"
+                        )
+                        UltraFlatPillBtn(
+                            label = if (disableSafeRamKill) "Disable RAM Auto-Kill (Dangerous): ON" else "Safe RAM Auto-Kill: ON",
+                            accent = if (disableSafeRamKill) CoralAccent else EmeraldSuccess,
+                            selected = disableSafeRamKill,
+                            onClick = {
+                                disableSafeRamKill = !disableSafeRamKill
+                                TvBrowserTabsManager.setSafeRamAutoKillDisabled(context, disableSafeRamKill)
+                            },
+                            modifier = Modifier.weight(1f),
+                            testTag = "ultra_settings_ram_kill"
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1986,9 +2281,16 @@ internal fun UltraLiteFileExplorerScreen(
     var currentDir by remember { mutableStateOf(defaultDir) }
     var fileList by remember { mutableStateOf<List<File>>(emptyList()) }
     var activeVideoFile by remember { mutableStateOf<File?>(null) }
+    var activeVideoStreamUrl by remember { mutableStateOf<String?>(null) }
+    var activeVideoStreamTitle by remember { mutableStateOf<String?>(null) }
+    var activeVideoIdentityKey by remember { mutableStateOf<String?>(null) }
     var activeAudioFile by remember { mutableStateOf<File?>(null) }
     var activeImageFile by remember { mutableStateOf<File?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var isNetworkSharesMode by remember { mutableStateOf(false) }
+    var activeNetworkShare by remember { mutableStateOf<SavedNetworkShare?>(null) }
+    var networkShareSubPath by remember { mutableStateOf("") }
+    val networkFirstItemFocusRequester = remember { FocusRequester() }
 
     val quickFolders = remember {
         listOf(
@@ -2009,6 +2311,44 @@ internal fun UltraLiteFileExplorerScreen(
                     ?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase(Locale.US) }))
                     ?: emptyList()
             }.getOrDefault(emptyList())
+        }
+    }
+
+    LaunchedEffect(initialPath) {
+        val rawInit = initialPath
+        if (!rawInit.isNullOrBlank()) {
+            if (rawInit.startsWith(SavedNetworkShare.SHARE_VIDEO_KEY_PREFIX)) {
+                val payload = rawInit.removePrefix(SavedNetworkShare.SHARE_VIDEO_KEY_PREFIX)
+                val shareId = payload.substringBefore('|')
+                val relPath = payload.substringAfter('|', "")
+                val share = RnaNetworkShareEngine.findShareById(context, shareId)
+                if (share != null && relPath.isNotBlank()) {
+                    val fileName = relPath.substringAfterLast('/')
+                    val entry = RemoteShareEntry(
+                        name = fileName,
+                        relativePath = relPath,
+                        isDirectory = false,
+                        sizeBytes = 0L,
+                        mimeType = RnaNetworkShareEngine.guessMimeType(fileName)
+                    )
+                    isNetworkSharesMode = true
+                    activeNetworkShare = share
+                    networkShareSubPath = relPath.substringBeforeLast('/', "").takeIf { relPath.contains('/') } ?: ""
+                    activeVideoStreamUrl = RnaNetworkShareEngine.StreamProxy.registerStream(share, entry)
+                    activeVideoStreamTitle = fileName
+                    activeVideoIdentityKey = rawInit
+                }
+            } else {
+                val f = File(rawInit)
+                if (f.exists() && f.isFile) {
+                    f.parentFile?.let { currentDir = it }
+                    when (f.extension.lowercase(Locale.US)) {
+                        "mp4", "mkv", "mov", "webm", "avi", "m4v", "ts" -> activeVideoFile = f
+                        "mp3", "wav", "flac", "aac", "ogg", "m4a" -> activeAudioFile = f
+                        "jpg", "jpeg", "png", "webp", "bmp", "gif" -> activeImageFile = f
+                    }
+                }
+            }
         }
     }
 
@@ -2044,9 +2384,25 @@ internal fun UltraLiteFileExplorerScreen(
 
     BackHandler {
         when {
-            activeVideoFile != null -> activeVideoFile = null
+            activeVideoFile != null || activeVideoStreamUrl != null -> {
+                activeVideoFile = null
+                activeVideoStreamUrl = null
+                activeVideoStreamTitle = null
+                activeVideoIdentityKey = null
+            }
             activeAudioFile != null -> activeAudioFile = null
             activeImageFile != null -> activeImageFile = null
+            isNetworkSharesMode && networkShareSubPath.isNotBlank() -> {
+                val clean = networkShareSubPath.trim('/')
+                networkShareSubPath = if (clean.contains('/')) clean.substringBeforeLast('/') else ""
+            }
+            isNetworkSharesMode && activeNetworkShare != null -> {
+                activeNetworkShare = null
+                networkShareSubPath = ""
+            }
+            isNetworkSharesMode -> {
+                isNetworkSharesMode = false
+            }
             currentDir.absolutePath != storageRoot.absolutePath && currentDir.parentFile != null -> {
                 currentDir = currentDir.parentFile!!
             }
@@ -2090,8 +2446,9 @@ internal fun UltraLiteFileExplorerScreen(
                     UltraFlatPillBtn(
                         label = label,
                         icon = icon,
-                        selected = currentDir.absolutePath == dir.absolutePath,
+                        selected = !isNetworkSharesMode && currentDir.absolutePath == dir.absolutePath,
                         onClick = {
+                            isNetworkSharesMode = false
                             if (dir.exists()) currentDir = dir
                             else Toast.makeText(context, "$label folder unavailable", Toast.LENGTH_SHORT).show()
                         },
@@ -2099,6 +2456,15 @@ internal fun UltraLiteFileExplorerScreen(
                         testTag = "ultra_files_nav_${label.lowercase()}"
                     )
                 }
+
+                UltraFlatPillBtn(
+                    label = "Network Shares",
+                    icon = Icons.Default.Lan,
+                    selected = isNetworkSharesMode,
+                    onClick = { isNetworkSharesMode = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "ultra_files_nav_network"
+                )
             }
 
             // Right File Browser Stage
@@ -2109,6 +2475,46 @@ internal fun UltraLiteFileExplorerScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (isNetworkSharesMode) {
+                    NetworkShareBrowserStage(
+                        activeShare = activeNetworkShare,
+                        currentSubPath = networkShareSubPath,
+                        isUltraMode = true,
+                        firstItemFocusRequester = networkFirstItemFocusRequester,
+                        onSelectShare = { share ->
+                            activeNetworkShare = share
+                            networkShareSubPath = ""
+                        },
+                        onNavigateSubPath = { sub -> networkShareSubPath = sub },
+                        onStreamRemoteVideo = { url, title, idKey ->
+                            activeVideoStreamUrl = url
+                            activeVideoStreamTitle = title
+                            activeVideoIdentityKey = idKey
+                        },
+                        onOpenDownloadedAudio = { f -> activeAudioFile = f },
+                        onOpenDownloadedImage = { f -> activeImageFile = f },
+                        onRequestApkInstall = { apk ->
+                            val canInstall = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                context.packageManager.canRequestPackageInstalls()
+                            } else true
+                            if (canInstall) {
+                                launchPackageInstallerForApk(context, apk)
+                            } else {
+                                Toast.makeText(context, "Enable Install Unknown Apps for RNA. TV", Toast.LENGTH_LONG).show()
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        },
+                        onCloseSharesRoot = {
+                            activeNetworkShare = null
+                            networkShareSubPath = ""
+                        }
+                    )
+                } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2261,11 +2667,23 @@ internal fun UltraLiteFileExplorerScreen(
                         }
                     }
                 }
+                }
             }
         }
 
-        activeVideoFile?.let { vf ->
-            BuiltInVideoPlayerOverlay(file = vf, onClose = { activeVideoFile = null })
+        if (activeVideoFile != null || !activeVideoStreamUrl.isNullOrBlank()) {
+            BuiltInVideoPlayerOverlay(
+                file = activeVideoFile,
+                streamUrl = activeVideoStreamUrl,
+                streamTitle = activeVideoStreamTitle,
+                playbackIdentityKey = activeVideoIdentityKey,
+                onClose = {
+                    activeVideoFile = null
+                    activeVideoStreamUrl = null
+                    activeVideoStreamTitle = null
+                    activeVideoIdentityKey = null
+                }
+            )
         }
         activeAudioFile?.let { af ->
             UltraLiteAudioPlayerOverlay(file = af, onClose = { activeAudioFile = null })

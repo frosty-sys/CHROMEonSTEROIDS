@@ -27,44 +27,188 @@ object TvWatchNextHelper {
 
     private const val PREFS_WATCH_NEXT = "rna_tv_real_watch_next_prefs"
     private const val KEY_WATCH_NEXT_JSON = "watch_next_entries_json"
+    private const val KEY_CONTINUE_WATCHING_ENABLED = "continue_watching_shelf_enabled_v1"
+    private const val KEY_FILE_VIDEO_POSITIONS_JSON = "file_explorer_video_positions_v1"
+    private const val KEY_DISMISSED_IDS_JSON = "dismissed_watch_next_ids_v1"
+
+    private val MEDIA_BOOKMARK_HOSTS = listOf(
+        "youtube.com", "youtu.be", "twitch.tv", "vimeo.com", "plex.tv",
+        "jellyfin", "emby", "pluto.tv", "tubitv.com", "crunchyroll.com",
+        "netflix.com", "disneyplus.com", "max.com", "primevideo.com", "hulu.com",
+        "dailymotion.com", "rumble.com"
+    )
 
     private val WATCH_NEXT_URI: Uri = Uri.parse("content://android.media.tv/watch_next_program")
     private val PREVIEW_PROGRAM_URI: Uri = Uri.parse("content://android.media.tv/preview_program")
 
+    fun isContinueWatchingEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CONTINUE_WATCHING_ENABLED, true)
+    }
+
+    fun setContinueWatchingEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_CONTINUE_WATCHING_ENABLED, enabled).apply()
+    }
+
+    fun saveVideoPlaybackPosition(
+        context: Context,
+        videoKey: String,
+        title: String,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        if (videoKey.isBlank() || durationMs <= 0L) return
+        val prefs = context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+        val obj = runCatching { JSONObject(prefs.getString(KEY_FILE_VIDEO_POSITIONS_JSON, "{}") ?: "{}") }
+            .getOrDefault(JSONObject())
+        if (positionMs < 5_000L || positionMs >= (durationMs - 15_000L)) {
+            obj.remove(videoKey)
+        } else {
+            obj.put(
+                videoKey,
+                JSONObject().apply {
+                    put("title", title)
+                    put("positionMs", positionMs)
+                    put("durationMs", durationMs)
+                    put("updatedMs", System.currentTimeMillis())
+                }
+            )
+        }
+        prefs.edit().putString(KEY_FILE_VIDEO_POSITIONS_JSON, obj.toString()).apply()
+    }
+
+    fun getVideoPlaybackPositionMs(context: Context, videoKey: String): Long {
+        if (videoKey.isBlank()) return 0L
+        val prefs = context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+        val obj = runCatching { JSONObject(prefs.getString(KEY_FILE_VIDEO_POSITIONS_JSON, "{}") ?: "{}") }
+            .getOrNull() ?: return 0L
+        return obj.optJSONObject(videoKey)?.optLong("positionMs", 0L) ?: 0L
+    }
+
+    private fun loadSavedFileVideosAsWatchNext(context: Context): List<RealWatchNextProgram> {
+        val prefs = context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+        val obj = runCatching { JSONObject(prefs.getString(KEY_FILE_VIDEO_POSITIONS_JSON, "{}") ?: "{}") }
+            .getOrNull() ?: return emptyList()
+        val list = mutableListOf<RealWatchNextProgram>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val entry = obj.optJSONObject(key) ?: continue
+            val pos = entry.optLong("positionMs", 0L)
+            val dur = entry.optLong("durationMs", 0L)
+            if (dur <= 0L || pos <= 0L) continue
+            val title = entry.optString("title", key.substringAfterLast('/'))
+            val remMin = ((dur - pos) / 60_000L).coerceAtLeast(1L)
+            list.add(
+                RealWatchNextProgram(
+                    id = "file_vid_${key.hashCode()}",
+                    title = title,
+                    subtitle = if (key.startsWith("RNA_SHARE_VID:")) "Network Stream" else "Local Video",
+                    sourceApp = if (key.startsWith("RNA_SHARE_VID:")) "Network Shares" else "File Explorer",
+                    posterArtUri = "",
+                    targetUrlOrIntent = "RNA_FILE_VIDEO:$key",
+                    packageName = null,
+                    progressFraction = (pos.toFloat() / dur.toFloat()).coerceIn(0.05f, 0.96f),
+                    progressLabel = "${remMin}m left",
+                    lastEngagementTimeMillis = entry.optLong("updatedMs", System.currentTimeMillis()),
+                    isFromSystemProvider = false
+                )
+            )
+        }
+        return list
+    }
+
+    private fun loadDismissedIds(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_DISMISSED_IDS_JSON, "[]") ?: "[]"
+        val set = mutableSetOf<String>()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i)
+                if (id.isNotBlank()) set.add(id)
+            }
+        }
+        return set
+    }
+
+    private fun markIdDismissed(context: Context, id: String) {
+        val prefs = context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+        val current = loadDismissedIds(context).toMutableList()
+        if (!current.contains(id)) current.add(0, id)
+        val arr = JSONArray()
+        current.take(60).forEach { arr.put(it) }
+        prefs.edit().putString(KEY_DISMISSED_IDS_JSON, arr.toString()).apply()
+    }
+
+    private fun loadBrowserMediaBookmarksAsWatchNext(context: Context): List<RealWatchNextProgram> {
+        val browserPrefs = context.getSharedPreferences("rna_tv_browser_prefs", Context.MODE_PRIVATE)
+        val allEntries = browserPrefs.all
+        val list = mutableListOf<RealWatchNextProgram>()
+        val seenUrls = mutableSetOf<String>()
+        allEntries.forEach { (key, value) ->
+            if (!key.startsWith("bookmarks_")) return@forEach
+            val raw = value as? String ?: return@forEach
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val title = obj.optString("title", "").trim()
+                    val url = obj.optString("url", "").trim()
+                    if (title.isBlank() || url.isBlank()) continue
+                    val lowerUrl = url.lowercase()
+                    val isMediaUrl = MEDIA_BOOKMARK_HOSTS.any { lowerUrl.contains(it) } ||
+                        lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".m3u8") ||
+                        lowerUrl.endsWith(".mkv") || lowerUrl.contains("watch?v=") ||
+                        lowerUrl.contains("/video")
+                    if (!isMediaUrl) continue
+                    if (!seenUrls.add(lowerUrl)) continue
+                    val id = "bmk_${lowerUrl.hashCode()}"
+                    list.add(
+                        RealWatchNextProgram(
+                            id = id,
+                            title = title,
+                            subtitle = Uri.parse(url).host?.removePrefix("www.") ?: "Web Stream",
+                            sourceApp = "Browser",
+                            posterArtUri = "",
+                            targetUrlOrIntent = url,
+                            packageName = null,
+                            progressFraction = 0.0f,
+                            progressLabel = "Bookmark",
+                            lastEngagementTimeMillis = 1_000L,
+                            isFromSystemProvider = false
+                        )
+                    )
+                }
+            }
+        }
+        return list.take(6)
+    }
+
     /**
-     * Queries the real Android TV `content://android.media.tv/watch_next_program` and
-     * `content://android.media.tv/preview_program` ContentProviders, and merges with
-     * real playback & launch history recorded on this device.
+     * Queries Android TV Watch Next, local File Explorer saved video positions,
+     * browser media bookmarks, and closed PiP/recorded streams.
      */
     suspend fun loadRealPlayNextPrograms(context: Context): List<RealWatchNextProgram> =
         withContext(Dispatchers.IO) {
+            val dismissed = loadDismissedIds(context)
             val combined = mutableListOf<RealWatchNextProgram>()
 
-            // 1. Query Android TV System Watch Next ContentProvider
+            combined.addAll(loadRecordedPlayNext(context))
+            combined.addAll(loadSavedFileVideosAsWatchNext(context))
             combined.addAll(querySystemTvProvider(context, WATCH_NEXT_URI, isWatchNext = true))
 
-            // 2. Query Android TV System Preview Programs ContentProvider (if Watch Next has < 6 items)
             if (combined.size < 6) {
                 combined.addAll(querySystemTvProvider(context, PREVIEW_PROGRAM_URI, isWatchNext = false))
             }
 
-            // 3. Load real recorded user sessions & queued Play Next items from local storage
-            val localRecorded = loadRecordedPlayNext(context)
-            combined.addAll(localRecorded)
+            combined.addAll(loadBrowserMediaBookmarksAsWatchNext(context))
 
-            // Deduplicate by title + sourceApp and sort by most recent engagement
-            val deduplicated = combined
+            combined
+                .filterNot { it.id in dismissed }
                 .distinctBy { "${it.title.lowercase()}_${it.sourceApp.lowercase()}" }
                 .sortedByDescending { it.lastEngagementTimeMillis }
-
-            if (deduplicated.isNotEmpty()) {
-                deduplicated
-            } else {
-                // Seed initial real interactive Watch Next entries if the TV provider & history are empty on first boot
-                val initialSeeds = getInitialWatchNextSeeds()
-                saveRecordedPlayNextList(context, initialSeeds)
-                initialSeeds
-            }
         }
 
     private fun querySystemTvProvider(
@@ -241,6 +385,31 @@ object TvWatchNextHelper {
     suspend fun removePlayNextItem(context: Context, id: String) = withContext(Dispatchers.IO) {
         val current = loadRecordedPlayNext(context).filterNot { it.id == id }
         saveRecordedPlayNextList(context, current)
+
+        if (id.startsWith("bmk_") || id.startsWith("sys_")) {
+            markIdDismissed(context, id)
+        }
+
+        if (id.startsWith("file_vid_")) {
+            val prefs = context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
+            val obj = runCatching { JSONObject(prefs.getString(KEY_FILE_VIDEO_POSITIONS_JSON, "{}") ?: "{}") }
+                .getOrNull()
+            if (obj != null) {
+                val targetHash = id.removePrefix("file_vid_")
+                val keysToRemove = mutableListOf<String>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k.hashCode().toString() == targetHash) {
+                        keysToRemove.add(k)
+                    }
+                }
+                if (keysToRemove.isNotEmpty()) {
+                    keysToRemove.forEach { obj.remove(it) }
+                    prefs.edit().putString(KEY_FILE_VIDEO_POSITIONS_JSON, obj.toString()).apply()
+                }
+            }
+        }
 
         if (id.startsWith("sys_wn_")) {
             val rawId = id.removePrefix("sys_wn_")

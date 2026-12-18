@@ -602,6 +602,11 @@ private fun LiteTopIconBtn(
 internal fun UltraLiteHomeTab(
     showRecentAppsRow: Boolean,
     singleRowHomeApps: Boolean,
+    showContinueWatchingShelf: Boolean = true,
+    continueWatchingPrograms: List<com.frostysys.util.RealWatchNextProgram> = emptyList(),
+    nowPlayingState: TvNowPlayingState = TvNowPlayingState(),
+    selectedTvInputSource: String = "HDMI 1",
+    smartRecommendations: TvSmartRecommendationsResult? = null,
     showYoutubeSearchBar: Boolean,
     youtubeSearchQuery: String,
     onYoutubeSearchQueryChange: (String) -> Unit,
@@ -624,10 +629,20 @@ internal fun UltraLiteHomeTab(
     onLongPressRecentApp: (UnifiedLauncherApp) -> Unit,
     onLongPressApp: (UnifiedLauncherApp) -> Unit,
     onAddExistingAppsClick: () -> Unit,
-    onCreateRnaAppClick: () -> Unit
+    onCreateRnaAppClick: () -> Unit,
+    onResumeWatchNext: (com.frostysys.util.RealWatchNextProgram) -> Unit = {},
+    onDismissWatchNext: (com.frostysys.util.RealWatchNextProgram) -> Unit = {},
+    onQuickSwitchHdmi: (String) -> Unit = {},
+    onOpenHdmiSwitcher: () -> Unit = {},
+    onHideContinueWatchingShelf: () -> Unit = {},
+    onApplyRecommendedWallpaper: (String) -> Unit = {}
 ) {
     val recentVisible = showRecentAppsRow && recentApps.isNotEmpty()
+    val smartVisible = smartRecommendations != null &&
+        (smartRecommendations.suggestedApps.isNotEmpty() || smartRecommendations.suggestedWallpaperUri.isNotBlank())
+    val firstContinueFocus = remember { FocusRequester() }
     val firstRecentFocus = remember { FocusRequester() }
+    val firstSmartFocus = remember { FocusRequester() }
     val firstFavFocus = remember { FocusRequester() }
     val homeListState = rememberLazyListState()
     val singleRowState = rememberLazyListState()
@@ -665,14 +680,48 @@ internal fun UltraLiteHomeTab(
                     firstContentFocusRequester = firstContentFocusRequester,
                     submitBtnFocusRequester = youtubeSearchSubmitBtnFocusRequester,
                     upFocusRequester = topBarFocusRequester,
-                    downFocusRequester = if (recentVisible) firstRecentFocus else firstFavFocus
+                    downFocusRequester = when {
+                        showContinueWatchingShelf -> firstContinueFocus
+                        recentVisible -> firstRecentFocus
+                        smartVisible -> firstSmartFocus
+                        else -> firstFavFocus
+                    }
+                )
+            }
+        }
+
+        if (showContinueWatchingShelf) {
+            item(key = "lite_continue_watching") {
+                TvContinueWatchingShelf(
+                    programs = continueWatchingPrograms,
+                    nowPlayingState = nowPlayingState,
+                    selectedTvInputSource = selectedTvInputSource,
+                    isUltraMode = true,
+                    firstShelfItemFocusRequester = firstContinueFocus,
+                    attachFirstContentFocus = !showYoutubeSearchBar,
+                    firstContentFocusRequester = firstContentFocusRequester,
+                    upFocusRequester = if (showYoutubeSearchBar) youtubeSearchFocusRequester else topBarFocusRequester,
+                    downFocusRequester = when {
+                        recentVisible -> firstRecentFocus
+                        smartVisible -> firstSmartFocus
+                        else -> firstFavFocus
+                    },
+                    onResumeProgram = onResumeWatchNext,
+                    onDismissProgram = onDismissWatchNext,
+                    onQuickSwitchHdmi = onQuickSwitchHdmi,
+                    onOpenHdmiSwitcherDialog = onOpenHdmiSwitcher,
+                    onHideShelf = onHideContinueWatchingShelf
                 )
             }
         }
 
         if (recentVisible) {
             item(key = "lite_recent") {
-                val upFromRecent = if (showYoutubeSearchBar) youtubeSearchFocusRequester else topBarFocusRequester
+                val upFromRecent = when {
+                    showContinueWatchingShelf -> firstContinueFocus
+                    showYoutubeSearchBar -> youtubeSearchFocusRequester
+                    else -> topBarFocusRequester
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -713,7 +762,7 @@ internal fun UltraLiteHomeTab(
                             val mod = Modifier
                                 .then(
                                     if (index == 0) {
-                                        if (!showYoutubeSearchBar) {
+                                        if (!showYoutubeSearchBar && !showContinueWatchingShelf) {
                                             Modifier
                                                 .focusRequester(firstContentFocusRequester)
                                                 .focusRequester(firstRecentFocus)
@@ -728,7 +777,9 @@ internal fun UltraLiteHomeTab(
                                     if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                                         when (ev.nativeKeyEvent.keyCode) {
                                             KeyEvent.KEYCODE_DPAD_UP -> runCatching { upFromRecent.requestFocus() }.isSuccess
-                                            KeyEvent.KEYCODE_DPAD_DOWN -> runCatching { firstFavFocus.requestFocus() }.isSuccess
+                                            KeyEvent.KEYCODE_DPAD_DOWN -> runCatching {
+                                                (if (smartVisible) firstSmartFocus else firstFavFocus).requestFocus()
+                                            }.isSuccess
                                             else -> false
                                         }
                                     } else false
@@ -745,6 +796,29 @@ internal fun UltraLiteHomeTab(
             }
         }
 
+        if (smartVisible && smartRecommendations != null) {
+            item(key = "lite_smart_recommendations") {
+                val upFromSmart = when {
+                    recentVisible -> firstRecentFocus
+                    showContinueWatchingShelf -> firstContinueFocus
+                    showYoutubeSearchBar -> youtubeSearchFocusRequester
+                    else -> topBarFocusRequester
+                }
+                val attachSmartFirst = !showYoutubeSearchBar && !showContinueWatchingShelf && !recentVisible
+                TvSmartRecommendationsStrip(
+                    recommendations = smartRecommendations,
+                    isUltraMode = true,
+                    firstSmartFocusRequester = firstSmartFocus,
+                    attachFirstContentFocus = attachSmartFirst,
+                    firstContentFocusRequester = firstContentFocusRequester,
+                    upFocusRequester = upFromSmart,
+                    downFocusRequester = firstFavFocus,
+                    onLaunchApp = onLaunchApp,
+                    onApplyWallpaper = onApplyRecommendedWallpaper
+                )
+            }
+        }
+
         item(key = "lite_favorites") {
             Text(
                 text = "Favorites",
@@ -756,7 +830,9 @@ internal fun UltraLiteHomeTab(
             Spacer(modifier = Modifier.height(10.dp))
 
             val upFromTopFav = when {
+                smartVisible -> firstSmartFocus
                 recentVisible -> firstRecentFocus
+                showContinueWatchingShelf -> firstContinueFocus
                 showYoutubeSearchBar -> youtubeSearchFocusRequester
                 else -> topBarFocusRequester
             }
@@ -779,7 +855,7 @@ internal fun UltraLiteHomeTab(
                         val mod = Modifier
                             .then(
                                 if (index == 0) {
-                                    if (!recentVisible && !showYoutubeSearchBar) {
+                                    if (!recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf) {
                                         Modifier
                                             .focusRequester(firstContentFocusRequester)
                                             .focusRequester(firstFavFocus)
@@ -812,7 +888,7 @@ internal fun UltraLiteHomeTab(
                     }
 
                     item(key = "lite_add_apps") {
-                        val attachFirst = favoriteApps.isEmpty() && !recentVisible && !showYoutubeSearchBar
+                        val attachFirst = favoriteApps.isEmpty() && !recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf
                         UltraLiteActionTile(
                             title = "Add Apps",
                             icon = Icons.Default.Add,
@@ -875,7 +951,7 @@ internal fun UltraLiteHomeTab(
                         val mod = Modifier
                             .then(
                                 if (index == 0) {
-                                    if (!recentVisible && !showYoutubeSearchBar) {
+                                    if (!recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf) {
                                         Modifier
                                             .focusRequester(firstContentFocusRequester)
                                             .focusRequester(firstFavFocus)
@@ -910,7 +986,7 @@ internal fun UltraLiteHomeTab(
                     }
 
                     item(key = "lite_add_apps") {
-                        val attachFirst = favoriteApps.isEmpty() && !recentVisible && !showYoutubeSearchBar
+                        val attachFirst = favoriteApps.isEmpty() && !recentVisible && !smartVisible && !showYoutubeSearchBar && !showContinueWatchingShelf
                         val isTopRow = (favoriteApps.size % 2 == 0)
                         UltraLiteActionTile(
                             title = "Add Apps",
@@ -1810,6 +1886,11 @@ internal fun UltraLiteControlPanelDialog(
     onLaunchAmbientMode: () -> Unit,
     showScreenTimeAsApp: Boolean = false,
     onToggleScreenTimeAsApp: (Boolean) -> Unit = {},
+    showContinueWatchingShelf: Boolean = true,
+    onToggleContinueWatchingShelf: (Boolean) -> Unit = {},
+    showSmartRecommendations: Boolean = false,
+    onToggleSmartRecommendations: (Boolean) -> Unit = {},
+    onOpenStartupBlocker: () -> Unit = {},
     showNowPlayingWidget: Boolean = false,
     onToggleNowPlayingWidget: (Boolean) -> Unit = {},
     homeWidgetsEnabled: Boolean = false,
@@ -2249,11 +2330,31 @@ internal fun UltraLiteControlPanelDialog(
                                 }
                             }
                             item {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    LiteToggleTile(
+                                        title = "Continue Watching",
+                                        icon = Icons.Default.PlayCircleOutline,
+                                        checked = showContinueWatchingShelf,
+                                        accent = CyanPrimary,
+                                        onToggle = onToggleContinueWatchingShelf,
+                                        modifier = Modifier.weight(1f).testTag("toggle_continue_watching_shelf")
+                                    )
+                                    LiteToggleTile(
+                                        title = "Smart Time Picks",
+                                        icon = Icons.Default.AutoAwesome,
+                                        checked = showSmartRecommendations,
+                                        accent = VioletSecondary,
+                                        onToggle = onToggleSmartRecommendations,
+                                        modifier = Modifier.weight(1f).testTag("toggle_smart_recommendations")
+                                    )
+                                }
+                            }
+                            item {
                                 LiteToggleTile(
-                                    title = "Screen Time in Apps",
-                                    icon = Icons.Default.HourglassTop,
+                                    title = "Add Screen Time as App",
+                                    icon = Icons.Default.BarChart,
                                     checked = showScreenTimeAsApp,
-                                    accent = AmberAccent,
+                                    accent = EmeraldSuccess,
                                     onToggle = onToggleScreenTimeAsApp,
                                     modifier = Modifier.fillMaxWidth().testTag("toggle_screen_time_app")
                                 )
@@ -2752,6 +2853,7 @@ internal fun UltraLiteControlPanelDialog(
                         ) {
                             item { LiteFnCard("ADB Tools", Icons.Default.Terminal, EmeraldSuccess, onOpenAdbTools, Modifier.testTag("btn_open_adb_tools_from_hub")) }
                             item { LiteFnCard("Screen Time", Icons.Default.BarChart, CyanPrimary, onOpenScreenTime, Modifier.testTag("btn_open_screen_time_from_hub")) }
+                            item { LiteFnCard("Startup & RAM Trim", Icons.Default.Memory, AmberAccent, onOpenStartupBlocker, Modifier.testTag("btn_open_startup_blocker_from_hub")) }
                             item { LiteFnCard("Display & DPI", Icons.Default.AspectRatio, VioletSecondary, onOpenCustomDisplay, Modifier.testTag("btn_open_custom_display_from_hub")) }
                             item { LiteFnCard("Backup & Restore", Icons.Default.Backup, EmeraldSuccess, onOpenBackupRestore, Modifier.testTag("btn_open_backup_restore_from_hub")) }
                             item { LiteFnCard("Photo Slideshow", Icons.Default.PhotoLibrary, AmberAccent, onOpenSlideshowManager, Modifier.testTag("btn_open_slideshow_from_hub")) }

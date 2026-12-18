@@ -354,6 +354,7 @@ class WebContainerActivity : ComponentActivity() {
     private var isConvertingDirectSite by mutableStateOf(false)
 
     private fun killWebContainerForLowMemory(reason: String) {
+        if (com.frostysys.ui.tv.TvBrowserTabsManager.isSafeRamAutoKillDisabled(this)) return
         if (outOfMemoryMessage != null) return
         outOfMemoryMessage = reason
         val wv = webView
@@ -373,6 +374,7 @@ class WebContainerActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (com.frostysys.ui.tv.TvBrowserTabsManager.isSafeRamAutoKillDisabled(this)) return
         if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
         ) {
@@ -385,6 +387,7 @@ class WebContainerActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onLowMemory() {
         super.onLowMemory()
+        if (com.frostysys.ui.tv.TvBrowserTabsManager.isSafeRamAutoKillDisabled(this)) return
         runOnUiThread {
             killWebContainerForLowMemory("Device ran out of memory — webpage closed safely to keep RNA. TV running.")
         }
@@ -773,6 +776,20 @@ class WebContainerActivity : ComponentActivity() {
                                             }
 
                                             webViewClient = object : WebViewClient() {
+                                                override fun shouldInterceptRequest(
+                                                    view: WebView?,
+                                                    request: WebResourceRequest?
+                                                ): android.webkit.WebResourceResponse? {
+                                                    val reqUrl = request?.url?.toString()
+                                                        ?: return super.shouldInterceptRequest(view, request)
+                                                    if (com.frostysys.ui.tv.TvBrowserAdBlocker.isActiveForSite(ctx, currentUrlState) &&
+                                                        com.frostysys.ui.tv.TvBrowserAdBlocker.isAdOrTrackerUrl(reqUrl)
+                                                    ) {
+                                                        return com.frostysys.ui.tv.TvBrowserAdBlocker.emptyBlockedResponse()
+                                                    }
+                                                    return super.shouldInterceptRequest(view, request)
+                                                }
+
                                                 override fun onRenderProcessGone(
                                                     view: WebView?,
                                                     detail: RenderProcessGoneDetail?
@@ -796,6 +813,7 @@ class WebContainerActivity : ComponentActivity() {
                                                         view?.loadUrl(JS_FAST_BROWSER_OPTIMIZER)
                                                     }
                                                     view?.evaluateJavascript(com.frostysys.ui.tv.RnaControllerNetworkBridge.buildXboxGamepadSpoofJs(), null)
+                                                    com.frostysys.ui.tv.TvBrowserAdBlocker.injectCookieAndNagAutoDismissIfEnabled(ctx, view, url ?: currentUrlState)
                                                     if (isForcedDark) {
                                                         view?.loadUrl(CSS_FORCE_DARK)
                                                     }
