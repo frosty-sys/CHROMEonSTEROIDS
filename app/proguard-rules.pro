@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# smbj references desktop Java GSS/Kerberos classes not present on Android
+-dontwarn org.ietf.jgss.**
+-dontwarn javax.security.auth.login.**
