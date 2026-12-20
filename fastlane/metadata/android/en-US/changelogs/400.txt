@@ -1,5 +1,6 @@
 RNA. TV 4.0 (versionCode 400)
 
+- Added QR-scannable Local Web Companion served directly from TV with 1:1 HTML/CSS/JS Remote, Xbox/PPSSPP/PSP Gamepads, Tools & TV ADB Bridge Workspace, and direct APK Install tab.
 - Added Unified Continue Watching & Live HDMI Input Switcher shelf above Home apps with custom port names and icons.
 - Added built-in Browser Ad/Tracker/Cookie Blocker, 6-tab Multi-Tab Manager with session restore, and floating PiP Mini-WebView.
 - Added SMB & WebDAV Network Shares in File Explorer with local HTTP Range video streaming and Continue Watching resume.

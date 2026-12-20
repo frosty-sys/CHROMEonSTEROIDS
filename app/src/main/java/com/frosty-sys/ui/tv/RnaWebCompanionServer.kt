@@ -1,0 +1,1239 @@
+package com.frostysys.ui.tv
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.frostysys.BuildConfig
+import com.frostysys.MainActivity
+import com.frostysys.R
+import com.frostysys.RnaHomeInterceptorService
+import com.frostysys.RnaScreenRecorderManager
+import com.frostysys.ui.theme.AppFontManager
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.EOFException
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * Embedded HTTP/1.1 + RFC 6455 WebSocket Server (Port 49215) hosting the pure HTML/CSS/JS
+ * RNA Web Companion so any phone/tablet on the same Wi-Fi/Hotspot can scan the TV QR code
+ * and immediately use the full TV Remote, Xbox/PSP Gamepad, Tools/ADB Workspace, & APK Install.
+ */
+object RnaWebCompanionServer {
+
+    private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    private const val BUNDLED_V4_RELEASE_NOTES = """
+# 🚀🎉 RNA. TV — v4.0 "The Connected Living Room"
+
+> **Welcome to RNA. TV v4.0 — our biggest milestone release yet! ✨ Scan a QR code to control your entire TV straight from any phone browser, resume anything from a unified Continue Watching & HDMI shelf, browse ad-free with Multi-Tabs & floating PiP, stream over SMB/WebDAV, and automate your TV with AI Triggers.**
+
+---
+
+### 🌐📲 QR-Scannable Local Web Companion
+- **Instant QR Pairing**: Open **Devices & Controllers → RNA Controller** on TV to scan a crisp QR code (with full-screen zoom and P1/P2 slot switching) — zero app install needed.
+- **1:1 Mobile Parity (Pure HTML/CSS/JS)**: Styled identically to the native mobile companion with Dark/Light themes and live TV font loading.
+- **Real-Time Remote & Gamepads**: Circular D-Pad, **Touchpad Air-Mouse**, **Clip Beam**, live volume, pinned TV Apps, and landscape **Xbox / PPSSPP / PSP** decks over WebSocket.
+- **Tools, TV Bridge ADB & Install Tab**: Send files, install APKs, take screenshots, record MP4 screen video, manage apps, use the Markdown ADB AI Agent & Shell (with scroll arrows), and download `RNA-v4.0.apk` straight from TV.
+
+### 📺🍿 Unified Continue Watching & HDMI Input Shelf
+- **Continue Watching Above Apps**: Dismissible Home row combining paused Media Sessions, local File Explorer & **SMB/WebDAV** videos with saved timestamps, and closed **Floating PiP** streams.
+- **One-Click HDMI & Input Switcher**: Jump to HDMI/AV/Tuner sources with **custom port names and icons** in both **Standard** and **Ultra Performance** modes.
+
+### 🛡️🌍 RNA. Browser: Adblock, Multi-Tabs & Floating PiP
+- **Ad, Tracker & Cookie-Banner Blocker**: Intercepts ad/tracker domains and dismisses cookie popups & *"Open in App"* overlays globally or per site (works in Ultra Mode too).
+- **6-Tab Manager & Session Restore**: Switch between up to 6 tabs with optional **"Reopen last tabs"** on launch plus a toggleable Safe-RAM auto-kill setting *(labeled dangerous for low-RAM TVs)*.
+- **Floating PiP Mini-WebView**: Pin live scores, streams, or video into a corner overlay while using the rest of RNA. TV. Hit Back to save it to Continue Watching.
+
+### 💾🌐 SMB2/SMB3 & WebDAV Network Shares
+- **Built-In NAS Streaming**: Mount SMB2/SMB3 & WebDAV shares in **File Explorer** (Standard & Ultra Modes) with saved credentials and a local HTTP Range proxy supporting seeking, MKV subtitles, and resume tracking.
+
+### 🤖✨ AI Visual Triggers & Smart Time-of-Day Picks
+- **Plain-English AI Trigger Builder**: Describe routines in natural language using **Gemini 3.5 Flash Lite** inside **Triggers & Macros**.
+- **Smart Time-of-Day Strip**: Optional Home picks matching morning, afternoon, evening, or late-night viewing.
+
+### ⏱️🧹 Persistent Screen Time, Startup Blocker & Auto-RAM Trim
+- **Screen Time & Limits**: Usage history now survives reboots with direct per-app daily limits.
+- **Startup App Blocker & Scheduled Auto-RAM Trim**: Keep low-RAM Android TVs fast from the Control Panel.
+
+### 📱⚡ Phone Companion Cross-Device Upgrades
+- **Touchpad Air-Mouse**, **Clipboard Sync & Link Beam**, **Phone Mic Voice Dictation**, and **Bi-Directional Find My TV / Find My Phone** pings.
+
+---
+
+### 🛠️ Fixes & Upgrade Notes
+- **R8 Shrinking Fixed**: Clean minified GitHub & F-Droid builds with ProGuard rules for `smbj`, `mbassy`, BouncyCastle, and WebView bridges.
+- **Safe Direct Update**: Install directly over your existing RNA. TV app — all chats, remotes, shares, triggers, profiles, bookmarks, and layouts are preserved.
+"""
+
+    @Volatile
+    private var started = false
+    private var serverSocket: ServerSocket? = null
+    private val acceptExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "rna-web-accept").apply { isDaemon = true }
+    }
+    private val clientPool = Executors.newCachedThreadPool { r ->
+        Thread(r, "rna-web-client").apply { isDaemon = true }
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var cachedLogoPng: ByteArray? = null
+
+    fun ensureStarted(context: Context) {
+        if (started) return
+        val appCtx = context.applicationContext
+        synchronized(this) {
+            if (started) return
+            started = true
+            acceptExecutor.execute {
+                try {
+                    val server = ServerSocket().apply {
+                        reuseAddress = true
+                        bind(InetSocketAddress(RnaControllerNetworkBridge.WEB_COMPANION_PORT))
+                    }
+                    serverSocket = server
+                    while (started && !server.isClosed) {
+                        val socket = server.accept()
+                        clientPool.execute { handleHttpClient(appCtx, socket) }
+                    }
+                } catch (_: Exception) {
+                    started = false
+                }
+            }
+        }
+    }
+
+    private data class HttpRequest(
+        val method: String,
+        val path: String,
+        val query: Map<String, String>,
+        val headers: Map<String, String>,
+        val contentLength: Long
+    )
+
+    private fun handleHttpClient(context: Context, socket: Socket) {
+        try {
+            socket.tcpNoDelay = true
+            socket.soTimeout = 180_000
+            val input = BufferedInputStream(socket.getInputStream(), 32 * 1024)
+            val output = socket.getOutputStream()
+
+            val req = parseHttpHeader(input) ?: return
+            val upgradeHeader = req.headers["upgrade"].orEmpty()
+            if (req.path == "/ws" && upgradeHeader.equals("websocket", ignoreCase = true)) {
+                handleWebSocketSession(socket, input, output, req.headers)
+                return
+            }
+
+            if (req.method == "OPTIONS") {
+                writeEmptyResponse(output, 204, "No Content")
+                return
+            }
+
+            when {
+                req.method == "GET" && (req.path == "/" || req.path == "/index.html") -> {
+                    serveAsset(context, output, "web_companion/index.html", "text/html; charset=utf-8")
+                }
+                req.method == "GET" && req.path == "/styles.css" -> {
+                    serveAsset(context, output, "web_companion/styles.css", "text/css; charset=utf-8")
+                }
+                req.method == "GET" && req.path == "/app.js" -> {
+                    serveAsset(context, output, "web_companion/app.js", "application/javascript; charset=utf-8")
+                }
+                req.method == "GET" && req.path == "/logo.png" -> {
+                    val png = getOrRenderLogoPng(context)
+                    if (png != null) {
+                        writeBytesResponse(output, 200, "image/png", png, cacheControl = "public, max-age=86400")
+                    } else {
+                        writeEmptyResponse(output, 404, "Not Found")
+                    }
+                }
+                req.method == "GET" && req.path.startsWith("/fonts/") && req.path.endsWith(".ttf") -> {
+                    val fontId = req.path.removePrefix("/fonts/").removeSuffix(".ttf")
+                    serveFontTtf(context, output, fontId)
+                }
+                req.method == "GET" && req.path == "/api/bootstrap" -> {
+                    handleBootstrap(context, output)
+                }
+                req.method == "POST" && req.path == "/api/pair" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    val pin = body.optString("pin")
+                    val deviceId = body.optString("deviceId")
+                    val deviceName = body.optString("deviceName", "Web Remote").ifBlank { "Web Remote" }.take(24)
+                    val mode = RnaPhoneControllerMode.fromId(body.optString("mode"))
+                    val assignedSlot = RnaControllerNetworkBridge.validatePinAndAssignSlot(
+                        pin = pin,
+                        deviceId = deviceId,
+                        deviceName = deviceName,
+                        ipAddress = senderIp,
+                        mode = mode
+                    )
+                    val resp = if (assignedSlot != null) {
+                        RnaControllerNetworkBridge.saveTrustedController(deviceId, deviceName)
+                        RnaControllerNetworkBridge.buildSuccessHandshakeJson(assignedSlot)
+                    } else if (RnaControllerNetworkBridge.connectedControllers.value.size >= RnaControllerNetworkBridge.MAX_CONTROLLERS) {
+                        JSONObject().put("status", "FULL")
+                    } else {
+                        JSONObject().put("status", "INVALID_PIN")
+                    }
+                    writeJsonResponse(output, 200, resp)
+                }
+                req.method == "POST" && req.path == "/api/reconnect" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    val deviceId = body.optString("deviceId")
+                    val deviceName = body.optString("deviceName", "Web Remote").ifBlank { "Web Remote" }.take(24)
+                    val mode = RnaPhoneControllerMode.fromId(body.optString("mode"))
+                    val resp = if (RnaControllerNetworkBridge.isTrustedController(deviceId)) {
+                        val slot = RnaControllerNetworkBridge.assignOrReuseSlotForTrustedDevice(
+                            deviceId = deviceId,
+                            deviceName = deviceName,
+                            ipAddress = senderIp,
+                            mode = mode
+                        )
+                        if (slot != null) {
+                            RnaControllerNetworkBridge.buildSuccessHandshakeJson(slot)
+                        } else {
+                            JSONObject().put("status", "FULL")
+                        }
+                    } else {
+                        JSONObject().put("status", "UNPAIRED")
+                    }
+                    writeJsonResponse(output, 200, resp)
+                }
+                req.method == "POST" && req.path == "/api/controller/info" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val deviceId = body.optString("deviceId")
+                    val deviceName = body.optString("deviceName", "Web Remote")
+                    val mode = RnaPhoneControllerMode.fromId(body.optString("mode"))
+                    RnaControllerNetworkBridge.updateControllerNameAndMode(deviceId, deviceName, mode)
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                }
+                req.method == "POST" && req.path == "/api/disconnect" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    RnaControllerNetworkBridge.disconnectController(body.optString("deviceId"))
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                }
+                req.method == "GET" && req.path == "/api/apps" -> {
+                    val arr = JSONArray()
+                    RnaControllerNetworkBridge.exportedTvAppsCache.forEach { app ->
+                        arr.put(JSONObject().apply {
+                            put("packageName", app.packageName)
+                            put("title", app.title)
+                            put("iconBase64", app.iconBase64)
+                            put("isRnaWebApp", app.isRnaWebApp)
+                        })
+                    }
+                    writeJsonResponse(output, 200, JSONObject().put("apps", arr))
+                }
+                req.method == "POST" && req.path == "/api/remote" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    val deviceId = body.optString("deviceId")
+                    val cmd = body.optString("cmd")
+                    val arg = body.optString("arg")
+                    RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, cmd)
+                    RnaControllerNetworkBridge.executeRemoteCommandOnTv(cmd, arg)
+                    writeJsonResponse(
+                        output,
+                        200,
+                        JSONObject().put("status", "OK")
+                            .put("volumePercent", RnaControllerNetworkBridge.getTvCurrentVolumePercent())
+                    )
+                }
+                req.method == "POST" && req.path == "/api/text" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    val deviceId = body.optString("deviceId")
+                    val text = body.optString("text")
+                    if (text.isNotBlank()) {
+                        RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, "Text Input")
+                        RnaControllerNetworkBridge.injectRemoteTextIfTextBoxOpen(text)
+                    }
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                }
+                req.method == "POST" && req.path == "/api/beam" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    handleBeam(context, output, senderIp, body)
+                }
+                req.method == "POST" && req.path == "/api/find-tv" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    RnaControllerNetworkBridge.touchControllerActivity(body.optString("deviceId"), senderIp, "Find My TV Ping")
+                    RnaControllerNetworkBridge.playFindMyTvAlertOnTv(context)
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                }
+                req.method == "GET" && req.path == "/api/poll" -> {
+                    val now = System.currentTimeMillis()
+                    val ageMs = if (RnaControllerNetworkBridge.pendingFindPhoneTriggeredAtMs > 0L) {
+                        (now - RnaControllerNetworkBridge.pendingFindPhoneTriggeredAtMs).coerceAtLeast(0L)
+                    } else Long.MAX_VALUE
+                    writeJsonResponse(output, 200, JSONObject().apply {
+                        put("status", "OK")
+                        put("volumePercent", RnaControllerNetworkBridge.getTvCurrentVolumePercent())
+                        put("findPhonePingId", if (ageMs <= 25_000L) RnaControllerNetworkBridge.pendingFindPhonePingId else "")
+                        put("findPhoneAgeMs", ageMs)
+                    })
+                }
+                req.method == "POST" && req.path == "/api/gemini-key" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    val deviceId = body.optString("deviceId")
+                    val apiKey = body.optString("apiKey").trim()
+                    val modelId = body.optString("modelId").trim()
+                    RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, "Submit Gemini API Key")
+                    RnaFreeAiRouter.saveUserGeminiApiKey(
+                        context = context,
+                        apiKey = apiKey,
+                        autoActivate = apiKey.isNotBlank()
+                    )
+                    if (modelId.isNotBlank()) {
+                        RnaFreeAiRouter.setSelectedGeminiModel(context, modelId)
+                    }
+                    mainHandler.post {
+                        val msg = if (apiKey.isNotBlank()) {
+                            "Google AI API Key received & activated!"
+                        } else {
+                            "Cleared custom API Key — Free AI active."
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                }
+                req.method == "POST" && req.path == "/api/tv-settings" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    if (body.has("perfMode")) {
+                        val nextPerf = body.optBoolean("perfMode")
+                        mainHandler.post { TvPerformanceMode.setPerformanceMode(context, nextPerf) }
+                    }
+                    if (body.has("fontId")) {
+                        val fontId = body.optString("fontId")
+                        mainHandler.post { AppFontManager.selectFont(context, fontId) }
+                    }
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                }
+                req.method == "GET" && req.path == "/api/bridge/status" -> {
+                    writeJsonResponse(output, 200, buildBridgeStatusJson(context))
+                }
+                req.method == "POST" && req.path == "/api/bridge/connect" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val manualPort = body.optInt("port", 0).takeIf { it in 1..65535 }
+                    val res = runBlocking { RnaAdbEngine.autoConnectLocalTv(context, manualPort) }
+                    val statusJson = buildBridgeStatusJson(context).apply {
+                        put("connectSuccess", res.success)
+                        put("connectError", res.error)
+                    }
+                    writeJsonResponse(output, 200, statusJson)
+                }
+                req.method == "POST" && req.path == "/api/bridge/disconnect" -> {
+                    RnaAdbEngine.disconnect()
+                    writeJsonResponse(output, 200, buildBridgeStatusJson(context))
+                }
+                req.method == "GET" && req.path == "/api/bridge/apps" -> {
+                    writeJsonResponse(output, 200, buildBridgeAppsJson(context))
+                }
+                req.method == "POST" && req.path == "/api/bridge/app-action" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    handleBridgeAppAction(context, output, body)
+                }
+                req.method == "POST" && req.path == "/api/bridge/shell" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val cmd = body.optString("command").trim()
+                    if (!RnaAdbEngine.isMobileBridgeAllowed(context)) {
+                        writeJsonResponse(output, 200, JSONObject().apply {
+                            put("status", "ERROR")
+                            put("error", "TV ADB Bridge is disabled in RNA ADB → Advanced on TV.")
+                        })
+                    } else if (!RnaAdbEngine.isConnected) {
+                        writeJsonResponse(output, 200, JSONObject().apply {
+                            put("status", "ERROR")
+                            put("needsAdb", true)
+                            put("error", "RNA ADB on TV is not connected yet. Connect ADB on the 4th tab.")
+                        })
+                    } else {
+                        val res = runBlocking { RnaAdbEngine.executeShell(cmd, timeoutMs = 25_000L) }
+                        writeJsonResponse(output, 200, JSONObject().apply {
+                            put("status", if (res.success) "OK" else "ERROR")
+                            put("output", res.output)
+                            put("error", res.error)
+                        })
+                    }
+                }
+                req.method == "POST" && req.path == "/api/bridge/agent" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    handleBridgeAgent(context, output, body)
+                }
+                req.method == "POST" && req.path == "/api/bridge/push-file" -> {
+                    handleBridgePushFile(context, req, input, output)
+                }
+                req.method == "POST" && req.path == "/api/bridge/screenshot" -> {
+                    val png = runBlocking {
+                        RnaScreenRecorderManager.captureUniversalScreenshotPng(
+                            context = context,
+                            allowProjectionFallback = true
+                        )
+                    }
+                    if (png != null && png.isNotEmpty()) {
+                        writeBytesResponse(
+                            output,
+                            200,
+                            "image/png",
+                            png,
+                            extraHeaders = mapOf("Content-Disposition" to "inline; filename=\"RNA_TV_${System.currentTimeMillis()}.png\"")
+                        )
+                    } else {
+                        writeJsonResponse(
+                            output,
+                            500,
+                            JSONObject().put("error", "Could not capture TV screenshot. Approve screen capture prompt on TV if shown.")
+                        )
+                    }
+                }
+                req.method == "POST" && req.path == "/api/bridge/record/start" -> {
+                    val started = runBlocking {
+                        RnaScreenRecorderManager.startRecordingAndAwaitStart(
+                            context = context,
+                            showTimerBadge = true
+                        )
+                    }
+                    if (started) {
+                        writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
+                    } else {
+                        writeJsonResponse(output, 200, JSONObject().apply {
+                            put("status", "ERROR")
+                            put("error", "Approve the screen capture permission prompt on TV to start recording.")
+                        })
+                    }
+                }
+                req.method == "POST" && req.path == "/api/bridge/record/stop" -> {
+                    val tmpMp4 = runBlocking { RnaScreenRecorderManager.stopRecordingAndAwaitFile(context) }
+                    if (tmpMp4 == null || !tmpMp4.exists() || tmpMp4.length() <= 0L) {
+                        writeJsonResponse(
+                            output,
+                            500,
+                            JSONObject().put("error", "Recording file was empty or unavailable.")
+                        )
+                    } else {
+                        val fileName = "RNA_TV_Record_${System.currentTimeMillis()}.mp4"
+                        streamFileResponse(
+                            output = output,
+                            file = tmpMp4,
+                            contentType = "video/mp4",
+                            downloadName = fileName
+                        )
+                        runCatching { tmpMp4.delete() }
+                    }
+                }
+                req.method == "GET" && req.path == "/api/install/info" -> {
+                    val refresh = req.query["refresh"] == "1"
+                    handleInstallInfo(context, output, refresh)
+                }
+                req.method == "GET" && req.path == "/api/install/rna.apk" -> {
+                    val apkFile = runCatching { File(context.applicationInfo.sourceDir) }.getOrNull()
+                    if (apkFile != null && apkFile.exists() && apkFile.canRead()) {
+                        streamFileResponse(
+                            output = output,
+                            file = apkFile,
+                            contentType = "application/vnd.android.package-archive",
+                            downloadName = "RNA-v${BuildConfig.VERSION_NAME}.apk"
+                        )
+                    } else {
+                        writeEmptyResponse(output, 404, "APK Not Accessible")
+                    }
+                }
+                else -> writeEmptyResponse(output, 404, "Not Found")
+            }
+        } catch (_: Exception) {
+        } finally {
+            runCatching { socket.close() }
+        }
+    }
+
+    private fun handleBootstrap(context: Context, output: OutputStream) {
+        val fontsArr = JSONArray()
+        AppFontManager.allFonts.forEach { f ->
+            fontsArr.put(JSONObject().put("id", f.id).put("name", f.displayName))
+        }
+        val modelsArr = JSONArray()
+        RnaFreeAiRouter.AVAILABLE_GEMINI_MODELS.forEach { m ->
+            modelsArr.put(JSONObject().put("id", m.id).put("name", m.displayName).put("badge", m.badge))
+        }
+        val startersArr = JSONArray()
+        RnaAdbAiAssistant.agentStarterPrompts.forEach { startersArr.put(it) }
+        val presetsArr = JSONArray()
+        RnaAdbAiAssistant.quickPresets.take(6).forEach { p ->
+            presetsArr.put(JSONObject().put("title", p.title).put("command", p.command))
+        }
+        val appsArr = JSONArray()
+        RnaControllerNetworkBridge.exportedTvAppsCache.forEach { app ->
+            appsArr.put(JSONObject().apply {
+                put("packageName", app.packageName)
+                put("title", app.title)
+                put("iconBase64", app.iconBase64)
+                put("isRnaWebApp", app.isRnaWebApp)
+            })
+        }
+
+        val resp = JSONObject().apply {
+            put("versionName", BuildConfig.VERSION_NAME)
+            put("versionCode", BuildConfig.VERSION_CODE)
+            put("isFdroid", BuildConfig.IS_FDROID)
+            put("tvIp", RnaControllerNetworkBridge.tvLocalIp.value)
+            put("tvModel", Build.MODEL.orEmpty())
+            put("perfMode", TvPerformanceMode.isEnabled)
+            put("fontId", AppFontManager.selectedFontId)
+            put("fonts", fontsArr)
+            put("geminiModels", modelsArr)
+            put("selectedGeminiModel", RnaFreeAiRouter.getSelectedGeminiModel(context))
+            put("hasGeminiKey", RnaFreeAiRouter.getUserGeminiApiKey(context).isNotBlank())
+            put("agentStarterPrompts", startersArr)
+            put("shellPresets", presetsArr)
+            put("apps", appsArr)
+            put("volumePercent", RnaControllerNetworkBridge.getTvCurrentVolumePercent())
+        }
+        writeJsonResponse(output, 200, resp)
+    }
+
+    private fun handleBeam(context: Context, output: OutputStream, senderIp: String, body: JSONObject) {
+        val deviceId = body.optString("deviceId")
+        val text = body.optString("text").trim()
+        val beamMode = body.optString("mode", "CLIPBOARD").uppercase(Locale.US)
+        RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, "Beam: $beamMode")
+        if (text.isBlank()) {
+            writeJsonResponse(output, 200, JSONObject().put("status", "ERROR").put("message", "Empty content"))
+            return
+        }
+        when (beamMode) {
+            "CLIPBOARD" -> {
+                mainHandler.post {
+                    runCatching {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("RNA Beam", text))
+                        Toast.makeText(context, "Copied to TV clipboard", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("message", "Copied to TV clipboard"))
+            }
+            "TYPE" -> {
+                mainHandler.post {
+                    runCatching {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("RNA Beam", text))
+                    }
+                }
+                val injected = RnaControllerNetworkBridge.injectRemoteTextIfTextBoxOpen(text)
+                writeJsonResponse(
+                    output,
+                    200,
+                    JSONObject().put("status", "OK")
+                        .put("message", if (injected) "Typed on TV & copied" else "Copied to TV clipboard")
+                )
+            }
+            "OPEN_BROWSER" -> {
+                val normalized = RnaControllerNetworkBridge.normalizeBeamedBrowserUrl(text)
+                mainHandler.post {
+                    val opened = RnaControllerNetworkBridge.onRemoteOpenBrowserUrl != null
+                    RnaControllerNetworkBridge.onRemoteOpenBrowserUrl?.invoke(normalized)
+                    if (!opened) {
+                        context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("pending_external_browser_url", normalized)
+                            .apply()
+                        runCatching {
+                            val intent = Intent(context, MainActivity::class.java).apply {
+                                addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                )
+                                putExtra(MainActivity.EXTRA_OPEN_TV_LAUNCHER, true)
+                                putExtra(MainActivity.EXTRA_OPEN_TV_BROWSER_URL, normalized)
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                }
+                writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("message", "Opened on TV Browser"))
+            }
+            "DOWNLOAD" -> {
+                val dlUrl = RnaControllerNetworkBridge.normalizeBeamedDownloadUrl(text)
+                if (dlUrl == null) {
+                    writeJsonResponse(output, 200, JSONObject().put("status", "ERROR").put("message", "Enter an HTTP or HTTPS URL"))
+                } else {
+                    clientPool.execute {
+                        val savedName = RnaControllerNetworkBridge.downloadBeamedUrlToTv(context, dlUrl)
+                        mainHandler.post {
+                            val toastText = if (savedName != null) "Downloaded $savedName" else "Download failed"
+                            Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("message", "Downloading on TV..."))
+                }
+            }
+            else -> writeJsonResponse(output, 200, JSONObject().put("status", "ERROR").put("message", "Unsupported mode"))
+        }
+    }
+
+    private fun buildBridgeStatusJson(context: Context): JSONObject {
+        val snap = RnaAdbEngine.connectionState.value
+        val allowed = RnaAdbEngine.isMobileBridgeAllowed(context)
+        val connected = RnaAdbEngine.isConnected
+        return JSONObject().apply {
+            put("status", "OK")
+            put("reachable", true)
+            put("bridgeAllowed", allowed)
+            put("tvAdbConnected", connected)
+            put("tvAdbHost", snap.host)
+            put("tvAdbPort", snap.port)
+            put("tvModel", Build.MODEL.orEmpty())
+            put("tvAndroidVersion", "Android ${Build.VERSION.RELEASE.orEmpty()} (API ${Build.VERSION.SDK_INT})")
+            put("message", snap.statusMessage)
+        }
+    }
+
+    private fun buildBridgeAppsJson(context: Context): JSONObject {
+        val arr = JSONArray()
+        runCatching {
+            val pm = context.packageManager
+            @Suppress("DEPRECATION")
+            val pkgs = pm.getInstalledPackages(PackageManager.MATCH_DISABLED_COMPONENTS)
+            pkgs.forEach { pkg ->
+                val ai = pkg.applicationInfo ?: return@forEach
+                val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pkg.packageName)
+                val isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val vCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pkg.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    pkg.versionCode.toLong()
+                }
+                arr.put(JSONObject().apply {
+                    put("packageName", pkg.packageName)
+                    put("label", label)
+                    put("versionName", pkg.versionName.orEmpty())
+                    put("versionCode", vCode)
+                    put("isSystem", isSystem)
+                    put("isEnabled", ai.enabled)
+                })
+            }
+        }
+        return JSONObject().put("status", "OK").put("apps", arr)
+    }
+
+    private fun handleBridgeAppAction(context: Context, output: OutputStream, body: JSONObject) {
+        val pkg = body.optString("packageName").trim()
+        val action = body.optString("action").trim().lowercase(Locale.US)
+        val isSystem = body.optBoolean("isSystem", false)
+        if (action == "launch" && pkg.isNotBlank()) {
+            RnaControllerNetworkBridge.executeRemoteCommandOnTv("LAUNCH_APP", pkg)
+            writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("output", "Launched $pkg"))
+            return
+        }
+        if (!RnaAdbEngine.isMobileBridgeAllowed(context) || !RnaAdbEngine.isConnected) {
+            writeJsonResponse(output, 200, JSONObject().apply {
+                put("status", "ERROR")
+                put("needsAdb", true)
+                put("error", "ADB required for $action. Connect ADB on the 4th tab.")
+            })
+            return
+        }
+        val res = runBlocking {
+            when (action) {
+                "disable" -> RnaAdbEngine.disablePackage(pkg)
+                "enable" -> RnaAdbEngine.enablePackage(pkg)
+                "uninstall" -> RnaAdbEngine.uninstallPackage(pkg, isSystem)
+                "force_stop" -> RnaAdbEngine.forceStopPackage(pkg)
+                "clear_cache" -> RnaAdbEngine.clearPackageCache(pkg)
+                "launch" -> RnaAdbEngine.launchPackage(pkg)
+                else -> AdbCommandResult(false, "", "Unknown app action: $action")
+            }
+        }
+        writeJsonResponse(output, 200, JSONObject().apply {
+            put("status", if (res.success) "OK" else "ERROR")
+            put("output", res.output)
+            put("error", res.error)
+        })
+    }
+
+    private fun handleBridgeAgent(context: Context, output: OutputStream, body: JSONObject) {
+        if (!RnaAdbEngine.isMobileBridgeAllowed(context) || !RnaAdbEngine.isConnected) {
+            writeJsonResponse(output, 200, JSONObject().apply {
+                put("status", "ERROR")
+                put("needsAdb", true)
+                put("error", "ADB AI Shell needs an ADB connection. Connect ADB on the 4th tab (ADB & Setup).")
+            })
+            return
+        }
+        val prompt = body.optString("prompt").trim()
+        if (prompt.isEmpty()) {
+            writeJsonResponse(output, 200, JSONObject().put("status", "ERROR").put("error", "Empty prompt"))
+            return
+        }
+        val histJson = body.optJSONArray("history") ?: JSONArray()
+        val existingHistory = ArrayList<AdbAgentMessage>(histJson.length())
+        for (i in 0 until histJson.length()) {
+            val m = histJson.optJSONObject(i) ?: continue
+            val role = runCatching { AdbAgentRole.valueOf(m.optString("role", "USER")) }.getOrDefault(AdbAgentRole.USER)
+            existingHistory.add(
+                AdbAgentMessage(
+                    id = m.optLong("id", AdbAgentMessage.nextMsgId()),
+                    role = role,
+                    text = m.optString("text"),
+                    command = m.optString("command"),
+                    commandOutput = m.optString("commandOutput"),
+                    isError = m.optBoolean("isError", false),
+                    modelUsed = m.optString("modelUsed")
+                )
+            )
+        }
+
+        val addedMessages = mutableListOf<AdbAgentMessage>()
+        runBlocking {
+            RnaAdbAiAssistant.runAgentTurn(
+                context = context,
+                existingHistory = existingHistory,
+                userPrompt = prompt,
+                shellExecutor = { cmd -> RnaAdbEngine.executeShell(cmd) },
+                onMessageAppended = { msg -> addedMessages.add(msg) },
+                onStatusChanged = { }
+            )
+        }
+        val outArr = JSONArray()
+        addedMessages.forEach { m ->
+            outArr.put(JSONObject().apply {
+                put("id", m.id)
+                put("role", m.role.name)
+                put("text", m.text)
+                put("command", m.command)
+                put("commandOutput", m.commandOutput)
+                put("isError", m.isError)
+                put("modelUsed", m.modelUsed)
+            })
+        }
+        writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("messages", outArr))
+    }
+
+    private fun handleBridgePushFile(
+        context: Context,
+        req: HttpRequest,
+        input: InputStream,
+        output: OutputStream
+    ) {
+        val rawName = req.query["fileName"].orEmpty().ifBlank { "rna_file_${System.currentTimeMillis()}" }
+        val safeName = rawName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+        val autoInstallApk = req.query["autoInstall"] == "true" || req.query["autoInstall"] == "1"
+        val totalSize = req.contentLength
+        if (totalSize <= 0L || totalSize > 512L * 1024L * 1024L) {
+            writeJsonResponse(output, 400, JSONObject().put("status", "ERROR").put("error", "Invalid file size"))
+            return
+        }
+        val dlDir = if (autoInstallApk) {
+            File(context.cacheDir, "adb_bridge_apks").apply { mkdirs() }
+        } else {
+            (Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                ?: File(context.filesDir, "received_files")).apply { mkdirs() }
+        }
+        val outFile = File(dlDir, safeName)
+        var received = 0L
+        FileOutputStream(outFile).use { fos ->
+            val buf = ByteArray(32 * 1024)
+            while (received < totalSize) {
+                val toRead = minOf(buf.size.toLong(), totalSize - received).toInt()
+                val n = input.read(buf, 0, toRead)
+                if (n <= 0) break
+                fos.write(buf, 0, n)
+                received += n
+            }
+            fos.flush()
+        }
+        if (received < totalSize) {
+            runCatching { outFile.delete() }
+            writeJsonResponse(output, 200, JSONObject().put("status", "ERROR").put("error", "Incomplete upload"))
+            return
+        }
+        if (autoInstallApk) {
+            val installRes = if (RnaAdbEngine.isConnected && RnaAdbEngine.isMobileBridgeAllowed(context)) {
+                runBlocking { RnaAdbEngine.installApkFile(outFile) }
+            } else {
+                mainHandler.post {
+                    runCatching { promptInstallApkFile(context, outFile) }
+                }
+                AdbCommandResult(true, "Opened TV Package Installer for $safeName")
+            }
+            writeJsonResponse(output, 200, JSONObject().apply {
+                put("status", if (installRes.success) "OK" else "ERROR")
+                put("output", installRes.output.ifBlank { "Installed $safeName" })
+                put("error", installRes.error)
+            })
+        } else {
+            mainHandler.post {
+                Toast.makeText(context, "Received file from Web: Downloads/$safeName", Toast.LENGTH_LONG).show()
+            }
+            writeJsonResponse(output, 200, JSONObject().apply {
+                put("status", "OK")
+                put("output", "Saved to TV Downloads/$safeName")
+            })
+        }
+    }
+
+    private fun handleInstallInfo(context: Context, output: OutputStream, refresh: Boolean) {
+        val apkSize = runCatching { File(context.applicationInfo.sourceDir).length() }.getOrDefault(0L)
+        var remoteInfo = RnaUpdateManager.cachedUpdateInfo
+        if (refresh && !BuildConfig.IS_FDROID) {
+            remoteInfo = runCatching { runBlocking { RnaUpdateManager.fetchLatestUpdateInfo(context, forceRefresh = true) } }.getOrNull()
+                ?: remoteInfo
+        }
+        val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_V4_RELEASE_NOTES.trim()
+        val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
+            ?: "RNA. TV v${BuildConfig.VERSION_NAME} brings QR Web Companion, Unified Continue Watching, Browser Adblock & Multi-Tabs, SMB/WebDAV Shares, and AI Visual Triggers."
+        val json = JSONObject().apply {
+            put("versionName", BuildConfig.VERSION_NAME)
+            put("versionCode", BuildConfig.VERSION_CODE)
+            put("isFdroid", BuildConfig.IS_FDROID)
+            put("apkSizeBytes", apkSize)
+            put("releaseNotes", notes)
+            put("firstSentence", firstSentence)
+            put("remoteVersion", remoteInfo?.remoteVersionRaw ?: "v${BuildConfig.VERSION_NAME}")
+            put("githubApkUrl", RNA_UPDATE_APK_URL)
+            put("fdroidUrl", "https://f-droid.org/packages/${context.packageName}")
+        }
+        writeJsonResponse(output, 200, json)
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // RFC 6455 WEBSOCKET REAL-TIME GAMEPAD, TOUCHPAD & REMOTE SESSION
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private fun handleWebSocketSession(
+        socket: Socket,
+        input: BufferedInputStream,
+        output: OutputStream,
+        headers: Map<String, String>
+    ) {
+        val key = headers["sec-websocket-key"] ?: run {
+            writeEmptyResponse(output, 400, "Bad Request")
+            return
+        }
+        val acceptBytes = MessageDigest.getInstance("SHA-1")
+            .digest((key.trim() + WS_GUID).toByteArray(StandardCharsets.UTF_8))
+        val acceptKey = Base64.encodeToString(acceptBytes, Base64.NO_WRAP)
+
+        val handshake = buildString {
+            append("HTTP/1.1 101 Switching Protocols\r\n")
+            append("Upgrade: websocket\r\n")
+            append("Connection: Upgrade\r\n")
+            append("Sec-WebSocket-Accept: ").append(acceptKey).append("\r\n\r\n")
+        }
+        output.write(handshake.toByteArray(StandardCharsets.US_ASCII))
+        output.flush()
+        socket.soTimeout = 0
+
+        val writeLock = Any()
+        val wsOpen = java.util.concurrent.atomic.AtomicBoolean(true)
+        val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+
+        fun sendTextFrame(text: String) {
+            if (!wsOpen.get()) return
+            val payload = text.toByteArray(StandardCharsets.UTF_8)
+            synchronized(writeLock) {
+                try {
+                    output.write(0x81)
+                    when {
+                        payload.size <= 125 -> output.write(payload.size)
+                        payload.size <= 65535 -> {
+                            output.write(126)
+                            output.write((payload.size ushr 8) and 0xFF)
+                            output.write(payload.size and 0xFF)
+                        }
+                        else -> {
+                            output.write(127)
+                            val len = payload.size.toLong()
+                            for (shift in 56 downTo 0 step 8) {
+                                output.write(((len ushr shift) and 0xFF).toInt())
+                            }
+                        }
+                    }
+                    output.write(payload)
+                    output.flush()
+                } catch (_: Exception) {
+                    wsOpen.set(false)
+                }
+            }
+        }
+
+        fun sendStatusFrame() {
+            val now = System.currentTimeMillis()
+            val ageMs = if (RnaControllerNetworkBridge.pendingFindPhoneTriggeredAtMs > 0L) {
+                (now - RnaControllerNetworkBridge.pendingFindPhoneTriggeredAtMs).coerceAtLeast(0L)
+            } else Long.MAX_VALUE
+            val pingId = if (ageMs <= 25_000L) RnaControllerNetworkBridge.pendingFindPhonePingId else ""
+            val vol = RnaControllerNetworkBridge.getTvCurrentVolumePercent()
+            sendTextFrame("STATUS|$vol|$pingId|$ageMs")
+        }
+
+        // Background push loop for volume & Find My Phone pings
+        clientPool.execute {
+            while (wsOpen.get() && !socket.isClosed) {
+                try {
+                    sendStatusFrame()
+                    Thread.sleep(2000L)
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        }
+
+        try {
+            while (wsOpen.get() && !socket.isClosed) {
+                val b1 = input.read()
+                if (b1 < 0) break
+                val b2 = input.read()
+                if (b2 < 0) break
+
+                val opcode = b1 and 0x0F
+                val masked = (b2 and 0x80) != 0
+                var len = (b2 and 0x7F).toLong()
+                if (len == 126L) {
+                    val hi = input.read()
+                    val lo = input.read()
+                    if (hi < 0 || lo < 0) break
+                    len = ((hi shl 8) or lo).toLong()
+                } else if (len == 127L) {
+                    var l = 0L
+                    for (i in 0 until 8) {
+                        val v = input.read()
+                        if (v < 0) throw EOFException()
+                        l = (l shl 8) or v.toLong()
+                    }
+                    len = l
+                }
+                if (len > 1_048_576L) break
+
+                val maskKey = ByteArray(4)
+                if (masked) {
+                    readExact(input, maskKey)
+                }
+                val payload = ByteArray(len.toInt())
+                if (payload.isNotEmpty()) {
+                    readExact(input, payload)
+                    if (masked) {
+                        for (i in payload.indices) {
+                            payload[i] = (payload[i].toInt() xor (maskKey[i and 3].toInt() and 0xFF)).toByte()
+                        }
+                    }
+                }
+
+                when (opcode) {
+                    0x8 -> { // Close
+                        wsOpen.set(false)
+                        synchronized(writeLock) {
+                            runCatching {
+                                output.write(0x88)
+                                output.write(0x00)
+                                output.flush()
+                            }
+                        }
+                        break
+                    }
+                    0x9 -> { // Ping -> Pong
+                        synchronized(writeLock) {
+                            runCatching {
+                                output.write(0x8A)
+                                output.write(payload.size.coerceAtMost(125))
+                                if (payload.isNotEmpty()) output.write(payload, 0, payload.size.coerceAtMost(125))
+                                output.flush()
+                            }
+                        }
+                    }
+                    0x1 -> { // Text
+                        val msg = String(payload, StandardCharsets.UTF_8).trim()
+                        val parts = msg.split('|')
+                        when (parts.firstOrNull()) {
+                            "AUTH" -> {
+                                sendStatusFrame()
+                            }
+                            "GP" -> if (parts.size >= 11) {
+                                val deviceId = parts[1]
+                                val slot = parts[2].toIntOrNull()?.coerceIn(1, 2) ?: 1
+                                val mask = parts[3].toIntOrNull() ?: 0
+                                val lx = parts[4].toFloatOrNull() ?: 0f
+                                val ly = parts[5].toFloatOrNull() ?: 0f
+                                val rx = parts[6].toFloatOrNull() ?: 0f
+                                val ry = parts[7].toFloatOrNull() ?: 0f
+                                val lt = parts[8].toFloatOrNull() ?: 0f
+                                val rt = parts[9].toFloatOrNull() ?: 0f
+                                val hatX = parts[10].toFloatOrNull() ?: 0f
+                                val hatY = parts.getOrNull(11)?.toFloatOrNull() ?: 0f
+                                val isPpsspp = parts.getOrNull(12) == "1"
+                                val propAnalog = parts.getOrNull(13) == "1"
+                                RnaControllerNetworkBridge.touchControllerActivity(
+                                    deviceId,
+                                    senderIp,
+                                    if (isPpsspp) "Web PPSSPP P$slot" else "Web Xbox P$slot"
+                                )
+                                RnaControllerNetworkBridge.dispatchSpoofedXboxGamepadFrameOnTv(
+                                    XboxGamepadFrame(
+                                        slot = slot,
+                                        buttonBitmask = mask,
+                                        axisX = lx,
+                                        axisY = ly,
+                                        axisZ = rx,
+                                        axisRZ = ry,
+                                        axisLTrigger = lt,
+                                        axisRTrigger = rt,
+                                        axisHatX = hatX,
+                                        axisHatY = hatY,
+                                        isPpssppMode = isPpsspp,
+                                        proportionalAnalog = propAnalog
+                                    )
+                                )
+                            }
+                            "TP" -> if (parts.size >= 5) {
+                                val deviceId = parts[1]
+                                val dx = parts[2].toFloatOrNull() ?: 0f
+                                val dy = parts[3].toFloatOrNull() ?: 0f
+                                val action = parts[4]
+                                RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, "Touchpad: $action")
+                                RnaControllerNetworkBridge.handleTouchpadPacketOnTv(dx, dy, action)
+                            }
+                            "RM" -> if (parts.size >= 3) {
+                                val deviceId = parts[1]
+                                val cmd = parts[2]
+                                val arg = parts.getOrNull(3).orEmpty()
+                                RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, cmd)
+                                RnaControllerNetworkBridge.executeRemoteCommandOnTv(cmd, arg)
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            wsOpen.set(false)
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // HTTP PARSING & STREAMING HELPERS
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private fun parseHttpHeader(input: InputStream): HttpRequest? {
+        val rawLine = readHeaderLine(input) ?: return null
+        if (rawLine.isBlank()) return null
+        val parts = rawLine.split(' ')
+        if (parts.size < 2) return null
+        val method = parts[0].uppercase(Locale.US)
+        val fullTarget = parts[1]
+        val qIdx = fullTarget.indexOf('?')
+        val rawPath = if (qIdx >= 0) fullTarget.substring(0, qIdx) else fullTarget
+        val path = runCatching { URLDecoder.decode(rawPath, "UTF-8") }.getOrDefault(rawPath)
+        val query = mutableMapOf<String, String>()
+        if (qIdx >= 0 && qIdx + 1 < fullTarget.length) {
+            fullTarget.substring(qIdx + 1).split('&').forEach { kv ->
+                val eq = kv.indexOf('=')
+                if (eq > 0) {
+                    val k = runCatching { URLDecoder.decode(kv.substring(0, eq), "UTF-8") }.getOrDefault("")
+                    val v = runCatching { URLDecoder.decode(kv.substring(eq + 1), "UTF-8") }.getOrDefault("")
+                    if (k.isNotEmpty()) query[k] = v
+                }
+            }
+        }
+
+        val headers = mutableMapOf<String, String>()
+        while (true) {
+            val line = readHeaderLine(input) ?: break
+            if (line.isEmpty()) break
+            val colon = line.indexOf(':')
+            if (colon > 0) {
+                val key = line.substring(0, colon).trim().lowercase(Locale.US)
+                val value = line.substring(colon + 1).trim()
+                headers[key] = value
+            }
+        }
+        val contentLength = headers["content-length"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        return HttpRequest(method, path, query, headers, contentLength)
+    }
+
+    private fun readHeaderLine(input: InputStream): String? {
+        val sb = StringBuilder()
+        var sawByte = false
+        while (true) {
+            val ch = input.read()
+            if (ch < 0) return if (sawByte) sb.toString() else null
+            sawByte = true
+            if (ch == '\n'.code) break
+            if (ch != '\r'.code) sb.append(ch.toChar())
+            if (sb.length > 8192) break
+        }
+        return sb.toString()
+    }
+
+    private fun readExact(input: InputStream, dest: ByteArray) {
+        var off = 0
+        while (off < dest.size) {
+            val n = input.read(dest, off, dest.size - off)
+            if (n <= 0) throw EOFException()
+            off += n
+        }
+    }
+
+    private fun readBodyJson(input: InputStream, contentLength: Long): JSONObject {
+        if (contentLength <= 0L || contentLength > 4L * 1024L * 1024L) return JSONObject()
+        val buf = ByteArray(contentLength.toInt())
+        readExact(input, buf)
+        val raw = String(buf, StandardCharsets.UTF_8)
+        return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+    }
+
+    private fun serveAsset(context: Context, output: OutputStream, assetPath: String, contentType: String) {
+        val bytes = runCatching { context.assets.open(assetPath).use { it.readBytes() } }.getOrNull()
+        if (bytes == null) {
+            writeEmptyResponse(output, 404, "Asset Not Found")
+        } else {
+            writeBytesResponse(output, 200, contentType, bytes, cacheControl = "no-store")
+        }
+    }
+
+    private fun serveFontTtf(context: Context, output: OutputStream, fontId: String) {
+        val resId: Int? = when (fontId) {
+            "space_grotesk" -> R.font.space_grotesk
+            "plus_jakarta_sans" -> R.font.plus_jakarta_sans
+            "jetbrains_mono" -> R.font.jetbrains_mono
+            else -> AppFontManager.allFonts.firstOrNull { it.id == fontId }?.fontResId
+        }
+        if (resId == null) {
+            writeEmptyResponse(output, 404, "Font Not Found")
+            return
+        }
+        val bytes = runCatching { context.resources.openRawResource(resId).use { it.readBytes() } }.getOrNull()
+        if (bytes == null) {
+            writeEmptyResponse(output, 404, "Font Error")
+        } else {
+            writeBytesResponse(output, 200, "font/ttf", bytes, cacheControl = "public, max-age=86400")
+        }
+    }
+
+    private fun getOrRenderLogoPng(context: Context): ByteArray? {
+        cachedLogoPng?.let { return it }
+        return runCatching {
+            val drawable = ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground_img) ?: return null
+            val w = 192
+            val h = 192
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, w, h)
+            drawable.draw(canvas)
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 95, baos)
+            bmp.recycle()
+            baos.toByteArray().also { cachedLogoPng = it }
+        }.getOrNull()
+    }
+
+    private fun writeJsonResponse(output: OutputStream, status: Int, obj: JSONObject) {
+        writeBytesResponse(
+            output = output,
+            status = status,
+            contentType = "application/json; charset=utf-8",
+            bytes = obj.toString().toByteArray(StandardCharsets.UTF_8),
+            cacheControl = "no-store"
+        )
+    }
+
+    private fun writeEmptyResponse(output: OutputStream, status: Int, reason: String) {
+        val header = buildString {
+            append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
+            append("Content-Length: 0\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
+            append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+            append("Access-Control-Allow-Headers: Content-Type\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray(StandardCharsets.US_ASCII))
+        output.flush()
+    }
+
+    private fun writeBytesResponse(
+        output: OutputStream,
+        status: Int,
+        contentType: String,
+        bytes: ByteArray,
+        cacheControl: String = "no-store",
+        extraHeaders: Map<String, String> = emptyMap()
+    ) {
+        val reason = when (status) {
+            200 -> "OK"
+            400 -> "Bad Request"
+            404 -> "Not Found"
+            else -> "Error"
+        }
+        val header = buildString {
+            append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
+            append("Content-Type: ").append(contentType).append("\r\n")
+            append("Content-Length: ").append(bytes.size).append("\r\n")
+            append("Cache-Control: ").append(cacheControl).append("\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
+            extraHeaders.forEach { (k, v) -> append(k).append(": ").append(v).append("\r\n") }
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray(StandardCharsets.US_ASCII))
+        output.write(bytes)
+        output.flush()
+    }
+
+    private fun streamFileResponse(
+        output: OutputStream,
+        file: File,
+        contentType: String,
+        downloadName: String
+    ) {
+        val header = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: ").append(contentType).append("\r\n")
+            append("Content-Length: ").append(file.length()).append("\r\n")
+            append("Content-Disposition: attachment; filename=\"").append(downloadName).append("\"\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray(StandardCharsets.US_ASCII))
+        FileInputStream(file).use { fis ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = fis.read(buf)
+                if (n <= 0) break
+                output.write(buf, 0, n)
+            }
+        }
+        output.flush()
+    }
+}

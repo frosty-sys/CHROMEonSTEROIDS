@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070A12" />
+  <title>RNA.</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" data-theme="dark">
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- MAIN MOBILE COMPANION SHELL (Home • Install • Settings)            -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <div id="main-shell" class="shell-root">
+      <header class="topbar-wrap">
+        <div class="topbar-inner">
+          <div class="brand-group">
+            <div class="brand-logo-wrap">
+              <img src="/logo.png" alt="RNA. TV" class="brand-logo" />
+            </div>
+            <span class="brand-title">RNA.</span>
+          </div>
+          <div id="status-pill" class="status-pill" role="status">
+            <span class="status-dot"></span>
+            <span id="status-pill-text">STANDBY</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-scroll">
+        <div class="main-column">
+          <!-- TAB 0: HOME -->
+          <section id="tab-home" class="tab-panel active" aria-label="Home">
+            <div class="spacer-6"></div>
+
+            <!-- Hero Launch TV Remote Card -->
+            <button type="button" id="btn-launch-remote" class="hero-remote-card">
+              <div class="hero-glow"></div>
+              <div class="hero-card-inner">
+                <div class="hero-top-row">
+                  <div class="hero-icon-box" id="hero-remote-icon"></div>
+                  <span class="hero-preset-pill" id="hero-preset-pill">XBOX</span>
+                </div>
+                <div class="hero-bottom-row">
+                  <div class="hero-title" id="hero-remote-title">Launch<br />TV Remote</div>
+                  <div class="hero-arrow-circle" id="hero-arrow-icon"></div>
+                </div>
+              </div>
+            </button>
+
+            <!-- Compact Tools Row -->
+            <button type="button" id="btn-open-tools" class="tools-entry-card">
+              <div class="tools-entry-left">
+                <div class="tools-entry-icon" id="tools-entry-icon"></div>
+                <span class="tools-entry-label">Tools</span>
+              </div>
+              <span class="chevron-muted" id="tools-entry-chevron"></span>
+            </button>
+
+            <!-- Paired Device Card -->
+            <div class="paired-device-card">
+              <div class="paired-device-left">
+                <div class="paired-wifi-circle" id="paired-wifi-icon"></div>
+                <div class="paired-meta">
+                  <div id="home-controller-name" class="paired-name">RNA Phone</div>
+                  <div id="home-tv-ip" class="paired-ip">Not paired</div>
+                </div>
+              </div>
+              <button type="button" id="btn-home-device-action" class="paired-action-btn">Rename</button>
+            </div>
+          </section>
+
+          <!-- TAB 1: INSTALL (Replaces Mobile Updates Tab 1:1) -->
+          <section id="tab-install" class="tab-panel" aria-label="Install">
+            <div class="page-header-row">
+              <h1 class="page-title">Install</h1>
+              <span id="install-version-badge" class="mono-pill accent">v4.0</span>
+            </div>
+
+            <!-- F-Droid Card (shown only for F-Droid flavor) -->
+            <div id="install-fdroid-card" class="card-surface install-card hidden">
+              <div class="install-card-head">
+                <div class="install-icon-box" id="fdroid-icon-box"></div>
+                <div>
+                  <div class="install-app-title">F-Droid</div>
+                  <div id="fdroid-version-sub" class="install-app-sub">v4.0</div>
+                </div>
+              </div>
+              <a id="btn-open-fdroid" class="primary-btn full" target="_blank" rel="noopener">
+                <span id="fdroid-open-icon"></span>
+                <span>Open F-Droid</span>
+              </a>
+            </div>
+
+            <!-- Direct APK Install Card (Served from TV) -->
+            <div id="install-apk-card" class="card-surface install-card">
+              <div class="install-card-head">
+                <div class="install-icon-box" id="install-status-icon-box"></div>
+                <div>
+                  <div class="install-app-title">RNA. TV</div>
+                  <div id="install-status-sub" class="install-app-sub">Installed v4.0</div>
+                </div>
+              </div>
+
+              <!-- Idle / Error Action -->
+              <div id="install-idle-actions">
+                <button type="button" id="btn-download-install-apk" class="primary-btn full">
+                  <span id="install-btn-icon"></span>
+                  <span id="install-btn-text">Download &amp; Install</span>
+                </button>
+              </div>
+
+              <!-- Active Download Progress -->
+              <div id="install-downloading-box" class="download-progress-wrap hidden">
+                <div class="progress-track">
+                  <div id="install-progress-fill" class="progress-fill" style="width: 0%"></div>
+                </div>
+                <div class="progress-meta-row">
+                  <span id="install-progress-mb" class="mono-text muted">0.0 / 0.0 MB</span>
+                  <span id="install-progress-pct" class="mono-text accent bold">0%</span>
+                </div>
+                <button type="button" id="btn-cancel-apk-download" class="outlined-btn full">
+                  <span id="cancel-dl-icon"></span>
+                  <span>Cancel</span>
+                </button>
+              </div>
+
+              <!-- Ready to Install State -->
+              <div id="install-ready-actions" class="install-ready-wrap hidden">
+                <button type="button" id="btn-save-downloaded-apk" class="emerald-btn full">
+                  <span id="save-apk-icon"></span>
+                  <span>Save &amp; Install APK</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Release Notes Section -->
+            <div class="section-block">
+              <div id="install-notes-section-title" class="section-kicker">RELEASE NOTES</div>
+              <div class="card-surface notes-card">
+                <div id="install-notes-summary" class="notes-summary markdown-inline">Checking release notes...</div>
+                <div class="notes-actions-row">
+                  <button type="button" id="btn-notes-more" class="text-btn accent bold">More</button>
+                  <button type="button" id="btn-notes-refresh" class="text-btn muted icon-inline">
+                    <span id="notes-refresh-icon"></span>
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="spacer-12"></div>
+          </section>
+
+          <!-- TAB 2: SETTINGS -->
+          <section id="tab-settings" class="tab-panel" aria-label="Settings">
+            <h1 class="page-title">Settings</h1>
+
+            <!-- Section 1: REMOTE & CONTROLLER -->
+            <div class="section-block">
+              <div class="section-kicker">REMOTE &amp; CONTROLLER</div>
+              <div class="card-surface grouped-list">
+                <button type="button" id="row-setting-rename" class="list-action-row">
+                  <div class="row-left">
+                    <span class="row-icon muted" id="set-icon-rename"></span>
+                    <span class="row-title">Controller Name</span>
+                  </div>
+                  <div class="row-right">
+                    <span id="setting-name-val" class="row-val mono">RNA Phone</span>
+                    <span class="row-chev" id="set-chev-rename"></span>
+                  </div>
+                </button>
+                <div class="divider"></div>
+
+                <div class="list-toggle-row" id="row-setting-ppsspp" role="switch" aria-checked="false" tabindex="0">
+                  <div class="row-left">
+                    <span class="row-icon" id="set-icon-ppsspp"></span>
+                    <span class="row-title">PPSSPP Mode Default</span>
+                  </div>
+                  <div class="m3-switch" id="switch-ppsspp"><div class="m3-thumb"></div></div>
+                </div>
+                <div class="divider"></div>
+
+                <div class="list-toggle-row" id="row-setting-psp-simple" role="switch" aria-checked="false" tabindex="0">
+                  <div class="row-left">
+                    <span class="row-icon" id="set-icon-psp-simple"></span>
+                    <span class="row-title">Simple PSP UI on PPSSPP</span>
+                  </div>
+                  <div class="m3-switch" id="switch-psp-simple"><div class="m3-thumb"></div></div>
+                </div>
+                <div class="divider"></div>
+
+                <div class="list-toggle-row" id="row-setting-psp-prop" role="switch" aria-checked="false" tabindex="0">
+                  <div class="row-left">
+                    <span class="row-icon" id="set-icon-psp-prop"></span>
+                    <span class="row-title">Proportional PSP Analog</span>
+                  </div>
+                  <div class="m3-switch" id="switch-psp-prop"><div class="m3-thumb"></div></div>
+                </div>
+                <div class="divider"></div>
+
+                <!-- Joystick Sensitivity Slider -->
+                <div class="slider-section">
+                  <div class="slider-top-row">
+                    <div class="row-left">
+                      <span class="row-icon accent" id="set-icon-sens"></span>
+                      <span class="row-title">Joystick Sensitivity</span>
+                    </div>
+                    <div class="slider-badge-row">
+                      <span id="setting-sens-badge" class="sens-badge">1.0x</span>
+                      <button type="button" id="btn-sens-reset" class="text-btn muted small hidden">Reset</button>
+                    </div>
+                  </div>
+                  <input type="range" id="slider-sensitivity" class="m3-slider" min="0.4" max="2.0" step="0.1" value="1.0" aria-label="Joystick Sensitivity" />
+                  <div class="slider-scale-row">
+                    <span>0.4x</span><span>1.0x</span><span>2.0x</span>
+                  </div>
+                </div>
+
+                <div id="row-forget-tv-wrap" class="hidden">
+                  <div class="divider"></div>
+                  <button type="button" id="row-setting-forget-tv" class="list-action-row danger-row">
+                    <div class="row-left">
+                      <span class="row-icon danger" id="set-icon-forget"></span>
+                      <span class="row-title danger">Forget Saved TV</span>
+                    </div>
+                    <div class="row-right">
+                      <span id="setting-forget-ip" class="row-val mono"></span>
+                      <span class="row-chev" id="set-chev-forget"></span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: APP -->
+            <div class="section-block">
+              <div class="section-kicker">APP</div>
+              <div class="card-surface grouped-list">
+                <button type="button" id="row-setting-font" class="list-action-row">
+                  <div class="row-left">
+                    <span class="row-icon muted" id="set-icon-font"></span>
+                    <span class="row-title">Font</span>
+                  </div>
+                  <div class="row-right">
+                    <span id="setting-font-val" class="row-val">RNA Default</span>
+                    <span class="row-chev" id="set-chev-font"></span>
+                  </div>
+                </button>
+                <div class="divider"></div>
+
+                <div class="list-toggle-row" id="row-setting-perf" role="switch" aria-checked="false" tabindex="0">
+                  <div class="row-left">
+                    <span class="row-icon" id="set-icon-perf"></span>
+                    <span class="row-title">Performance Mode</span>
+                  </div>
+                  <div class="m3-switch" id="switch-perf"><div class="m3-thumb"></div></div>
+                </div>
+                <div class="divider"></div>
+
+                <div class="list-toggle-row" id="row-setting-reminders" role="switch" aria-checked="true" tabindex="0">
+                  <div class="row-left">
+                    <span class="row-icon" id="set-icon-reminders"></span>
+                    <span class="row-title">Update Reminders</span>
+                  </div>
+                  <div class="m3-switch on" id="switch-reminders"><div class="m3-thumb"></div></div>
+                </div>
+                <div class="divider"></div>
+
+                <div class="list-toggle-row" id="row-setting-theme" role="switch" aria-checked="true" tabindex="0">
+                  <div class="row-left">
+                    <span class="row-icon" id="set-icon-theme"></span>
+                    <span class="row-title">Dark Theme</span>
+                  </div>
+                  <div class="m3-switch on" id="switch-theme"><div class="m3-thumb"></div></div>
+                </div>
+                <div class="divider"></div>
+
+                <div class="list-static-row">
+                  <div class="row-left">
+                    <span class="row-icon muted" id="set-icon-version"></span>
+                    <span class="row-title">Version</span>
+                  </div>
+                  <span id="setting-version-val" class="row-val mono">v4.0</span>
+                </div>
+              </div>
+            </div>
+            <div class="spacer-12"></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- Floating Bottom Nav Bar (Home • Install • Settings) -->
+      <nav class="bottom-nav-wrap" aria-label="Primary Navigation">
+        <div class="bottom-nav-pill">
+          <button type="button" class="nav-pill-btn active" data-tab="0" id="nav-tab-home">
+            <span class="nav-icon" id="nav-icon-home"></span>
+            <span>Home</span>
+          </button>
+          <button type="button" class="nav-pill-btn" data-tab="1" id="nav-tab-install">
+            <span class="nav-icon" id="nav-icon-install"></span>
+            <span>Install</span>
+          </button>
+          <button type="button" class="nav-pill-btn" data-tab="2" id="nav-tab-settings">
+            <span class="nav-icon" id="nav-icon-settings"></span>
+            <span>Settings</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- FULLSCREEN REMOTE & CONTROLLER MODAL                               -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <div id="remote-modal" class="fullscreen-overlay hidden" role="dialog" aria-modal="true">
+      <!-- 1. PAIRING SCREEN -->
+      <div id="remote-pairing-view" class="pairing-view">
+        <div class="pairing-column">
+          <div class="pairing-topbar">
+            <div class="pairing-title-group">
+              <div class="pairing-icon-badge" id="pairing-head-icon"></div>
+              <div>
+                <div class="pairing-title">RNA Controller</div>
+                <div class="pairing-subtitle">Material 3 Expressive Remote &amp; Xbox Gamepad</div>
+              </div>
+            </div>
+            <button type="button" id="btn-close-pairing" class="icon-btn-48" aria-label="Close">
+              <span id="icon-close-pairing"></span>
+            </button>
+          </div>
+
+          <button type="button" id="btn-pairing-rename" class="identity-card">
+            <div>
+              <div class="identity-kicker">YOUR CONTROLLER NAME ON TV</div>
+              <div id="pairing-controller-name" class="identity-name">RNA Phone</div>
+            </div>
+            <div class="rename-chip">
+              <span id="icon-pairing-edit"></span>
+              <span>Rename</span>
+            </div>
+          </button>
+
+          <div class="pin-card">
+            <div class="pin-wifi-icon" id="icon-pin-wifi"></div>
+            <div class="pin-heading">Enter 4-Digit TV Code</div>
+            <div class="pin-desc">On RNA TV, open Devices (top bar) → RNA Controller to view the 4-digit pairing code.</div>
+
+            <div class="pin-boxes-wrap" id="pin-boxes-trigger">
+              <input id="pin-hidden-input" type="tel" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-label="4-Digit TV Code" />
+              <div class="pin-slot active" data-slot="0"><span class="pin-cursor"></span></div>
+              <div class="pin-slot" data-slot="1">•</div>
+              <div class="pin-slot" data-slot="2">•</div>
+              <div class="pin-slot" data-slot="3">•</div>
+            </div>
+
+            <button type="button" id="btn-toggle-manual-ip" class="text-link-cyan">Optional: Enter TV IP Address Manually</button>
+            <div id="manual-ip-box" class="manual-ip-box hidden">
+              <input type="text" id="input-manual-tv-ip" class="m3-input" placeholder="TV Local IP (e.g. 192.168.1.50)" />
+            </div>
+
+            <button type="button" id="btn-pair-connect" class="pair-submit-btn" disabled>
+              <span id="pair-btn-icon"></span>
+              <span id="pair-btn-label">Pair &amp; Open Remote</span>
+            </button>
+            <div id="pairing-status-msg" class="pairing-status hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. PORTRAIT TV REMOTE VIEW -->
+      <div id="remote-portrait-view" class="portrait-remote-view hidden">
+        <div class="portrait-remote-col">
+          <!-- Minimalist Top Bar -->
+          <div class="remote-topbar">
+            <div class="remote-topbar-left">
+              <div class="dropdown-wrap">
+                <button type="button" id="btn-remote-mode-dropdown" class="mode-pill-btn">
+                  <span id="icon-mode-remote" class="cyan-icon"></span>
+                  <span id="label-remote-mode">TV Remote</span>
+                  <span id="icon-mode-arrow"></span>
+                </button>
+                <div id="dropdown-remote-mode" class="m3-dropdown hidden">
+                  <button type="button" class="m3-dropdown-item" data-mode="REMOTE">
+                    <span class="cyan-icon" id="dd-icon-remote"></span>
+                    <span>TV Remote (Portrait)</span>
+                  </button>
+                  <button type="button" class="m3-dropdown-item" data-mode="CONTROLLER">
+                    <span class="emerald-icon" id="dd-icon-gamepad"></span>
+                    <span>Xbox / PPSSPP Pad (Landscape)</span>
+                  </button>
+                  <button type="button" class="m3-dropdown-item amber-text" data-mode="API_KEY">
+                    <span class="amber-icon" id="dd-icon-apikey"></span>
+                    <span>Google AI API Key</span>
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" id="btn-remote-name-pill" class="controller-sub-pill">
+                <span class="dot-emerald"></span>
+                <span id="remote-controller-badge">RNA Phone · P1</span>
+              </button>
+            </div>
+
+            <div class="remote-topbar-right">
+              <div class="dropdown-wrap">
+                <button type="button" id="btn-remote-overflow" class="icon-btn-48" aria-label="Remote Options">
+                  <span id="icon-remote-overflow"></span>
+                </button>
+                <div id="dropdown-remote-overflow" class="m3-dropdown right hidden">
+                  <button type="button" class="m3-dropdown-item" id="ov-rename-btn">
+                    <span class="cyan-icon" id="ov-icon-edit"></span>
+                    <span>Rename Controller</span>
+                  </button>
+                  <button type="button" class="m3-dropdown-item" id="ov-apikey-btn">
+                    <span class="amber-icon" id="ov-icon-key"></span>
+                    <span>Google AI API Key</span>
+                  </button>
+                  <button type="button" class="m3-dropdown-item coral-text" id="ov-unpair-btn">
+                    <span class="coral-icon" id="ov-icon-unpair"></span>
+                    <span>Unpair TV</span>
+                  </button>
+                </div>
+              </div>
+              <button type="button" id="btn-close-remote-portrait" class="icon-btn-48" aria-label="Close Remote">
+                <span id="icon-close-remote-portrait"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Remote Mode Switcher (D-Pad • Touchpad • Clip Beam) -->
+          <div class="remote-seg-row" role="tablist">
+            <button type="button" class="remote-seg-btn active" data-rtab="0">D-Pad</button>
+            <button type="button" class="remote-seg-btn" data-rtab="1">Touchpad</button>
+            <button type="button" class="remote-seg-btn" data-rtab="2">Clip Beam</button>
+          </div>
+
+          <!-- Panel 0: Sculpted Circular D-Pad -->
+          <div id="rpanel-dpad" class="rpanel active">
+            <div class="dpad-wheel">
+              <div class="dpad-inner-ring"></div>
+              <button type="button" class="dpad-dir dpad-up" data-dpad="DPAD_UP" aria-label="Up"></button>
+              <button type="button" class="dpad-dir dpad-down" data-dpad="DPAD_DOWN" aria-label="Down"></button>
+              <button type="button" class="dpad-dir dpad-left" data-dpad="DPAD_LEFT" aria-label="Left"></button>
+              <button type="button" class="dpad-dir dpad-right" data-dpad="DPAD_RIGHT" aria-label="Right"></button>
+              <button type="button" id="btn-dpad-ok" class="dpad-ok-disc">OK</button>
+            </div>
+          </div>
+
+          <!-- Panel 1: Touchpad Air-Mouse -->
+          <div id="rpanel-touchpad" class="rpanel hidden">
+            <div id="touchpad-surface" class="touchpad-surface">
+              <div class="touchpad-center">
+                <div class="touchpad-mouse-circle" id="touchpad-mouse-icon"></div>
+                <div id="touchpad-status-label" class="touchpad-status-label">Touchpad Air-Mouse</div>
+              </div>
+            </div>
+            <div class="touchpad-btn-row">
+              <button type="button" id="btn-tp-click" class="tp-pill cyan-border">Click</button>
+              <button type="button" id="btn-tp-hold" class="tp-pill violet-border">Hold</button>
+              <button type="button" id="btn-tp-hide" class="tp-pill muted-border">
+                <span id="icon-tp-hide"></span>
+                <span>Hide</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Panel 2: Clip Beam -->
+          <div id="rpanel-beam" class="rpanel hidden">
+            <div class="beam-card">
+              <div class="beam-header">
+                <span class="beam-title">Clipboard &amp; Link Beam</span>
+                <button type="button" id="btn-beam-paste" class="beam-paste-btn">
+                  <span id="icon-beam-paste"></span>
+                  <span>Paste</span>
+                </button>
+              </div>
+              <textarea id="input-beam-text" class="beam-textarea" rows="3" placeholder="Paste URL, magnet link, or password..."></textarea>
+              <div class="beam-grid">
+                <button type="button" class="beam-action-btn slate" data-beam="CLIPBOARD">
+                  <span id="icon-beam-copy"></span><span>To Clipboard</span>
+                </button>
+                <button type="button" class="beam-action-btn cyan-soft" data-beam="TYPE">
+                  <span id="icon-beam-type"></span><span>Type on TV</span>
+                </button>
+                <button type="button" class="beam-action-btn cyan-solid" data-beam="OPEN_BROWSER">
+                  <span id="icon-beam-browser"></span><span>Open URL</span>
+                </button>
+                <button type="button" class="beam-action-btn emerald-soft" data-beam="DOWNLOAD">
+                  <span id="icon-beam-download"></span><span>Download</span>
+                </button>
+              </div>
+              <div id="beam-status-msg" class="beam-status hidden"></div>
+            </div>
+          </div>
+
+          <!-- Primary Nav Row (Back • Home • Type • Mic) -->
+          <div class="nav-pills-row">
+            <button type="button" id="btn-rem-back" class="tonal-pill dark">
+              <span id="icon-rem-back"></span><span>Back</span>
+            </button>
+            <button type="button" id="btn-rem-home" class="tonal-pill cyan">
+              <span id="icon-rem-home"></span><span>Home</span>
+            </button>
+            <button type="button" id="btn-rem-type" class="tonal-pill dark">
+              <span id="icon-rem-type"></span><span>Type</span>
+            </button>
+            <button type="button" id="btn-rem-mic" class="tonal-pill violet">
+              <span id="icon-rem-mic"></span><span>Mic</span>
+            </button>
+          </div>
+
+          <!-- Slim Volume Capsule -->
+          <div class="volume-capsule">
+            <button type="button" id="btn-rem-mute" class="icon-btn-48" aria-label="Toggle Mute">
+              <span id="icon-rem-vol"></span>
+            </button>
+            <input type="range" id="slider-rem-volume" class="m3-slider cyan" min="0" max="100" value="50" aria-label="TV Volume" />
+            <span id="label-rem-volume" class="vol-pct">50%</span>
+          </div>
+
+          <!-- Smart Utility Dock (Recents • Taskbar • RNA AI • Find TV) -->
+          <div class="utility-dock">
+            <button type="button" class="dock-segment" id="btn-dock-recents">
+              <span id="icon-dock-recents"></span><span>Recents</span>
+            </button>
+            <div class="dock-divider"></div>
+            <button type="button" class="dock-segment" id="btn-dock-taskbar">
+              <span id="icon-dock-taskbar"></span><span>Taskbar</span>
+            </button>
+            <div class="dock-divider"></div>
+            <button type="button" class="dock-segment cyan" id="btn-dock-ai">
+              <span id="icon-dock-ai"></span><span>RNA AI</span>
+            </button>
+            <div class="dock-divider"></div>
+            <button type="button" class="dock-segment amber" id="btn-dock-find">
+              <span id="icon-dock-find"></span><span>Find TV</span>
+            </button>
+          </div>
+
+          <!-- Compact TV Apps Dock -->
+          <div class="tv-apps-dock">
+            <div class="tv-apps-header">
+              <span class="tv-apps-kicker">TV APPS</span>
+              <div class="tv-apps-actions">
+                <button type="button" id="btn-tv-apps-edit" class="edit-apps-btn hidden">Edit</button>
+                <button type="button" id="btn-tv-apps-add" class="add-app-circle" aria-label="Add TV Apps"></button>
+              </div>
+            </div>
+            <div id="tv-apps-empty-btn" class="tv-apps-empty hidden" role="button" tabindex="0">
+              <span id="icon-empty-add"></span>
+              <span>Pin TV apps for one-tap launch</span>
+            </div>
+            <div id="tv-apps-strip" class="tv-apps-strip"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. LANDSCAPE XBOX / PSP CONTROLLER VIEW -->
+      <div id="remote-controller-view" class="gamepad-view hidden">
+        <div class="gamepad-viewport-inner">
+          <!-- XBOX / PPSSPP DUAL-STICK DECK -->
+          <div id="deck-xbox" class="gamepad-deck">
+            <div class="gp-shoulder-bar">
+              <div class="gp-shoulder-pair">
+                <button type="button" class="shoulder-bumper left" id="xb-lt" data-btn="LT" data-key="104"><span id="xb-lt-lbl">LT</span></button>
+                <button type="button" class="shoulder-bumper inner" id="xb-lb" data-btn="LB" data-key="102"><span id="xb-lb-lbl">LB</span></button>
+              </div>
+
+              <div class="center-control-island">
+                <div class="dropdown-wrap">
+                  <button type="button" id="btn-xb-mode-dd" class="island-mode-btn">
+                    <span id="xb-mode-dot" class="island-dot emerald"></span>
+                    <span id="xb-mode-label">Xbox #1</span>
+                    <span id="xb-mode-arrow"></span>
+                  </button>
+                  <div id="dropdown-xb-mode" class="m3-dropdown hidden">
+                    <button type="button" class="m3-dropdown-item" data-gp-action="REMOTE">TV Remote</button>
+                    <button type="button" class="m3-dropdown-item emerald-text" data-gp-action="CONTROLLER">Xbox / PSP Controller</button>
+                    <button type="button" class="m3-dropdown-item amber-text" data-gp-action="API_KEY">Google AI API Key</button>
+                  </div>
+                </div>
+                <button type="button" id="btn-xb-ppsspp" class="ppsspp-pill">PPSSPP</button>
+                <button type="button" id="btn-xb-unpair" class="island-icon-btn coral" aria-label="Unpair"></button>
+                <button type="button" id="btn-xb-close" class="island-icon-btn light" aria-label="Close"></button>
+              </div>
+
+              <div class="gp-shoulder-pair">
+                <button type="button" class="shoulder-bumper inner" id="xb-rb" data-btn="RB" data-key="103"><span id="xb-rb-lbl">RB</span></button>
+                <button type="button" class="shoulder-bumper right" id="xb-rt" data-btn="RT" data-key="105"><span id="xb-rt-lbl">RT</span></button>
+              </div>
+            </div>
+
+            <div class="gp-obsidian-chassis" id="xb-chassis">
+              <!-- LEFT ZONE: Staggered LS + Slideable D-Pad -->
+              <div class="gp-left-zone">
+                <div class="gp-ls-row">
+                  <div id="xb-stick-left" class="analog-stick-well">
+                    <div class="stick-ring"></div>
+                    <div class="stick-cap"><span id="xb-ls-label">LS</span></div>
+                  </div>
+                  <button type="button" id="xb-l3" class="micro-pill-btn" data-btn="THUMBL" data-key="106">L3</button>
+                </div>
+                <div id="xb-dpad" class="slideable-dpad-well">
+                  <div class="dpad-cap up" data-dir="up">▲</div>
+                  <div class="dpad-cap down" data-dir="down">▼</div>
+                  <div class="dpad-cap left" data-dir="left">◀</div>
+                  <div class="dpad-cap right" data-dir="right">▶</div>
+                  <div class="dpad-center-dot"></div>
+                </div>
+              </div>
+
+              <!-- CENTER HUB -->
+              <div class="gp-center-spine">
+                <button type="button" id="btn-xb-switch-psp" class="psp-deck-chip hidden">PSP DECK</button>
+                <button type="button" id="xb-guide-orb" class="guide-orb" data-btn="MODE" data-key="110" aria-label="RNA Guide Button">
+                  <img src="/logo.png" alt="RNA" />
+                </button>
+                <div class="spine-hold-pair">
+                  <button type="button" id="xb-back" class="spine-hold-btn" data-btn="SELECT" data-key="109">BACK</button>
+                  <button type="button" id="xb-start" class="spine-hold-btn" data-btn="START" data-key="108">START</button>
+                </div>
+                <button type="button" id="xb-name-badge" class="gp-name-pill">RNA Phone · P1</button>
+              </div>
+
+              <!-- RIGHT ZONE: Face Cluster + RS -->
+              <div class="gp-right-zone">
+                <div class="face-cluster-well" id="xb-face-cluster">
+                  <button type="button" id="xb-btn-y" class="face-btn pos-top amber" data-btn="Y" data-key="100">Y</button>
+                  <button type="button" id="xb-btn-a" class="face-btn pos-bottom emerald" data-btn="A" data-key="96">A</button>
+                  <button type="button" id="xb-btn-x" class="face-btn pos-left cyan" data-btn="X" data-key="99">X</button>
+                  <button type="button" id="xb-btn-b" class="face-btn pos-right coral" data-btn="B" data-key="97">B</button>
+                </div>
+                <div class="gp-rs-row">
+                  <button type="button" id="xb-r3" class="micro-pill-btn violet" data-btn="THUMBR" data-key="107">R3</button>
+                  <div id="xb-stick-right" class="analog-stick-well violet">
+                    <div class="stick-ring"></div>
+                    <div class="stick-cap"><span id="xb-rs-label">RS</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PSP HANDHELD DECK -->
+          <div id="deck-psp" class="gamepad-deck hidden">
+            <div class="gp-shoulder-bar">
+              <button type="button" class="shoulder-bumper left wide-psp" id="psp-l" data-btn="LB" data-key="102">L</button>
+
+              <div class="center-control-island">
+                <div class="dropdown-wrap">
+                  <button type="button" id="btn-psp-mode-dd" class="island-mode-btn">
+                    <span class="island-dot psp"></span>
+                    <span id="psp-mode-label">PSP #1</span>
+                    <span id="psp-mode-arrow"></span>
+                  </button>
+                  <div id="dropdown-psp-mode" class="m3-dropdown hidden">
+                    <button type="button" class="m3-dropdown-item" data-psp-action="REMOTE">TV Remote</button>
+                    <button type="button" class="m3-dropdown-item emerald-text" data-psp-action="XBOX">Switch to Xbox Layout</button>
+                    <button type="button" class="m3-dropdown-item amber-text" data-psp-action="API_KEY">Google AI API Key</button>
+                  </div>
+                </div>
+                <button type="button" id="btn-psp-to-xbox" class="xbox-switch-pill">XBOX</button>
+                <button type="button" id="psp-menu-btn" class="micro-pill-btn slate" data-btn="LT" data-key="104">MENU</button>
+                <button type="button" id="btn-psp-unpair" class="island-icon-btn coral" aria-label="Unpair"></button>
+                <button type="button" id="btn-psp-close" class="island-icon-btn light" aria-label="Close"></button>
+              </div>
+
+              <button type="button" class="shoulder-bumper right wide-psp" id="psp-r" data-btn="RB" data-key="103">R</button>
+            </div>
+
+            <div class="gp-obsidian-chassis psp-chassis">
+              <!-- LEFT: D-Pad Ring + Big Knurled PSP Analog Nub -->
+              <div class="psp-left-zone">
+                <div id="psp-dpad" class="psp-ring-well">
+                  <div class="dpad-cap up" data-dir="up">▲</div>
+                  <div class="dpad-cap down" data-dir="down">▼</div>
+                  <div class="dpad-cap left" data-dir="left">◀</div>
+                  <div class="dpad-cap right" data-dir="right">▶</div>
+                  <div class="dpad-center-dot"></div>
+                </div>
+                <div id="psp-analog-nub" class="psp-knurled-well">
+                  <div class="psp-knurl-ring"></div>
+                  <div class="psp-tick top"></div>
+                  <div class="psp-tick bottom"></div>
+                  <div class="psp-tick left"></div>
+                  <div class="psp-tick right"></div>
+                  <div class="psp-knurl-cap"></div>
+                </div>
+              </div>
+
+              <!-- CENTER SPINE -->
+              <div class="psp-center-spine">
+                <button type="button" id="psp-guide-orb" class="guide-orb psp" data-btn="MODE" data-key="110" aria-label="RNA Guide Button">
+                  <img src="/logo.png" alt="RNA" />
+                </button>
+                <div class="psp-spine-btns">
+                  <button type="button" id="psp-select" class="spine-hold-btn full" data-btn="SELECT" data-key="109">SELECT</button>
+                  <button type="button" id="psp-start" class="spine-hold-btn full psp-accent" data-btn="START" data-key="108">START</button>
+                </div>
+              </div>
+
+              <!-- RIGHT: PlayStation Face Symbols Ring Well -->
+              <div class="psp-right-zone">
+                <div class="psp-ring-well face-well">
+                  <button type="button" class="psp-face-btn pos-top green" data-btn="Y" data-key="100">△</button>
+                  <button type="button" class="psp-face-btn pos-bottom blue" data-btn="A" data-key="96">×</button>
+                  <button type="button" class="psp-face-btn pos-left pink" data-btn="X" data-key="99">□</button>
+                  <button type="button" class="psp-face-btn pos-right red" data-btn="B" data-key="97">○</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- TOOLS & ADB BRIDGE WORKSPACE (MobileAdbScreen 1:1)                 -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <div id="tools-modal" class="fullscreen-overlay hidden" role="dialog" aria-modal="true">
+      <div class="tools-shell">
+        <header class="tools-topbar-wrap">
+          <div class="tools-topbar-inner">
+            <div class="tools-topbar-left">
+              <button type="button" id="btn-tools-back" class="icon-btn-48" aria-label="Back">
+                <span id="icon-tools-back"></span>
+              </button>
+              <span id="tools-topbar-title" class="tools-topbar-title">Tools</span>
+            </div>
+            <div id="tools-topbar-right">
+              <button type="button" id="btn-tools-status-pill" class="tools-status-pill">
+                <span id="tools-status-dot" class="status-dot"></span>
+                <span id="tools-status-label">RNA TV</span>
+              </button>
+              <button type="button" id="btn-tools-apps-refresh" class="icon-btn-48 hidden" aria-label="Refresh Apps">
+                <span id="icon-tools-apps-refresh"></span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- STAGE 2B: 4-TAB WORKSPACE -->
+        <div id="tools-workspace" class="tools-body">
+          <div class="tools-col">
+            <!-- Tab 0: Tools Grid -->
+            <div id="adb-tab-0" class="adb-tab active">
+              <button type="button" id="banner-live-recording" class="live-rec-banner hidden">
+                <span class="live-rec-left"><span class="rec-dot"></span><span>Recording TV</span></span>
+                <span id="banner-rec-timer" class="mono-text danger bold">00:00</span>
+              </button>
+              <div class="tools-grid">
+                <button type="button" class="tool-grid-card" data-tool="SEND_FILE">
+                  <div class="tool-grid-icon accent" id="tg-icon-send"></div>
+                  <span class="tool-grid-title">Send File</span>
+                </button>
+                <button type="button" class="tool-grid-card" data-tool="INSTALL_APK">
+                  <div class="tool-grid-icon emerald" id="tg-icon-apk"></div>
+                  <span class="tool-grid-title">Install APK</span>
+                </button>
+                <button type="button" class="tool-grid-card" data-tool="SCREENSHOT">
+                  <div class="tool-grid-icon sky" id="tg-icon-shot"></div>
+                  <span class="tool-grid-title">Screenshot</span>
+                </button>
+                <button type="button" class="tool-grid-card" data-tool="SCREEN_RECORD" id="tool-card-record">
+                  <div class="tool-grid-icon red" id="tg-icon-rec"></div>
+                  <span class="tool-grid-title" id="tg-title-rec">Screen Record</span>
+                </button>
+                <button type="button" class="tool-grid-card" data-tool="APP_MANAGER">
+                  <div class="tool-grid-icon purple" id="tg-icon-apps"></div>
+                  <span class="tool-grid-title">App Manager</span>
+                </button>
+                <button type="button" class="tool-grid-card" data-tool="ADB_REMOTE">
+                  <div class="tool-grid-icon orange" id="tg-icon-remote"></div>
+                  <span class="tool-grid-title">TV Remote</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab 1: Shell & AI -->
+            <div id="adb-tab-1" class="adb-tab hidden shell-tab-layout">
+              <div class="submode-row">
+                <button type="button" class="submode-btn active" id="btn-submode-ai" data-sub="0">
+                  <span id="sub-icon-ai"></span><span>AI Agent</span>
+                </button>
+                <button type="button" class="submode-btn" id="btn-submode-shell" data-sub="1">
+                  <span id="sub-icon-shell"></span><span>Shell</span>
+                </button>
+                <button type="button" class="icon-btn-42 hidden" id="btn-agent-new-chat" aria-label="New Chat">
+                  <span id="icon-new-chat"></span>
+                </button>
+              </div>
+
+              <!-- Sub-mode 0: Conversational AI Agent -->
+              <div id="subpanel-agent" class="subpanel active">
+                <div class="scroll-arrows-host">
+                  <div id="agent-feed" class="agent-feed"></div>
+                  <div class="floating-scroll-arrows">
+                    <button type="button" class="scroll-arrow-btn" id="btn-agent-scroll-up" aria-label="Scroll Up"></button>
+                    <button type="button" class="scroll-arrow-btn" id="btn-agent-scroll-down" aria-label="Scroll Down"></button>
+                  </div>
+                </div>
+                <div class="chat-input-bar">
+                  <input type="text" id="input-agent-prompt" class="m3-input flex-1" placeholder="Describe what to run or modify..." />
+                  <button type="button" id="btn-send-agent" class="square-send-btn" aria-label="Send">
+                    <span id="icon-send-agent"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Sub-mode 1: Raw Shell -->
+              <div id="subpanel-shell" class="subpanel hidden">
+                <div class="preset-chips-row">
+                  <button type="button" class="preset-chip" data-cmd="getprop ro.product.model">Model</button>
+                  <button type="button" class="preset-chip" data-cmd="df -h /data">Storage</button>
+                  <button type="button" class="preset-chip" data-cmd="free -m">RAM</button>
+                  <button type="button" class="preset-chip" data-cmd="ip route">IP</button>
+                </div>
+                <div class="scroll-arrows-host">
+                  <pre id="shell-output-box" class="terminal-box">$ _</pre>
+                  <div class="floating-scroll-arrows">
+                    <button type="button" class="scroll-arrow-btn" id="btn-shell-scroll-up" aria-label="Scroll Up"></button>
+                    <button type="button" class="scroll-arrow-btn" id="btn-shell-scroll-down" aria-label="Scroll Down"></button>
+                  </div>
+                </div>
+                <div class="chat-input-bar">
+                  <input type="text" id="input-shell-cmd" class="m3-input flex-1 mono" placeholder="Enter shell command..." />
+                  <button type="button" id="btn-run-shell" class="square-send-btn active" aria-label="Run">
+                    <span id="icon-run-shell"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: System -->
+            <div id="adb-tab-2" class="adb-tab hidden system-scroll">
+              <div class="sys-card">
+                <div class="sys-card-title">Default Home Launcher</div>
+                <div class="sys-btn-row">
+                  <button type="button" class="sys-primary-btn" data-syscmd="cmd package set-home-activity com.frostysys.rnatv/com.frostysys.MainActivity" data-syslbl="RNA. TV Home">Set RNA. TV</button>
+                  <button type="button" class="sys-outline-btn" data-syscmd="pm enable com.google.android.tvlauncher || pm enable com.google.android.apps.tv.launcherx" data-syslbl="Stock Home">Restore Stock</button>
+                </div>
+              </div>
+
+              <div class="sys-card">
+                <div class="sys-card-title">Animation Speed</div>
+                <div class="sys-btn-row">
+                  <button type="button" class="sys-outline-btn" data-syscmd="settings put global window_animation_scale 0 &amp;&amp; settings put global transition_animation_scale 0 &amp;&amp; settings put global animator_duration_scale 0" data-syslbl="Animations 0x">0x</button>
+                  <button type="button" class="sys-outline-btn" data-syscmd="settings put global window_animation_scale 0.5 &amp;&amp; settings put global transition_animation_scale 0.5 &amp;&amp; settings put global animator_duration_scale 0.5" data-syslbl="Animations 0.5x">0.5x</button>
+                  <button type="button" class="sys-outline-btn" data-syscmd="settings put global window_animation_scale 1 &amp;&amp; settings put global transition_animation_scale 1 &amp;&amp; settings put global animator_duration_scale 1" data-syslbl="Animations 1x">1x</button>
+                </div>
+              </div>
+
+              <div class="sys-card">
+                <div class="sys-card-title">Display Density (DPI)</div>
+                <div class="sys-btn-row">
+                  <button type="button" class="sys-outline-btn" data-syscmd="wm density 240" data-syslbl="DPI 240">240</button>
+                  <button type="button" class="sys-outline-btn" data-syscmd="wm density 320" data-syslbl="DPI 320">320</button>
+                  <button type="button" class="sys-outline-btn" data-syscmd="wm density reset" data-syslbl="DPI Reset">Reset</button>
+                </div>
+              </div>
+
+              <div class="sys-btn-row">
+                <button type="button" class="sys-outline-btn tall" data-syscmd="pm trim-caches 999999999999" data-syslbl="Trim Caches">
+                  <span id="sys-icon-trim"></span><span>Trim Cache</span>
+                </button>
+                <button type="button" id="btn-sys-reboot" class="sys-danger-btn tall">
+                  <span id="sys-icon-reboot"></span><span>Reboot TV</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab 3: ADB & Setup (TV Bridge only — Direct Phone ADB omitted as requested) -->
+            <div id="adb-tab-3" class="adb-tab hidden system-scroll">
+              <div class="sys-card">
+                <div class="adb-card-head">
+                  <span class="sys-card-title">TV &amp; Optional ADB</span>
+                  <span id="adb-bridge-badge" class="mono-text accent small">TV BRIDGE</span>
+                </div>
+
+                <div class="input-group">
+                  <label for="input-bridge-ip" class="field-label">TV IP Address</label>
+                  <input type="text" id="input-bridge-ip" class="m3-input" placeholder="192.168.1.50" />
+                </div>
+
+                <button type="button" id="btn-bridge-connect" class="primary-btn full h48">
+                  <span id="icon-bridge-link"></span>
+                  <span id="label-bridge-connect">Connect ADB</span>
+                </button>
+
+                <div id="bridge-status-feedback" class="feedback-banner hidden"></div>
+              </div>
+
+              <div class="sys-card row-between" id="row-adb-remote-toggle" role="switch" aria-checked="false" tabindex="0">
+                <span class="row-title">Use ADB for TV Remote</span>
+                <div class="m3-switch" id="switch-adb-remote"><div class="m3-thumb"></div></div>
+              </div>
+
+              <button type="button" id="btn-toggle-setup-guide" class="outlined-btn full h48">
+                <span id="icon-setup-guide"></span>
+                <span id="label-setup-guide">Setup Guide</span>
+              </button>
+
+              <div id="adb-setup-guide-card" class="sys-card hidden">
+                <div class="sys-card-title">Setup Steps</div>
+                <div class="guide-step">1. On TV: Settings → Device Preferences → About → click Build 7 times.</div>
+                <div class="guide-step">2. Open Developer Options → enable USB Debugging (and Wireless Debugging on Android 11+).</div>
+                <div class="guide-step">3. Connect ADB Tools inside RNA. TV, or tap Connect ADB above to link via TV Bridge.</div>
+              </div>
+
+              <div id="adb-disconnect-wrap" class="hidden">
+                <div class="divider spaced"></div>
+                <button type="button" id="btn-bridge-disconnect" class="danger-btn full h50">
+                  <span id="icon-bridge-unlink"></span>
+                  <span>Disconnect ADB</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom 4-Tab Bar for Tools Workspace -->
+        <nav id="tools-bottom-bar" class="tools-bottom-bar" aria-label="Tools Tabs">
+          <div class="tools-bottom-inner">
+            <button type="button" class="tools-tab-btn active" data-adb-tab="0">
+              <span class="tt-icon" id="tt-icon-0"></span><span>Tools</span>
+            </button>
+            <button type="button" class="tools-tab-btn" data-adb-tab="1">
+              <span class="tt-icon" id="tt-icon-1"></span><span>Shell &amp; AI</span>
+            </button>
+            <button type="button" class="tools-tab-btn" data-adb-tab="2">
+              <span class="tt-icon" id="tt-icon-2"></span><span>System</span>
+            </button>
+            <button type="button" class="tools-tab-btn" data-adb-tab="3">
+              <span class="tt-icon" id="tt-icon-3"></span><span>ADB &amp; Setup</span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- STAGE 2A: DEDICATED TOOL SUB-WINDOWS -->
+        <div id="tool-subwindow" class="tools-body hidden">
+          <div class="tools-col">
+            <!-- Send File / Install APK -->
+            <div id="subwin-transfer" class="subwin hidden">
+              <div class="subwin-center">
+                <div id="transfer-icon-badge" class="subwin-hero-icon"></div>
+                <div id="transfer-title" class="subwin-hero-title">Send File to TV Downloads</div>
+                <input type="file" id="input-file-upload" class="sr-only" />
+                <button type="button" id="btn-pick-transfer-file" class="primary-btn full h54"></button>
+                <div id="transfer-progress-card" class="sys-card full hidden">
+                  <div id="transfer-progress-label" class="row-title">Sending...</div>
+                  <div class="progress-track">
+                    <div id="transfer-progress-fill" class="progress-fill" style="width: 0%"></div>
+                  </div>
+                  <div id="transfer-progress-pct" class="mono-text muted small">0%</div>
+                </div>
+                <div id="transfer-result-card" class="result-banner hidden"></div>
+              </div>
+            </div>
+
+            <!-- Screenshot -->
+            <div id="subwin-screenshot" class="subwin hidden system-scroll">
+              <div class="screenshot-frame">
+                <div id="screenshot-placeholder" class="screenshot-placeholder"></div>
+                <div id="screenshot-spinner" class="spinner hidden"></div>
+                <img id="screenshot-img" class="screenshot-img hidden" alt="TV Screenshot" />
+              </div>
+              <div class="sys-btn-row">
+                <button type="button" id="btn-capture-shot" class="primary-btn flex-1 h52">
+                  <span id="icon-shot-cap"></span><span>Capture</span>
+                </button>
+                <button type="button" id="btn-save-shot" class="outlined-btn flex-1 h52" disabled>
+                  <span id="icon-shot-save" class="emerald-icon"></span><span>Save</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Screen Record -->
+            <div id="subwin-screenrec" class="subwin hidden">
+              <div class="subwin-center">
+                <div id="rec-hero-circle" class="rec-hero-circle"></div>
+                <div id="rec-status-heading" class="subwin-hero-title">TV Screen Recording</div>
+                <div id="rec-live-timer" class="rec-live-timer hidden">00:00</div>
+                <button type="button" id="btn-rec-toggle" class="danger-btn full h54">
+                  <span id="icon-rec-btn"></span><span id="label-rec-btn">Start Recording</span>
+                </button>
+                <div id="rec-saved-banner" class="saved-banner hidden"></div>
+              </div>
+            </div>
+
+            <!-- App Manager -->
+            <div id="subwin-apps" class="subwin hidden apps-layout">
+              <div class="search-field-wrap">
+                <span class="search-lead" id="icon-apps-search"></span>
+                <input type="text" id="input-apps-search" class="m3-input with-lead" placeholder="Search apps..." />
+              </div>
+              <div class="filter-pills-row">
+                <button type="button" class="filter-pill active" data-appfilter="0">All</button>
+                <button type="button" class="filter-pill" data-appfilter="1">User</button>
+                <button type="button" class="filter-pill" data-appfilter="2">System</button>
+                <button type="button" class="filter-pill" data-appfilter="3">Disabled</button>
+              </div>
+              <div id="apps-list-wrap" class="apps-list-wrap"></div>
+            </div>
+
+            <!-- ADB / Quick TV Remote -->
+            <div id="subwin-remote" class="subwin hidden remote-subwin">
+              <div class="adb-dpad-cluster">
+                <button type="button" class="adb-circle-btn" data-adbkey="19" data-remcmd="DPAD_UP" aria-label="Up"></button>
+                <div class="adb-dpad-mid">
+                  <button type="button" class="adb-circle-btn" data-adbkey="21" data-remcmd="DPAD_LEFT" aria-label="Left"></button>
+                  <button type="button" class="adb-ok-btn" data-adbkey="23" data-remcmd="DPAD_OK">OK</button>
+                  <button type="button" class="adb-circle-btn" data-adbkey="22" data-remcmd="DPAD_RIGHT" aria-label="Right"></button>
+                </div>
+                <button type="button" class="adb-circle-btn" data-adbkey="20" data-remcmd="DPAD_DOWN" aria-label="Down"></button>
+              </div>
+              <div class="adb-pill-row">
+                <button type="button" class="adb-pill-btn" data-adbkey="4" data-remcmd="BACK"><span id="ar-back"></span><span>Back</span></button>
+                <button type="button" class="adb-pill-btn" data-adbkey="3" data-remcmd="HOME"><span id="ar-home"></span><span>Home</span></button>
+                <button type="button" class="adb-pill-btn" data-adbkey="26" data-remcmd="POWER"><span id="ar-pwr" class="danger-icon"></span><span>Power</span></button>
+              </div>
+              <div class="adb-pill-row">
+                <button type="button" class="adb-pill-btn" data-adbkey="25" data-remcmd="VOL_DOWN"><span id="ar-vdown"></span><span>Vol -</span></button>
+                <button type="button" class="adb-pill-btn" data-adbkey="164" data-remcmd="MUTE"><span id="ar-mute"></span><span>Mute</span></button>
+                <button type="button" class="adb-pill-btn" data-adbkey="24" data-remcmd="VOL_UP"><span id="ar-vup"></span><span>Vol +</span></button>
+              </div>
+              <div class="chat-input-bar full">
+                <input type="text" id="input-adb-remote-text" class="m3-input flex-1" placeholder="Type text on TV..." />
+                <button type="button" id="btn-adb-remote-send" class="square-send-btn active" aria-label="Send">
+                  <span id="icon-adb-remote-send"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- MODALS & DIALOGS (1:1 Match)                                       -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <!-- Rename Modal -->
+      <div id="dlg-rename" class="m3-dialog hidden">
+        <div class="dlg-title" id="dlg-rename-title">Device Name</div>
+        <input type="text" id="input-rename-value" class="m3-input" maxlength="28" placeholder="RNA Remote" />
+        <div class="dlg-actions right">
+          <button type="button" class="text-btn muted" data-close-modal>Cancel</button>
+          <button type="button" id="btn-rename-save" class="primary-btn compact">Save</button>
+        </div>
+      </div>
+
+      <!-- Font Picker Modal -->
+      <div id="dlg-font-picker" class="m3-dialog tall hidden">
+        <div class="dlg-head-row">
+          <div class="dlg-head-left">
+            <div class="dlg-font-badge" id="dlg-font-icon"></div>
+            <span class="dlg-title">Font</span>
+            <span id="dlg-font-active-pill" class="mono-pill accent">RNA Default</span>
+          </div>
+          <button type="button" class="icon-btn-44" data-close-modal aria-label="Close"><span id="dlg-font-close"></span></button>
+        </div>
+        <div id="font-picker-list" class="font-picker-list"></div>
+        <button type="button" class="primary-btn full h48" data-close-modal>Done</button>
+      </div>
+
+      <!-- Full Changelog Modal -->
+      <div id="dlg-changelog" class="m3-dialog tall hidden">
+        <div class="dlg-head-row">
+          <span id="dlg-changelog-title" class="dlg-title">Changelog</span>
+          <button type="button" class="icon-btn-44" data-close-modal aria-label="Close"><span id="dlg-cl-close"></span></button>
+        </div>
+        <div id="dlg-changelog-body" class="changelog-scroll markdown-body"></div>
+        <button type="button" class="primary-btn full h48" data-close-modal>Close</button>
+      </div>
+
+      <!-- TV Keyboard Input Modal -->
+      <div id="dlg-tv-keyboard" class="m3-dialog dark-card hidden">
+        <div class="dlg-icon-head">
+          <span class="cyan-icon" id="dlg-kbd-icon"></span>
+          <div>
+            <div class="dlg-title white">TV Remote Keyboard</div>
+            <div class="dlg-sub">Type below and tap Send to fill the active text box on RNA TV</div>
+          </div>
+        </div>
+        <input type="text" id="input-tv-keyboard" class="m3-input" placeholder="Type text to send to TV..." />
+        <div class="dlg-actions between">
+          <button type="button" class="outlined-btn compact" data-close-modal>Close</button>
+          <button type="button" id="btn-tv-kbd-send" class="primary-btn compact">
+            <span id="icon-kbd-send"></span><span>Send to TV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mic Fallback / Dictation Modal -->
+      <div id="dlg-mic-input" class="m3-dialog dark-card hidden">
+        <div class="dlg-icon-head">
+          <span class="violet-icon" id="dlg-mic-icon"></span>
+          <div>
+            <div class="dlg-title white">Voice / Quick Dictation</div>
+            <div id="dlg-mic-status" class="dlg-sub">Listening or type below to send to TV</div>
+          </div>
+        </div>
+        <input type="text" id="input-mic-text" class="m3-input" placeholder="Spoken text..." />
+        <div class="dlg-actions between">
+          <button type="button" class="outlined-btn compact" data-close-modal>Cancel</button>
+          <button type="button" id="btn-mic-send" class="primary-btn compact">Send to TV</button>
+        </div>
+      </div>
+
+      <!-- Add TV Apps Modal -->
+      <div id="dlg-add-tv-apps" class="m3-dialog dark-card tall hidden">
+        <div class="dlg-head-row">
+          <div>
+            <div class="dlg-title white">Add TV Apps to Remote</div>
+            <div class="dlg-sub">Tap any TV app to pin or unpin it as a quick-launch button</div>
+          </div>
+          <button type="button" class="icon-btn-44" data-close-modal aria-label="Close"><span id="dlg-apps-close"></span></button>
+        </div>
+        <div class="divider"></div>
+        <div id="add-tv-apps-list" class="add-apps-list"></div>
+        <button type="button" class="primary-btn full h48" data-close-modal>Done</button>
+      </div>
+
+      <!-- Google AI API Key Modal -->
+      <div id="dlg-api-key" class="m3-dialog dark-card hidden">
+        <div class="dlg-icon-head">
+          <span class="cyan-icon" id="dlg-key-icon"></span>
+          <div>
+            <div class="dlg-title white">Google AI API Key for TV</div>
+            <div class="dlg-sub">Paste your Gemini API key on your phone to beam it directly to RNA. TV</div>
+          </div>
+        </div>
+        <input type="password" id="input-gemini-key" class="m3-input" placeholder="Google Gemini API Key (AIza...)" />
+        <div class="cyan-kicker">Preferred Gemini Model:</div>
+        <div id="gemini-model-chips" class="h-chips-row"></div>
+        <div class="dlg-actions between">
+          <button type="button" id="btn-use-free-ai" class="text-btn amber small">Use Free AI Instead</button>
+          <div class="row-gap-8">
+            <button type="button" class="text-btn muted" data-close-modal>Cancel</button>
+            <button type="button" id="btn-send-gemini-key" class="primary-btn compact">Send to TV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Switch to PSP Layout Prompt -->
+      <div id="dlg-switch-psp" class="m3-dialog dark-card small hidden">
+        <div class="psp-kicker">PPSSPP MODE</div>
+        <div class="dlg-title white">Switch to PSP layout?</div>
+        <div class="dlg-actions grid-2">
+          <button type="button" id="btn-keep-xbox" class="outlined-btn h46">Keep Xbox</button>
+          <button type="button" id="btn-switch-psp-yes" class="psp-primary-btn h46">Switch to PSP</button>
+        </div>
+      </div>
+
+      <!-- App Action Dialog -->
+      <div id="dlg-app-actions" class="m3-dialog hidden">
+        <div>
+          <div id="dlg-app-name" class="dlg-title">App Name</div>
+          <div id="dlg-app-pkg" class="mono-text accent small">com.example</div>
+        </div>
+        <div id="dlg-app-action-rows" class="app-action-rows"></div>
+        <div class="dlg-actions right">
+          <button type="button" class="text-btn muted" data-close-modal>Close</button>
+        </div>
+      </div>
+
+      <!-- ADB Required Prompt -->
+      <div id="dlg-adb-required" class="m3-dialog small hidden">
+        <div class="dlg-title">ADB Connection Required</div>
+        <div id="dlg-adb-req-msg" class="dlg-body-text">Feature needs an ADB connection. Connect ADB on the 4th tab (ADB &amp; Setup).</div>
+        <div class="dlg-actions right">
+          <button type="button" class="text-btn muted" data-close-modal>Cancel</button>
+          <button type="button" id="btn-open-adb-tab4" class="primary-btn compact">Open ADB &amp; Setup</button>
+        </div>
+      </div>
+
+      <!-- Reboot Confirm Prompt -->
+      <div id="dlg-reboot-confirm" class="m3-dialog small hidden">
+        <div class="dlg-title">Reboot TV?</div>
+        <div class="dlg-body-text">Your Android TV will restart immediately.</div>
+        <div class="dlg-actions right">
+          <button type="button" class="text-btn muted" data-close-modal>Cancel</button>
+          <button type="button" id="btn-confirm-reboot" class="danger-btn compact">Reboot</button>
+        </div>
+      </div>
+
+      <!-- Find My Phone Coral Alert -->
+      <div id="dlg-find-phone" class="m3-dialog find-phone-card small hidden">
+        <div class="coral-icon large" id="dlg-find-icon"></div>
+        <div class="dlg-title white center">TV is Pinging This Phone</div>
+        <button type="button" id="btn-stop-find-alarm" class="coral-btn full h48">Stop Alarm</button>
+      </div>
+    </div>
+
+    <div id="toast-bar" class="toast-bar hidden" role="status"></div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

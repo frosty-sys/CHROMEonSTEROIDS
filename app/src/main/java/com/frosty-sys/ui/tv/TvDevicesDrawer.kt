@@ -46,10 +46,12 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -108,6 +110,8 @@ fun TvDevicesSideDrawer(
     val firstItemFocusRequester = remember { FocusRequester() }
 
     var showRnaControllerPanel by remember { mutableStateOf(true) }
+    var showWebQrZoomDialog by remember { mutableStateOf(false) }
+    var qrSelectedSlot by remember { mutableStateOf(1) }
 
     val pinCode1 by RnaControllerNetworkBridge.pinCodeSlot1.collectAsState()
     val pinCode2 by RnaControllerNetworkBridge.pinCodeSlot2.collectAsState()
@@ -479,6 +483,96 @@ fun TvDevicesSideDrawer(
                                                     }
                                                 }
                                             }
+
+                                            // Web Companion QR Code Card (Scan to open full HTML/CSS/JS Remote, Tools & Install tab)
+                                            val activeQrPin = if (qrSelectedSlot == 2 && (isSecondSlotPinVisible || slot2Controller != null)) pinCode2 else pinCode1
+                                            val webCompanionUrl = "http://$tvLocalIp:${RnaControllerNetworkBridge.WEB_COMPANION_PORT}/?pin=$activeQrPin"
+                                            var qrCardFocused by remember { mutableStateOf(false) }
+                                            Surface(
+                                                shape = RoundedCornerShape(18.dp),
+                                                color = if (qrCardFocused) Color(0xFF232A40) else Color(0xFF111420),
+                                                border = BorderStroke(
+                                                    width = if (qrCardFocused) 2.dp else 1.5.dp,
+                                                    color = if (qrCardFocused) Color.White else CyanPrimary.copy(alpha = 0.65f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .onFocusChanged { qrCardFocused = it.isFocused }
+                                                    .clickable { showWebQrZoomDialog = true }
+                                                    .focusable()
+                                                    .testTag("tv_rna_web_qr_card")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(14.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                                ) {
+                                                    RnaQrCodeView(
+                                                        payload = webCompanionUrl,
+                                                        cornerRadius = 12.dp,
+                                                        quietZonePadding = 6.dp,
+                                                        modifier = Modifier.size(94.dp)
+                                                    )
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.QrCode2,
+                                                                contentDescription = null,
+                                                                tint = CyanPrimary,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                            Text(
+                                                                text = "WEB COMPANION QR",
+                                                                color = CyanPrimary,
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                letterSpacing = 0.7.sp
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = "Scan to open Remote, Tools & Install in any browser",
+                                                            color = Color.White,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            lineHeight = 16.sp
+                                                        )
+                                                        Text(
+                                                            text = "http://$tvLocalIp:${RnaControllerNetworkBridge.WEB_COMPANION_PORT}",
+                                                            color = EmeraldSuccess,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.ZoomIn,
+                                                                contentDescription = null,
+                                                                tint = Color(0xFF9E9FAF),
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Text(
+                                                                text = "Click to enlarge QR",
+                                                                color = Color(0xFF9E9FAF),
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -540,6 +634,107 @@ fun TvDevicesSideDrawer(
                 }
             }
         }
+
+    if (showWebQrZoomDialog) {
+        val zoomSlotPin = if (qrSelectedSlot == 2 && (isSecondSlotPinVisible || connectedControllers.any { it.slotIndex == 2 })) {
+            pinCode2
+        } else {
+            pinCode1
+        }
+        val zoomUrl = "http://$tvLocalIp:${RnaControllerNetworkBridge.WEB_COMPANION_PORT}/?pin=$zoomSlotPin"
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showWebQrZoomDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF121521),
+                border = BorderStroke(1.5.dp, CyanPrimary.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .width(380.dp)
+                    .testTag("tv_rna_web_qr_zoom_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Scan for RNA Web Remote",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    RnaQrCodeView(
+                        payload = zoomUrl,
+                        cornerRadius = 18.dp,
+                        quietZonePadding = 12.dp,
+                        modifier = Modifier.size(230.dp)
+                    )
+                    Text(
+                        text = "http://$tvLocalIp:${RnaControllerNetworkBridge.WEB_COMPANION_PORT}",
+                        color = EmeraldSuccess,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Auto-pairs Player ${if (qrSelectedSlot == 2 && isSecondSlotPinVisible) 2 else 1} with PIN $zoomSlotPin",
+                        color = Color(0xFFC5C7D6),
+                        fontSize = 12.sp
+                    )
+                    if (isSecondSlotPinVisible || connectedControllers.any { it.slotIndex == 2 }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1 to "Player 1", 2 to "Player 2").forEach { (slot, label) ->
+                                val selected = qrSelectedSlot == slot
+                                var slotFocused by remember { mutableStateOf(false) }
+                                OutlinedButton(
+                                    onClick = { qrSelectedSlot = slot },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (slotFocused) 2.dp else 1.dp,
+                                        color = when {
+                                            slotFocused -> Color.White
+                                            selected -> CyanPrimary
+                                            else -> Color(0x33FFFFFF)
+                                        }
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) CyanPrimary.copy(alpha = 0.2f) else Color(0xFF191D2E),
+                                        contentColor = if (selected) CyanPrimary else Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .onFocusChanged { slotFocused = it.isFocused }
+                                ) {
+                                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    var closeQrFocused by remember { mutableStateOf(false) }
+                    Button(
+                        onClick = { showWebQrZoomDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (closeQrFocused) Color.White else CyanPrimary,
+                            contentColor = Color(0xFF0A0E17)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .onFocusChanged { closeQrFocused = it.isFocused }
+                            .testTag("tv_rna_web_qr_zoom_close_btn")
+                    ) {
+                        Text("Close", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -257,6 +257,7 @@ object RnaControllerNetworkBridge {
 
     const val TCP_PORT = 49210
     const val UDP_PORT = 49211
+    const val WEB_COMPANION_PORT = 49215
     const val MAX_CONTROLLERS = 2
 
     @Volatile private var activeBridgeRecordPid: String = ""
@@ -321,10 +322,10 @@ object RnaControllerNetworkBridge {
     val findTvAlertMessage: StateFlow<String?> = _findTvAlertMessage.asStateFlow()
 
     @Volatile
-    private var pendingFindPhonePingId: String = ""
+    internal var pendingFindPhonePingId: String = ""
 
     @Volatile
-    private var pendingFindPhoneTriggeredAtMs: Long = 0L
+    internal var pendingFindPhoneTriggeredAtMs: Long = 0L
 
     @Volatile
     private var activePhoneTvIp: String = ""
@@ -351,7 +352,7 @@ object RnaControllerNetworkBridge {
     var onRemoteInjectComposeText: ((String) -> Boolean)? = null
 
     @Volatile
-    private var exportedTvAppsCache: List<TvExportedAppInfo> = emptyList()
+    internal var exportedTvAppsCache: List<TvExportedAppInfo> = emptyList()
 
     @Volatile
     private var isServerRunning = false
@@ -536,6 +537,7 @@ object RnaControllerNetworkBridge {
         val appCtx = context.applicationContext
         appContextRef = WeakReference(appCtx)
         refreshLocalIpAddress()
+        RnaWebCompanionServer.ensureStarted(appCtx)
         if (isServerRunning) return
         isServerRunning = true
 
@@ -1231,7 +1233,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun validatePinAndAssignSlot(
+    internal fun validatePinAndAssignSlot(
         pin: String,
         deviceId: String,
         deviceName: String,
@@ -1284,7 +1286,7 @@ object RnaControllerNetworkBridge {
         return targetSlot
     }
 
-    private fun assignOrReuseSlotForTrustedDevice(
+    internal fun assignOrReuseSlotForTrustedDevice(
         deviceId: String,
         deviceName: String,
         ipAddress: String,
@@ -1347,7 +1349,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun touchControllerActivity(deviceId: String, ipAddress: String, summary: String) {
+    internal fun touchControllerActivity(deviceId: String, ipAddress: String, summary: String) {
         _lastActionStatus.value = summary
         val current = _connectedControllers.value.toMutableList()
         val idx = current.indexOfFirst { it.deviceId == deviceId }
@@ -1361,7 +1363,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun buildSuccessHandshakeJson(assignedSlot: Int): JSONObject {
+    internal fun buildSuccessHandshakeJson(assignedSlot: Int): JSONObject {
         val appsArr = JSONArray()
         exportedTvAppsCache.forEach { app ->
             appsArr.put(
@@ -1383,7 +1385,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun getTvCurrentVolumePercent(): Int {
+    internal fun getTvCurrentVolumePercent(): Int {
         val ctx = appContextRef?.get() ?: return 50
         return try {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -1395,7 +1397,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun saveTrustedController(deviceId: String, deviceName: String) {
+    internal fun saveTrustedController(deviceId: String, deviceName: String) {
         val ctx = appContextRef?.get() ?: return
         val prefs = ctx.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
         val map = loadTrustedControllersMap(prefs).toMutableMap()
@@ -1405,7 +1407,7 @@ object RnaControllerNetworkBridge {
         prefs.edit().putString(PREF_TRUSTED_CONTROLLERS_JSON, obj.toString()).apply()
     }
 
-    private fun isTrustedController(deviceId: String): Boolean {
+    internal fun isTrustedController(deviceId: String): Boolean {
         if (deviceId.isBlank()) return false
         val ctx = appContextRef?.get() ?: return false
         val prefs = ctx.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
@@ -1508,7 +1510,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun handleTouchpadPacketOnTv(dx: Float, dy: Float, action: String) {
+    internal fun handleTouchpadPacketOnTv(dx: Float, dy: Float, action: String) {
         val service = RnaHomeInterceptorService.instance
         if (service != null) {
             service.handleRemoteTouchpadInput(dx, dy, action)
@@ -1535,7 +1537,7 @@ object RnaControllerNetworkBridge {
         _lastActionStatus.value = "Pinging connected phone..."
     }
 
-    private fun playFindMyTvAlertOnTv(ctx: Context?) {
+    internal fun playFindMyTvAlertOnTv(ctx: Context?) {
         _findTvAlertMessage.value = "Phone is pinging this TV"
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -1562,7 +1564,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun normalizeBeamedBrowserUrl(raw: String): String {
+    internal fun normalizeBeamedBrowserUrl(raw: String): String {
         val clean = raw.trim()
         return when {
             clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true) -> clean
@@ -1571,7 +1573,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun normalizeBeamedDownloadUrl(raw: String): String? {
+    internal fun normalizeBeamedDownloadUrl(raw: String): String? {
         val clean = raw.trim()
         return if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
             clean
@@ -1580,7 +1582,7 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    private fun downloadBeamedUrlToTv(ctx: Context, urlStr: String): String? {
+    internal fun downloadBeamedUrlToTv(ctx: Context, urlStr: String): String? {
         return try {
             val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 12_000

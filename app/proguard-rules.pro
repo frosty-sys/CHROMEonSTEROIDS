@@ -20,6 +20,32 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# smbj references desktop Java GSS/Kerberos classes not present on Android
+# smbj & net.engio.mbassy reference desktop Java GSS/Kerberos/EL/JNDI classes not present on Android
 -dontwarn org.ietf.jgss.**
--dontwarn javax.security.auth.login.**
+-dontwarn javax.security.auth.**
+-dontwarn javax.el.**
+-dontwarn javax.naming.**
+-dontwarn org.bouncycastle.**
+
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# Keep WebView JavaScript bridge methods
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Keep smbj & mbassy reflective event handlers and protocol/crypto classes
+-keep @net.engio.mbassy.listener.Listener class * { *; }
+-keepclassmembers class * {
+    @net.engio.mbassy.listener.Handler *;
+}
+-keep class net.engio.mbassy.** { *; }
+-keep class com.hierynomus.smbj.** { *; }
+-keep class com.hierynomus.protocol.** { *; }
+-keep class com.hierynomus.msdtyp.** { *; }
+-keep class com.hierynomus.msfscc.** { *; }
+-keep class com.hierynomus.mssmb.** { *; }
+-keep class com.hierynomus.mssmb2.** { *; }
+-keep class com.hierynomus.security.bc.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }

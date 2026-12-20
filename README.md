@@ -284,7 +284,7 @@ Include screenshots, a recording, device model, Android version, and reproductio
 rnatv/
 ├── app/
 │   ├── metadata/                       # Store metadata and listing assets
-│   ├── RELEASE_NOTES_v*.md             # Release notes per version
+│   ├── releases/                       # Release notes archive (RELEASE_NOTES_v*.md) & TEMPLATE.md
 │   ├── src/
 │   │   ├── main/
 │   │   │   ├── assets/                 # Bundled wallpapers, avatars, and web assets
