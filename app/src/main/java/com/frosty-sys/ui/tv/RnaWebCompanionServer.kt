@@ -51,27 +51,23 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.1 "Pure Native Ultra & Full Sync"
+# 🚀✨ RNA. TV — v4.0.2 "Immersive Controller"
 
-> **Ultra Lite Mode is now a 100% pure native Android View launcher that completely bypasses Jetpack Compose on low-RAM TVs (with an optional custom XML animations toggle), RNA Controller drops redundant subtext, Continue Watching starts OFF by default, README is fully updated, and every version tag is locked at `v4.0.1`.**
+> **Go truly edge-to-edge while controlling or gaming on your TV! ✨ RNA. TV v4.0.2 adds a one-tap Full Screen toggle to every controller mode in both the Android Phone Companion and the QR Local Web Companion, and bumps the entire app and repository to `v4.0.2`.**
 
 ---
 
-### ⚡🧊 Zero-Compose Native Android View Ultra Lite Mode
-- **Bypassed Compose Completely**: `MainActivity` routes straight to `UltraLiteLauncherActivity` before `setContent {}` runs — zero `ComposeView`, zero `Recomposer`, and zero `MaterialTheme` memory overhead.
-- **Fixed-Size `RecyclerView` & Flat Layouts**: Single-level XML `ViewHolder`s with `setHasFixedSize(true)`, `itemAnimator = null`, flat solid colors, and zero ripples/shadows/blurs/fades by default.
-- **Lazy Downsampled `RGB_565` Icons**: `UltraIconLoader` decodes icons off-thread into a bounded 12 MB `LruCache` with recycled-view tag checks.
-- **Opt-In Custom XML Animations**: Toggle **Ultra Settings → Full Animations (Custom XML)** *(OFF by default)* for crisp GPU-composited XML animations.
+### 🖥️🎮 Full Screen Button for All Controller Modes (App & Web)
+- **Android Phone Companion**: Added a Full Screen toggle (`Fullscreen` / `FullscreenExit`) to **TV Remote (Portrait)**, **Xbox / PPSSPP Dual-Stick Deck (Landscape)**, and **PSP Handheld Deck (Landscape)** using `WindowInsetsControllerCompat` with transient swipe-to-reveal bars on both the Dialog and Activity windows, automatically restoring system bars on close.
+- **Local Web Companion (Browser)**: Added matching Full Screen buttons across **TV Remote**, **Xbox / PPSSPP**, and **PSP** decks powered by the Fullscreen API (with vendor-prefixed fallbacks, `fullscreenchange` state sync, graceful unsupported-browser toast, and clean exit on close).
 
-### 🧼📱 Cleaner RNA Controller Header
-- **Trimmed Subtitle**: Removed *"Material 3 Expressive"* under **RNA Controller** on mobile and Web Companion so it cleanly reads **`Remote & Xbox Gamepad`**.
+### 🔄🏷️ Complete `v4.0.2` Version Sync
+- Updated `versionCode = 402`, `versionName = "4.0.2"`, Web Companion (`RNA-v4.0.2.apk`), `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, bug report template, `AI_SYSTEM.md`, `assets/release-badge.svg`, and HTTP `User-Agent` / `Client-Agent` headers.
 
-### 📺🔇 Continue Watching Off by Default
-- **Lighter Fresh Start**: Disabled by default in `TvWatchNextHelper`, Standard Mode, and Ultra Lite Mode; re-enable anytime from **Control Panel → Continue Watching**.
+### ⚡ v4.0.1 & v4.0 Foundation Included
+- Pure native Android View **Ultra Lite Mode** (zero Compose + optional XML animations toggle), Continue Watching **OFF by default**, QR Local Web Companion, Browser Adblock / Multi-Tabs / Floating PiP, SMB/WebDAV streaming, AI Visual Triggers (Gemini 3.5 Flash Lite), persistent Screen Time, Startup App Blocker, Auto-RAM Trim, and R8 fixes.
 
-### 📖🔄 README Overhaul & Full `v4.0.1` Sync
-- **README & Project Structure**: Added all missing features and updated the repository layout tree to match the current codebase.
-- **Repo-Wide Version Sync**: Updated `versionCode = 401`, `versionName = "4.0.1"`, Web Companion (`RNA-v4.0.1.apk`), docs, templates, release badge, and HTTP agent headers.
+---
 
 ### 📋 Upgrade Notes
 - **Safe Direct Update**: Install directly over your existing RNA. TV app — all chats, remotes, shares, triggers, profiles, bookmarks, and layouts are preserved.
@@ -799,7 +795,7 @@ object RnaWebCompanionServer {
         }
         val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_LATEST_RELEASE_NOTES.trim()
         val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
-            ?: "RNA. TV v${BuildConfig.VERSION_NAME} rebuilds Ultra Lite in pure native Android Views, trims controller subtext, disables Continue Watching by default, and updates README & v4.0.1 metadata."
+            ?: "RNA. TV v${BuildConfig.VERSION_NAME} adds a one-tap Full Screen toggle across all controller modes on both app and web, and syncs v4.0.2 everywhere."
         val json = JSONObject().apply {
             put("versionName", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)

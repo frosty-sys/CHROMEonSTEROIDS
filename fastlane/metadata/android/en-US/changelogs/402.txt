@@ -1,0 +1,5 @@
+RNA. TV 4.0.2 (versionCode 402)
+
+- Added a one-tap Full Screen toggle button across TV Remote, Xbox/PPSSPP, and PSP controller modes in the Android Phone Companion (immersive system bars via WindowInsetsControllerCompat on both Dialog and Activity windows, auto-restored on exit).
+- Added matching Full Screen buttons across all controller modes in the QR Local Web Companion using the browser Fullscreen API with live state sync and clean exit on close.
+- Synced version v4.0.2 (versionCode 402) across the app, Web Companion, README.md, SECURITY.md, CONTRIBUTING.md, bug report template, AI_SYSTEM.md, release badge, and HTTP agent headers.

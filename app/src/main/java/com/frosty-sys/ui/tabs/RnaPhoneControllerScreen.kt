@@ -59,6 +59,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gamepad
@@ -125,6 +127,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
@@ -186,6 +192,7 @@ fun RnaPhoneControllerModal(
     // Mode: "REMOTE" (Portrait Material 3 Remote) vs "CONTROLLER" (Landscape Xbox / PSP Controller)
     var currentMode by remember { mutableStateOf("REMOTE") }
     var showModeDropdown by remember { mutableStateOf(false) }
+    var isControllerFullscreen by remember { mutableStateOf(false) }
     val defaultPpssppOn = remember { prefs.getBoolean(PREF_XBOX_PPSSPP_MODE, false) }
     val defaultSimplePspUiOnPpsspp = remember {
         prefs.getBoolean(RnaControllerNetworkBridge.PREF_PSP_SIMPLE_UI_DEFAULT_ON_PPSSPP, false)
@@ -314,6 +321,36 @@ fun RnaPhoneControllerModal(
             decorFitsSystemWindows = false
         )
     ) {
+        val dialogView = LocalView.current
+        LaunchedEffect(isControllerFullscreen, dialogView, activity) {
+            val windows = listOfNotNull(
+                (dialogView.parent as? DialogWindowProvider)?.window,
+                activity?.window
+            ).distinct()
+            windows.forEach { win ->
+                val ctrl = WindowCompat.getInsetsController(win, dialogView)
+                ctrl.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (isControllerFullscreen) {
+                    ctrl.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    ctrl.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+        DisposableEffect(dialogView, activity) {
+            onDispose {
+                val windows = listOfNotNull(
+                    (dialogView.parent as? DialogWindowProvider)?.window,
+                    activity?.window
+                ).distinct()
+                windows.forEach { win ->
+                    WindowCompat.getInsetsController(win, dialogView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -326,8 +363,10 @@ fun RnaPhoneControllerModal(
                         )
                     )
                 )
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(
+                    if (isControllerFullscreen) Modifier
+                    else Modifier.statusBarsPadding().navigationBarsPadding()
+                )
                 .testTag("rna_phone_controller_modal")
         ) {
             if (!isConnected) {
@@ -410,6 +449,8 @@ fun RnaPhoneControllerModal(
                             )
                         }
                     },
+                    isFullscreen = isControllerFullscreen,
+                    onToggleFullscreen = { isControllerFullscreen = !isControllerFullscreen },
                     onOpenEditName = { showEditNameDialog = true },
                     onDisconnect = {
                         RnaControllerNetworkBridge.disconnectPhoneFromTv()
@@ -448,6 +489,8 @@ fun RnaPhoneControllerModal(
                         pinnedAppPackages.remove(pkg)
                         savePinnedPackages()
                     },
+                    isFullscreen = isControllerFullscreen,
+                    onToggleFullscreen = { isControllerFullscreen = !isControllerFullscreen },
                     onOpenKeyboard = { showKeyboardDialog = true },
                     onOpenEditName = { showEditNameDialog = true },
                     onDisconnect = {
@@ -1293,6 +1336,8 @@ private fun ExpressiveTvRemoteView(
     pinnedAppPackages: List<String>,
     onOpenAddTvApps: () -> Unit,
     onRemovePinnedApp: (String) -> Unit,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
     onOpenKeyboard: () -> Unit,
     onOpenEditName: () -> Unit,
     onDisconnect: () -> Unit,
@@ -1469,6 +1514,19 @@ private fun ExpressiveTvRemoteView(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = onToggleFullscreen,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("remote_fullscreen_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = if (isFullscreen) "Exit Full Screen" else "Full Screen",
+                            tint = if (isFullscreen) CyanPrimary else textMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     Box {
                         IconButton(
                             onClick = { showOverflowMenu = true },
@@ -2210,6 +2268,8 @@ private fun XboxLandscapeGamepadView(
     showModeDropdown: Boolean,
     onToggleModeDropdown: (Boolean) -> Unit,
     onSelectMode: (String) -> Unit,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
     onOpenEditName: () -> Unit,
     onDisconnect: () -> Unit,
     onClose: () -> Unit
@@ -2379,6 +2439,8 @@ private fun XboxLandscapeGamepadView(
                         ppssppOverride = true
                     )
                 },
+                isFullscreen = isFullscreen,
+                onToggleFullscreen = onToggleFullscreen,
                 onDisconnect = onDisconnect,
                 onClose = onClose
             )
@@ -2542,6 +2604,19 @@ private fun XboxLandscapeGamepadView(
                                     )
                                 }
 
+                                IconButton(
+                                    onClick = onToggleFullscreen,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .testTag("xbox_fullscreen_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                        contentDescription = if (isFullscreen) "Exit Full Screen" else "Full Screen",
+                                        tint = if (isFullscreen) accentTheme else Color(0xFFCBD5E1),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                                 IconButton(onClick = onDisconnect, modifier = Modifier.size(28.dp)) {
                                     Icon(Icons.Default.LinkOff, contentDescription = "Unpair", tint = CoralAccent, modifier = Modifier.size(15.dp))
                                 }
@@ -2986,6 +3061,8 @@ private fun PspGoNoScreenGamepadView(
     onAnalogAxisChanged: (Float, Float) -> Unit,
     onDpadDirectionChanged: (up: Boolean, down: Boolean, left: Boolean, right: Boolean) -> Unit,
     onButtonPress: (keyCode: Int, maskBit: Int, pressed: Boolean) -> Unit,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
     onDisconnect: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -3141,6 +3218,19 @@ private fun PspGoNoScreenGamepadView(
                             }
                         )
 
+                        IconButton(
+                            onClick = onToggleFullscreen,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .testTag("psp_fullscreen_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = if (isFullscreen) "Exit Full Screen" else "Full Screen",
+                                tint = if (isFullscreen) pspBlue else Color(0xFFCBD5E1),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                         IconButton(onClick = onDisconnect, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Default.LinkOff, contentDescription = "Unpair", tint = CoralAccent, modifier = Modifier.size(15.dp))
                         }

@@ -2505,3 +2505,13 @@ svg {
   max-width: 90vw;
   text-align: center;
 }
+
+/* Full Screen Toggle Button for Controller Modes */
+.island-icon-btn.fs-btn { color: #CBD5E1; }
+.island-icon-btn.fs-btn.is-active,
+.fs-toggle-btn.is-active {
+  color: var(--cyan);
+}
+.island-icon-btn.fs-btn.is-active {
+  background: rgba(186, 195, 255, 0.16);
+}

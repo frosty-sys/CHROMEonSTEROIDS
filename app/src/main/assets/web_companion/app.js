@@ -42,6 +42,8 @@
     build: (s = 18) => svg('<path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>', s),
     wifi: (s = 20) => svg('<path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/>', s),
     close: (s = 20) => svg('<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>', s),
+    fullscreen: (s = 18) => svg('<path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>', s),
+    fullscreenExit: (s = 18) => svg('<path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/>', s),
     edit: (s = 18) => svg('<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>', s),
     refresh: (s = 18) => svg('<path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>', s),
     openNew: (s = 18) => svg('<path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>', s),
@@ -138,8 +140,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.0.1",
-    versionCode: 401,
+    versionName: "4.0.2",
+    versionCode: 402,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -191,7 +193,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.0.1.apk",
+    dlFileName: "RNA-v4.0.2.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -473,6 +475,9 @@
 
       // Gamepad Islands
       "xb-mode-arrow": ICONS.arrowDropDown(16),
+      "btn-remote-fullscreen": ICONS.fullscreen(21),
+      "btn-xb-fullscreen": ICONS.fullscreen(16),
+      "btn-psp-fullscreen": ICONS.fullscreen(16),
       "btn-xb-unpair": ICONS.linkOff(15),
       "btn-xb-close": ICONS.close(16),
       "psp-mode-arrow": ICONS.arrowDropDown(16),
@@ -953,11 +958,82 @@
     }
   }
 
+  function isDocFullscreen() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement
+    );
+  }
+
+  function syncFullscreenButtons() {
+    const active = isDocFullscreen();
+    const label = active ? "Exit Full Screen" : "Full Screen";
+    [
+      ["btn-remote-fullscreen", 21],
+      ["btn-xb-fullscreen", 16],
+      ["btn-psp-fullscreen", 16]
+    ].forEach(([id, sz]) => {
+      const el = $(id);
+      if (!el) return;
+      el.innerHTML = active ? ICONS.fullscreenExit(sz) : ICONS.fullscreen(sz);
+      el.setAttribute("aria-label", label);
+      el.setAttribute("title", label);
+      el.classList.toggle("is-active", active);
+    });
+  }
+
+  function exitFullscreenQuietly() {
+    if (!isDocFullscreen()) return;
+    try {
+      const fn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+      if (fn) {
+        const res = fn.call(document);
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function toggleControllerFullscreen() {
+    if (isDocFullscreen()) {
+      exitFullscreenQuietly();
+      return;
+    }
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen || root.mozRequestFullScreen || root.msRequestFullscreen;
+    if (!req) {
+      showToast("Full screen not supported in this browser");
+      return;
+    }
+    try {
+      let res;
+      if (req === root.requestFullscreen) {
+        res = req.call(root, { navigationUI: "hide" });
+      } else {
+        res = req.call(root);
+      }
+      if (res && typeof res.catch === "function") {
+        res.catch(() => {
+          try {
+            const retry = req.call(root);
+            if (retry && typeof retry.catch === "function") retry.catch(() => showToast("Unable to enter full screen"));
+          } catch (_) {
+            showToast("Unable to enter full screen");
+          }
+        });
+      }
+    } catch (_) {
+      showToast("Unable to enter full screen");
+    }
+  }
+
   function closeRemoteModal() {
     state.remoteOpen = false;
     stopGamepadKeepAlive();
     clearActiveGamepadState();
     $("remote-modal").classList.add("hidden");
+    exitFullscreenQuietly();
     closeAllDropdowns();
   }
 
@@ -2617,6 +2693,12 @@
       closeAllDialogs();
       syncGlobalUI();
       syncGamepadDeckView();
+    });
+    if ($("btn-remote-fullscreen")) $("btn-remote-fullscreen").addEventListener("click", toggleControllerFullscreen);
+    if ($("btn-xb-fullscreen")) $("btn-xb-fullscreen").addEventListener("click", toggleControllerFullscreen);
+    if ($("btn-psp-fullscreen")) $("btn-psp-fullscreen").addEventListener("click", toggleControllerFullscreen);
+    ["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange", "MSFullscreenChange"].forEach((evt) => {
+      document.addEventListener(evt, syncFullscreenButtons);
     });
     $("btn-xb-unpair").addEventListener("click", unpairFromTv);
     $("btn-xb-close").addEventListener("click", closeRemoteModal);
