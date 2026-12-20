@@ -522,7 +522,7 @@ fun RnaAiTvAppScreen(
     onStartAutonomousAgentWithGoal: (String) -> Unit,
     onExitApp: () -> Unit
 ) {
-    if (TvPerformanceMode.isUltraMode) {
+    if (TvPerformanceMode.isUltraMode && TvPerformanceMode.useUltraLiteAiApp) {
         UltraLiteRnaAiScreen(
             prefs = prefs,
             allApps = allApps,

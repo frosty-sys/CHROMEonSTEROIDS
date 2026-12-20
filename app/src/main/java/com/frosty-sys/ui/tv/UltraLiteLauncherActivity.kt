@@ -122,6 +122,9 @@ class UltraLiteLauncherActivity : Activity() {
     private var smartApps: List<UltraAppItem> = emptyList()
     private var customMap: Map<String, TvAppCustomEntity> = emptyMap()
     private var recentTimestamps: Map<String, Long> = emptyMap()
+    private val sharedRowPool = RecyclerView.RecycledViewPool().apply {
+        setMaxRecycledViews(0, 18)
+    }
     private var tileWidthPx = 0
     private var tileHeightPx = 0
     private var iconTargetW = 0
@@ -203,12 +206,14 @@ class UltraLiteLauncherActivity : Activity() {
     override fun onLowMemory() {
         super.onLowMemory()
         UltraIconLoader.clear()
+        sharedRowPool.clear()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         scope.cancel()
         destroyBrowserWebView()
+        sharedRowPool.clear()
         super.onDestroy()
     }
 
@@ -243,7 +248,7 @@ class UltraLiteLauncherActivity : Activity() {
             btn.stateListAnimator = null
             btn.elevation = 0f
             btn.setOnFocusChangeListener { v, hasFocus ->
-                (v as TextView).setTextColor(if (hasFocus) bgColor else textPrimary)
+                (v as? TextView)?.setTextColor(if (hasFocus) bgColor else textPrimary)
                 applyFocusAnim(v, hasFocus)
             }
         }
@@ -261,12 +266,13 @@ class UltraLiteLauncherActivity : Activity() {
         tabApps.isSelected = (tab == 1)
         tabBrowser.isSelected = (tab == 2)
 
-        contentHost.removeAllViews()
         val view: View = when (tab) {
             0 -> ensureHomeView()
             1 -> ensureAppsView()
             else -> ensureBrowserView()
         }
+        contentHost.removeAllViews()
+        (view.parent as? ViewGroup)?.removeView(view)
         contentHost.addView(
             view,
             FrameLayout.LayoutParams(
@@ -288,11 +294,10 @@ class UltraLiteLauncherActivity : Activity() {
 
     private fun ensureHomeView(): View {
         homeContainer?.let { return it }
-        rebuildHomeView()
-        return homeContainer!!
+        return rebuildHomeView(attachIfActive = false)
     }
 
-    private fun rebuildHomeView() {
+    private fun rebuildHomeView(attachIfActive: Boolean = true): View {
         val scroll = android.widget.ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -348,7 +353,7 @@ class UltraLiteLauncherActivity : Activity() {
                 val pill = makeFlatPill(opt.label) {
                     TvInputSourceManager.launchTvHardwareInput(this, opt.id)
                 }
-                (pill.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
+                (pill.layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(8)
                 hdmiRow.addView(pill)
             }
             col.addView(hdmiRow)
@@ -378,7 +383,8 @@ class UltraLiteLauncherActivity : Activity() {
             setHasFixedSize(true)
             itemAnimator = null
             overScrollMode = View.OVER_SCROLL_NEVER
-            setItemViewCacheSize(10)
+            setItemViewCacheSize(6)
+            setRecycledViewPool(sharedRowPool)
             layoutManager = if (singleRow) {
                 LinearLayoutManager(this@UltraLiteLauncherActivity, LinearLayoutManager.HORIZONTAL, false)
             } else {
@@ -425,10 +431,18 @@ class UltraLiteLauncherActivity : Activity() {
             )
         }
         homeContainer = wrapper
-        if (activeTab == 0) {
+        if (attachIfActive && activeTab == 0) {
             contentHost.removeAllViews()
-            contentHost.addView(wrapper)
+            (wrapper.parent as? ViewGroup)?.removeView(wrapper)
+            contentHost.addView(
+                wrapper,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
         }
+        return wrapper
     }
 
     private fun buildYoutubeSearchRow(): View {
@@ -703,6 +717,24 @@ class UltraLiteLauncherActivity : Activity() {
                         allAppsAdapter?.notifyDataSetChanged()
                     }
                 )
+                items.add(
+                    ControlRowItem(
+                        "Ultra Lite File Manager",
+                        if (TvPerformanceMode.useUltraLiteFileManager) "ON" else "OFF"
+                    ) {
+                        val next = !TvPerformanceMode.useUltraLiteFileManager
+                        TvPerformanceMode.setUltraUseLiteFileManager(this, next)
+                    }
+                )
+                items.add(
+                    ControlRowItem(
+                        "Ultra Lite AI App",
+                        if (TvPerformanceMode.useUltraLiteAiApp) "ON" else "OFF"
+                    ) {
+                        val next = !TvPerformanceMode.useUltraLiteAiApp
+                        TvPerformanceMode.setUltraUseLiteAiApp(this, next)
+                    }
+                )
             }
 
             val cwOn = TvWatchNextHelper.isContinueWatchingEnabled(this)
@@ -743,25 +775,30 @@ class UltraLiteLauncherActivity : Activity() {
                 UltraIconLoader.clear()
                 Toast.makeText(this, "Cleaning background RAM...", Toast.LENGTH_SHORT).show()
                 scope.launch {
-                    val report = TvResourceOptimizer.killUnusedAppsViaAdb(this@UltraLiteLauncherActivity)
-                    Toast.makeText(
-                        this@UltraLiteLauncherActivity,
-                        "Killed ${report.killedPackageCount} apps • ${report.availableRamMb} MB free",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val report = runCatching {
+                        TvResourceOptimizer.killUnusedAppsViaAdb(this@UltraLiteLauncherActivity)
+                    }.getOrNull()
+                    if (!isFinishing && !isDestroyed) {
+                        val msg = if (report != null) {
+                            "Killed ${report.killedPackageCount} apps • ${report.availableRamMb} MB free"
+                        } else {
+                            "Icon cache cleared"
+                        }
+                        Toast.makeText(this@UltraLiteLauncherActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
                 }
             })
             items.add(ControlRowItem("Open RNA. AI", "OPEN") {
                 dialog.dismiss()
-                startActivity(Intent(this, RnaAiActivity::class.java))
+                runCatching { startActivity(Intent(this, RnaAiActivity::class.java)) }
             })
             items.add(ControlRowItem("Open File Explorer", "OPEN") {
                 dialog.dismiss()
-                startActivity(Intent(this, RnaFileExplorerActivity::class.java))
+                runCatching { startActivity(Intent(this, RnaFileExplorerActivity::class.java)) }
             })
             items.add(ControlRowItem("Open ADB Tools", "OPEN") {
                 dialog.dismiss()
-                startActivity(Intent(this, RnaAdbToolsActivity::class.java))
+                runCatching { startActivity(Intent(this, RnaAdbToolsActivity::class.java)) }
             })
             items.add(ControlRowItem("Android TV Settings", "OPEN") {
                 dialog.dismiss()
@@ -782,7 +819,7 @@ class UltraLiteLauncherActivity : Activity() {
                 setWindowAnimations(0)
             }
         }
-        dialog.show()
+        if (!isFinishing && !isDestroyed) runCatching { dialog.show() }
         if (TvPerformanceMode.isUltraXmlAnimationsEnabled) {
             root.startAnimation(AnimationUtils.loadAnimation(this, R.anim.ultra_dialog_enter))
         }
@@ -845,11 +882,11 @@ class UltraLiteLauncherActivity : Activity() {
 
     private fun loadAppsAsync() {
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                val repo = (application as RnaApplication).repository
-                val rnaApps = runCatching { repo.allApps.first() }.getOrDefault(emptyList())
-                val customs = runCatching { repo.allTvCustomizations.first() }.getOrDefault(emptyList())
-                customMap = customs.associateBy { it.packageName }
+            val (newCustomMap, loaded) = withContext(Dispatchers.IO) {
+                val repo = (application as? RnaApplication)?.repository
+                val rnaApps = repo?.let { runCatching { it.allApps.first() }.getOrDefault(emptyList()) }.orEmpty()
+                val customs = repo?.let { runCatching { it.allTvCustomizations.first() }.getOrDefault(emptyList()) }.orEmpty()
+                val localCustomMap = customs.associateBy { it.packageName }
 
                 val pm = packageManager
                 val seenPkgs = HashSet<String>()
@@ -857,7 +894,7 @@ class UltraLiteLauncherActivity : Activity() {
 
                 // Installed RNA Web Apps
                 rnaApps.filter { it.isInstalled && it.isTvEnabled }.forEach { app ->
-                    val c = customMap[app.packageName]
+                    val c = localCustomMap[app.packageName]
                     items.add(
                         UltraAppItem(
                             key = "rna:${app.id}",
@@ -885,7 +922,7 @@ class UltraLiteLauncherActivity : Activity() {
                     val pkg = ri.activityInfo?.packageName ?: continue
                     if (pkg == packageName || !seenPkgs.add(pkg)) continue
                     val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
-                    val c = customMap[pkg]
+                    val c = localCustomMap[pkg]
                     items.add(
                         UltraAppItem(
                             key = "pkg:$pkg",
@@ -899,9 +936,10 @@ class UltraLiteLauncherActivity : Activity() {
                         )
                     )
                 }
-                items.sortedWith(compareBy({ it.allAppsOrder }, { it.title.lowercase(Locale.getDefault()) }))
+                localCustomMap to items.sortedWith(compareBy({ it.allAppsOrder }, { it.title.lowercase(Locale.getDefault()) }))
             }
 
+            customMap = newCustomMap
             allApps = loaded
             favoriteApps = loaded.filter { it.isFavorite }.sortedBy { it.favoriteOrder }
                 .ifEmpty { loaded.take(8) }
@@ -1038,7 +1076,8 @@ class UltraLiteLauncherActivity : Activity() {
         setHasFixedSize(true)
         itemAnimator = null
         overScrollMode = View.OVER_SCROLL_NEVER
-        setItemViewCacheSize(10)
+        setItemViewCacheSize(6)
+        setRecycledViewPool(sharedRowPool)
         layoutManager = LinearLayoutManager(this@UltraLiteLauncherActivity, LinearLayoutManager.HORIZONTAL, false)
     }
 
@@ -1068,7 +1107,7 @@ class UltraLiteLauncherActivity : Activity() {
             dp(38)
         )
         setOnFocusChangeListener { v, hasFocus ->
-            (v as TextView).setTextColor(if (hasFocus) bgColor else textPrimary)
+            (v as? TextView)?.setTextColor(if (hasFocus) bgColor else textPrimary)
             applyFocusAnim(v, hasFocus)
         }
         setOnClickListener { onClick() }

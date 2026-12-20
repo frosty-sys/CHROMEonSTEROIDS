@@ -140,6 +140,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -9674,6 +9675,8 @@ private fun TvPowerHubDialog(
                                             var ultraAnims by remember { mutableStateOf(TvPerformanceMode.isUltraAnimationsEnabled) }
                                             var ultraSolidBg by remember { mutableStateOf(TvPerformanceMode.isUltraSolidBackdrop) }
                                             var ultraLowMem by remember { mutableStateOf(TvPerformanceMode.isUltraLowMemBitmaps) }
+                                            var ultraLiteFiles by remember { mutableStateOf(TvPerformanceMode.useUltraLiteFileManager) }
+                                            var ultraLiteAi by remember { mutableStateOf(TvPerformanceMode.useUltraLiteAiApp) }
 
                                             Surface(
                                                 shape = RoundedCornerShape(16.dp),
@@ -9769,6 +9772,34 @@ private fun TvPowerHubDialog(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .testTag("toggle_ultra_low_mem_bitmaps")
+                                                        )
+                                                        ExpressiveToggleTile(
+                                                            title = "Ultra Lite File Manager",
+                                                            badge = "",
+                                                            icon = Icons.Default.Folder,
+                                                            checked = ultraLiteFiles,
+                                                            accentColor = CyanPrimary,
+                                                            onCheckedChange = { next ->
+                                                                ultraLiteFiles = next
+                                                                TvPerformanceMode.setUltraUseLiteFileManager(context, next)
+                                                            },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .testTag("toggle_ultra_lite_file_manager")
+                                                        )
+                                                        ExpressiveToggleTile(
+                                                            title = "Ultra Lite AI App",
+                                                            badge = "",
+                                                            icon = Icons.Default.AutoAwesome,
+                                                            checked = ultraLiteAi,
+                                                            accentColor = EmeraldSuccess,
+                                                            onCheckedChange = { next ->
+                                                                ultraLiteAi = next
+                                                                TvPerformanceMode.setUltraUseLiteAiApp(context, next)
+                                                            },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .testTag("toggle_ultra_lite_ai_app")
                                                         )
                                                     }
                                                 }

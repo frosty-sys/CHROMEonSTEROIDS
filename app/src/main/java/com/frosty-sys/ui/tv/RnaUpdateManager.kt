@@ -94,6 +94,7 @@ data class RnaParsedUpdateInfo(
  */
 object RnaUpdateManager {
     const val GITHUB_REPO = "frosty-sys/rnatv"
+    const val GITHUB_PAGES_UPDATE_JSON_URL = "https://frosty-sys.github.io/rnatv/update.json"
     const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
     const val GITHUB_RELEASES_PAGE_URL = "https://github.com/$GITHUB_REPO/releases/latest"
     const val KEY_UPDATE_REMINDERS_ENABLED = "rna_update_reminders_enabled"
@@ -242,6 +243,82 @@ object RnaUpdateManager {
         return text.replace(Regex("""<!--[\s\S]*?-->"""), "").trim()
     }
 
+    fun parsePagesUpdateJson(
+        rawJson: String,
+        installedVersion: String = BuildConfig.VERSION_NAME
+    ): RnaParsedUpdateInfo? {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            val tagName = obj.optString("tag_name").trim()
+            val version = obj.optString("version").trim()
+            val title = obj.optString("name").trim()
+            val body = stripHtmlComments(
+                obj.optString("body").replace("\r\n", "\n").replace("\r", "\n")
+            ).trim()
+            val apkUrl = obj.optString("apk_url").trim()
+            val apkName = obj.optString("apk_name").trim()
+            val apkSize = obj.optLong("apk_size", 0L)
+            val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
+            val source = obj.optString("source").trim().ifBlank { "GitHub Pages" }
+            val normalizedRemote = normalizeVersionString(version.ifBlank { tagName.ifBlank { title } })
+            if (normalizedRemote.isBlank() && body.isBlank()) return@runCatching null
+            val displayTag = tagName.ifBlank { "v$normalizedRemote" }
+            val summary = obj.optString("first_sentence").trim()
+                .ifBlank { extractFirstSentence(body) }
+                .ifBlank { title.ifBlank { "RNA. TV $displayTag is available." } }
+            val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
+            RnaParsedUpdateInfo(
+                remoteVersionRaw = displayTag,
+                remoteVersionNormalized = normalizedRemote,
+                isNewerThanInstalled = isNewer,
+                firstSentence = summary,
+                fullChangelog = body.ifBlank { "# $title" },
+                apkDownloadUrl = apkUrl,
+                apkAssetName = apkName,
+                apkSizeBytes = apkSize,
+                releasePageUrl = htmlUrl,
+                sourceLabel = source
+            )
+        }.getOrNull()
+    }
+
+    private fun fetchJsonFromUrl(url: String, acceptHeader: String = "application/json"): String? {
+        var currentUrl = url
+        var redirects = 0
+        while (redirects < 6) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 9000
+                readTimeout = 12000
+                requestMethod = "GET"
+                setRequestProperty("Accept", acceptHeader)
+                if (currentUrl.contains("api.github.com", ignoreCase = true)) {
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
+                setRequestProperty("User-Agent", "RNA-TV-Launcher/${BuildConfig.VERSION_NAME}")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    if (!loc.isNullOrBlank()) {
+                        currentUrl = URL(URL(currentUrl), loc).toString()
+                        redirects++
+                        continue
+                    }
+                    return null
+                }
+                if (code != HttpURLConnection.HTTP_OK) return null
+                return conn.inputStream.bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                return null
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        }
+        return null
+    }
+
     private fun fetchGitHubLatestReleaseJson(): String? {
         var currentUrl = GITHUB_RELEASES_API_URL
         var redirects = 0
@@ -344,7 +421,17 @@ object RnaUpdateManager {
         }
         if (!hasActiveInternetConnection(context)) return@withContext cachedUpdateInfo
 
-        // 1. Primary: GitHub Releases latest API (extracts description + -github.apk asset)
+        // 1. Primary: GitHub Pages static update.json (auto-deployed, zero API rate limits!)
+        val pagesJson = fetchJsonFromUrl(GITHUB_PAGES_UPDATE_JSON_URL, "application/json")
+        if (!pagesJson.isNullOrBlank()) {
+            val parsedPages = parsePagesUpdateJson(pagesJson, BuildConfig.VERSION_NAME)
+            if (parsedPages != null) {
+                cachedUpdateInfo = parsedPages
+                return@withContext parsedPages
+            }
+        }
+
+        // 2. Secondary: Direct GitHub Releases latest API
         val ghJson = fetchGitHubLatestReleaseJson()
         if (!ghJson.isNullOrBlank()) {
             val parsedGh = parseGitHubReleaseJson(ghJson, BuildConfig.VERSION_NAME)
@@ -354,7 +441,7 @@ object RnaUpdateManager {
             }
         }
 
-        // 2. Seamless fallback: legacy edvanced.ct.ws description endpoint
+        // 3. Seamless fallback: legacy edvanced.ct.ws description endpoint
         val raw = fetchRemoteRawText(
             url = RNA_UPDATE_DESC_URL,
             fallbackUrl = "https://edvanced.ct.ws/update/description.txt"

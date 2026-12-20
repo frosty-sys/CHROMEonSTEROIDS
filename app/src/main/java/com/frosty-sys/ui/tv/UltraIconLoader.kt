@@ -22,8 +22,8 @@ import java.util.concurrent.Executors
  */
 object UltraIconLoader {
     private val maxCacheBytes: Int = minOf(
-        (Runtime.getRuntime().maxMemory() / 16L).toInt().coerceAtLeast(4 * 1024 * 1024),
-        12 * 1024 * 1024
+        (Runtime.getRuntime().maxMemory() / 20L).toInt().coerceAtLeast(3 * 1024 * 1024),
+        8 * 1024 * 1024
     )
 
     private val cache = object : LruCache<String, Bitmap>(maxCacheBytes) {
@@ -71,7 +71,7 @@ object UltraIconLoader {
 
             cache.put(cacheKey, bmp)
             mainHandler.post {
-                if (imageView.tag == cacheKey && !bmp.isRecycled) {
+                if (imageView.isAttachedToWindow && imageView.tag == cacheKey && !bmp.isRecycled) {
                     imageView.setImageBitmap(bmp)
                 }
             }
@@ -123,7 +123,8 @@ object UltraIconLoader {
             val scaled = if (dstW < src.width || dstH < src.height) {
                 Bitmap.createScaledBitmap(src, dstW, dstH, true)
             } else {
-                src
+                val cfg = if (lowMem && !src.hasAlpha()) Bitmap.Config.RGB_565 else (src.config ?: Bitmap.Config.ARGB_8888)
+                src.copy(cfg, false) ?: return null
             }
             return if (lowMem && scaled.config != Bitmap.Config.RGB_565 && !scaled.hasAlpha()) {
                 scaled.copy(Bitmap.Config.RGB_565, false) ?: scaled

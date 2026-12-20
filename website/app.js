@@ -6,7 +6,7 @@
 
   var REPO = "frosty-sys/rnatv";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
-  var FALLBACK_TAG = "v4.0.3";
+  var FALLBACK_TAG = "v4.0.4";
   var FALLBACK_PAGE = "https://github.com/" + REPO + "/releases/latest";
   var THEME_KEY = "rna_site_theme";
 
@@ -372,6 +372,74 @@
     }
   }
 
+  function applyReleaseData(data) {
+    var tag = (data.tag_name || FALLBACK_TAG).trim();
+    var title = (data.name || "RNA. TV " + tag).trim();
+    var pageUrl = safeUrl(data.html_url || FALLBACK_PAGE);
+    var downloadUrl = data.apk_url ? safeUrl(data.apk_url) : "";
+    var sizeBytes = Number(data.apk_size || 0);
+    var bestAssetName = data.apk_name || "";
+
+    if (!downloadUrl) {
+      var assets = Array.isArray(data.assets) ? data.assets : [];
+      var bestAsset = null;
+      var bestScore = -1;
+      assets.forEach(function (a) {
+        var name = String(a && a.name || "");
+        var dl = String(a && a.browser_download_url || "");
+        if (!/\.apk$/i.test(name) || !dl) return;
+        var lower = name.toLowerCase();
+        var score = lower.indexOf("-github.apk") >= 0 || lower.indexOf("_github.apk") >= 0
+          ? 3
+          : lower.indexOf("fdroid") < 0 && lower.indexOf("f-droid") < 0
+            ? 2
+            : 0;
+        if (score > bestScore) {
+          bestScore = score;
+          bestAsset = a;
+        }
+      });
+      downloadUrl = bestAsset ? bestAsset.browser_download_url : pageUrl;
+      sizeBytes = bestAsset ? Number(bestAsset.size || 0) : 0;
+      bestAssetName = bestAsset ? String(bestAsset.name || "") : "";
+    }
+
+    setDownloadLinks(downloadUrl, tag, sizeBytes);
+
+    var sourcePill = document.getElementById("release-source-pill");
+    if (sourcePill) sourcePill.textContent = "Latest Release · " + tag;
+
+    var headingEl = document.getElementById("release-heading");
+    if (headingEl) headingEl.textContent = title;
+
+    var pageBtn = document.getElementById("release-page-btn");
+    if (pageBtn && pageUrl !== "#") pageBtn.href = pageUrl;
+
+    var published = "";
+    if (data.published_at) {
+      var d = new Date(data.published_at);
+      if (!isNaN(d.getTime())) {
+        published = d.toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "numeric"
+        });
+      }
+    }
+    var metaEl = document.getElementById("release-meta");
+    if (metaEl) {
+      var parts = [data.source || "GitHub Pages"];
+      if (published) parts.push("Published " + published);
+      if (bestAssetName) parts.push(bestAssetName);
+      metaEl.textContent = parts.join(" · ");
+    }
+
+    var bodyEl = document.getElementById("release-body");
+    if (bodyEl && data.body) {
+      bodyEl.innerHTML = renderMarkdownSafe(data.body);
+    }
+  }
+
   function fetchLatestRelease() {
     var metaEl = document.getElementById("release-meta");
     if (!window.fetch) {
@@ -379,80 +447,30 @@
       return;
     }
 
-    fetch(API_LATEST, {
-      headers: {
-        Accept: "application/vnd.github+json"
-      }
-    })
+    fetch("./update.json", { cache: "no-cache" })
       .then(function (res) {
-        if (!res.ok) throw new Error("GitHub API status " + res.status);
+        if (!res.ok) throw new Error("Pages feed status " + res.status);
         return res.json();
       })
       .then(function (data) {
-        var tag = (data.tag_name || FALLBACK_TAG).trim();
-        var title = (data.name || "RNA. TV " + tag).trim();
-        var pageUrl = safeUrl(data.html_url || FALLBACK_PAGE);
-        var assets = Array.isArray(data.assets) ? data.assets : [];
-
-        var bestAsset = null;
-        var bestScore = -1;
-        assets.forEach(function (a) {
-          var name = String(a && a.name || "");
-          var dl = String(a && a.browser_download_url || "");
-          if (!/\.apk$/i.test(name) || !dl) return;
-          var lower = name.toLowerCase();
-          var score = lower.indexOf("-github.apk") >= 0 || lower.indexOf("_github.apk") >= 0
-            ? 3
-            : lower.indexOf("fdroid") < 0 && lower.indexOf("f-droid") < 0
-              ? 2
-              : 0;
-          if (score > bestScore) {
-            bestScore = score;
-            bestAsset = a;
-          }
-        });
-
-        var downloadUrl = bestAsset ? bestAsset.browser_download_url : pageUrl;
-        var sizeBytes = bestAsset ? Number(bestAsset.size || 0) : 0;
-
-        setDownloadLinks(downloadUrl, tag, sizeBytes);
-
-        var sourcePill = document.getElementById("release-source-pill");
-        if (sourcePill) sourcePill.textContent = "Latest Release · " + tag;
-
-        var headingEl = document.getElementById("release-heading");
-        if (headingEl) headingEl.textContent = title;
-
-        var pageBtn = document.getElementById("release-page-btn");
-        if (pageBtn && pageUrl !== "#") pageBtn.href = pageUrl;
-
-        var published = "";
-        if (data.published_at) {
-          var d = new Date(data.published_at);
-          if (!isNaN(d.getTime())) {
-            published = d.toLocaleDateString(undefined, {
-              year: "numeric",
-              month: "short",
-              day: "numeric"
-            });
-          }
-        }
-        if (metaEl) {
-          var parts = ["GitHub Releases"];
-          if (published) parts.push("Published " + published);
-          if (bestAsset && bestAsset.name) parts.push(bestAsset.name);
-          metaEl.textContent = parts.join(" · ");
-        }
-
-        var bodyEl = document.getElementById("release-body");
-        if (bodyEl && data.body) {
-          bodyEl.innerHTML = renderMarkdownSafe(data.body);
-        }
+        applyReleaseData(data);
       })
       .catch(function () {
-        if (metaEl) {
-          metaEl.textContent = "Showing bundled " + FALLBACK_TAG + " notes (GitHub Releases live feed unavailable right now).";
-        }
+        return fetch(API_LATEST, {
+          headers: { Accept: "application/vnd.github+json" }
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error("GitHub API status " + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            applyReleaseData(data);
+          })
+          .catch(function () {
+            if (metaEl) {
+              metaEl.textContent = "Showing bundled " + FALLBACK_TAG + " notes (live feed unavailable right now).";
+            }
+          });
       });
   }
 

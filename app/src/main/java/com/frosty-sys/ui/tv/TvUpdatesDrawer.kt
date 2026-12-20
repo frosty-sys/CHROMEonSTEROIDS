@@ -1413,7 +1413,7 @@ private fun RnaMainUpdaterContent(
             remoteInfo != null && (updateDescription.isBlank() || remoteInfo.fullChangelog == updateDescription) -> remoteInfo
             updateDescription.isNotBlank() -> RnaUpdateManager.parseDescription(
                 updateDescription,
-                sourceLabel = remoteInfo?.sourceLabel ?: "GitHub Releases"
+                sourceLabel = remoteInfo?.sourceLabel ?: "GitHub Pages"
             )
             else -> remoteInfo
         }
@@ -1523,7 +1523,7 @@ private fun RnaMainUpdaterContent(
                         text = if (BuildConfig.IS_FDROID) {
                             "Updates managed by F-Droid"
                         } else {
-                            "Update source: ${parsedInfo?.sourceLabel ?: "GitHub Releases"}"
+                            "Update source: ${parsedInfo?.sourceLabel ?: "GitHub Pages"}"
                         },
                         color = Color(0xFF9092A4),
                         fontSize = 11.sp

@@ -1,0 +1,113 @@
+name: Deploy Website to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "app/releases/**"
+      - "app/build.gradle.kts"
+      - ".github/scripts/generate_update_feed.py"
+      - ".github/workflows/deploy-website.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Assemble GitHub Pages Site & Update Feed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_OWNER: ${{ github.repository_owner }}
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp -r website/. _site/
+          touch _site/.nojekyll
+
+          python3 .github/scripts/generate_update_feed.py _site
+
+          # Preserve existing F-Droid repo files (indexes + referenced APKs) under /repo
+          python3 - << 'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+
+          owner = os.environ["GITHUB_OWNER"]
+          repo_name = os.environ["GITHUB_REPOSITORY"].split("/")[-1]
+          base = f"https://{owner}.github.io/{repo_name}/repo"
+          repo_dir = Path("_site/repo")
+
+          def fetch(rel: str) -> bytes | None:
+              try:
+                  with urllib.request.urlopen(f"{base}/{rel}", timeout=15) as r:
+                      if r.status == 200:
+                          return r.read()
+              except Exception:
+                  return None
+              return None
+
+          idx_bytes = fetch("index-v2.json")
+          if not idx_bytes:
+              print("No existing F-Droid repo found at", base)
+              raise SystemExit(0)
+
+          repo_dir.mkdir(parents=True, exist_ok=True)
+          (repo_dir / "index-v2.json").write_bytes(idx_bytes)
+          for f in ("index-v1.json", "index-v1.jar", "index.jar", "index.xml", "entry.jar", "entry.json"):
+              data = fetch(f)
+              if data:
+                  (repo_dir / f).write_bytes(data)
+
+          try:
+              idx = json.loads(idx_bytes.decode("utf-8"))
+              pkgs = idx.get("packages") or {}
+              seen = set()
+              for pkg in pkgs.values():
+                  for ver in (pkg.get("versions") or {}).values():
+                      name = ((ver.get("file") or {}).get("name") or "").lstrip("/")
+                      if name and name not in seen and ".." not in name:
+                          seen.add(name)
+                          data = fetch(name)
+                          if data:
+                              out = repo_dir / name
+                              out.parent.mkdir(parents=True, exist_ok=True)
+                              out.write_bytes(data)
+              print(f"Preserved F-Droid repo indexes and {len(seen)} package file(s).")
+          except Exception as exc:
+              print("WARN: Could not parse index-v2.json assets:", exc)
+          PY
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

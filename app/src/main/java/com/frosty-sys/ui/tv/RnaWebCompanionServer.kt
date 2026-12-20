@@ -51,22 +51,24 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.3 "GitHub Releases & Showcase Web"
+# 🚀✨ RNA. TV — v4.0.4 "GitHub Pages Auto-Deploy & Rock-Solid Ultra Lite"
 
-> **Seamless updates straight from GitHub Releases plus a brand-new responsive RNA. TV website! ✨ v4.0.3 switches RNA. TV's main app updater to extract release descriptions and APKs directly from GitHub Releases (keeping companion apps on EdVanced), introduces a sleek auto Light/Dark showcase site, and bumps everything to `v4.0.3`.**
+> **Automated GitHub Pages deployment, crash-free Ultra Lite Mode, full RNA. AI & File Explorer by default with opt-in Lite toggles, and automated version-bump CI! ✨ v4.0.4 makes both the app and repository pipelines effortless and reliable.**
 
 ---
 
-### 🔄📦 Seamless GitHub Releases Updater
-- **Main RNA. TV App**: `RnaUpdateManager`, TV **Updates** drawer, Mobile **Updates** tab, and Local Web Companion now extract the latest version, full Markdown description, and preferred `*-github.apk` asset straight from **GitHub Releases** (`frosty-sys/rnatv`), with automatic fallback to `edvanced.ct.ws`.
-- **Companion Apps Untouched**: Third-party companion apps (`app1..app20`) and the directory/wallpapers stay strictly on `edvanced.ct.ws` with InfinityFree challenge handling intact.
-- **Safer Cookie & Redirect Isolation**: Scoped the InfinityFree `__test` cookie exclusively to `edvanced.ct.ws`, raised redirect hops for GitHub CDN assets, and disabled HTTP downgrades on GitHub URLs.
+### 🌐🚀 Automated GitHub Pages Website & Update Feed
+- **New `deploy-website.yml` Workflow**: Automatically publishes `website/` to GitHub Pages (`https://frosty-sys.github.io/rnatv/`) while generating `update.json`, `description.txt`, and `description.html` from the latest release — and preserving `/repo/` for F-Droid.
+- **Unified `fdroid-repo.yml`**: Combines website, update feed, and F-Droid repo into a single `_site/` artifact so neither workflow overwrites the other.
+- **Zero-Rate-Limit Updater**: `RnaUpdateManager` now checks `https://frosty-sys.github.io/rnatv/update.json` first, falls back to GitHub Releases API, and keeps `edvanced.ct.ws` as legacy fallback. Companion apps (`app1..app20`) stay on `edvanced.ct.ws`.
 
-### 🌐✨ Responsive Showcase Website (`website/`)
-- Built in pure HTML, CSS & JavaScript with a **translucent frosted-glass top bar**, **automatic Light & Dark mode**, animated feature showcases, live GitHub Release notes & APK download wiring, FAQ accordion, and polished mobile + desktop layouts.
+### ⚡🛠️ Crash-Free, Lighter Ultra Lite Mode
+- **Fixed Fatal Launch Crash**: Resolved the `IllegalStateException` double-attach bug in `UltraLiteLauncherActivity` (`ensureHomeView` / `rebuildHomeView` / `switchTab`).
+- **Truly Lightweight**: Added a shared `RecyclerView.RecycledViewPool`, tighter 8 MB icon cache with safe bitmap copies, main-thread safe `customMap` loading, and strict Activity lifecycle guards.
+- **Full RNA. AI & File Explorer by Default**: Opening **RNA. AI** or **File Explorer** from Ultra Lite now launches the full apps by default. Added optional **OFF-by-default** toggles in **Control Panel → Ultra Settings** (`Ultra Lite File Manager` and `Ultra Lite AI App`).
 
-### 🔄🏷️ Complete `v4.0.3` Version Sync
-- Updated `versionCode = 403`, `versionName = "4.0.3"`, Web Companion (`RNA-v4.0.3.apk`), `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, bug report template, `AI_SYSTEM.md`, `assets/release-badge.svg`, and HTTP `User-Agent` / `Client-Agent` headers.
+### 🤖🔄 Automated Version Bump Workflow
+- Added `.github/workflows/bump-version.yml` and `.github/scripts/bump_version.py` to automatically bump active version numbers on release without modifying release archives.
 
 ---
 
@@ -796,7 +798,7 @@ object RnaWebCompanionServer {
         }
         val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_LATEST_RELEASE_NOTES.trim()
         val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
-            ?: "RNA. TV v${BuildConfig.VERSION_NAME} switches main app updates to GitHub Releases seamlessly, launches the new responsive website, and syncs v4.0.3 everywhere."
+            ?: "RNA. TV v${BuildConfig.VERSION_NAME} adds automated GitHub Pages deployment with update.json, fixes the Ultra Lite launch crash, defaults to full AI & File Explorer with opt-in Lite toggles, and adds auto version-bump CI."
         val resolvedApkUrl = remoteInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() }
             ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL
         val json = JSONObject().apply {

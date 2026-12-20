@@ -1,0 +1,81 @@
+name: Auto Bump Repository Version
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number to bump to (e.g. 4.0.5)"
+        required: true
+        type: string
+      version_code:
+        description: "Optional explicit Android versionCode (0 = auto)"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "auto-bump-version"
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Resolve target version and bump active files
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_CODE: ${{ inputs.version_code }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          RAW_VER="${INPUT_VERSION:-$RELEASE_TAG}"
+          VER="${RAW_VER#v}"
+          VER="${VER#V}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Skipping bump: '$RAW_VER' is not a semantic X.Y.Z version."
+            echo "should_commit=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CODE_ARG=""
+          if [[ "${INPUT_CODE:-0}" =~ ^[1-9][0-9]*$ ]]; then
+            CODE_ARG="--version-code ${INPUT_CODE}"
+          fi
+
+          python3 .github/scripts/bump_version.py --version "$VER" $CODE_ARG
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+          if git diff --quiet; then
+            echo "All active version references already match v$VER."
+            echo "should_commit=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat
+            echo "should_commit=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and push version bump
+        if: steps.resolve.outputs.should_commit == 'true'
+        run: |
+          VER="${{ steps.resolve.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "chore: bump active version references to v${VER} [skip ci]"
+          git push origin main

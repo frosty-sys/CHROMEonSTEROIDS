@@ -22,7 +22,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
       - name: Download Release APK
         env:
@@ -40,12 +45,12 @@ jobs:
           pip install --break-system-packages fdroidserver
 
           cd fdroid-src
-          cat << 'EOF' > config.yml
+          cat << 'CONFIG_EOF' > config.yml
           repo_url: "https://frosty-sys.github.io/rnatv/repo"
           repo_name: "RNA. TV Repo"
           repo_description: "Android TV launcher builds for RNA. TV"
           archive_older: 3
-          EOF
+          CONFIG_EOF
 
           if [ -n "$FDROID_KEY_B64" ]; then
             echo "$FDROID_KEY_B64" | base64 -d > keystore.p12
@@ -54,16 +59,28 @@ jobs:
           fdroid update --create-key
           fdroid update
 
-          echo "=== BASE64 KEYSTORE FOR GITHUB SECRET FDROID_KEY_B64 ==="
-          base64 -w 0 keystore.p12
-          echo ""
           echo "=== REPO FINGERPRINT ==="
           fdroid update --verbose 2>&1 | grep -i -E "fingerprint|repo" || true
+
+      - name: Combine Website, Update Feed & F-Droid Repo into _site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          rm -rf _site
+          mkdir -p _site/repo
+          cp -r website/. _site/
+          touch _site/.nojekyll
+          python3 .github/scripts/generate_update_feed.py _site
+          cp -r fdroid-src/repo/. _site/repo/
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
 
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: fdroid-src/repo
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment

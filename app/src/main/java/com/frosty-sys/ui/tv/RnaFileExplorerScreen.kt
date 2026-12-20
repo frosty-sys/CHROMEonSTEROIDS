@@ -633,7 +633,7 @@ fun RnaFileExplorerScreen(
     onSelectLiveWallpaperVideo: ((String) -> Unit)? = null,
     onClose: () -> Unit
 ) {
-    if (TvPerformanceMode.isUltraMode) {
+    if (TvPerformanceMode.isUltraMode && TvPerformanceMode.useUltraLiteFileManager) {
         UltraLiteFileExplorerScreen(
             initialPath = initialPath,
             initialCategory = initialCategory,
@@ -3004,7 +3004,7 @@ internal fun BuiltInAudioPlayerOverlay(
     file: File,
     onClose: () -> Unit
 ) {
-    if (TvPerformanceMode.isUltraMode) {
+    if (TvPerformanceMode.isUltraMode && TvPerformanceMode.useUltraLiteFileManager) {
         UltraLiteAudioPlayerOverlay(file = file, onClose = onClose)
         return
     }
@@ -3611,7 +3611,7 @@ fun BuiltInVideoPlayerOverlay(
     var consumeNextWakeKeyUp by remember { mutableStateOf(false) }
     var seekOverlayText by remember { mutableStateOf<String?>(null) }
     var seekOverlaySeq by remember { mutableIntStateOf(0) }
-    val isUltraHud = TvPerformanceMode.isUltraMode
+    val isUltraHud = TvPerformanceMode.isUltraMode && TvPerformanceMode.useUltraLiteFileManager
 
     LaunchedEffect(seekOverlaySeq) {
         if (seekOverlaySeq > 0) {

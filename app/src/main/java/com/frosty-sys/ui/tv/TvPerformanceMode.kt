@@ -49,6 +49,8 @@ object TvPerformanceMode {
     const val KEY_ULTRA_SOLID_BACKDROP = "ultra_lite_solid_backdrop"
     const val KEY_ULTRA_LOW_MEM_BITMAPS = "ultra_lite_low_mem_bitmaps"
     const val KEY_ULTRA_XML_ANIMATIONS = "ultra_lite_xml_animations_enabled"
+    const val KEY_ULTRA_USE_LITE_FILE_MANAGER = "ultra_lite_use_lite_file_manager"
+    const val KEY_ULTRA_USE_LITE_AI_APP = "ultra_lite_use_lite_ai_app"
 
     var isEnabled by mutableStateOf(false)
     var isUltraMode by mutableStateOf(false)
@@ -57,6 +59,10 @@ object TvPerformanceMode {
     var isUltraLowMemBitmaps by mutableStateOf(true)
     /** Optional custom XML animation toggle for the native View Ultra Lite UI (OFF by default). */
     var isUltraXmlAnimationsEnabled by mutableStateOf(false)
+    /** Opt-in: use Ultra Lite File Manager instead of the full File Explorer (OFF by default). */
+    var useUltraLiteFileManager by mutableStateOf(false)
+    /** Opt-in: use Ultra Lite AI App instead of the full RNA. AI app (OFF by default). */
+    var useUltraLiteAiApp by mutableStateOf(false)
 
     val animationsDisabled: Boolean
         get() = isEnabled || (isUltraMode && !isUltraAnimationsEnabled)
@@ -78,6 +84,8 @@ object TvPerformanceMode {
         isUltraSolidBackdrop = prefs.getBoolean(KEY_ULTRA_SOLID_BACKDROP, false)
         isUltraLowMemBitmaps = prefs.getBoolean(KEY_ULTRA_LOW_MEM_BITMAPS, true)
         isUltraXmlAnimationsEnabled = prefs.getBoolean(KEY_ULTRA_XML_ANIMATIONS, false)
+        useUltraLiteFileManager = prefs.getBoolean(KEY_ULTRA_USE_LITE_FILE_MANAGER, false)
+        useUltraLiteAiApp = prefs.getBoolean(KEY_ULTRA_USE_LITE_AI_APP, false)
     }
 
     fun setPerformanceMode(context: Context, enabled: Boolean) {
@@ -138,6 +146,26 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_LOW_MEM_BITMAPS, enabled)
+            .commit()
+    }
+
+    fun setUltraUseLiteFileManager(context: Context, enabled: Boolean) {
+        useUltraLiteFileManager = enabled
+        context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putBoolean(KEY_ULTRA_USE_LITE_FILE_MANAGER, enabled)
+            .commit()
+    }
+
+    fun setUltraUseLiteAiApp(context: Context, enabled: Boolean) {
+        useUltraLiteAiApp = enabled
+        context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putBoolean(KEY_ULTRA_USE_LITE_AI_APP, enabled)
             .commit()
     }
 

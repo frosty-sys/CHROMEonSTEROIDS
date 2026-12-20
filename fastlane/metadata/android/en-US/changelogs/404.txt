@@ -1,0 +1,7 @@
+v4.0.4 — GitHub Pages Auto-Deploy & Rock-Solid Ultra Lite
+- Added automated GitHub Pages deployment (deploy-website.yml) publishing website/ and update.json while preserving /repo/ for F-Droid.
+- Updated fdroid-repo.yml to deploy a unified _site/ artifact so website and F-Droid repo never overwrite each other.
+- Switched RnaUpdateManager to check GitHub Pages update.json first (fallback: GitHub API -> edvanced.ct.ws); companion apps remain on edvanced.ct.ws.
+- Fixed Ultra Lite Mode fatal launch crash (double-attach IllegalStateException), added shared RecyclerView pool, tighter 8 MB icon cache, and thread/lifecycle guards.
+- Defaulted RNA. AI and File Explorer to the full apps in Ultra Lite Mode, with optional OFF-by-default toggles in Ultra Settings.
+- Added automated version-bump GitHub Actions workflow (bump-version.yml + bump_version.py) and bumped to v4.0.4 (404).

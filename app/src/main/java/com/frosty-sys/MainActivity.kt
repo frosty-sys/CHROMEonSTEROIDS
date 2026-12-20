@@ -253,7 +253,12 @@ class MainActivity : ComponentActivity() {
     private fun launchUltraLiteLauncher(sourceIntent: Intent?) {
         val ultraIntent = Intent(this, com.frostysys.ui.tv.UltraLiteLauncherActivity::class.java).apply {
             sourceIntent?.data?.let { data = it }
-            sourceIntent?.extras?.let { putExtras(it) }
+            sourceIntent?.getStringExtra(EXTRA_OPEN_TV_BROWSER_URL)?.let {
+                putExtra(EXTRA_OPEN_TV_BROWSER_URL, it)
+            }
+            if (sourceIntent?.getBooleanExtra(EXTRA_RESET_TO_HOME_TAB, false) == true) {
+                putExtra(EXTRA_RESET_TO_HOME_TAB, true)
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         startActivity(ultraIntent)
