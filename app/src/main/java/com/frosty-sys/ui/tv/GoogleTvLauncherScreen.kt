@@ -3197,6 +3197,17 @@ fun GoogleTvLauncherScreen(
             val handleToggleUltraMode: (Boolean) -> Unit = { enabled ->
                 ultraModeEnabled = enabled
                 TvPerformanceMode.setUltraMode(context, enabled)
+                if (enabled) {
+                    val ultraIntent = Intent(context, UltraLiteLauncherActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    context.startActivity(ultraIntent)
+                    (context as? android.app.Activity)?.apply {
+                        finish()
+                        @Suppress("DEPRECATION")
+                        overridePendingTransition(0, 0)
+                    }
+                }
             }
             val handleToggleBrowserFast: (Boolean) -> Unit = { enabled ->
                 browserFastPerformanceMode = enabled
@@ -4273,6 +4284,17 @@ fun GoogleTvLauncherScreen(
                 onToggleUltraMode = { next ->
                     ultraModeEnabled = next
                     TvPerformanceMode.setUltraMode(context, next)
+                    if (next) {
+                        val ultraIntent = Intent(context, UltraLiteLauncherActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        context.startActivity(ultraIntent)
+                        (context as? android.app.Activity)?.apply {
+                            finish()
+                            @Suppress("DEPRECATION")
+                            overridePendingTransition(0, 0)
+                        }
+                    }
                 },
                 browserAsStandaloneApp = browserAsStandaloneApp,
                 onToggleBrowserAsStandaloneApp = { next ->
@@ -4724,7 +4746,7 @@ private fun LauncherControlPanelSwitch(
     onLaunchAmbientMode: () -> Unit,
     showScreenTimeAsApp: Boolean = false,
     onToggleScreenTimeAsApp: (Boolean) -> Unit = {},
-    showContinueWatchingShelf: Boolean = true,
+    showContinueWatchingShelf: Boolean = false,
     onToggleContinueWatchingShelf: (Boolean) -> Unit = {},
     showSmartRecommendations: Boolean = false,
     onToggleSmartRecommendations: (Boolean) -> Unit = {},
@@ -5431,7 +5453,7 @@ private fun TvTopIconButton(
 private fun GoogleTvHomeTab(
     showRecentAppsRow: Boolean,
     singleRowHomeApps: Boolean,
-    showContinueWatchingShelf: Boolean = true,
+    showContinueWatchingShelf: Boolean = false,
     continueWatchingPrograms: List<RealWatchNextProgram> = emptyList(),
     nowPlayingState: TvNowPlayingState = TvNowPlayingState(),
     selectedTvInputSource: String = "HDMI 1",
@@ -8325,7 +8347,7 @@ private fun TvPowerHubDialog(
     onLaunchAmbientMode: () -> Unit,
     showScreenTimeAsApp: Boolean = false,
     onToggleScreenTimeAsApp: (Boolean) -> Unit = {},
-    showContinueWatchingShelf: Boolean = true,
+    showContinueWatchingShelf: Boolean = false,
     onToggleContinueWatchingShelf: (Boolean) -> Unit = {},
     showSmartRecommendations: Boolean = false,
     onToggleSmartRecommendations: (Boolean) -> Unit = {},

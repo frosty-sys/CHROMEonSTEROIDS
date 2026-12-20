@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ultra_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A0E17"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingTop="16dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="12dp">
+
+    <LinearLayout
+        android:id="@+id/ultra_topbar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/ultra_brand"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:paddingEnd="14dp"
+            android:text="RNA."
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ultra_tab_home"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_ultra_pill_selector"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="68dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Home"
+            android:textColor="#F2F4FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ultra_tab_apps"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_ultra_pill_selector"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="68dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Apps"
+            android:textColor="#F2F4FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ultra_tab_browser"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_ultra_pill_selector"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="82dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Browser"
+            android:textColor="#F2F4FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/ultra_btn_search"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_ultra_pill_selector"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="74dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Search"
+            android:textColor="#F2F4FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ultra_btn_controls"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="14dp"
+            android:background="@drawable/bg_ultra_pill_selector"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="82dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Controls"
+            android:textColor="#F2F4FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ultra_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="12:00"
+            android:textColor="#D0D6E5"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/ultra_content_host"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1" />
+</LinearLayout>

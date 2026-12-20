@@ -1,0 +1,8 @@
+RNA. TV 4.0.1 (versionCode 401)
+
+- Rebuilt Ultra Lite Mode with 100% pure native Android Views (RecyclerView with setHasFixedSize(true), flat single-level layouts, zero Compose initialization, downsampled RGB_565 icon caching, and zero effects by default).
+- Added opt-in "Full Animations (Custom XML)" toggle in Ultra Lite Control Panel (OFF by default).
+- Removed "Material 3 Expressive" prefix from RNA Controller subtitle on mobile and Web Companion ("Remote & Xbox Gamepad").
+- Disabled Continue Watching shelf by default in both Standard and Ultra Lite Modes.
+- Overhauled README.md with all missing features and updated current project structure.
+- Synced version v4.0.1 (401) across app, Web Companion, release badge, SECURITY.md, CONTRIBUTING.md, bug report template, AI_SYSTEM.md, and HTTP agent headers.

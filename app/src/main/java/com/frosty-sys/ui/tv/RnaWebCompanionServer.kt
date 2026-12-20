@@ -50,46 +50,30 @@ import java.util.concurrent.Executors
 object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-    private const val BUNDLED_V4_RELEASE_NOTES = """
-# 🚀🎉 RNA. TV — v4.0 "The Connected Living Room"
+    private const val BUNDLED_LATEST_RELEASE_NOTES = """
+# 🚀✨ RNA. TV — v4.0.1 "Pure Native Ultra & Full Sync"
 
-> **Welcome to RNA. TV v4.0 — our biggest milestone release yet! ✨ Scan a QR code to control your entire TV straight from any phone browser, resume anything from a unified Continue Watching & HDMI shelf, browse ad-free with Multi-Tabs & floating PiP, stream over SMB/WebDAV, and automate your TV with AI Triggers.**
-
----
-
-### 🌐📲 QR-Scannable Local Web Companion
-- **Instant QR Pairing**: Open **Devices & Controllers → RNA Controller** on TV to scan a crisp QR code (with full-screen zoom and P1/P2 slot switching) — zero app install needed.
-- **1:1 Mobile Parity (Pure HTML/CSS/JS)**: Styled identically to the native mobile companion with Dark/Light themes and live TV font loading.
-- **Real-Time Remote & Gamepads**: Circular D-Pad, **Touchpad Air-Mouse**, **Clip Beam**, live volume, pinned TV Apps, and landscape **Xbox / PPSSPP / PSP** decks over WebSocket.
-- **Tools, TV Bridge ADB & Install Tab**: Send files, install APKs, take screenshots, record MP4 screen video, manage apps, use the Markdown ADB AI Agent & Shell (with scroll arrows), and download `RNA-v4.0.apk` straight from TV.
-
-### 📺🍿 Unified Continue Watching & HDMI Input Shelf
-- **Continue Watching Above Apps**: Dismissible Home row combining paused Media Sessions, local File Explorer & **SMB/WebDAV** videos with saved timestamps, and closed **Floating PiP** streams.
-- **One-Click HDMI & Input Switcher**: Jump to HDMI/AV/Tuner sources with **custom port names and icons** in both **Standard** and **Ultra Performance** modes.
-
-### 🛡️🌍 RNA. Browser: Adblock, Multi-Tabs & Floating PiP
-- **Ad, Tracker & Cookie-Banner Blocker**: Intercepts ad/tracker domains and dismisses cookie popups & *"Open in App"* overlays globally or per site (works in Ultra Mode too).
-- **6-Tab Manager & Session Restore**: Switch between up to 6 tabs with optional **"Reopen last tabs"** on launch plus a toggleable Safe-RAM auto-kill setting *(labeled dangerous for low-RAM TVs)*.
-- **Floating PiP Mini-WebView**: Pin live scores, streams, or video into a corner overlay while using the rest of RNA. TV. Hit Back to save it to Continue Watching.
-
-### 💾🌐 SMB2/SMB3 & WebDAV Network Shares
-- **Built-In NAS Streaming**: Mount SMB2/SMB3 & WebDAV shares in **File Explorer** (Standard & Ultra Modes) with saved credentials and a local HTTP Range proxy supporting seeking, MKV subtitles, and resume tracking.
-
-### 🤖✨ AI Visual Triggers & Smart Time-of-Day Picks
-- **Plain-English AI Trigger Builder**: Describe routines in natural language using **Gemini 3.5 Flash Lite** inside **Triggers & Macros**.
-- **Smart Time-of-Day Strip**: Optional Home picks matching morning, afternoon, evening, or late-night viewing.
-
-### ⏱️🧹 Persistent Screen Time, Startup Blocker & Auto-RAM Trim
-- **Screen Time & Limits**: Usage history now survives reboots with direct per-app daily limits.
-- **Startup App Blocker & Scheduled Auto-RAM Trim**: Keep low-RAM Android TVs fast from the Control Panel.
-
-### 📱⚡ Phone Companion Cross-Device Upgrades
-- **Touchpad Air-Mouse**, **Clipboard Sync & Link Beam**, **Phone Mic Voice Dictation**, and **Bi-Directional Find My TV / Find My Phone** pings.
+> **Ultra Lite Mode is now a 100% pure native Android View launcher that completely bypasses Jetpack Compose on low-RAM TVs (with an optional custom XML animations toggle), RNA Controller drops redundant subtext, Continue Watching starts OFF by default, README is fully updated, and every version tag is locked at `v4.0.1`.**
 
 ---
 
-### 🛠️ Fixes & Upgrade Notes
-- **R8 Shrinking Fixed**: Clean minified GitHub & F-Droid builds with ProGuard rules for `smbj`, `mbassy`, BouncyCastle, and WebView bridges.
+### ⚡🧊 Zero-Compose Native Android View Ultra Lite Mode
+- **Bypassed Compose Completely**: `MainActivity` routes straight to `UltraLiteLauncherActivity` before `setContent {}` runs — zero `ComposeView`, zero `Recomposer`, and zero `MaterialTheme` memory overhead.
+- **Fixed-Size `RecyclerView` & Flat Layouts**: Single-level XML `ViewHolder`s with `setHasFixedSize(true)`, `itemAnimator = null`, flat solid colors, and zero ripples/shadows/blurs/fades by default.
+- **Lazy Downsampled `RGB_565` Icons**: `UltraIconLoader` decodes icons off-thread into a bounded 12 MB `LruCache` with recycled-view tag checks.
+- **Opt-In Custom XML Animations**: Toggle **Ultra Settings → Full Animations (Custom XML)** *(OFF by default)* for crisp GPU-composited XML animations.
+
+### 🧼📱 Cleaner RNA Controller Header
+- **Trimmed Subtitle**: Removed *"Material 3 Expressive"* under **RNA Controller** on mobile and Web Companion so it cleanly reads **`Remote & Xbox Gamepad`**.
+
+### 📺🔇 Continue Watching Off by Default
+- **Lighter Fresh Start**: Disabled by default in `TvWatchNextHelper`, Standard Mode, and Ultra Lite Mode; re-enable anytime from **Control Panel → Continue Watching**.
+
+### 📖🔄 README Overhaul & Full `v4.0.1` Sync
+- **README & Project Structure**: Added all missing features and updated the repository layout tree to match the current codebase.
+- **Repo-Wide Version Sync**: Updated `versionCode = 401`, `versionName = "4.0.1"`, Web Companion (`RNA-v4.0.1.apk`), docs, templates, release badge, and HTTP agent headers.
+
+### 📋 Upgrade Notes
 - **Safe Direct Update**: Install directly over your existing RNA. TV app — all chats, remotes, shares, triggers, profiles, bookmarks, and layouts are preserved.
 """
 
@@ -813,9 +797,9 @@ object RnaWebCompanionServer {
             remoteInfo = runCatching { runBlocking { RnaUpdateManager.fetchLatestUpdateInfo(context, forceRefresh = true) } }.getOrNull()
                 ?: remoteInfo
         }
-        val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_V4_RELEASE_NOTES.trim()
+        val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_LATEST_RELEASE_NOTES.trim()
         val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
-            ?: "RNA. TV v${BuildConfig.VERSION_NAME} brings QR Web Companion, Unified Continue Watching, Browser Adblock & Multi-Tabs, SMB/WebDAV Shares, and AI Visual Triggers."
+            ?: "RNA. TV v${BuildConfig.VERSION_NAME} rebuilds Ultra Lite in pure native Android Views, trims controller subtext, disables Continue Watching by default, and updates README & v4.0.1 metadata."
         val json = JSONObject().apply {
             put("versionName", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)

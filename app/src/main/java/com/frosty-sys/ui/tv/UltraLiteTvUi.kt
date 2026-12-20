@@ -602,7 +602,7 @@ private fun LiteTopIconBtn(
 internal fun UltraLiteHomeTab(
     showRecentAppsRow: Boolean,
     singleRowHomeApps: Boolean,
-    showContinueWatchingShelf: Boolean = true,
+    showContinueWatchingShelf: Boolean = false,
     continueWatchingPrograms: List<com.frostysys.util.RealWatchNextProgram> = emptyList(),
     nowPlayingState: TvNowPlayingState = TvNowPlayingState(),
     selectedTvInputSource: String = "HDMI 1",
@@ -1886,7 +1886,7 @@ internal fun UltraLiteControlPanelDialog(
     onLaunchAmbientMode: () -> Unit,
     showScreenTimeAsApp: Boolean = false,
     onToggleScreenTimeAsApp: (Boolean) -> Unit = {},
-    showContinueWatchingShelf: Boolean = true,
+    showContinueWatchingShelf: Boolean = false,
     onToggleContinueWatchingShelf: (Boolean) -> Unit = {},
     showSmartRecommendations: Boolean = false,
     onToggleSmartRecommendations: (Boolean) -> Unit = {},

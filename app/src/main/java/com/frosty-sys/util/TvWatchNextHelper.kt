@@ -43,7 +43,7 @@ object TvWatchNextHelper {
 
     fun isContinueWatchingEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_WATCH_NEXT, Context.MODE_PRIVATE)
-            .getBoolean(KEY_CONTINUE_WATCHING_ENABLED, true)
+            .getBoolean(KEY_CONTINUE_WATCHING_ENABLED, false)
     }
 
     fun setContinueWatchingEnabled(context: Context, enabled: Boolean) {

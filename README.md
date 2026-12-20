@@ -72,14 +72,20 @@
 
 ## 🌟 Key Features
 
-- **Ad-Free Google TV Launcher:** Clean, lightning-fast home screen with customizable single-row or two-row app docks, recent apps history, and instant app launching.
-- **Remote Button Remapper:** Open **Remapper** from the Functions tab to quickly customize your remote buttons and assign single, double, triple, and long presses to specific apps, AI, Recent Apps, Quick App Taskbar, and much more.
-- **43+ Bundled 4K Wallpapers + Live Wallpapers:** Switch instantly between stunning 4K preset wallpapers or pick your own custom photos, along with native 4K Live Wallpaper support.
-- **Multi-User Offline Profiles:** Create separate profiles with custom avatars (28 offline preset avatars + local photo picker) and isolated or shared browser data.
-- **Integrated TV Web Browser:** Full-featured web browser with an on-screen D-Pad keyboard, full-screen mode, and one-tap conversion of websites into standalone TV apps.
-- **RNA. AI Assistant & Agentic Control:** Full-screen AI assistant with 52+ free keyless AI models out of the box, local conversation history, and autonomous capabilities (screenshots, D-Pad actions, app/website launching).
-- **RNA. Controller & Gamepad Bridge:** Control your TV from your phone over local Wi-Fi with an M3 Expressive gamepad and remote featuring remapped physical Xbox/Android buttons.
-- **Performance Mode:** Instant toggle in the Control Panel that disables all animations for maximum speed on resource-constrained TV boxes.
+- **Ad-Free Google TV Launcher:** Clean, lightning-fast home screen with customizable single-row or two-row app docks, optional Recent Apps history, Home widgets, Now Playing card, optional YouTube search bar, and instant app launching.
+- **Zero-Compose Native Android View Ultra Lite Mode:** Completely bypasses Jetpack Compose on older or low-RAM TVs via `UltraLiteLauncherActivity` using fixed-size recycled `RecyclerView`s, flat solid single-level layouts, downsampled `RGB_565` lazy icons (`UltraIconLoader`), zero animations/ripples/shadows by default, and an optional **Full Animations (Custom XML)** toggle in Ultra Settings.
+- **Unified Continue Watching & HDMI Input Switcher:** Optional Home shelf *(OFF by default)* combining paused Media Sessions, local File Explorer & SMB/WebDAV video resume positions, and closed Floating PiP streams alongside one-click HDMI/AV/Tuner switching with custom port names and icons.
+- **QR-Scannable Local Web Companion (No App Install Needed):** Built-in HTTP + WebSocket server (`RnaWebCompanionServer`, port `49215`) serving a pure HTML/CSS/JS 1:1 mirror of the mobile companion — pair instantly by scanning the TV QR code for Remote, Touchpad Air-Mouse, Clip Beam, Xbox/PPSSPP/PSP Gamepads, Tools/ADB Bridge Workspace, and direct APK downloads.
+- **Upgraded RNA. Browser:** Full-featured TV browser with built-in **Ad, Tracker & Cookie-Banner Blocker** (`TvBrowserAdBlocker`), **6-Tab Manager & Session Restore**, **Floating PiP Mini-WebView**, bookmarks/history/private mode, Desktop/Mobile UA switching, virtual mouse, zoom, HTML5 fullscreen video, downloads, on-screen D-Pad keyboard, and one-tap website-to-RNA-app conversion.
+- **SMB2/SMB3 & WebDAV Network Shares + File Explorer:** Browse NAS shares (`\\192.168.x.x`), stream MKV/MP4 videos through a local HTTP Range seeking proxy with **MKV Subtitle Parsing**, manage local files, extract/install APKs, and resume playback positions.
+- **RNA. AI Assistant, Agentic Control & Visual Triggers:** Full-screen AI assistant with keyless free-tier routing + optional BYOK Gemini (`gemini-3.5-flash-lite` default), autonomous D-Pad/screenshot/shell actions, local chat history, and plain-English **AI Visual Triggers & Routines** builder (see [AI_SYSTEM.md](AI_SYSTEM.md)).
+- **Smart Time-of-Day Picks & Persistent Screen Time:** Optional Home recommendations driven by local usage habits, persistent reboot-safe Screen Time ledger, and per-app daily time limits.
+- **Startup App Blocker & Scheduled Auto-RAM Trim:** Keep low-RAM TVs snappy with automatic background cleanup, boot-time package blocking, and one-tap RAM trimming via `TvResourceOptimizer`.
+- **Phone Companion & Cross-Device Tools:** Native Android phone UI with **Touchpad Air-Mouse** (two-finger scroll), **Clipboard Sync & Instant Link Beam**, **Phone Mic Voice Dictation**, **Bi-Directional Find My TV / Phone**, Xbox & PSP/PPSSPP gamepads, and ADB Tools + Screen Recorder.
+- **Remote Button Remapper & Custom Key Links:** Assign single, double, triple, and long presses on any TV remote key to apps, AI, Recent Apps, Quick Taskbar, macros, or HDMI inputs.
+- **43+ Bundled 4K Wallpapers, Live Wallpapers & Custom Fonts:** Switch between static 4K presets, photo slideshows, custom images, native video live wallpapers, 19 app icon shapes, custom display DPI, and bundled fonts.
+- **Multi-User Offline Profiles, Parental Controls & Backup/Restore:** Separate profiles with offline preset avatars or custom photos, optional isolated browser data, PIN-locked parent/child controls, and full local backup/restore.
+- **Built-In Keyboard IME, Screen Recorder & In-App Updates:** Custom D-Pad TV keyboard (`RnaTvInputMethodService`), MediaProjection MP4 screen recording, and GitHub release auto-updater.
 
 ---
 
@@ -115,13 +121,13 @@ To install and configure **RNA. TV** on your Android TV or Google TV device, fol
 2. On your **Android Phone / Tablet**, open the Google Play Store, search for **"Send Files to TV" (SFTV)**, and install the companion app.
 
 #### Step 2: Transfer the APK File to Your TV
-1. Download the latest RNA. TV installation APK (`RNA_vX.X-github.apk`) on your phone from the [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) page.
+1. Download the latest RNA. TV installation APK (`RNA-v4.0.1-github.apk`) on your phone from the [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) page.
 2. Open **Send Files to TV** on both your TV (select **Receive**) and your phone (select **Send**).
-3. Select the downloaded `RNA_vX.X-github.apk` file on your phone and choose your TV to transfer the file wirelessly over your local Wi-Fi network.
+3. Select the downloaded `RNA-v4.0.1-github.apk` file on your phone and choose your TV to transfer the file wirelessly over your local Wi-Fi network.
 
 #### Step 3: Install the App on Your TV
 1. On your TV, open your file manager (or the File Explorer inside SFTV / Downloads).
-2. Click on the transferred `RNA_vX.X-github.apk` file.
+2. Click on the transferred `RNA-v4.0.1-github.apk` file.
 3. When prompted by Android Security, allow installation from unknown sources for your file manager, then click **Install**.
 
 #### Step 4: Grant Accessibility Permission *(Crucial for TV Home Button Interception)*
@@ -140,14 +146,14 @@ Download the latest `-github` APK from the [Latest Release](https://github.com/f
 
 ```bash
 adb connect <TV_IP_ADDRESS>:5555
-adb install RNA_vX.X-github.apk
+adb install RNA-v4.0.1-github.apk
 
 ```
 
 If RNA. TV is already installed, update it with:
 
 ```bash
-adb install -r RNA_vX.X-github.apk
+adb install -r RNA-v4.0.1-github.apk
 
 ```
 
@@ -158,11 +164,17 @@ adb install -r RNA_vX.X-github.apk
 To use your phone as a remote or gamepad bridge over local Wi-Fi:
 
 1. Ensure both your TV and phone are connected to the same local Wi-Fi network.
-2. Install the **same RNA_vX.X-github.apk** on your phone (it automatically adapts to a dedicated mobile UI).
+2. Install the **same RNA-v4.0.1-github.apk** on your phone (it automatically adapts to a dedicated mobile UI).
 3. On your TV, open **RNA. Controller** from the **Control Panel → Functions** tab.
 4. On your phone, open the **RNA.** app, tap the **Remote** button, and enter either the **4-digit pairing code** or the **TV IP address** displayed on the TV screen.
 
-> **One-time setup:** After pairing once, simply open the RNA. app on your phone whenever your TV is powered on and connected to the same Wi-Fi network to use the remote or Xbox/Android gamepad bridge instantly.
+### Option B: Zero-Install Local Web Companion (QR Code)
+
+1. Ensure your TV and phone/tablet are on the same local Wi-Fi network.
+2. Open **Devices & Controllers → RNA Controller** on your TV.
+3. Scan the on-screen QR code with your phone camera to open the full 1:1 Web Companion (`http://<tv-ip>:49215/?pin=XXXX`) directly in your browser — with Remote, Air-Mouse, Gamepads, Tools, TV Bridge ADB, and an **Install** tab to download `RNA-v4.0.1.apk`.
+
+> **One-time setup:** After pairing once, simply open the RNA. app (or revisit the Web Companion bookmark) whenever your TV is powered on and connected to the same Wi-Fi network to use the remote or Xbox/PSP gamepad bridge instantly.
 
 ---
 
@@ -287,46 +299,55 @@ rnatv/
 │   ├── releases/                       # Release notes archive (RELEASE_NOTES_v*.md) & TEMPLATE.md
 │   ├── src/
 │   │   ├── main/
-│   │   │   ├── assets/                 # Bundled wallpapers, avatars, and web assets
+│   │   │   ├── assets/
+│   │   │   │   ├── web_companion/      # Pure HTML/CSS/JS QR-scannable Local Web Companion
+│   │   │   │   └── ...                 # Bundled 4K wallpapers, live wallpapers, avatars & fonts
 │   │   │   ├── java/com/frosty-sys/
-│   │   │   │   ├── data/               # Room database, DAOs, entities, and repositories
+│   │   │   │   ├── data/               # Room database, DAOs, entities & repositories
 │   │   │   │   ├── ui/
-│   │   │   │   │   ├── tabs/           # Mobile companion, Phone Controller, and Mobile Tools
-│   │   │   │   │   ├── theme/          # Material 3 theming, colors, and custom fonts
-│   │   │   │   │   ├── tv/             # Launcher, Ultra Lite UI, Browser, AI Router/Agent, ADB, File Explorer
+│   │   │   │   │   ├── tabs/           # Mobile companion, Phone Controller & Mobile ADB/Tools
+│   │   │   │   │   ├── theme/          # Material 3 theming, colors & custom font manager
+│   │   │   │   │   ├── tv/             # Standard launcher, pure-View Ultra Lite, Browser, AI, SMB, Web Server
 │   │   │   │   │   └── wizard/         # App Creation Wizard & Logo Builder
-│   │   │   │   ├── util/               # Package engine, shortcuts, Watch Next, starter apps
+│   │   │   │   ├── util/               # Package engine, shortcuts, starter apps & Watch Next
 │   │   │   │   └── *.kt                # Activities, Accessibility, IME, Media & Overlay services
-│   │   │   ├── res/                    # Android resources, icons, themes, and TV banners
+│   │   │   ├── res/
+│   │   │   │   ├── anim/               # Opt-in custom XML animations for Ultra Lite Mode
+│   │   │   │   ├── drawable/           # Vector icons, banners & flat Ultra Lite selectors
+│   │   │   │   ├── layout/             # Flat single-level XML layouts for Ultra Lite Views
+│   │   │   │   └── values/             # Themes, strings & styles
 │   │   │   └── AndroidManifest.xml
-│   │   ├── test/java/                  # Local JVM and Robolectric tests
+│   │   ├── test/java/                  # Local JVM & Robolectric unit tests
 │   │   └── androidTest/java/           # Instrumented Android tests
+│   ├── proguard-rules.pro              # R8 keep/dontwarn rules (smbj, mbassy, BouncyCastle, WebView)
 │   └── build.gradle.kts                # App module configuration
-├── assets/                             # Repository-level badges and screenshots
-├── fastlane/                           # F-Droid / store metadata and per-version changelogs
-├── gradle/                             # Gradle wrapper and version catalog
+├── assets/                             # Repository badges (release-badge.svg) & screenshots
+├── fastlane/                           # Store metadata & per-version changelogs (changelogs/*.txt)
+├── gradle/                             # Gradle wrapper & libs.versions.toml version catalog
 ├── public/                             # Public web assets
 ├── AI_SYSTEM.md                        # Deep-dive AI Router, Free APIs & Autonomous Agent docs
+├── CONTRIBUTING.md                     # Contribution guidelines
+├── SECURITY.md                         # Security policy & reporting instructions
 ├── build.gradle.kts                    # Project-level Gradle configuration
-├── settings.gradle.kts                 # Gradle modules
-├── CONTRIBUTING.md
-├── LICENSE
+├── settings.gradle.kts                 # Gradle module settings
+├── LICENSE                             # GNU GPL v3.0
 └── README.md
 ```
 
 Main source areas (`app/src/main/java/com/frosty-sys/`):
 
-* `MainActivity.kt` — primary TV launcher & mobile companion entry activity
-* `RnaAiActivity.kt` / `RnaAssistantOverlayActivity.kt` — full-screen RNA. AI app & global voice/agent overlay
-* `WebContainerActivity.kt` — standalone web-app container & fullscreen web runtime
-* `RnaHomeInterceptorService.kt` — Accessibility Home/Back interception, button remapping, usage tracking, and screenshot capture
-* `RnaTvKeyboardActivity.kt` / `RnaTvInputMethodService.kt` — D-Pad TV keyboard & system IME
-* `RnaAdbToolsActivity.kt` / `RnaFileExplorerActivity.kt` / `RnaScreenRecorderManager.kt` — ADB tools, File Explorer, and MediaProjection screen recording
-* `PackageInstallerActivity.kt` / `RnaBootAndUpdateReceiver.kt` — release installation, boot handling, and scheduled triggers
-* `data/` — Room database (`RnaDatabase.kt`), entities, DAOs, and repositories
-* `ui/tv/` — `GoogleTvLauncherScreen.kt`, `UltraLiteTvUi.kt`, `UltraLiteAppScreens.kt`, `TvBrowserTab.kt`, `RnaFreeAiRouter.kt`, `RnaAutonomousAgent.kt`, `RnaAiToolsEngine.kt`, `TvParentalControlsEngine.kt`, `TvBackupRestoreEngine.kt`, `TvScreenTimeAndDisplay.kt`, and more (see [AI_SYSTEM.md](AI_SYSTEM.md) for the full AI architecture)
-* `ui/tabs/` — Phone Controller, Mobile Tools, and mobile companion screens
-* `util/` — `.rna` package engine, shortcut helpers, starter apps, and Watch Next integration
+* **Activities & Services (root):** `MainActivity.kt` (zero-Compose routing into Ultra Lite when enabled), `RnaAiActivity.kt`, `RnaAssistantOverlayActivity.kt`, `RnaQuickOverlayActivity.kt`, `WebContainerActivity.kt`, `RnaHomeInterceptorService.kt`, `RnaMediaNotificationListenerService.kt`, `RnaTvInputMethodService.kt`, `RnaTvKeyboardActivity.kt`, `RnaAdbToolsActivity.kt`, `RnaFileExplorerActivity.kt`, `RnaScreenRecorderManager.kt`, `PackageInstallerActivity.kt`, `RnaBootAndUpdateReceiver.kt`.
+* **`data/`:** Room database (`RnaDatabase.kt`), `RnaAppDao.kt`, `RnaAppEntity.kt`, `TvAppCustomEntity.kt`, `RnaRepository.kt`, and `model/RnaApp.kt`.
+* **`ui/tv/` (Core TV Ecosystem):**
+  * **Launchers & Ultra Lite:** `GoogleTvLauncherScreen.kt`, `UltraLiteLauncherActivity.kt` (pure native Android Views), `UltraIconLoader.kt`, `UltraLiteTvUi.kt`, `UltraLiteAppScreens.kt`, `TvPerformanceMode.kt`, `TvControlPanelDialog.kt`, `TvHomeWidgets.kt`, `TvContinueWatchingShelf.kt`, `TvSmartRecommendations.kt`, `TvInputSourceManager.kt`.
+  * **Browser:** `TvBrowserTab.kt`, `TvBrowserAdBlocker.kt`, `TvBrowserTabsAndPip.kt`, `TvBrowserHistoryAndPrivate.kt`.
+  * **AI & Automation:** `RnaFreeAiRouter.kt`, `RnaAutonomousAgent.kt`, `RnaAiToolsEngine.kt`, `RnaAiTvAppScreen.kt`, `RnaAdbAiAssistant.kt`, `RnaTriggersAndMacros.kt`, `TvVoiceAssistantOverlay.kt` (see [AI_SYSTEM.md](AI_SYSTEM.md)).
+  * **Files & Network Shares:** `RnaFileExplorerScreen.kt`, `RnaNetworkShareEngine.kt`, `RnaNetworkShareUi.kt`, `MkvSubtitleParser.kt`, `RnaApkEditorEngine.kt`.
+  * **Cross-Device & Web Companion:** `RnaControllerNetworkBridge.kt`, `RnaWebCompanionServer.kt`, `RnaQrCodeGenerator.kt`, `TvDevicesDrawer.kt`.
+  * **System, Security & Media:** `RnaAdbEngine.kt`, `RnaAdbTvAppScreen.kt`, `TvResourceOptimizer.kt`, `TvScreenTimeAndDisplay.kt`, `TvMediaSessionMonitor.kt`, `TvKeyRemapperScreen.kt`, `TvKeyLinksEditorOverlay.kt`, `TvParentalControlsEngine.kt`, `TvProfileManager.kt`, `TvBackupRestoreEngine.kt`, `TvWallpapersAndShapesEngine.kt`, `TvSlideshowManager.kt`, `TvUpdatesDrawer.kt`, `RnaUpdateManager.kt`, `TvRnaStudioScreen.kt`.
+* **`ui/tabs/`:** `MobileCompanionScreen.kt`, `RnaPhoneControllerScreen.kt`, `RnaPhoneRemoteExtensions.kt`, `MobileAdbScreen.kt`, `HomeScreen.kt`, `ManageScreen.kt`, `MoreScreen.kt`.
+* **`ui/theme/` & `ui/wizard/`:** `Theme.kt`, `Color.kt`, `Type.kt`, `AppFontManager.kt`, `AppFontPickerDialog.kt`, `AppCreationWizardDialog.kt`, `LogoBuilderComponents.kt`.
+* **`util/`:** `RnaPackageEngine.kt`, `TvWatchNextHelper.kt`, `ShortcutHelper.kt`, `StarterApps.kt`, `AppCheckHelper.kt`.
 
 ---
 
@@ -349,7 +370,7 @@ Check that **RNA. Home Interceptor Service** is enabled. TV manufacturers and th
 
 ### UI or video playback is slow
 
-Enable **Performance Mode**, close unused apps, and test while the TV is connected to a stable network. Live wallpapers and heavy overlays can increase memory usage.
+Enable **Ultra Lite Mode** (pure native Android Views with zero Compose overhead) or **Performance Mode**, close unused apps, and test while the TV is connected to a stable network. Live wallpapers and heavy overlays can increase memory usage.
 
 ### Remote navigation does not reach a control
 
@@ -398,4 +419,4 @@ RNA. TV is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
 
 Profiles, browser sessions, preferences, and supported local app data are designed to remain on the device. Third-party network services used by browsing or AI features are governed by their own privacy policies.
 
-See [LICENSE](https://www.google.com/search?q=LICENSE) for the complete license text.
+See [LICENSE](LICENSE) for the complete license text.

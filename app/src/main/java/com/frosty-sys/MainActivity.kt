@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_BOOT_WARMUP_RETURN_TO_PREVIOUS = "extra_boot_warmup_return_to_previous"
         const val EXTRA_BOOT_WARMUP_RETURN_PACKAGE = "extra_boot_warmup_return_package"
         const val EXTRA_BOOT_WARMUP_RETURN_HDMI_SOURCE = "extra_boot_warmup_return_hdmi_source"
+        const val EXTRA_FORCE_COMPOSE_LAUNCHER = "extra_force_compose_launcher"
 
         @Volatile
         internal var hasShownInitialWallpaperSplashInProcess: Boolean = false
@@ -143,6 +144,12 @@ class MainActivity : ComponentActivity() {
         skipInitialSplashForBootWarmup =
             intent?.getBooleanExtra(EXTRA_BOOT_WARMUP_RETURN_TO_PREVIOUS, false) == true
         TvPerformanceMode.syncFromPrefs(this)
+        // Completely bypass Compose initialization when Ultra Lite Mode is active on TV
+        if (shouldRouteToUltraLite(intent)) {
+            super.onCreate(savedInstanceState)
+            launchUltraLiteLauncher(intent)
+            return
+        }
         com.frostysys.ui.theme.AppFontManager.init(this)
         TvProfilePersistenceStore.ensureProfilesSyncedOnBootOrUpdate(this)
         configureAndroidSplashScreenApi()
@@ -229,7 +236,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        TvPerformanceMode.syncFromPrefs(this)
+        if (shouldRouteToUltraLite(intent)) {
+            launchUltraLiteLauncher(intent)
+            return
+        }
         handleIncomingIntent(intent)
+    }
+
+    private fun shouldRouteToUltraLite(targetIntent: Intent?): Boolean {
+        val forceCompose = targetIntent?.getBooleanExtra(EXTRA_FORCE_COMPOSE_LAUNCHER, false) == true
+        if (forceCompose) return false
+        return TvPerformanceMode.isUltraMode && MainViewModel.isAndroidTvDevice(this)
+    }
+
+    private fun launchUltraLiteLauncher(sourceIntent: Intent?) {
+        val ultraIntent = Intent(this, com.frostysys.ui.tv.UltraLiteLauncherActivity::class.java).apply {
+            sourceIntent?.data?.let { data = it }
+            sourceIntent?.extras?.let { putExtras(it) }
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(ultraIntent)
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     private fun cancelPendingBootWarmupReturn() {

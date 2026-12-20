@@ -10,8 +10,7 @@
     5. Include dedicated sections for Bug Fixes & Polish, Performance & Build Notes,
        Downloads, Quick Start / Setup Tips (when new workflows are introduced), and Upgrade Notes.
     6. Keep every claim strictly accurate to the actual code shipped in this version.
-    7. Match release download asset names (`RNA-v<VERSION>-github.apk`, `RNA-v<VERSION>-fdroid.apk`,
-       `RNA-v<VERSION>.source-code.zip`) and update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+    7. Match release download asset names (`RNA-v<VERSION>-github.apk`, `RNA-v<VERSION>.source-code.zip`) and update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 -->
 
 # 🚀✨ RNA. TV — v<VERSION> "<CODENAME / THEME>" Release
@@ -25,7 +24,6 @@
 | Asset | File | Notes |
 | :--- | :--- | :--- |
 | 📱 **GitHub Release APK** | [`RNA-v<VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk) | Supports in-app auto updates |
-| 🛍️ **F-Droid Release APK** | [`RNA-v<VERSION>-fdroid.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-fdroid.apk) | Reproducible / no GitHub updater |
 | 📂 **Source Code Archive** | [`RNA-v<VERSION>.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>.source-code.zip) | Full repository snapshot |
 
 ---

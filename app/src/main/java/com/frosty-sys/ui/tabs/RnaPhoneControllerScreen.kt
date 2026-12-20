@@ -990,7 +990,7 @@ private fun PhoneControllerPairingView(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "Material 3 Expressive Remote & Xbox Gamepad",
+                        text = "Remote & Xbox Gamepad",
                         color = CyanPrimary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold

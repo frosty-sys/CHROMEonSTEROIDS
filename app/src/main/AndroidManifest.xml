@@ -657,6 +657,15 @@
             </intent-filter>
         </receiver>
 
+            <!-- Zero-Compose Native Android View Ultra Lite Launcher -->
+        <activity
+            android:name=".ui.tv.UltraLiteLauncherActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|navigation"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.MyApplication" />
+
     </application>
 
 </manifest>

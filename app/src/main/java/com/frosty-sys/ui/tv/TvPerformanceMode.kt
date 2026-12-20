@@ -48,12 +48,15 @@ object TvPerformanceMode {
     const val KEY_ULTRA_ANIMATIONS = "ultra_lite_animations_enabled"
     const val KEY_ULTRA_SOLID_BACKDROP = "ultra_lite_solid_backdrop"
     const val KEY_ULTRA_LOW_MEM_BITMAPS = "ultra_lite_low_mem_bitmaps"
+    const val KEY_ULTRA_XML_ANIMATIONS = "ultra_lite_xml_animations_enabled"
 
     var isEnabled by mutableStateOf(false)
     var isUltraMode by mutableStateOf(false)
     var isUltraAnimationsEnabled by mutableStateOf(false)
     var isUltraSolidBackdrop by mutableStateOf(false)
     var isUltraLowMemBitmaps by mutableStateOf(true)
+    /** Optional custom XML animation toggle for the native View Ultra Lite UI (OFF by default). */
+    var isUltraXmlAnimationsEnabled by mutableStateOf(false)
 
     val animationsDisabled: Boolean
         get() = isEnabled || (isUltraMode && !isUltraAnimationsEnabled)
@@ -74,6 +77,7 @@ object TvPerformanceMode {
         isUltraAnimationsEnabled = prefs.getBoolean(KEY_ULTRA_ANIMATIONS, false)
         isUltraSolidBackdrop = prefs.getBoolean(KEY_ULTRA_SOLID_BACKDROP, false)
         isUltraLowMemBitmaps = prefs.getBoolean(KEY_ULTRA_LOW_MEM_BITMAPS, true)
+        isUltraXmlAnimationsEnabled = prefs.getBoolean(KEY_ULTRA_XML_ANIMATIONS, false)
     }
 
     fun setPerformanceMode(context: Context, enabled: Boolean) {
@@ -114,6 +118,16 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_SOLID_BACKDROP, enabled)
+            .commit()
+    }
+
+    fun setUltraXmlAnimationsEnabled(context: Context, enabled: Boolean) {
+        isUltraXmlAnimationsEnabled = enabled
+        context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putBoolean(KEY_ULTRA_XML_ANIMATIONS, enabled)
             .commit()
     }
 
