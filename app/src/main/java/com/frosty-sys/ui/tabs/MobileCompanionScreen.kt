@@ -302,24 +302,29 @@ fun MobileCompanionScreen(
             downloadStatus = ApkDownloadStatus.Error("No internet connection")
             return
         }
-        // Fetch changelog independently in parallel so it renders immediately without waiting for APK download
-        scope.launch {
-            isFetchingNotes = updateNotes.isBlank()
-            val info = RnaUpdateManager.fetchLatestUpdateInfo(context, forceRefresh = true)
-            if (info != null && info.fullChangelog.isNotBlank()) {
-                parsedUpdateInfo = info
-                updateNotes = info.fullChangelog
-                notesError = null
-            }
-            isFetchingNotes = false
-        }
+        // Resolve latest release metadata from GitHub Releases (fallback: edvanced.ct.ws),
+        // update changelog immediately, then download the exact release APK asset.
         downloadJob?.cancel()
         downloadJob = scope.launch {
+            isFetchingNotes = updateNotes.isBlank()
+            val info = RnaUpdateManager.fetchLatestUpdateInfo(context, forceRefresh = true)
+            if (info != null) {
+                parsedUpdateInfo = info
+                if (info.fullChangelog.isNotBlank()) {
+                    updateNotes = info.fullChangelog
+                    notesError = null
+                }
+            }
+            isFetchingNotes = false
+            val primaryApkUrl = info?.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: RNA_UPDATE_APK_URL
+            val fallbackApkUrl = if (primaryApkUrl != RNA_UPDATE_APK_URL) RNA_UPDATE_APK_URL else null
+            val targetApkName = info?.apkAssetName?.takeIf { it.isNotBlank() } ?: "rna.apk"
             downloadRnaApkUpdate(
                 context = context,
-                primaryUrl = RNA_UPDATE_APK_URL,
-                targetFileName = "rna.apk",
-                missingMessage = "No update file found on server",
+                primaryUrl = primaryApkUrl,
+                fallbackUrl = fallbackApkUrl,
+                targetFileName = targetApkName,
+                missingMessage = "No update file found in release",
                 onStatusChange = { downloadStatus = it }
             )
         }

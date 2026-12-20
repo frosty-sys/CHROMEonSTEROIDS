@@ -61,21 +61,30 @@ import com.frostysys.ui.theme.DisplayFontFamily
 import com.frostysys.ui.theme.EmeraldSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class RnaParsedUpdateInfo(
     val remoteVersionRaw: String,
     val remoteVersionNormalized: String,
     val isNewerThanInstalled: Boolean,
     val firstSentence: String,
-    val fullChangelog: String
+    val fullChangelog: String,
+    val apkDownloadUrl: String = "",
+    val apkAssetName: String = "",
+    val apkSizeBytes: Long = 0L,
+    val releasePageUrl: String = "",
+    val sourceLabel: String = "GitHub Releases"
 )
 
 /**
  * Shared update version parser, changelog cache, and exponential-backoff reminder engine
  * for both Android TV and Mobile companion screens.
  *
- * Expected remote description format (from https://edvanced.ct.ws/update/description.html):
- *   "v3.8.5- New features and improvements. Detailed bullet list..."
+ * Primary update source: GitHub Releases API (frosty-sys/rnatv)
+ *   Extracts tag_name, release description body, and preferred *-github.apk download asset.
+ * Fallback update source: legacy edvanced.ct.ws description endpoint if GitHub is unreachable.
  *
  * Reminder backoff schedule on "Remind Me Later":
  *   1st dismiss -> 1 day
@@ -84,6 +93,9 @@ data class RnaParsedUpdateInfo(
  *   4th+ dismiss -> 8 days (capped at 8 days)
  */
 object RnaUpdateManager {
+    const val GITHUB_REPO = "frosty-sys/rnatv"
+    const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+    const val GITHUB_RELEASES_PAGE_URL = "https://github.com/$GITHUB_REPO/releases/latest"
     const val KEY_UPDATE_REMINDERS_ENABLED = "rna_update_reminders_enabled"
     private const val KEY_REMIND_VERSION = "rna_update_remind_version"
     private const val KEY_REMIND_BACKOFF_DAYS = "rna_update_remind_backoff_days"
@@ -113,27 +125,156 @@ object RnaUpdateManager {
      * - Compares semantically against installed BuildConfig.VERSION_NAME
      * - Extracts the first sentence (up to the first full stop '.') after the '-'
      */
-    fun parseDescription(rawText: String, installedVersion: String = BuildConfig.VERSION_NAME): RnaParsedUpdateInfo {
-        val cleaned = rawText.trim()
-        val dashIdx = cleaned.indexOf('-')
-        val versionPartRaw = if (dashIdx > 0) cleaned.substring(0, dashIdx).trim() else ""
-        val afterDash = if (dashIdx >= 0 && dashIdx + 1 < cleaned.length) {
-            cleaned.substring(dashIdx + 1).trim()
+    fun parseDescription(
+        rawText: String,
+        installedVersion: String = BuildConfig.VERSION_NAME,
+        sourceLabel: String = "edvanced.ct.ws"
+    ): RnaParsedUpdateInfo {
+        val cleaned = stripHtmlComments(rawText).trim()
+        val firstLine = cleaned.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        val dashIdx = firstLine.indexOf('-')
+        val looksLikeLegacyHeader = dashIdx in 1..24 &&
+            normalizeVersionString(firstLine.substring(0, dashIdx)).isNotBlank() &&
+            !firstLine.startsWith("#")
+
+        val versionPartRaw = if (looksLikeLegacyHeader) {
+            firstLine.substring(0, dashIdx).trim()
+        } else {
+            Regex("""[vV](\d+(?:\.\d+)+)""").find(firstLine)?.value.orEmpty()
+        }
+        val bodyForSummary = if (looksLikeLegacyHeader) {
+            val fullDashIdx = cleaned.indexOf('-')
+            if (fullDashIdx >= 0 && fullDashIdx + 1 < cleaned.length) {
+                cleaned.substring(fullDashIdx + 1).trim()
+            } else cleaned
         } else {
             cleaned
         }
 
         val normalizedRemote = normalizeVersionString(versionPartRaw)
         val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
-        val firstSentence = extractFirstSentence(afterDash)
+        val firstSentence = extractFirstSentence(bodyForSummary)
 
         return RnaParsedUpdateInfo(
             remoteVersionRaw = if (versionPartRaw.isNotBlank()) versionPartRaw else normalizedRemote,
             remoteVersionNormalized = normalizedRemote,
             isNewerThanInstalled = isNewer,
             firstSentence = firstSentence,
-            fullChangelog = cleaned
+            fullChangelog = cleaned,
+            sourceLabel = sourceLabel
         )
+    }
+
+    fun parseGitHubReleaseJson(
+        rawJson: String,
+        installedVersion: String = BuildConfig.VERSION_NAME
+    ): RnaParsedUpdateInfo? {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            val tagName = obj.optString("tag_name").trim()
+            val releaseName = obj.optString("name").trim()
+            val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
+            val rawBody = obj.optString("body")
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+            val cleanedBody = stripHtmlComments(rawBody).trim()
+
+            val normalizedRemote = normalizeVersionString(tagName.ifBlank { releaseName })
+            if (normalizedRemote.isBlank() && cleanedBody.isBlank()) return@runCatching null
+
+            val remoteDisplay = when {
+                tagName.isNotBlank() -> tagName
+                normalizedRemote.isNotBlank() -> "v$normalizedRemote"
+                else -> releaseName
+            }
+
+            var bestUrl = ""
+            var bestName = ""
+            var bestSize = 0L
+            var bestScore = -1
+            val assets = obj.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name").trim()
+                    val dlUrl = asset.optString("browser_download_url").trim()
+                    if (!name.endsWith(".apk", ignoreCase = true) || dlUrl.isBlank()) continue
+                    val lower = name.lowercase()
+                    val score = when {
+                        lower.contains("-github.apk") || lower.contains("_github.apk") -> 3
+                        !lower.contains("fdroid") && !lower.contains("f-droid") -> 2
+                        else -> 0
+                    }
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestUrl = dlUrl
+                        bestName = name
+                        bestSize = asset.optLong("size", 0L)
+                    }
+                }
+            }
+
+            val changelog = if (cleanedBody.isNotBlank()) {
+                cleanedBody
+            } else {
+                "# ${releaseName.ifBlank { "RNA. TV $remoteDisplay" }}\n\nA new release is available on GitHub Releases."
+            }
+            val summary = extractFirstSentence(changelog)
+                .ifBlank { releaseName.ifBlank { "RNA. TV $remoteDisplay is available." } }
+            val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
+
+            RnaParsedUpdateInfo(
+                remoteVersionRaw = remoteDisplay,
+                remoteVersionNormalized = normalizedRemote,
+                isNewerThanInstalled = isNewer,
+                firstSentence = summary,
+                fullChangelog = changelog,
+                apkDownloadUrl = bestUrl,
+                apkAssetName = bestName,
+                apkSizeBytes = bestSize,
+                releasePageUrl = htmlUrl,
+                sourceLabel = "GitHub Releases"
+            )
+        }.getOrNull()
+    }
+
+    private fun stripHtmlComments(text: String): String {
+        return text.replace(Regex("""<!--[\s\S]*?-->"""), "").trim()
+    }
+
+    private fun fetchGitHubLatestReleaseJson(): String? {
+        var currentUrl = GITHUB_RELEASES_API_URL
+        var redirects = 0
+        while (redirects < 6) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10000
+                readTimeout = 15000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                setRequestProperty("User-Agent", "RNA-TV-Launcher/${BuildConfig.VERSION_NAME}")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    if (!loc.isNullOrBlank()) {
+                        currentUrl = URL(URL(currentUrl), loc).toString()
+                        redirects++
+                        continue
+                    }
+                    return null
+                }
+                if (code != HttpURLConnection.HTTP_OK) return null
+                return conn.inputStream.bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                return null
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        }
+        return null
     }
 
     fun normalizeVersionString(raw: String): String {
@@ -159,17 +300,37 @@ object RnaUpdateManager {
     }
 
     fun extractFirstSentence(body: String): String {
-        val trimmed = body.trim()
+        val trimmed = stripHtmlComments(body).trim()
         if (trimmed.isEmpty()) return ""
-        val firstNonBlankLine = trimmed.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        // Match a real sentence-ending period (not a decimal/version number like v3.8.7)
-        val sentenceEnd = Regex("""(?<!\d)\.(?=\s|$)|[!?](?=\s|$)""").find(firstNonBlankLine)
+        val candidateLine = trimmed.lines()
+            .map { it.trim() }
+            .firstOrNull { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("#") &&
+                    !line.startsWith("|") &&
+                    !line.startsWith("---") &&
+                    !line.startsWith("***") &&
+                    !line.startsWith("![") &&
+                    !line.startsWith("[![") &&
+                    !line.startsWith("<")
+            }
+            ?.removePrefix(">")
+            ?.replace(Regex("""^[•*\-+]\s+"""), "")
+            ?.replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+            ?.replace("**", "")
+            ?.replace("__", "")
+            ?.replace("`", "")
+            ?.trim()
+            .orEmpty()
+        if (candidateLine.isBlank()) return ""
+        // Match a real sentence-ending period (not a decimal/version number like v4.0.3)
+        val sentenceEnd = Regex("""(?<!\d)\.(?=\s|$)|[!?](?=\s|$)""").find(candidateLine)
         return if (sentenceEnd != null) {
-            firstNonBlankLine.substring(0, sentenceEnd.range.last + 1)
+            candidateLine.substring(0, sentenceEnd.range.last + 1)
                 .replace(Regex("\\s+"), " ")
                 .trim()
         } else {
-            firstNonBlankLine.replace(Regex("\\s+"), " ").trim()
+            candidateLine.replace(Regex("\\s+"), " ").trim()
         }
     }
 
@@ -182,12 +343,25 @@ object RnaUpdateManager {
             cachedUpdateInfo?.let { return@withContext it }
         }
         if (!hasActiveInternetConnection(context)) return@withContext cachedUpdateInfo
+
+        // 1. Primary: GitHub Releases latest API (extracts description + -github.apk asset)
+        val ghJson = fetchGitHubLatestReleaseJson()
+        if (!ghJson.isNullOrBlank()) {
+            val parsedGh = parseGitHubReleaseJson(ghJson, BuildConfig.VERSION_NAME)
+            if (parsedGh != null) {
+                cachedUpdateInfo = parsedGh
+                return@withContext parsedGh
+            }
+        }
+
+        // 2. Seamless fallback: legacy edvanced.ct.ws description endpoint
         val raw = fetchRemoteRawText(
             url = RNA_UPDATE_DESC_URL,
             fallbackUrl = "https://edvanced.ct.ws/update/description.txt"
         ) ?: return@withContext cachedUpdateInfo
         if (raw.isBlank()) return@withContext cachedUpdateInfo
-        val parsed = parseDescription(raw, BuildConfig.VERSION_NAME)
+        val parsed = parseDescription(raw, BuildConfig.VERSION_NAME, sourceLabel = "edvanced.ct.ws")
+            .copy(apkDownloadUrl = RNA_UPDATE_APK_URL, apkAssetName = "rna.apk")
         cachedUpdateInfo = parsed
         parsed
     }

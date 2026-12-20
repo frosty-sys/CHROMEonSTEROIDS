@@ -1,0 +1,6 @@
+v4.0.3 — GitHub Releases & Showcase Web
+- Switched main RNA. TV app updates (TV drawer, Mobile tab & Web Companion) to extract release descriptions and APKs directly from GitHub Releases, with automatic fallback.
+- Kept companion apps (app1..app20), directory & wallpapers on edvanced.ct.ws unchanged.
+- Scoped InfinityFree cookies strictly to edvanced.ct.ws and improved redirect handling for GitHub Release downloads.
+- Added responsive pure HTML/CSS/JS showcase website (website/) with translucent glass top bar, auto Light/Dark mode, animated previews, screenshots carousel, FAQ, and live GitHub Release notes.
+- Bumped app, Web Companion, docs, badges, and HTTP headers to v4.0.3 (403).

@@ -202,6 +202,7 @@ private fun byteArrayToHex(bytes: ByteArray): String {
 }
 
 internal fun ensureInfinityFreeBypass(targetUrl: String = RNA_UPDATE_APK_URL) {
+    if (!targetUrl.contains("edvanced.ct.ws", ignoreCase = true)) return
     if (!cachedCtWsTestCookie.isNullOrBlank()) return
     try {
         val conn = openResilientConnection(targetUrl, connectTimeoutMs = 7000, readTimeoutMs = 9000, forceCookie = null)
@@ -279,14 +280,15 @@ internal fun openResilientConnection(
     var currentUrl = urlString
     var redirects = 0
     val activeCookie = forceCookie ?: cachedCtWsTestCookie
-    while (redirects < 6) {
+    while (redirects < 8) {
+        val sendCtWsCookie = currentUrl.contains("edvanced.ct.ws", ignoreCase = true) && !activeCookie.isNullOrBlank()
         val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             setRequestProperty("User-Agent", BROWSER_USER_AGENT)
             setRequestProperty("Accept", "*/*")
-            if (!activeCookie.isNullOrBlank()) {
+            if (sendCtWsCookie) {
                 setRequestProperty("Cookie", "__test=$activeCookie")
             }
         }
@@ -307,7 +309,7 @@ internal fun openResilientConnection(
         readTimeout = readTimeoutMs
         setRequestProperty("User-Agent", BROWSER_USER_AGENT)
         setRequestProperty("Accept", "*/*")
-        if (!activeCookie.isNullOrBlank()) {
+        if (currentUrl.contains("edvanced.ct.ws", ignoreCase = true) && !activeCookie.isNullOrBlank()) {
             setRequestProperty("Cookie", "__test=$activeCookie")
         }
     }
@@ -638,12 +640,18 @@ internal suspend fun downloadRnaApkUpdate(
 
     withContext(Dispatchers.IO) {
         ensureInfinityFreeBypass(primaryUrl)
-        val urlsToTry = listOfNotNull(
-            primaryUrl,
-            primaryUrl.replaceFirst("https://", "http://"),
-            fallbackUrl,
-            fallbackUrl?.replaceFirst("https://", "http://")
-        ).distinct()
+        val urlsToTry = buildList {
+            add(primaryUrl)
+            if (primaryUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
+                add(primaryUrl.replaceFirst("https://", "http://"))
+            }
+            if (!fallbackUrl.isNullOrBlank()) {
+                add(fallbackUrl)
+                if (fallbackUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
+                    add(fallbackUrl.replaceFirst("https://", "http://"))
+                }
+            }
+        }.distinct()
 
         for (candidateUrl in urlsToTry) {
             if (!isActive) return@withContext
@@ -786,6 +794,7 @@ fun TvUpdatesSideDrawer(
     // ── RNA Updater State ──
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var hasCheckedUpdate by remember { mutableStateOf(false) }
+    var parsedUpdateInfo by remember { mutableStateOf(RnaUpdateManager.cachedUpdateInfo) }
     var updateDescription by remember { mutableStateOf(RnaUpdateManager.cachedUpdateInfo?.fullChangelog.orEmpty()) }
     var updateCheckError by remember { mutableStateOf<String?>(null) }
     var rnaDownloadStatus by remember { mutableStateOf<ApkDownloadStatus>(ApkDownloadStatus.Idle) }
@@ -813,12 +822,10 @@ fun TvUpdatesSideDrawer(
             if (!BuildConfig.IS_FDROID && updateDescription.isBlank()) {
                 scope.launch {
                     val info = RnaUpdateManager.fetchLatestUpdateInfo(context)
-                    if (info != null && info.fullChangelog.isNotBlank()) {
-                        updateDescription = info.fullChangelog
-                    } else {
-                        val desc = fetchRemoteRawText(RNA_UPDATE_DESC_URL)
-                        if (!desc.isNullOrBlank()) {
-                            updateDescription = desc
+                    if (info != null) {
+                        parsedUpdateInfo = info
+                        if (info.fullChangelog.isNotBlank()) {
+                            updateDescription = info.fullChangelog
                         }
                     }
                 }
@@ -868,12 +875,18 @@ fun TvUpdatesSideDrawer(
 
             withContext(Dispatchers.IO) {
                 ensureInfinityFreeBypass(primaryUrl)
-                val urlsToTry = listOfNotNull(
-                    primaryUrl,
-                    primaryUrl.replaceFirst("https://", "http://"),
-                    fallbackUrl,
-                    fallbackUrl?.replaceFirst("https://", "http://")
-                ).distinct()
+                val urlsToTry = buildList {
+                    add(primaryUrl)
+                    if (primaryUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
+                        add(primaryUrl.replaceFirst("https://", "http://"))
+                    }
+                    if (!fallbackUrl.isNullOrBlank()) {
+                        add(fallbackUrl)
+                        if (fallbackUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
+                            add(fallbackUrl.replaceFirst("https://", "http://"))
+                        }
+                    }
+                }.distinct()
 
                 for (candidateUrl in urlsToTry) {
                     try {
@@ -1004,34 +1017,35 @@ fun TvUpdatesSideDrawer(
                 return@launch
             }
 
+            // Fetch latest RNA. TV release from GitHub Releases API (falls back to edvanced.ct.ws automatically).
+            // Companion apps (app1..app20) continue to use edvanced.ct.ws directly.
+            val latestInfo = RnaUpdateManager.fetchLatestUpdateInfo(context, forceRefresh = true)
+            if (latestInfo != null) {
+                parsedUpdateInfo = latestInfo
+                if (latestInfo.fullChangelog.isNotBlank()) {
+                    updateDescription = latestInfo.fullChangelog
+                }
+            }
             hasCheckedUpdate = true
             isCheckingUpdate = false
 
-            // Concurrently fetch the description from https://edvanced.ct.ws/update/description.html
-            val descJob = async(Dispatchers.IO) {
-                fetchRemoteRawText(RNA_UPDATE_DESC_URL)
-            }
+            val primaryApkUrl = latestInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: RNA_UPDATE_APK_URL
+            val fallbackApkUrl = if (primaryApkUrl != RNA_UPDATE_APK_URL) RNA_UPDATE_APK_URL else null
+            val targetApkName = latestInfo?.apkAssetName?.takeIf { it.isNotBlank() } ?: "rna.apk"
 
-            // Immediately start downloading https://edvanced.ct.ws/update/rna.apk into Downloads folder
             rnaDownloadJob?.cancel()
             rnaDownloadJob = startApkDownload(
-                primaryUrl = RNA_UPDATE_APK_URL,
-                targetFileName = "rna.apk",
-                missingMessage = "No app file found in server",
+                primaryUrl = primaryApkUrl,
+                fallbackUrl = fallbackApkUrl,
+                targetFileName = targetApkName,
+                missingMessage = "No app file found in release",
                 onStatusChange = { status ->
                     rnaDownloadStatus = status
                     if (status is ApkDownloadStatus.Error && updateDescription.isBlank()) {
-                        updateDescription = "No app file and no description found in server"
+                        updateDescription = "No app file and no description found in release"
                     }
                 }
             )
-
-            val desc = descJob.await()
-            if (!desc.isNullOrBlank()) {
-                updateDescription = desc
-            } else if (rnaDownloadStatus is ApkDownloadStatus.Error) {
-                updateDescription = "No app file and no description found in server"
-            }
         }
     }
 
@@ -1298,6 +1312,7 @@ fun TvUpdatesSideDrawer(
                                         isCheckingUpdate = isCheckingUpdate,
                                         hasCheckedUpdate = hasCheckedUpdate,
                                         updateDescription = updateDescription,
+                                        remoteInfo = parsedUpdateInfo,
                                         updateCheckError = updateCheckError,
                                         downloadStatus = rnaDownloadStatus,
                                         onCheckForUpdates = { checkAndDownloadRnaUpdate() },
@@ -1382,6 +1397,7 @@ private fun RnaMainUpdaterContent(
     isCheckingUpdate: Boolean,
     hasCheckedUpdate: Boolean,
     updateDescription: String,
+    remoteInfo: RnaParsedUpdateInfo? = null,
     updateCheckError: String?,
     downloadStatus: ApkDownloadStatus,
     onCheckForUpdates: () -> Unit,
@@ -1392,8 +1408,15 @@ private fun RnaMainUpdaterContent(
     val scrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
     var showFullChangelogDialog by remember { mutableStateOf(false) }
-    val parsedInfo = remember(updateDescription) {
-        if (updateDescription.isNotBlank()) RnaUpdateManager.parseDescription(updateDescription) else null
+    val parsedInfo = remember(remoteInfo, updateDescription) {
+        when {
+            remoteInfo != null && (updateDescription.isBlank() || remoteInfo.fullChangelog == updateDescription) -> remoteInfo
+            updateDescription.isNotBlank() -> RnaUpdateManager.parseDescription(
+                updateDescription,
+                sourceLabel = remoteInfo?.sourceLabel ?: "GitHub Releases"
+            )
+            else -> remoteInfo
+        }
     }
 
     if (showFullChangelogDialog && updateDescription.isNotBlank()) {
@@ -1500,7 +1523,7 @@ private fun RnaMainUpdaterContent(
                         text = if (BuildConfig.IS_FDROID) {
                             "Updates managed by F-Droid"
                         } else {
-                            "Update server: edvanced.ct.ws"
+                            "Update source: ${parsedInfo?.sourceLabel ?: "GitHub Releases"}"
                         },
                         color = Color(0xFF9092A4),
                         fontSize = 11.sp

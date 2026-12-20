@@ -51,21 +51,22 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.2 "Immersive Controller"
+# 🚀✨ RNA. TV — v4.0.3 "GitHub Releases & Showcase Web"
 
-> **Go truly edge-to-edge while controlling or gaming on your TV! ✨ RNA. TV v4.0.2 adds a one-tap Full Screen toggle to every controller mode in both the Android Phone Companion and the QR Local Web Companion, and bumps the entire app and repository to `v4.0.2`.**
+> **Seamless updates straight from GitHub Releases plus a brand-new responsive RNA. TV website! ✨ v4.0.3 switches RNA. TV's main app updater to extract release descriptions and APKs directly from GitHub Releases (keeping companion apps on EdVanced), introduces a sleek auto Light/Dark showcase site, and bumps everything to `v4.0.3`.**
 
 ---
 
-### 🖥️🎮 Full Screen Button for All Controller Modes (App & Web)
-- **Android Phone Companion**: Added a Full Screen toggle (`Fullscreen` / `FullscreenExit`) to **TV Remote (Portrait)**, **Xbox / PPSSPP Dual-Stick Deck (Landscape)**, and **PSP Handheld Deck (Landscape)** using `WindowInsetsControllerCompat` with transient swipe-to-reveal bars on both the Dialog and Activity windows, automatically restoring system bars on close.
-- **Local Web Companion (Browser)**: Added matching Full Screen buttons across **TV Remote**, **Xbox / PPSSPP**, and **PSP** decks powered by the Fullscreen API (with vendor-prefixed fallbacks, `fullscreenchange` state sync, graceful unsupported-browser toast, and clean exit on close).
+### 🔄📦 Seamless GitHub Releases Updater
+- **Main RNA. TV App**: `RnaUpdateManager`, TV **Updates** drawer, Mobile **Updates** tab, and Local Web Companion now extract the latest version, full Markdown description, and preferred `*-github.apk` asset straight from **GitHub Releases** (`frosty-sys/rnatv`), with automatic fallback to `edvanced.ct.ws`.
+- **Companion Apps Untouched**: Third-party companion apps (`app1..app20`) and the directory/wallpapers stay strictly on `edvanced.ct.ws` with InfinityFree challenge handling intact.
+- **Safer Cookie & Redirect Isolation**: Scoped the InfinityFree `__test` cookie exclusively to `edvanced.ct.ws`, raised redirect hops for GitHub CDN assets, and disabled HTTP downgrades on GitHub URLs.
 
-### 🔄🏷️ Complete `v4.0.2` Version Sync
-- Updated `versionCode = 402`, `versionName = "4.0.2"`, Web Companion (`RNA-v4.0.2.apk`), `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, bug report template, `AI_SYSTEM.md`, `assets/release-badge.svg`, and HTTP `User-Agent` / `Client-Agent` headers.
+### 🌐✨ Responsive Showcase Website (`website/`)
+- Built in pure HTML, CSS & JavaScript with a **translucent frosted-glass top bar**, **automatic Light & Dark mode**, animated feature showcases, live GitHub Release notes & APK download wiring, FAQ accordion, and polished mobile + desktop layouts.
 
-### ⚡ v4.0.1 & v4.0 Foundation Included
-- Pure native Android View **Ultra Lite Mode** (zero Compose + optional XML animations toggle), Continue Watching **OFF by default**, QR Local Web Companion, Browser Adblock / Multi-Tabs / Floating PiP, SMB/WebDAV streaming, AI Visual Triggers (Gemini 3.5 Flash Lite), persistent Screen Time, Startup App Blocker, Auto-RAM Trim, and R8 fixes.
+### 🔄🏷️ Complete `v4.0.3` Version Sync
+- Updated `versionCode = 403`, `versionName = "4.0.3"`, Web Companion (`RNA-v4.0.3.apk`), `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, bug report template, `AI_SYSTEM.md`, `assets/release-badge.svg`, and HTTP `User-Agent` / `Client-Agent` headers.
 
 ---
 
@@ -795,7 +796,9 @@ object RnaWebCompanionServer {
         }
         val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_LATEST_RELEASE_NOTES.trim()
         val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
-            ?: "RNA. TV v${BuildConfig.VERSION_NAME} adds a one-tap Full Screen toggle across all controller modes on both app and web, and syncs v4.0.2 everywhere."
+            ?: "RNA. TV v${BuildConfig.VERSION_NAME} switches main app updates to GitHub Releases seamlessly, launches the new responsive website, and syncs v4.0.3 everywhere."
+        val resolvedApkUrl = remoteInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() }
+            ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL
         val json = JSONObject().apply {
             put("versionName", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)
@@ -804,7 +807,9 @@ object RnaWebCompanionServer {
             put("releaseNotes", notes)
             put("firstSentence", firstSentence)
             put("remoteVersion", remoteInfo?.remoteVersionRaw ?: "v${BuildConfig.VERSION_NAME}")
-            put("githubApkUrl", RNA_UPDATE_APK_URL)
+            put("githubApkUrl", resolvedApkUrl)
+            put("releasePageUrl", remoteInfo?.releasePageUrl?.takeIf { it.isNotBlank() } ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL)
+            put("updateSource", remoteInfo?.sourceLabel ?: "GitHub Releases")
             put("fdroidUrl", "https://f-droid.org/packages/${context.packageName}")
         }
         writeJsonResponse(output, 200, json)

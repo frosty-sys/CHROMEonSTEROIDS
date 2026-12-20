@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>RNA. TV — Your Living Room, Reimagined</title>
+  <meta name="description" content="RNA. TV is an open-source Android TV launcher with a pure-View Ultra Lite engine, free AI assistant, ad-blocking browser, and instant QR Web Companion." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0f17" />
+  <link rel="icon" type="image/png" href="assets/rna-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("rna_site_theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- ── Translucent Frosted Top Bar ── -->
+  <header class="topbar" role="banner">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand" aria-label="RNA. TV Home">
+        <img src="assets/rna-logo.png" alt="RNA. TV logo" class="brand-logo" />
+        <span>RNA. TV</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#ultra-lite">Ultra Lite</a>
+        <a class="nav-link" href="#web-companion">Web Companion</a>
+        <a class="nav-link" href="#releases">What's New</a>
+        <a class="nav-link" href="#faq">FAQ</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch color theme (Auto, Light, Dark)" title="Theme: Auto">
+          <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <span id="theme-label" class="theme-label">Auto</span>
+        </button>
+
+        <a id="nav-download-btn" class="btn btn-primary btn-sm nav-cta" href="https://github.com/frosty-sys/rnatv/releases/latest" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Download APK</span>
+        </a>
+
+        <button id="menu-toggle" class="icon-btn hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <div id="mobile-drawer" class="mobile-drawer" role="dialog" aria-label="Navigation menu">
+    <a href="#features">Features</a>
+    <a href="#ultra-lite">Ultra Lite Engine</a>
+    <a href="#web-companion">Web Companion</a>
+    <a href="#screenshots">Screenshots</a>
+    <a href="#releases">Release Notes</a>
+    <a href="#faq">FAQ</a>
+    <a id="drawer-download-btn" class="btn btn-primary drawer-cta" href="https://github.com/frosty-sys/rnatv/releases/latest" rel="noopener noreferrer">Download Latest APK</a>
+  </div>
+
+  <main id="top">
+    <!-- ── Hero ── -->
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container">
+        <span id="hero-version-badge" class="badge-pill">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span>v4.0.3 · Free &amp; Open Source</span>
+        </span>
+
+        <h1 class="hero-title">
+          Your living room,<br />
+          <span class="grad-text">reimagined.</span>
+        </h1>
+
+        <p class="hero-copy">
+          A lightning-fast Android TV launcher with zero-Compose Ultra Lite mode, free AI control, an ad-blocking browser, and an instant QR Web Companion — all in one open-source APK.
+        </p>
+
+        <div class="hero-ctas">
+          <a id="hero-download-btn" class="btn btn-primary" href="https://github.com/frosty-sys/rnatv/releases/latest" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span id="hero-download-label">Download APK (v4.0.3)</span>
+          </a>
+
+          <a class="btn btn-ghost" href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
+            </svg>
+            <span>View on GitHub</span>
+          </a>
+        </div>
+
+        <p id="hero-meta-line" class="hero-meta">
+          Android 6.0+ · Android TV, Google TV, Fire TV &amp; Android Phones · GPL-3.0
+        </p>
+
+        <!-- Luminous Animated Hero Showcase -->
+        <div class="showcase-frame hero-stage" aria-label="Interactive RNA. TV Launcher preview">
+          <div class="hero-tv-card">
+            <div class="tv-topbar">
+              <div class="tv-brand">
+                <img src="assets/rna-logo.png" alt="" />
+                <span>RNA. TV</span>
+              </div>
+              <div class="tv-pills">
+                <span class="mini-pill active">Home</span>
+                <span class="mini-pill">Apps</span>
+                <span class="mini-pill">Browser</span>
+                <span class="mini-pill">HDMI 2</span>
+              </div>
+            </div>
+
+            <div class="tv-app-grid" aria-hidden="true">
+              <div class="tv-tile t1 focused">SmartTube</div>
+              <div class="tv-tile t2">Stremio</div>
+              <div class="tv-tile t3">RNA. Browser</div>
+              <div class="tv-tile t4">SMB Files</div>
+            </div>
+
+            <div class="tv-prompt-bar">
+              <span class="tv-prompt-dot" aria-hidden="true"></span>
+              <span id="hero-prompt-text" class="tv-prompt-text">Ask RNA AI to launch apps, search, or optimize TV…</span>
+              <span class="mini-pill">AI</span>
+            </div>
+          </div>
+
+          <svg class="hero-cursor" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <path d="M5 3L23 13.2L14.3 15.6L11.2 24L5 3Z" fill="#ffffff" stroke="#0f172a" stroke-width="2" stroke-linejoin="round" />
+          </svg>
+
+          <button id="motion-toggle" class="stage-motion-btn" type="button" aria-label="Pause animations" title="Pause animations">
+            <svg id="motion-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+              <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Feature Showcases ── -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="badge-pill">Built for Speed &amp; Control</span>
+          <h2 class="section-title">Everything your TV should have done from day one.</h2>
+          <p class="section-copy">
+            No bloated ad rows, no paid subscriptions, and no sluggish scrolling. Every module is tuned for remote D-Pads, older TV hardware, and effortless phone pairing.
+          </p>
+        </div>
+
+        <div class="feature-rows">
+          <!-- 1. Ultra Lite Pure View Engine -->
+          <article id="ultra-lite" class="feature-row">
+            <div class="feature-text">
+              <span class="badge-pill">Ultra Lite</span>
+              <h3>Zero-Compose speed on low-RAM TVs.</h3>
+              <p>
+                Switch to Ultra Lite Mode to bypass Jetpack Compose entirely. It launches a dedicated pure native Android View activity with fixed-size RecyclerViews, flat zero-overdraw surfaces, and downsampled icons.
+              </p>
+              <ul class="feature-points">
+                <li>Optional custom XML animations toggle inside the Control Panel.</li>
+                <li>Bounded LRU icon cache keeps memory usage lean on 1–2 GB devices.</li>
+                <li>Full parity for Home, Apps, Browser, HDMI switcher, Recents &amp; Search.</li>
+              </ul>
+            </div>
+
+            <div class="showcase-frame alt">
+              <div id="ultra-mockup" class="ultra-mockup" data-mode="standard">
+                <div class="segmented-toggle" role="group" aria-label="Preview launcher mode">
+                  <div class="segmented-thumb" aria-hidden="true"></div>
+                  <button type="button" data-engine="standard" class="active">Standard</button>
+                  <button type="button" data-engine="ultra">Ultra Lite</button>
+                </div>
+
+                <div class="engine-stats">
+                  <div class="stat-box">
+                    <strong id="engine-ui">Compose</strong>
+                    <span>UI Engine</span>
+                  </div>
+                  <div class="stat-box">
+                    <strong id="engine-anim">Spring</strong>
+                    <span>Motion</span>
+                  </div>
+                  <div class="stat-box">
+                    <strong id="engine-mem">Rich</strong>
+                    <span>Footprint</span>
+                  </div>
+                </div>
+
+                <div class="ultra-preview-strip" aria-hidden="true">
+                  <div class="ultra-cell"></div>
+                  <div class="ultra-cell"></div>
+                  <div class="ultra-cell"></div>
+                  <div class="ultra-cell"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2. RNA. AI & Voice Overlay -->
+          <article class="feature-row reverse">
+            <div class="feature-text">
+              <span class="badge-pill">Free AI</span>
+              <h3>Ask your TV anything, hands-free.</h3>
+              <p>
+                Press the mic or type a prompt directly from the home overlay. Powered by fast Gemini 3.5 Flash Lite routing and visual screen triggers, RNA AI launches apps, opens streams, checks weather, and answers questions on the spot.
+              </p>
+              <ul class="feature-points">
+                <li>Automatic multi-provider fallback keeps voice &amp; chat fast and resilient.</li>
+                <li>Visual AI triggers let you automate actions when keywords appear.</li>
+                <li>Clean, readable Markdown answers built for 10-foot viewing.</li>
+              </ul>
+            </div>
+
+            <div class="showcase-frame warm">
+              <div class="ai-mockup">
+                <div class="ai-pill-bar">
+                  <div class="waveform" aria-hidden="true">
+                    <span class="wave-bar"></span>
+                    <span class="wave-bar"></span>
+                    <span class="wave-bar"></span>
+                    <span class="wave-bar"></span>
+                  </div>
+                  <span id="ai-typed-prompt" class="ai-typed">"Open SmartTube and trim TV RAM"</span>
+                </div>
+
+                <div class="ai-response-card">
+                  <div class="meta">
+                    <span>RNA. AI</span>
+                    <span>Instant Action</span>
+                  </div>
+                  <div id="ai-typed-reply">
+                    Cleared background cache, freed 284 MB, and launched SmartTube on your living room TV.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3. QR Local Web Companion & Fullscreen Controller -->
+          <article id="web-companion" class="feature-row">
+            <div class="feature-text">
+              <span class="badge-pill">Web Companion</span>
+              <h3>Scan a QR code. Control everything.</h3>
+              <p>
+                No extra app required on your phone. RNA. TV serves a 1:1 local HTML/CSS/JS companion straight from the TV over Wi-Fi — complete with Remote, Air-Mouse, Xbox/PPSSPP &amp; PSP gamepads, ADB bridge, and one-tap Full Screen mode.
+              </p>
+              <ul class="feature-points">
+                <li>Works on iPhone, Android, tablets, and laptops on your local network.</li>
+                <li>Dedicated Full Screen button hides system bars across all controller decks.</li>
+                <li>Built-in Install tab lets you grab the matching RNA. TV APK directly.</li>
+              </ul>
+            </div>
+
+            <div class="showcase-frame">
+              <div class="web-mockup">
+                <div class="controller-header">
+                  <div class="mode-chips" role="group" aria-label="Controller deck preview">
+                    <button type="button" class="mode-chip active" data-pad="Remote">Remote</button>
+                    <button type="button" class="mode-chip" data-pad="Xbox">Xbox</button>
+                    <button type="button" class="mode-chip" data-pad="PSP">PSP</button>
+                  </div>
+                  <span class="mini-pill">Full Screen</span>
+                </div>
+
+                <div class="dpad-wrap">
+                  <div class="dpad-ring" aria-hidden="true">
+                    <div id="pad-center-label" class="dpad-ok">OK</div>
+                  </div>
+                  <div class="qr-mini-box" aria-hidden="true">
+                    <span></span><span></span><span></span><span class="w"></span><span></span>
+                    <span></span><span class="w"></span><span></span><span></span><span class="w"></span>
+                    <span></span><span></span><span class="w"></span><span></span><span></span>
+                    <span class="w"></span><span></span><span></span><span class="w"></span><span></span>
+                    <span></span><span class="w"></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 4. Upgraded RNA. Browser -->
+          <article class="feature-row reverse">
+            <div class="feature-text">
+              <span class="badge-pill">RNA. Browser</span>
+              <h3>Ad-blocking, 6 tabs &amp; floating PiP.</h3>
+              <p>
+                Browse the web comfortably from your couch with a D-Pad-friendly cursor, built-in Adblock engine, up to 6 quick-switch tabs, and a movable Picture-in-Picture mini player that stays on top while you navigate.
+              </p>
+              <ul class="feature-points">
+                <li>Fast domain &amp; script blocking cuts popups and clutter automatically.</li>
+                <li>Works identically in both Standard Compose and pure-View Ultra Lite modes.</li>
+                <li>Bookmarks, downloads, and full-screen video built right in.</li>
+              </ul>
+            </div>
+
+            <div class="showcase-frame alt">
+              <div class="browser-mockup">
+                <div class="browser-url-bar">
+                  <span>rna://browser · 6 tabs</span>
+                  <span class="shield-tag">Adblock ON</span>
+                </div>
+                <div class="browser-canvas" aria-hidden="true">
+                  <div class="skel-line" style="width: 58%;"></div>
+                  <div class="skel-line" style="width: 82%;"></div>
+                  <div class="skel-line" style="width: 44%;"></div>
+                  <div class="pip-window">
+                    <span><span class="pip-dot"></span>Live PiP</span>
+                    <span style="opacity:0.78;">1080p · Couch Mode</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 5. Remote Key Remapper & Smart Controls -->
+          <article class="feature-row">
+            <div class="feature-text">
+              <span class="badge-pill">Control &amp; Safety</span>
+              <h3>Remap buttons, guard screen time &amp; stream locally.</h3>
+              <p>
+                Take back unused remote keys, block auto-starting bloat apps, enforce persistent daily screen-time limits, and browse SMB or WebDAV media shares directly without installing extra file managers.
+              </p>
+              <ul class="feature-points">
+                <li>Map single, double, or long-press shortcuts to any app or HDMI input.</li>
+                <li>Startup App Blocker &amp; Auto-RAM Trim keep boot times crisp.</li>
+                <li>Automatic updates for RNA. TV via GitHub Releases, plus companion apps via EdVanced.</li>
+              </ul>
+            </div>
+
+            <div class="showcase-frame warm">
+              <div class="keys-mockup">
+                <div class="key-combo-row" aria-hidden="true">
+                  <span class="keycap">HOLD</span>
+                  <span style="font-weight:800; color:var(--mockup-ink);">+</span>
+                  <span class="keycap">HOME</span>
+                </div>
+                <div class="key-action-pill">Launch Quick Panel &amp; Trim RAM</div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Real Screenshots & Highlights Carousel ── -->
+    <section id="screenshots" class="section" style="padding-top: 20px;">
+      <div class="container">
+        <div class="carousel-header">
+          <div>
+            <span class="badge-pill">Inside the App</span>
+            <h2 class="section-title" style="margin-bottom: 0; text-align: left;">Made for every screen in your home.</h2>
+          </div>
+          <div class="carousel-controls">
+            <button id="carousel-prev" class="circle-arrow" type="button" aria-label="Scroll left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <button id="carousel-next" class="circle-arrow" type="button" aria-label="Scroll right">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="carousel-track" class="carousel-track">
+          <article class="shot-card">
+            <div class="shot-media">
+              <img src="assets/shot-setup.png" alt="RNA. TV onboarding and setup screen" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h4>Guided TV Setup</h4>
+              <p>Configure default home interception, performance mode, and permissions in under a minute.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media">
+              <img src="assets/shot-search.png" alt="RNA. TV universal search and AI bar" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h4>Universal Search &amp; AI</h4>
+              <p>Jump straight to installed apps, browser queries, or free AI answers from one focus bar.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-media">
+              <img src="assets/shot-files.png" alt="RNA. TV built-in file manager and network storage" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h4>Files, SMB &amp; WebDAV</h4>
+              <p>Stream movies, browse USB drives, and sideload APKs right from your living room TV.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="shot-graphic">
+              <div class="shot-graphic-pill">Continue Watching<br /><small style="font-weight:600; opacity:0.75;">OFF by default · Toggle anytime</small></div>
+            </div>
+            <div class="shot-body">
+              <h4>Clean Home First</h4>
+              <p>Starts minimal and distraction-free. Turn Continue Watching or extra rows on whenever you want.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Live GitHub Releases Section ── -->
+    <section id="releases" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="badge-pill">Live from GitHub Releases</span>
+          <h2 class="section-title">What's new in RNA. TV.</h2>
+          <p class="section-copy">
+            Pulled seamlessly from the latest GitHub Release — the exact same feed RNA. TV's built-in updater uses on your TV and phone.
+          </p>
+        </div>
+
+        <div class="release-card">
+          <div class="release-top">
+            <div class="release-title-group">
+              <span id="release-source-pill" class="badge-pill">Latest Release · v4.0.3</span>
+              <h3 id="release-heading">RNA. TV — v4.0.3 "GitHub Releases &amp; Showcase Web"</h3>
+              <div id="release-meta" class="release-meta">Loading live release details from GitHub…</div>
+            </div>
+
+            <div class="release-actions">
+              <a id="release-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/rnatv/releases/latest" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span id="release-download-label">Download APK</span>
+              </a>
+              <a id="release-page-btn" class="btn btn-ghost btn-sm" href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">All Releases</a>
+            </div>
+          </div>
+
+          <div id="release-body" class="release-body">
+            <blockquote><strong>Seamless updates straight from GitHub Releases plus a brand-new responsive RNA. TV website!</strong> v4.0.3 switches RNA. TV's main updater to extract descriptions and APKs directly from GitHub Releases (keeping companion apps on EdVanced), introduces this auto Light/Dark showcase site, and syncs everything to <code>v4.0.3</code>.</blockquote>
+            <h3>🔄 Seamless GitHub Releases Updater</h3>
+            <ul>
+              <li><strong>Main RNA. TV App</strong>: Automatically extracts the latest version tag, full Markdown description, and preferred <code>*-github.apk</code> download straight from GitHub Releases (<code>frosty-sys/rnatv</code>), with seamless fallback to <code>edvanced.ct.ws</code>.</li>
+              <li><strong>Companion Apps Untouched</strong>: Partner apps (<code>app1..app20</code>), the directory, and wallpapers continue using <code>edvanced.ct.ws</code> without change.</li>
+            </ul>
+            <h3>🌐 Responsive Showcase Website</h3>
+            <ul>
+              <li>Pure HTML, CSS &amp; JavaScript with translucent frosted navigation, automatic Light/Dark mode, animated previews, real app screenshots, and live release notes.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── FAQ Accordion ── -->
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">Frequently asked questions.</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary class="faq-trigger">
+              <span>Which devices can run RNA. TV?</span>
+              <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </summary>
+            <div class="faq-answer">
+              RNA. TV runs on Android 6.0+ (API 23+) devices including Android TV boxes, Google TV, Fire TV, smart TVs, and Android phones. Installing the same APK on a phone automatically unlocks the dedicated mobile companion controller interface.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-trigger">
+              <span>How do updates work for RNA. TV and companion apps?</span>
+              <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </summary>
+            <div class="faq-answer">
+              Starting with <strong>v4.0.3</strong>, RNA. TV fetches its own update descriptions and APK downloads directly from <a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> (with automatic fallback if GitHub is unreachable). Third-party companion apps in the More Apps section continue to rely on <code>edvanced.ct.ws</code>.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-trigger">
+              <span>Do I need to install an app on my phone to control the TV?</span>
+              <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </summary>
+            <div class="faq-answer">
+              Nope! Open <strong>Devices &amp; Controllers → RNA Controller</strong> on your TV and scan the QR code with any phone or tablet camera on the same Wi-Fi. The full local Web Companion loads immediately in your browser with Remote, Air-Mouse, Xbox/PPSSPP, PSP, Full Screen mode, and Tools.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-trigger">
+              <span>What makes Ultra Lite Mode faster on older TVs?</span>
+              <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </summary>
+            <div class="faq-answer">
+              Ultra Lite Mode completely bypasses Jetpack Compose and renders pure native Android Views with flat solid backgrounds, fixed-size RecyclerViews, downsampled <code>RGB_565</code> icons, and zero animations by default (with an optional custom XML animations toggle when you want crisp focus transitions).
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-trigger">
+              <span>Is RNA. TV free and open source?</span>
+              <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </summary>
+            <div class="faq-answer">
+              Yes — RNA. TV is completely free under the <strong>GPL-3.0</strong> license. You can inspect the full Kotlin, native View, and Web Companion source code, file issues, or contribute pull requests on <a href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer">GitHub</a>.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── Floating Bottom CTA Pill (Appears on Scroll) ── -->
+  <div id="floating-cta" class="floating-cta" role="region" aria-label="Quick download">
+    <div class="floating-cta-brand">
+      <img src="assets/rna-logo.png" alt="" />
+      <span id="floating-version-text">RNA. TV v4.0.3</span>
+    </div>
+    <a id="floating-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/rnatv/releases/latest" rel="noopener noreferrer">
+      Download APK
+    </a>
+  </div>
+
+  <!-- ── Footer ── -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#top" class="brand">
+            <img src="assets/rna-logo.png" alt="RNA. TV logo" class="brand-logo" />
+            <span>RNA. TV</span>
+          </a>
+          <p>A fast, customizable Android TV launcher, pure-View Ultra Lite engine, and local QR Web Companion.</p>
+        </div>
+
+        <div class="footer-col">
+          <h5>Product</h5>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#ultra-lite">Ultra Lite Mode</a></li>
+            <li><a href="#web-companion">Web Companion</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h5>Releases</h5>
+          <ul>
+            <li><a id="footer-dl-link" href="https://github.com/frosty-sys/rnatv/releases/latest" rel="noopener noreferrer">Latest APK Download</a></li>
+            <li><a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">Release History</a></li>
+            <li><a href="#releases">What's New</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h5>Community</h5>
+          <ul>
+            <li><a href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+            <li><a href="https://github.com/frosty-sys/rnatv/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
+            <li><a href="https://github.com/frosty-sys/rnatv/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a></li>
+            <li><a href="https://github.com/frosty-sys/rnatv/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© <span id="year">2026</span> RNA. TV · Licensed under GPL-3.0</span>
+        <span id="footer-theme-status">Theme: Auto (follows device)</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
