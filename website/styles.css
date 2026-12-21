@@ -463,6 +463,14 @@ img { max-width: 100%; display: block; }
   max-width: 1000px;
   margin: 0 auto;
 }
+.hero-shot-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
 
 /* ── DEMO 1: 1:1 RNA. TV Home Launcher (Hero) ── */
 .rna-tv-shell {

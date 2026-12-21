@@ -121,30 +121,10 @@
 
         <p class="hero-meta" id="hero-meta">Android TV 7.0+ • GPL-3.0 • Interactive 1:1 previews below</p>
 
-        <!-- HERO DEMO 1: 1:1 RNA. TV Home Launcher -->
+        <!-- Real RNA. TV Home Screen Screenshot -->
         <div class="showcase-frame">
-          <div class="rna-app-window centered" role="region" aria-label="Interactive RNA. TV Home Launcher preview">
-            <div class="rna-tv-shell">
-              <div class="rna-tv-topbar">
-                <div class="rna-tv-brand">
-                  <img src="assets/rna-logo.png" alt="" width="20" height="20" />
-                  <span>RNA. TV</span>
-                </div>
-                <button class="rna-pill active" type="button" data-tv-tab="home">Home</button>
-                <button class="rna-pill" type="button" data-tv-tab="apps">Apps</button>
-                <button class="rna-pill" type="button" data-tv-tab="browser">Browser</button>
-                <span class="rna-tv-spacer"></span>
-                <button class="rna-pill" type="button" data-tv-action="Search opened — type or speak">Search</button>
-                <button class="rna-pill" type="button" data-tv-action="Quick Controls opened">Controls</button>
-                <span class="rna-tv-clock" id="tv-home-clock">21:40</span>
-              </div>
-
-              <div id="tv-home-content"></div>
-
-              <div class="rna-tv-toast" id="tv-home-toast" role="status" aria-live="polite">
-                <span>Use the tabs or click any TV tile •</span> <strong>Continue Watching is OFF by default</strong>
-              </div>
-            </div>
+          <div class="rna-app-window centered" role="region" aria-label="RNA. TV Home Screen screenshot">
+            <img class="hero-shot-img" src="assets/shot-home.png" alt="Real RNA. TV home screen screenshot" width="1276" height="720" />
           </div>
         </div>
       </div>
@@ -168,7 +148,7 @@
               <p>Bypasses Jetpack Compose completely using flat, recycled Android Views with zero overdraw. Toggle optional XML animations, solid backdrop, and RGB_565 bitmaps right from Ultra Lite Controls.</p>
               <ul class="feature-points">
                 <li>Full RNA. AI &amp; File Explorer stay enabled by default — lightweight variants are optional toggles.</li>
-                <li>Continue Watching shelf ships OFF by default and syncs live with the launcher preview above.</li>
+                <li>Continue Watching shelf ships OFF by default for a cleaner home screen.</li>
                 <li>Shared RecycledViewPool &amp; 8 MB safe icon cache prevent lag and crashes on 1 GB hardware.</li>
               </ul>
             </div>
@@ -209,7 +189,7 @@
                       <span class="ultra-ctrl-badge">OFF</span>
                     </button>
                     <button class="ultra-ctrl-row" type="button" data-ultra-key="continueWatching" aria-pressed="false">
-                      <span><strong>Continue Watching Shelf</strong><small>Synced live with Home Launcher above</small></span>
+                      <span><strong>Continue Watching Shelf</strong><small>Hidden on home screen by default</small></span>
                       <span class="ultra-ctrl-badge">OFF</span>
                     </button>
                   </div>
@@ -475,6 +455,15 @@
         </div>
 
         <div class="carousel-track" id="carousel-track">
+          <article class="shot-card">
+            <div class="shot-media">
+              <img src="assets/shot-home.png" alt="Real RNA. TV home screen screenshot" loading="lazy" />
+            </div>
+            <div class="shot-body">
+              <h4>Home Screen</h4>
+              <p>Real RNA. TV launcher view with quick navigation, favorites, and clean big-screen spacing.</p>
+            </div>
+          </article>
           <article class="shot-card">
             <div class="shot-media">
               <img src="assets/shot-setup.png" alt="RNA. TV onboarding and setup screen" loading="lazy" />

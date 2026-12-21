@@ -215,6 +215,7 @@
   }
 
   function initTvHome() {
+    if (!byId("tv-home-content") && !byId("tv-home-clock")) return;
     updateTvClock();
     setInterval(updateTvClock, 30000);
     renderTvHome();
