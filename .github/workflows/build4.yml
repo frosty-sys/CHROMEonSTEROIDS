@@ -8,11 +8,61 @@ on:
     types: [ published ]
   workflow_dispatch:
 
+env:
+  # Toggle automatic workflow runs on/off (set to true or false)
+  AUTO_RUN_ON_COMMIT: true
+  AUTO_RUN_ON_TAG: true
+  AUTO_RUN_ON_RELEASE: true
+
 permissions:
   contents: write
 
 jobs:
+  check-auto-run:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.flags.outputs.should_run }}
+    steps:
+      - name: Check Auto-Run Flags
+        id: flags
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+        run: |
+          is_true() {
+            [ "$(echo "${1:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]
+          }
+          SHOULD_RUN="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            SHOULD_RUN="true"
+            echo "Manual trigger (workflow_dispatch) — running workflow."
+          elif [ "$EVENT_NAME" = "release" ]; then
+            if is_true "$AUTO_RUN_ON_RELEASE"; then
+              SHOULD_RUN="true"
+              echo "Release event enabled (AUTO_RUN_ON_RELEASE=true)."
+            else
+              echo "Release event skipped (AUTO_RUN_ON_RELEASE=${AUTO_RUN_ON_RELEASE})."
+            fi
+          elif [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == refs/tags/* ]]; then
+            if is_true "$AUTO_RUN_ON_TAG"; then
+              SHOULD_RUN="true"
+              echo "Tag push (${REF_NAME}) enabled (AUTO_RUN_ON_TAG=true)."
+            else
+              echo "Tag push (${REF_NAME}) skipped (AUTO_RUN_ON_TAG=${AUTO_RUN_ON_TAG})."
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            if is_true "$AUTO_RUN_ON_COMMIT"; then
+              SHOULD_RUN="true"
+              echo "Commit push (${REF_NAME}) enabled (AUTO_RUN_ON_COMMIT=true)."
+            else
+              echo "Commit push (${REF_NAME}) skipped (AUTO_RUN_ON_COMMIT=${AUTO_RUN_ON_COMMIT})."
+            fi
+          fi
+          echo "should_run=${SHOULD_RUN}" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check-auto-run
+    if: ${{ needs.check-auto-run.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
