@@ -107,7 +107,7 @@ def main() -> int:
         html_url = str(release.get("html_url") or f"https://github.com/{REPO}/releases/latest")
         published_at = str(release.get("published_at") or "")
         best_apk = pick_best_apk(release.get("assets") or [])
-        apk_url = str(best_apk.get("browser_download_url")) if best_apk else html_url
+        apk_url = str(best_apk.get("browser_download_url")) if best_apk else f"https://github.com/{REPO}/releases/download/{tag_name}/RNA-{tag_name}-github.apk"
         apk_name = str(best_apk.get("name")) if best_apk else f"RNA-{tag_name}-github.apk"
         apk_size = int(best_apk.get("size") or 0) if best_apk else 0
         source = "GitHub Releases"

@@ -706,12 +706,23 @@
   }
 
   /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
+  function normalizeTag(raw) {
+    var t = String(raw || "v4.0.5").trim();
+    if (!t) return "v4.0.5";
+    return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
+  }
+
+  function buildDirectApkUrl(tag) {
+    var t = normalizeTag(tag);
+    return "https://github.com/" + REPO + "/releases/download/" + t + "/RNA-" + t + "-github.apk";
+  }
+
   function applyReleaseData(data) {
-    var tag = data.tag || data.versionName || "v4.0.5";
-    if (tag && tag.charAt(0) !== "v") tag = "v" + tag;
+    var tag = normalizeTag(data.tag || data.versionName || "v4.0.5");
     var title = data.title || ("RNA. TV " + tag);
-    var dl = safeUrl(data.apkUrl || data.downloadUrl || DEFAULT_RELEASES_URL);
-    var page = safeUrl(data.releaseUrl || DEFAULT_RELEASES_URL);
+    var candidateDl = data.apkUrl || data.downloadUrl || "";
+    var dl = safeUrl(/\.apk(?:\?|$)/i.test(candidateDl) ? candidateDl : buildDirectApkUrl(tag));
+    var page = safeUrl(data.releaseUrl || ("https://github.com/" + REPO + "/releases/tag/" + tag));
     var notes = data.notes || data.body || "";
 
     var heroPill = byId("hero-version-pill");
@@ -760,13 +771,14 @@
         return r.json();
       })
       .then(function (feed) {
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.0.5");
         applyReleaseData({
-          tag: feed.versionName || feed.tag_name || feed.tag,
-          title: feed.title || ("RNA. TV " + (feed.versionName || "")),
-          notes: feed.description || feed.releaseNotes || feed.body || "",
-          apkUrl: feed.downloadUrl || feed.apkUrl || DEFAULT_RELEASES_URL,
-          releaseUrl: feed.releaseUrl || DEFAULT_RELEASES_URL,
-          publishedAt: feed.publishedAt || feed.updatedAt || "",
+          tag: feedTag,
+          title: feed.name || feed.title || ("RNA. TV " + feedTag),
+          notes: feed.body || feed.description || feed.releaseNotes || "",
+          apkUrl: feed.apk_url || feed.downloadUrl || feed.apkUrl || buildDirectApkUrl(feedTag),
+          releaseUrl: feed.html_url || feed.releaseUrl || ("https://github.com/" + REPO + "/releases/tag/" + feedTag),
+          publishedAt: feed.published_at || feed.publishedAt || feed.updatedAt || "",
           sourceLabel: "Synced via GitHub Pages update.json"
         });
       })
@@ -777,12 +789,13 @@
             return r.json();
           })
           .then(function (rel) {
+            var relTag = normalizeTag(rel.tag_name || "v4.0.5");
             applyReleaseData({
-              tag: rel.tag_name,
-              title: rel.name || ("RNA. TV " + rel.tag_name),
+              tag: relTag,
+              title: rel.name || ("RNA. TV " + relTag),
               notes: rel.body || "",
-              apkUrl: pickPreferredApk(rel.assets) || rel.html_url || DEFAULT_RELEASES_URL,
-              releaseUrl: rel.html_url || DEFAULT_RELEASES_URL,
+              apkUrl: pickPreferredApk(rel.assets) || buildDirectApkUrl(relTag),
+              releaseUrl: rel.html_url || ("https://github.com/" + REPO + "/releases/tag/" + relTag),
               publishedAt: rel.published_at || "",
               sourceLabel: "Synced via GitHub Releases API"
             });

@@ -128,9 +128,14 @@ def main() -> int:
         t = replace_sub(t, r'(id="footer-version-label">v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "footer-version-label")
         t = replace_sub(t, r'(href="styles\.css\?v=)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "styles.css cache-bust")
         t = replace_sub(t, r'(src="app\.js\?v=)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "app.js cache-bust")
+        t = re.sub(r"https://github\.com/frosty-sys/rnatv/releases/download/v\d+\.\d+\.\d+/RNA-v\d+\.\d+\.\d+-github\.apk", f"https://github.com/frosty-sys/rnatv/releases/download/v{ver}/RNA-v{ver}-github.apk", t)
         return t
 
     def bump_website_js(t: str) -> str:
+        t = re.sub(r'(String\(raw \|\| "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", t)
+        t = re.sub(r'(if \(!t\) return "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", t)
+        t = re.sub(r'(feed\.tag \|\| "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", t)
+        t = re.sub(r'(rel\.tag_name \|\| "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", t)
         t = replace_sub(t, r'(data\.versionName \|\| "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "website fallback tag")
         t = replace_sub(t, r'(Showing bundled v)\d+\.\d+\.\d+', rf"\g<1>{ver}", "website offline fallback")
         return t
