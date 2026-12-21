@@ -304,6 +304,26 @@ object RnaFreeAiRouter {
     private const val KEY_AI_USAGE_LOGS_JSON = "ai_router_usage_logs_v1_json"
     private const val MAX_STORED_USAGE_LOGS = 200
 
+    // Multi-provider BYO AI keys, dynamic catalogs & single-model override
+    private const val KEY_DISABLE_FALLBACK_CHAIN = "ai_router_disable_fallback_chain"
+    private const val KEY_SINGLE_MODEL_OVERRIDE_ID = "ai_router_single_model_override_id"
+    private const val KEY_GOOGLE_FETCHED_MODELS_JSON = "ai_router_google_fetched_models_v1"
+    private const val KEY_SANDBASE_API_KEY = "ai_router_sandbase_api_key"
+    private const val KEY_SANDBASE_FETCHED_MODELS_JSON = "ai_router_sandbase_fetched_models_v1"
+    private const val KEY_CUSTOM_OPENAI_ENDPOINT = "ai_router_custom_openai_endpoint"
+    private const val KEY_CUSTOM_OPENAI_API_KEY = "ai_router_custom_openai_api_key"
+    private const val KEY_CUSTOM_OPENAI_MODELS_JSON = "ai_router_custom_openai_models_v1"
+
+    const val GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/app/apikey"
+    const val GOOGLE_NATIVE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+    const val GOOGLE_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    const val SANDBASE_WEBSITE_URL = "https://sandbase.ai"
+    const val SANDBASE_BASE_URL = "https://api.sandbase.ai/v1"
+    const val SANDBASE_DEFAULT_MODEL_ID = "alibaba/qwen3.7-flash"
+    const val SANDBASE_RATE_LIMIT_WARNING = "These models have higher rate limits. Are you sure you want to use them?"
+    const val GOOGLE_PROVIDER_SUBTEXT = "Google's frontier models, highly limited by rate limits on free plans."
+    const val SANDBASE_PROVIDER_SUBTEXT = "Free $1 credit that goes a long way."
+
     // Live provider catalog cache (refreshed asynchronously in background every 30 min — NEVER blocks live AI requests)
     private const val LIVE_CATALOG_TTL_MS = 30 * 60_000L
     private val catalogWarmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -1209,7 +1229,14 @@ object RnaFreeAiRouter {
     }
 
     fun getActiveCompactModelBadge(context: Context): String {
-        if (isUsingUserGeminiKey(context)) {
+        if (isFallbackChainDisabled(context)) {
+            val overrideId = getSingleModelOverrideId(context)
+            val match = getAllModelsWithRuntimeState(context).firstOrNull { it.spec.id.equals(overrideId, ignoreCase = true) }
+            if (match != null) {
+                return "ONLY · " + formatCompactProviderAndModel(match.spec.provider, match.spec.displayName)
+            }
+        }
+        if (isUsingUserGeminiKey(context) && getUserGeminiApiKey(context).isNotBlank()) {
             return formatCompactProviderAndModel("gemini", getSelectedGeminiModel(context))
         }
         val topEnabled = getAllModelsWithRuntimeState(context).firstOrNull { it.enabled }
@@ -1245,6 +1272,8 @@ object RnaFreeAiRouter {
     }
 
     private fun providerColdStartPriority(provider: String): Int = when (provider.lowercase(Locale.US)) {
+        "sandbase" -> 6
+        "custom_openai" -> 5
         "gemini" -> 5
         "kilo" -> 4
         "ovh" -> 3
@@ -1363,12 +1392,11 @@ object RnaFreeAiRouter {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: "gemini-3.5-flash-lite"
-        return if (AVAILABLE_GEMINI_MODELS.any { it.id == saved }) saved else "gemini-3.5-flash-lite"
+        return saved
     }
 
     fun setSelectedGeminiModel(context: Context, modelId: String) {
-        val clean = modelId.trim().takeIf { id -> AVAILABLE_GEMINI_MODELS.any { it.id == id } }
-            ?: "gemini-3.5-flash-lite"
+        val clean = modelId.trim().ifBlank { "gemini-3.5-flash-lite" }
         prefs(context).edit().putString(KEY_SELECTED_GEMINI_MODEL, clean).apply()
         if (isUsingUserGeminiKey(context)) {
             _lastUsedModelSummary.value = "User Gemini ($clean)"
@@ -1418,13 +1446,594 @@ object RnaFreeAiRouter {
         notifyConfigChanged()
     }
 
-    private fun getActiveCatalogForContext(context: Context): List<FreeAiModelSpec> {
-        val hasUserGeminiKey = getUserGeminiApiKey(context).isNotBlank()
-        return if (hasUserGeminiKey) {
-            GEMINI_ROUTER_MODEL_SPECS + FREE_AI_CATALOG
+    // ── BYO Providers: Google, SandBase, Custom OpenAI Endpoint ────────────────────────
+
+    fun getSandBaseApiKey(context: Context): String =
+        prefs(context).getString(KEY_SANDBASE_API_KEY, "")?.trim().orEmpty()
+
+    fun saveSandBaseApiKey(
+        context: Context,
+        apiKey: String,
+        fetchedModels: List<FreeAiModelSpec>? = null
+    ) {
+        val clean = apiKey.trim()
+        val p = prefs(context)
+        val editor = p.edit().putString(KEY_SANDBASE_API_KEY, clean)
+        if (clean.isBlank()) {
+            editor.remove(KEY_SANDBASE_FETCHED_MODELS_JSON)
+            val disabled = p.getStringSet(KEY_DISABLED_MODELS_SET, emptySet()).orEmpty().toMutableSet()
+            disabled.removeAll { it.startsWith("sandbase:") }
+            editor.putStringSet(KEY_DISABLED_MODELS_SET, disabled)
+            val disabledProvs = p.getStringSet(KEY_DISABLED_PROVIDERS_SET, emptySet()).orEmpty().toMutableSet()
+            disabledProvs.remove("sandbase")
+            editor.putStringSet(KEY_DISABLED_PROVIDERS_SET, disabledProvs)
+            if (getSingleModelOverrideId(context).startsWith("sandbase:")) {
+                editor.putBoolean(KEY_DISABLE_FALLBACK_CHAIN, false)
+                editor.putString(KEY_SINGLE_MODEL_OVERRIDE_ID, "")
+            }
         } else {
-            FREE_AI_CATALOG
+            val disabledProvs = p.getStringSet(KEY_DISABLED_PROVIDERS_SET, emptySet()).orEmpty().toMutableSet()
+            disabledProvs.remove("sandbase")
+            editor.putStringSet(KEY_DISABLED_PROVIDERS_SET, disabledProvs)
+            if (fetchedModels != null) {
+                val merged = ensureSandBaseDefaultPresent(fetchedModels)
+                editor.putString(KEY_SANDBASE_FETCHED_MODELS_JSON, serializeModelSpecs(merged))
+                // Default rule: disable ALL SandBase models except alibaba/qwen3.7-flash by default
+                val disabled = p.getStringSet(KEY_DISABLED_MODELS_SET, emptySet()).orEmpty().toMutableSet()
+                merged.forEach { spec ->
+                    if (isSandBaseDefaultModel(spec)) {
+                        disabled.remove(spec.id)
+                    } else {
+                        disabled.add(spec.id)
+                    }
+                }
+                editor.putStringSet(KEY_DISABLED_MODELS_SET, disabled)
+            }
         }
+        editor.apply()
+        notifyConfigChanged()
+    }
+
+    fun getCustomOpenAiEndpoint(context: Context): String =
+        prefs(context).getString(KEY_CUSTOM_OPENAI_ENDPOINT, "")?.trim().orEmpty()
+
+    fun getCustomOpenAiApiKey(context: Context): String =
+        prefs(context).getString(KEY_CUSTOM_OPENAI_API_KEY, "")?.trim().orEmpty()
+
+    fun isCustomOpenAiConfigured(context: Context): Boolean =
+        getCustomOpenAiEndpoint(context).isNotBlank() && getCustomOpenAiModels(context).isNotEmpty()
+
+    fun getCustomOpenAiModels(context: Context): List<FreeAiModelSpec> {
+        val raw = prefs(context).getString(KEY_CUSTOM_OPENAI_MODELS_JSON, "").orEmpty()
+        return deserializeModelSpecs(raw)
+    }
+
+    fun saveCustomOpenAiConfig(
+        context: Context,
+        endpointUrl: String,
+        apiKey: String,
+        modelIds: List<String>
+    ) {
+        val cleanUrl = normalizeOpenAiBaseUrl(endpointUrl)
+        val cleanKey = apiKey.trim()
+        val cleanModels = modelIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val p = prefs(context)
+        val editor = p.edit()
+        if (cleanUrl.isBlank() || cleanModels.isEmpty()) {
+            editor.putString(KEY_CUSTOM_OPENAI_ENDPOINT, "")
+                .putString(KEY_CUSTOM_OPENAI_API_KEY, "")
+                .remove(KEY_CUSTOM_OPENAI_MODELS_JSON)
+            val disabled = p.getStringSet(KEY_DISABLED_MODELS_SET, emptySet()).orEmpty().toMutableSet()
+            disabled.removeAll { it.startsWith("custom_openai:") }
+            editor.putStringSet(KEY_DISABLED_MODELS_SET, disabled)
+            if (getSingleModelOverrideId(context).startsWith("custom_openai:")) {
+                editor.putBoolean(KEY_DISABLE_FALLBACK_CHAIN, false)
+                editor.putString(KEY_SINGLE_MODEL_OVERRIDE_ID, "")
+            }
+        } else {
+            val specs = cleanModels.map { mid ->
+                FreeAiModelSpec(
+                    id = "custom_openai:$mid",
+                    displayName = mid,
+                    provider = "custom_openai",
+                    rateLimitBadge = "Custom",
+                    contextBadge = "OpenAI API",
+                    hasVision = false,
+                    hasTools = true,
+                    baseReliability = 85,
+                    speedScore = 80,
+                    intelligenceScore = 80,
+                    overallScore = 0.82,
+                    openAiModelId = mid
+                )
+            }
+            editor.putString(KEY_CUSTOM_OPENAI_ENDPOINT, cleanUrl)
+                .putString(KEY_CUSTOM_OPENAI_API_KEY, cleanKey)
+                .putString(KEY_CUSTOM_OPENAI_MODELS_JSON, serializeModelSpecs(specs))
+            val disabledProvs = p.getStringSet(KEY_DISABLED_PROVIDERS_SET, emptySet()).orEmpty().toMutableSet()
+            disabledProvs.remove("custom_openai")
+            editor.putStringSet(KEY_DISABLED_PROVIDERS_SET, disabledProvs)
+            val disabled = p.getStringSet(KEY_DISABLED_MODELS_SET, emptySet()).orEmpty().toMutableSet()
+            specs.forEach { disabled.remove(it.id) }
+            editor.putStringSet(KEY_DISABLED_MODELS_SET, disabled)
+        }
+        editor.apply()
+        notifyConfigChanged()
+    }
+
+    fun getGoogleFetchedModels(context: Context): List<FreeAiModelSpec> {
+        val raw = prefs(context).getString(KEY_GOOGLE_FETCHED_MODELS_JSON, "").orEmpty()
+        val parsed = deserializeModelSpecs(raw)
+        return parsed.ifEmpty { GEMINI_ROUTER_MODEL_SPECS }
+    }
+
+    fun saveGoogleFetchedModels(context: Context, models: List<FreeAiModelSpec>) {
+        if (models.isEmpty()) return
+        prefs(context).edit()
+            .putString(KEY_GOOGLE_FETCHED_MODELS_JSON, serializeModelSpecs(models))
+            .apply()
+        notifyConfigChanged()
+    }
+
+    fun getSandBaseModels(context: Context): List<FreeAiModelSpec> {
+        val raw = prefs(context).getString(KEY_SANDBASE_FETCHED_MODELS_JSON, "").orEmpty()
+        return ensureSandBaseDefaultPresent(deserializeModelSpecs(raw))
+    }
+
+    fun isSandBaseDefaultModel(spec: FreeAiModelSpec): Boolean =
+        spec.provider.equals("sandbase", ignoreCase = true) &&
+            (spec.openAiModelId.equals(SANDBASE_DEFAULT_MODEL_ID, ignoreCase = true) ||
+                spec.id.equals("sandbase:$SANDBASE_DEFAULT_MODEL_ID", ignoreCase = true))
+
+    fun isSandBaseWarningRequired(spec: FreeAiModelSpec): Boolean =
+        spec.provider.equals("sandbase", ignoreCase = true) && !isSandBaseDefaultModel(spec)
+
+    fun isSandBaseWarningRequired(modelId: String): Boolean =
+        modelId.startsWith("sandbase:", ignoreCase = true) &&
+            !modelId.equals("sandbase:$SANDBASE_DEFAULT_MODEL_ID", ignoreCase = true)
+
+    private fun ensureSandBaseDefaultPresent(models: List<FreeAiModelSpec>): List<FreeAiModelSpec> {
+        val defaultSpec = FreeAiModelSpec(
+            id = "sandbase:$SANDBASE_DEFAULT_MODEL_ID",
+            displayName = "Qwen3.7 Flash",
+            provider = "sandbase",
+            rateLimitBadge = "Recommended",
+            contextBadge = "Default",
+            hasVision = false,
+            hasTools = true,
+            baseReliability = 95,
+            speedScore = 96,
+            intelligenceScore = 88,
+            overallScore = 0.94,
+            openAiModelId = SANDBASE_DEFAULT_MODEL_ID
+        )
+        val withoutDefault = models.filterNot { isSandBaseDefaultModel(it) }
+        return listOf(defaultSpec) + withoutDefault
+    }
+
+    private fun serializeModelSpecs(list: List<FreeAiModelSpec>): String {
+        val arr = JSONArray()
+        list.forEach { s ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("displayName", s.displayName)
+                    put("provider", s.provider)
+                    put("rateLimitBadge", s.rateLimitBadge)
+                    put("contextBadge", s.contextBadge)
+                    put("hasVision", s.hasVision)
+                    put("hasTools", s.hasTools)
+                    put("baseReliability", s.baseReliability)
+                    put("openAiModelId", s.openAiModelId)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeModelSpecs(raw: String): List<FreeAiModelSpec> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim()
+                    val name = o.optString("displayName").trim().ifBlank { id }
+                    val prov = o.optString("provider").trim()
+                    if (id.isNotBlank() && prov.isNotBlank()) {
+                        add(
+                            FreeAiModelSpec(
+                                id = id,
+                                displayName = name,
+                                provider = prov,
+                                rateLimitBadge = o.optString("rateLimitBadge", "User Key"),
+                                contextBadge = o.optString("contextBadge", ""),
+                                hasVision = o.optBoolean("hasVision", false),
+                                hasTools = o.optBoolean("hasTools", true),
+                                baseReliability = o.optInt("baseReliability", 82),
+                                openAiModelId = o.optString("openAiModelId", id)
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun normalizeOpenAiBaseUrl(rawUrl: String): String {
+        var u = rawUrl.trim().trimEnd('/')
+        if (u.isBlank()) return ""
+        if (!u.startsWith("http://", ignoreCase = true) && !u.startsWith("https://", ignoreCase = true)) {
+            u = "https://$u"
+        }
+        if (u.endsWith("/chat/completions", ignoreCase = true)) {
+            u = u.dropLast("/chat/completions".length).trimEnd('/')
+        }
+        if (u.endsWith("/models", ignoreCase = true)) {
+            u = u.dropLast("/models".length).trimEnd('/')
+        }
+        return u
+    }
+
+    // ── Single-Model Override ("Disable fallback chain and use only") ─────────────────
+
+    fun isFallbackChainDisabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DISABLE_FALLBACK_CHAIN, false) &&
+            getSingleModelOverrideId(context).isNotBlank()
+
+    fun getSingleModelOverrideId(context: Context): String =
+        prefs(context).getString(KEY_SINGLE_MODEL_OVERRIDE_ID, "")?.trim().orEmpty()
+
+    fun setSingleModelOverride(context: Context, modelId: String?) {
+        val clean = modelId?.trim().orEmpty()
+        prefs(context).edit()
+            .putBoolean(KEY_DISABLE_FALLBACK_CHAIN, clean.isNotBlank())
+            .putString(KEY_SINGLE_MODEL_OVERRIDE_ID, clean)
+            .apply()
+        notifyConfigChanged()
+    }
+
+    // ── Conditional Provider Visibility ───────────────────────────────────────────────
+
+    fun getConfiguredByoProviders(context: Context): List<AiProviderOption> {
+        val list = mutableListOf<AiProviderOption>()
+        if (getSandBaseApiKey(context).isNotBlank()) {
+            list.add(AiProviderOption("sandbase", "SandBase", "sandbase", 0xFF22C55EL))
+        }
+        if (getUserGeminiApiKey(context).isNotBlank()) {
+            list.add(AiProviderOption("gemini", "Google", "google", 0xFFC084FCL))
+        }
+        if (isCustomOpenAiConfigured(context)) {
+            list.add(AiProviderOption("custom_openai", "Custom OpenAI", "custom", 0xFF38BDF8L))
+        }
+        return list
+    }
+
+    fun hasAnyByoProviderConfigured(context: Context): Boolean =
+        getConfiguredByoProviders(context).isNotEmpty()
+
+    fun getVisibleProviders(context: Context): List<AiProviderOption> =
+        getConfiguredByoProviders(context) + FREE_AI_PROVIDERS
+
+    // ── Dynamic Model Fetching (Google, SandBase, Custom OpenAI) ──────────────────────
+
+    suspend fun fetchGoogleModels(apiKey: String): Result<List<FreeAiModelSpec>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanKey = apiKey.trim()
+            require(cleanKey.isNotBlank()) { "Enter your Google AI Studio API key first." }
+            val url = "$GOOGLE_NATIVE_BASE_URL/models?key=${java.net.URLEncoder.encode(cleanKey, "UTF-8")}"
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("x-goog-api-key", cleanKey)
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("Google API HTTP $code: ${body.take(180)}")
+            }
+            val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
+            val out = mutableListOf<FreeAiModelSpec>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val methods = obj.optJSONArray("supportedGenerationMethods")
+                var canGenerate = false
+                if (methods != null) {
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") {
+                            canGenerate = true
+                            break
+                        }
+                    }
+                } else {
+                    canGenerate = true
+                }
+                if (!canGenerate) continue
+                val rawName = obj.optString("name").trim()
+                val modelId = rawName.removePrefix("models/").trim()
+                if (modelId.isBlank()) continue
+                val display = obj.optString("displayName").trim().ifBlank { modelId }
+                val inputLimit = obj.optInt("inputTokenLimit", 0)
+                val ctxBadge = when {
+                    inputLimit >= 1_000_000 -> "${inputLimit / 1_000_000}M ctx"
+                    inputLimit >= 1_000 -> "${inputLimit / 1_000}K ctx"
+                    else -> "User Key"
+                }
+                out.add(
+                    FreeAiModelSpec(
+                        id = modelId,
+                        displayName = display,
+                        provider = "gemini",
+                        rateLimitBadge = "User Key",
+                        contextBadge = ctxBadge,
+                        hasVision = true,
+                        hasTools = true,
+                        baseReliability = 90,
+                        speedScore = 85,
+                        intelligenceScore = 90,
+                        overallScore = 0.89,
+                        openAiModelId = modelId
+                    )
+                )
+            }
+            if (out.isEmpty()) throw IllegalStateException("No compatible Google models returned.")
+            out
+        }
+    }
+
+    suspend fun fetchSandBaseModels(apiKey: String): Result<List<FreeAiModelSpec>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanKey = apiKey.trim()
+            require(cleanKey.isNotBlank()) { "Enter your SandBase API key first." }
+            val url = "$SANDBASE_BASE_URL/models"
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $cleanKey")
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("SandBase API HTTP $code: ${body.take(180)}")
+            }
+            val dataArr = JSONObject(body).optJSONArray("data") ?: JSONArray()
+            val out = mutableListOf<FreeAiModelSpec>()
+            for (i in 0 until dataArr.length()) {
+                val obj = dataArr.optJSONObject(i) ?: continue
+                val modelId = obj.optString("id").trim()
+                if (modelId.isBlank()) continue
+                val display = obj.optString("name").trim().ifBlank { modelId }
+                val isDefault = modelId.equals(SANDBASE_DEFAULT_MODEL_ID, ignoreCase = true)
+                out.add(
+                    FreeAiModelSpec(
+                        id = "sandbase:$modelId",
+                        displayName = display,
+                        provider = "sandbase",
+                        rateLimitBadge = if (isDefault) "Recommended" else "Higher Limits",
+                        contextBadge = if (isDefault) "Default" else "SandBase",
+                        hasVision = modelId.contains("vision", true) || modelId.contains("vl", true),
+                        hasTools = true,
+                        baseReliability = if (isDefault) 95 else 82,
+                        speedScore = if (isDefault) 96 else 78,
+                        intelligenceScore = 88,
+                        overallScore = if (isDefault) 0.94 else 0.80,
+                        openAiModelId = modelId
+                    )
+                )
+            }
+            ensureSandBaseDefaultPresent(out)
+        }
+    }
+
+    suspend fun fetchCustomOpenAiModels(
+        endpointUrl: String,
+        apiKey: String
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = normalizeOpenAiBaseUrl(endpointUrl)
+            require(base.isNotBlank()) { "Enter a valid HTTP/HTTPS endpoint URL." }
+            val url = "$base/models"
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/json")
+                if (apiKey.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+                }
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("Endpoint HTTP $code: ${body.take(180)}")
+            }
+            val root = JSONObject(body)
+            val dataArr = root.optJSONArray("data") ?: root.optJSONArray("models") ?: JSONArray()
+            val ids = mutableListOf<String>()
+            for (i in 0 until dataArr.length()) {
+                val item = dataArr.opt(i)
+                val id = when (item) {
+                    is JSONObject -> item.optString("id").ifBlank { item.optString("name") }.trim()
+                    is String -> item.trim()
+                    else -> ""
+                }
+                if (id.isNotBlank() && id !in ids) ids.add(id)
+            }
+            if (ids.isEmpty()) throw IllegalStateException("No models returned from $url")
+            ids
+        }
+    }
+
+    private fun callOpenAiCompatibleByoEndpoint(
+        baseUrl: String,
+        apiKey: String,
+        providerId: String,
+        spec: FreeAiModelSpec,
+        systemPrompt: String?,
+        userPrompt: String,
+        imageBitmap: Bitmap?,
+        temperature: Float
+    ): RawProviderCompletionResult {
+        val cleanBase = normalizeOpenAiBaseUrl(baseUrl)
+        require(cleanBase.isNotBlank()) { "Invalid endpoint URL for $providerId." }
+        val endpoint = "$cleanBase/chat/completions"
+        val messages = buildOpenAiMessagesArray(
+            spec = spec,
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            imageBitmap = if (spec.hasVision) imageBitmap else null
+        )
+        val reqStartMs = System.currentTimeMillis()
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8_000
+            readTimeout = 25_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
+            if (apiKey.isNotBlank()) {
+                setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+            }
+        }
+        val payload = JSONObject().apply {
+            put("model", spec.openAiModelId.ifBlank { spec.id.substringAfter(":") })
+            put("messages", messages)
+            put("temperature", temperature.toDouble())
+            put("max_tokens", 1400)
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(payload.toString())
+            writer.flush()
+        }
+        val code = conn.responseCode
+        val ttftMs = (System.currentTimeMillis() - reqStartMs).coerceAtLeast(1L)
+        if (code !in 200..299) {
+            val err = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().take(280)
+            throw ProviderHttpException(providerId, code, "$providerId HTTP $code (${spec.openAiModelId}): $err")
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        return extractOpenAiChatCompletionResult(
+            rawBody = body,
+            ttftMs = ttftMs,
+            fallbackPromptText = "${systemPrompt.orEmpty()}\n$userPrompt",
+            hasImage = imageBitmap != null && spec.hasVision
+        )
+    }
+
+    // ── Shared Mobile / Web Management Snapshot & Action Handler ──────────────────────
+
+    fun buildAiManagementSnapshotJson(context: Context): JSONObject {
+        val allStates = getAllModelsWithRuntimeState(context)
+        val disabledProviders = getDisabledProviders(context)
+        val visibleProviders = getVisibleProviders(context)
+        val providersArr = JSONArray()
+        visibleProviders.forEach { prov ->
+            val provModels = allStates.filter { st ->
+                val sp = st.spec.provider.lowercase(Locale.US)
+                sp == prov.id || (sp == "2 providers" && (prov.id == "kilo" || prov.id == "aihorde"))
+            }
+            val modelsArr = JSONArray()
+            provModels.forEach { st ->
+                modelsArr.put(
+                    JSONObject().apply {
+                        put("id", st.spec.id)
+                        put("displayName", st.spec.displayName)
+                        put("provider", st.spec.provider)
+                        put("openAiModelId", st.spec.openAiModelId)
+                        put("enabled", st.enabled)
+                        put("disabledByProvider", st.disabledByProvider)
+                        put("reliability", st.effectiveReliability)
+                        put("contextBadge", st.spec.contextBadge)
+                        put("rateLimitBadge", st.spec.rateLimitBadge)
+                        put("isSandBaseDefault", isSandBaseDefaultModel(st.spec))
+                        put("requiresRateLimitWarning", isSandBaseWarningRequired(st.spec))
+                    }
+                )
+            }
+            providersArr.put(
+                JSONObject().apply {
+                    put("id", prov.id)
+                    put("displayName", prov.displayName)
+                    put("enabled", prov.id !in disabledProviders)
+                    put("isByo", prov.id == "sandbase" || prov.id == "gemini" || prov.id == "custom_openai")
+                    put("isRecommended", prov.id == "sandbase")
+                    put("modelCount", provModels.size)
+                    put("enabledCount", provModels.count { it.enabled })
+                    put("models", modelsArr)
+                }
+            )
+        }
+        return JSONObject().apply {
+            put("status", "OK")
+            put("activeBadge", getActiveCompactModelBadge(context))
+            put("fallbackDisabled", isFallbackChainDisabled(context))
+            put("singleModelOverrideId", getSingleModelOverrideId(context))
+            put("hasGoogleKey", getUserGeminiApiKey(context).isNotBlank())
+            put("hasSandBaseKey", getSandBaseApiKey(context).isNotBlank())
+            put("hasCustomOpenAi", isCustomOpenAiConfigured(context))
+            put("customOpenAiEndpoint", getCustomOpenAiEndpoint(context))
+            put("selectedGeminiModel", getSelectedGeminiModel(context))
+            put("providers", providersArr)
+        }
+    }
+
+    fun applyAiManagementAction(context: Context, req: JSONObject): JSONObject {
+        val action = req.optString("action").trim().lowercase(Locale.US)
+        when (action) {
+            "toggle_provider" -> {
+                val provId = req.optString("providerId").trim()
+                val enabled = req.optBoolean("enabled", true)
+                if (provId.isNotBlank()) setProviderEnabled(context, provId, enabled)
+            }
+            "toggle_model" -> {
+                val modelId = req.optString("modelId").trim()
+                val enabled = req.optBoolean("enabled", true)
+                if (modelId.isNotBlank()) setModelEnabled(context, modelId, enabled)
+            }
+            "set_single_model" -> {
+                val modelId = req.optString("modelId").trim()
+                setSingleModelOverride(context, modelId.ifBlank { null })
+            }
+            "clear_provider" -> {
+                when (req.optString("providerId").trim().lowercase(Locale.US)) {
+                    "gemini", "google" -> saveUserGeminiApiKey(context, "", autoActivate = false)
+                    "sandbase" -> saveSandBaseApiKey(context, "")
+                    "custom_openai" -> saveCustomOpenAiConfig(context, "", "", emptyList())
+                }
+            }
+            "set_sort_mode" -> {
+                val mode = if (req.optString("mode").equals("CUSTOM_ORDER", ignoreCase = true)) {
+                    AiFallbackOrderMode.CUSTOM_ORDER
+                } else {
+                    AiFallbackOrderMode.AUTO_RELIABILITY
+                }
+                setFallbackOrderMode(context, mode)
+            }
+        }
+        return buildAiManagementSnapshotJson(context)
+    }
+
+    private fun getActiveCatalogForContext(context: Context): List<FreeAiModelSpec> {
+        val catalog = mutableListOf<FreeAiModelSpec>()
+        if (getSandBaseApiKey(context).isNotBlank()) {
+            catalog.addAll(getSandBaseModels(context))
+        }
+        if (getUserGeminiApiKey(context).isNotBlank()) {
+            catalog.addAll(getGoogleFetchedModels(context))
+        }
+        if (isCustomOpenAiConfigured(context)) {
+            catalog.addAll(getCustomOpenAiModels(context))
+        }
+        catalog.addAll(FREE_AI_CATALOG)
+        return catalog
     }
 
     fun getDisabledProviders(context: Context): Set<String> {
@@ -1458,6 +2067,14 @@ object RnaFreeAiRouter {
     fun getModelCountForProvider(providerId: String): Int {
         val norm = providerId.lowercase(Locale.US)
         return FREE_AI_CATALOG.count { spec ->
+            val sp = spec.provider.lowercase(Locale.US)
+            sp == norm || (sp == "2 providers" && (norm == "kilo" || norm == "aihorde"))
+        }
+    }
+
+    fun getModelCountForProvider(context: Context, providerId: String): Int {
+        val norm = providerId.lowercase(Locale.US)
+        return getActiveCatalogForContext(context).count { spec ->
             val sp = spec.provider.lowercase(Locale.US)
             sp == norm || (sp == "2 providers" && (norm == "kilo" || norm == "aihorde"))
         }
@@ -1872,7 +2489,12 @@ object RnaFreeAiRouter {
         val allStates = getAllModelsWithRuntimeState(context)
         val enabledStates = allStates.filter { it.enabled }
 
-        val orderedWithPreferredGemini = if (isUsingUserGeminiKey(context) && userKey.isNotBlank()) {
+        val fallbackDisabled = isFallbackChainDisabled(context)
+        val singleOverrideId = getSingleModelOverrideId(context)
+        val orderedWithPreferredGemini = if (fallbackDisabled && singleOverrideId.isNotBlank()) {
+            val single = allStates.firstOrNull { it.spec.id.equals(singleOverrideId, ignoreCase = true) }
+            if (single != null) listOf(single) else emptyList()
+        } else if (isUsingUserGeminiKey(context) && userKey.isNotBlank()) {
             val preferredId = getSelectedGeminiModel(context)
             val preferredState = enabledStates.firstOrNull { it.spec.id.equals(preferredId, ignoreCase = true) }
             if (preferredState != null) {
@@ -1881,17 +2503,15 @@ object RnaFreeAiRouter {
                 enabledStates
             }
         } else {
-            enabledStates.filterNot { it.spec.provider == "gemini" }
+            enabledStates
         }
-
-        val candidateChain = if (imageBitmap != null) {
+        val candidateChain = if (!fallbackDisabled && imageBitmap != null) {
             val visionFirst = orderedWithPreferredGemini.filter { it.spec.hasVision }
             val nonVisionFallback = orderedWithPreferredGemini.filterNot { it.spec.hasVision }
             visionFirst + nonVisionFallback
         } else {
             orderedWithPreferredGemini
         }
-
         if (candidateChain.isEmpty()) {
             val disabledMsg = "All AI providers or models are disabled in RNA AI Settings. Enable at least one provider."
             appendUsageLog(
@@ -1940,6 +2560,28 @@ object RnaFreeAiRouter {
                         apiKey = userKey,
                         spec = spec,
                         prompt = fullCombinedPrompt,
+                        imageBitmap = imageBitmap,
+                        temperature = temperature
+                    )
+                } else if (spec.provider == "sandbase" && getSandBaseApiKey(context).isNotBlank()) {
+                    callOpenAiCompatibleByoEndpoint(
+                        baseUrl = SANDBASE_BASE_URL,
+                        apiKey = getSandBaseApiKey(context),
+                        providerId = "sandbase",
+                        spec = spec,
+                        systemPrompt = systemInstruction,
+                        userPrompt = prompt,
+                        imageBitmap = imageBitmap,
+                        temperature = temperature
+                    )
+                } else if (spec.provider == "custom_openai" && getCustomOpenAiEndpoint(context).isNotBlank()) {
+                    callOpenAiCompatibleByoEndpoint(
+                        baseUrl = getCustomOpenAiEndpoint(context),
+                        apiKey = getCustomOpenAiApiKey(context),
+                        providerId = "custom_openai",
+                        spec = spec,
+                        systemPrompt = systemInstruction,
+                        userPrompt = prompt,
                         imageBitmap = imageBitmap,
                         temperature = temperature
                     )
@@ -2085,6 +2727,10 @@ object RnaFreeAiRouter {
             tryCandidateModel(distinctProviderQueue[0])?.let { return@withContext it }
         }
 
+        if (fallbackDisabled) {
+            val singleErr = lastError?.localizedMessage ?: "Selected single model did not respond."
+            throw IllegalStateException(singleErr)
+        }
         // Pass 1B: Walk any remaining distinct enabled providers (1 fast attempt per provider)
         var attempts = distinctProviderQueue.size.coerceAtMost(2)
         for (idx in 2 until distinctProviderQueue.size) {
@@ -2109,7 +2755,7 @@ object RnaFreeAiRouter {
         }
 
         // Pass 3: Final Pollinations.ai Backup Safety Net — ONLY runs if the user has NOT disabled Pollinations.ai!
-        if (isProviderEnabled(context, "pollinations")) {
+        if (!fallbackDisabled && isProviderEnabled(context, "pollinations")) {
             val pollinationsBackupSpec = FREE_AI_CATALOG.firstOrNull { it.id == "pollinations-openai" }
                 ?: candidateChain.first().spec
             val backupStartMs = System.currentTimeMillis()
@@ -3365,6 +4011,11 @@ fun ControlPanelAiRouterSection(
         mutableStateOf(RnaFreeAiRouter.getSelectedWhisperModel(context))
     }
     var showFallbackManagerDialog by remember { mutableStateOf(false) }
+    var showAddAiApiDialog by remember { mutableStateOf(false) }
+    var showSingleModelDialog by remember { mutableStateOf(false) }
+    val fallbackChainDisabled = remember(configVersion) { RnaFreeAiRouter.isFallbackChainDisabled(context) }
+    val singleModelOverrideId = remember(configVersion) { RnaFreeAiRouter.getSingleModelOverrideId(context) }
+    val hasByoConfigured = remember(configVersion) { RnaFreeAiRouter.hasAnyByoProviderConfigured(context) }
     var showAiUsageInfoDialog by remember { mutableStateOf(false) }
     var showGeminiKeyEditor by remember { mutableStateOf(false) }
 
@@ -3427,7 +4078,7 @@ fun ControlPanelAiRouterSection(
                         }
                         Column {
                             Text(
-                                text = "AI Fallback Chain & Custom Gemini API Key",
+                                text = "AI Fallback Chain & Providers",
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.5.sp
@@ -3466,7 +4117,7 @@ fun ControlPanelAiRouterSection(
                             )
                         ) {
                             Text(
-                                text = if (useUserGeminiKey) "USER GEMINI KEY" else "FREE AI CHAIN",
+                                text = when { fallbackChainDisabled -> "SINGLE MODEL ONLY"; hasByoConfigured -> "MULTI-PROVIDER AI"; else -> "FREE AI CHAIN" },
                                 color = if (useUserGeminiKey) Color(0xFFE9D5FF) else Color(0xFF6EE7B7),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -3494,18 +4145,20 @@ fun ControlPanelAiRouterSection(
                     )
 
                     ExpressiveAiOptionChip(
-                        title = if (userGeminiKeyInput.isNotBlank()) "My Gemini Key ($selectedGeminiModel)" else "Add My Gemini API Key",
-                        selected = useUserGeminiKey || showGeminiKeyEditor,
-                        accentColor = Color(0xFFC084FC),
-                        onClick = {
-                            showGeminiKeyEditor = !showGeminiKeyEditor
-                            if (userGeminiKeyInput.isNotBlank()) {
-                                useUserGeminiKey = true
-                                RnaFreeAiRouter.setUsingUserGeminiKey(context, true)
-                            }
-                        },
+                        title = "Add AI API",
+                        selected = hasByoConfigured,
+                        accentColor = Color(0xFF22C55E),
+                        onClick = { showAddAiApiDialog = true },
                         modifier = Modifier.weight(1f),
-                        testTag = "ai_router_mode_user_gemini_btn"
+                        testTag = "ai_router_add_ai_api_btn"
+                    )
+                    ExpressiveAiOptionChip(
+                        title = if (fallbackChainDisabled) "Using Only: ${singleModelOverrideId.substringAfter(":")}" else "Disable fallback chain and use only",
+                        selected = fallbackChainDisabled,
+                        accentColor = Color(0xFFF59E0B),
+                        onClick = { showSingleModelDialog = true },
+                        modifier = Modifier.weight(1f),
+                        testTag = "ai_router_disable_fallback_btn"
                     )
                 }
 
@@ -3684,11 +4337,13 @@ fun ControlPanelAiRouterSection(
                     )
                 }
 
-                // Provider Enable / Disable Controls (Toggle specific AI providers ON/OFF)
-                AiProviderToggleBar(
-                    context = context,
-                    disabledProviders = disabledProviders
-                )
+                // Provider Enable / Disable Controls — appears cleanly once BYO providers are added
+                if (hasByoConfigured) {
+                    AiProviderToggleBar(
+                        context = context,
+                        disabledProviders = disabledProviders
+                    )
+                }
 
                 // Mini Top 3 Priority Strip
                 Row(
@@ -3755,6 +4410,19 @@ fun ControlPanelAiRouterSection(
         AiUsageInfoDialog(
             context = context,
             onDismiss = { showAiUsageInfoDialog = false }
+        )
+    }
+    if (showAddAiApiDialog) {
+        AddAiApiDialog(
+            context = context,
+            isMobileCompanion = false,
+            onDismiss = { showAddAiApiDialog = false }
+        )
+    }
+    if (showSingleModelDialog) {
+        SingleModelOverrideDialog(
+            context = context,
+            onDismiss = { showSingleModelDialog = false }
         )
     }
 }
@@ -4921,6 +5589,7 @@ fun FreeAiFallbackManagerDialog(
     var orderMode by remember(configVersion) {
         mutableStateOf(RnaFreeAiRouter.getFallbackOrderMode(context))
     }
+    var pendingSandBaseWarningModelId by remember { mutableStateOf<String?>(null) }
     val allModels = remember(configVersion, orderMode) {
         RnaFreeAiRouter.getAllModelsWithRuntimeState(context)
     }
@@ -5109,7 +5778,12 @@ fun FreeAiFallbackManagerDialog(
                                         if (state.disabledByProvider) {
                                             Toast.makeText(context, "Enable ${spec.provider} above to use this model", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            RnaFreeAiRouter.setModelEnabled(context, spec.id, !state.enabled)
+                                            val next = !state.enabled
+                                            if (next && RnaFreeAiRouter.isSandBaseWarningRequired(spec)) {
+                                                pendingSandBaseWarningModelId = spec.id
+                                            } else {
+                                                RnaFreeAiRouter.setModelEnabled(context, spec.id, next)
+                                            }
                                         }
                                     }
                                     .testTag("free_ai_model_row_${spec.id}")
@@ -5234,7 +5908,11 @@ fun FreeAiFallbackManagerDialog(
                                             checked = state.enabled,
                                             enabled = !state.disabledByProvider,
                                             onCheckedChange = { next ->
-                                                RnaFreeAiRouter.setModelEnabled(context, spec.id, next)
+                                                if (next && RnaFreeAiRouter.isSandBaseWarningRequired(spec)) {
+                                                    pendingSandBaseWarningModelId = spec.id
+                                                } else {
+                                                    RnaFreeAiRouter.setModelEnabled(context, spec.id, next)
+                                                }
                                             },
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = Color.White,
@@ -5249,6 +5927,15 @@ fun FreeAiFallbackManagerDialog(
                 }
             }
         }
+    }
+    pendingSandBaseWarningModelId?.let { warnId ->
+        SandBaseRateLimitWarningDialog(
+            onConfirm = {
+                RnaFreeAiRouter.setModelEnabled(context, warnId, true)
+                pendingSandBaseWarningModelId = null
+            },
+            onDismiss = { pendingSandBaseWarningModelId = null }
+        )
     }
 }
 
@@ -5268,9 +5955,12 @@ private fun AiProviderToggleBar(
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold
         )
-        RnaFreeAiRouter.FREE_AI_PROVIDERS.forEach { provider ->
+        val visibleProviders = remember(disabledProviders, RnaFreeAiRouter.configVersion.value) {
+            RnaFreeAiRouter.getVisibleProviders(context)
+        }
+        visibleProviders.forEach { provider ->
             val enabled = provider.id !in disabledProviders
-            val count = remember(provider.id) { RnaFreeAiRouter.getModelCountForProvider(provider.id) }
+            val count = remember(provider.id, visibleProviders.size) { RnaFreeAiRouter.getModelCountForProvider(context, provider.id) }
             val accent = Color(provider.accentHex)
             ExpressiveAiOptionChip(
                 title = "${provider.displayName} ($count) ${if (enabled) "ON" else "OFF"}",

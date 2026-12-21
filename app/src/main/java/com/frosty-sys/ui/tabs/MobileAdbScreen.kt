@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -160,7 +161,9 @@ private enum class MobileAdbToolWindow(val title: String, val icon: ImageVector)
     SCREENSHOT("Screenshot", Icons.Default.CameraAlt),
     SCREEN_RECORD("Screen Record", Icons.Default.Videocam),
     APP_MANAGER("App Manager", Icons.Default.Apps),
-    ADB_REMOTE("TV Remote", Icons.Default.SettingsRemote)
+    ADB_REMOTE("TV Remote", Icons.Default.SettingsRemote),
+    MANAGE_AI("Manage AI", Icons.Default.AutoAwesome),
+    ADD_AI_API("Add AI API", Icons.Default.Key)
 }
 
 @Composable
@@ -239,6 +242,8 @@ internal fun MobileAdbScreen(
     // System state
     var isRunningSystemCmd by remember { mutableStateOf(false) }
     var showRebootConfirm by remember { mutableStateOf(false) }
+    var showManageAiDialog by remember { mutableStateOf(false) }
+    var showAddAiApiDialog by remember { mutableStateOf(false) }
     var adbRequiredPromptFeature by remember { mutableStateOf<String?>(null) }
 
     val directConnected = directState.status == AdbConnectionStatus.CONNECTED
@@ -706,6 +711,7 @@ internal fun MobileAdbScreen(
                                 onSelectApp = { selectedApp = it }
                             )
                         }
+                        MobileAdbToolWindow.MANAGE_AI, MobileAdbToolWindow.ADD_AI_API -> Unit
                         MobileAdbToolWindow.ADB_REMOTE -> {
                             MobileAdbRemoteWindow(
                                 palette = palette,
@@ -896,9 +902,15 @@ internal fun MobileAdbScreen(
                                 isRecordingTv = isRecordingTv,
                                 recordElapsedSec = recordElapsedSec,
                                 onOpenTool = { tool ->
-                                    activeToolWindow = tool
-                                    if (tool == MobileAdbToolWindow.APP_MANAGER && tvApps.isEmpty()) {
-                                        loadTvApps()
+                                    when (tool) {
+                                        MobileAdbToolWindow.MANAGE_AI -> showManageAiDialog = true
+                                        MobileAdbToolWindow.ADD_AI_API -> showAddAiApiDialog = true
+                                        else -> {
+                                            activeToolWindow = tool
+                                            if (tool == MobileAdbToolWindow.APP_MANAGER && tvApps.isEmpty()) {
+                                                loadTvApps()
+                                            }
+                                        }
                                     }
                                 }
                             )
@@ -1179,6 +1191,35 @@ internal fun MobileAdbScreen(
             }
         )
     }
+
+    if (showManageAiDialog) {
+        com.frostysys.ui.tv.ManageAiProvidersDialog(
+            context = context,
+            isMobileCompanion = isTvCompanionConnected || tvAppReachable,
+            onActionToTv = { action, onDone ->
+                RnaControllerNetworkBridge.sendManageAiActionFromPhone(action, onDone)
+            },
+            onRefreshSnapshot = { onDone ->
+                RnaControllerNetworkBridge.fetchAiStateFromTv(onDone)
+            },
+            onOpenAddAiApi = {
+                showManageAiDialog = false
+                showAddAiApiDialog = true
+            },
+            onDismiss = { showManageAiDialog = false }
+        )
+    }
+
+    if (showAddAiApiDialog) {
+        com.frostysys.ui.tv.AddAiApiDialog(
+            context = context,
+            isMobileCompanion = isTvCompanionConnected || tvAppReachable,
+            onSendConfigToTv = { payload ->
+                RnaControllerNetworkBridge.sendAiApiConfigFromPhone(payload)
+            },
+            onDismiss = { showAddAiApiDialog = false }
+        )
+    }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1241,6 +1282,8 @@ private fun MobileToolsGridTab(
                         MobileAdbToolWindow.SCREENSHOT -> Color(0xFF38BDF8)
                         MobileAdbToolWindow.APP_MANAGER -> Color(0xFFA78BFA)
                         MobileAdbToolWindow.ADB_REMOTE -> Color(0xFFF59E0B)
+                        MobileAdbToolWindow.MANAGE_AI -> Color(0xFF22C55E)
+                        MobileAdbToolWindow.ADD_AI_API -> Color(0xFFC084FC)
                         MobileAdbToolWindow.SEND_FILE -> palette.accent
                     }
                     Surface(

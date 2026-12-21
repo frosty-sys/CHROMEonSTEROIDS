@@ -509,144 +509,16 @@ fun RnaPhoneControllerModal(
                 )
             }
 
-            // ── SUBMIT GOOGLE AI API KEY TO TV DIALOG (OPENED FROM CONTROLLER DROPDOWN) ──
+            // ── ADD AI API FOR TV DIALOG (Google / SandBase / Custom OpenAI) ──
             if (showApiKeyDialog) {
-                var draftApiKey by remember {
-                    mutableStateOf(com.frostysys.ui.tv.RnaFreeAiRouter.getUserGeminiApiKey(context))
-                }
-                var draftModel by remember {
-                    mutableStateOf(com.frostysys.ui.tv.RnaFreeAiRouter.getSelectedGeminiModel(context))
-                }
-                Dialog(onDismissRequest = { showApiKeyDialog = false }) {
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = Color(0xFF171B2B),
-                        border = BorderStroke(1.5.dp, CyanPrimary.copy(alpha = 0.65f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Default.Key, contentDescription = null, tint = CyanPrimary)
-                                Column {
-                                    Text(
-                                        text = "Google AI API Key for TV",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 18.sp
-                                    )
-                                    Text(
-                                        text = "Paste your Gemini API key on your phone to beam it directly to RNA. TV",
-                                        color = Color(0xFFAAB4CF),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = draftApiKey,
-                                onValueChange = { draftApiKey = it },
-                                singleLine = true,
-                                label = { Text("Google Gemini API Key (AIza...)", color = Color(0xFFAAB4CF)) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    focusedBorderColor = CyanPrimary,
-                                    unfocusedBorderColor = Color(0x44FFFFFF)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("phone_controller_gemini_api_key_input")
-                            )
-
-                            Text(
-                                text = "Preferred Gemini Model:",
-                                color = CyanPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                com.frostysys.ui.tv.RnaFreeAiRouter.AVAILABLE_GEMINI_MODELS.forEach { (modelId, label) ->
-                                    val isSel = draftModel == modelId
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isSel) CyanPrimary.copy(alpha = 0.25f) else Color(0xFF101524),
-                                        border = BorderStroke(1.dp, if (isSel) CyanPrimary else Color(0x33FFFFFF)),
-                                        modifier = Modifier.clickable { draftModel = modelId }
-                                    ) {
-                                        Text(
-                                            text = label.substringBefore(" ("),
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        draftApiKey = ""
-                                        com.frostysys.ui.tv.RnaFreeAiRouter.saveUserGeminiApiKey(context, "", autoActivate = false)
-                                        RnaControllerNetworkBridge.sendGeminiApiKeyFromPhone("", draftModel)
-                                        Toast.makeText(context, "Cleared API key on TV (Free AI Fallback active)", Toast.LENGTH_SHORT).show()
-                                        showApiKeyDialog = false
-                                    }
-                                ) {
-                                    Text("Use Free AI Instead", color = AmberAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                }
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { showApiKeyDialog = false }) {
-                                        Text("Cancel", color = Color(0xFFAAB4CF))
-                                    }
-                                    Button(
-                                        onClick = {
-                                            val clean = draftApiKey.trim()
-                                            com.frostysys.ui.tv.RnaFreeAiRouter.saveUserGeminiApiKey(
-                                                context = context,
-                                                apiKey = clean,
-                                                autoActivate = clean.isNotBlank()
-                                            )
-                                            com.frostysys.ui.tv.RnaFreeAiRouter.setSelectedGeminiModel(context, draftModel)
-                                            RnaControllerNetworkBridge.sendGeminiApiKeyFromPhone(clean, draftModel)
-                                            Toast.makeText(
-                                                context,
-                                                if (clean.isNotBlank()) "Sent Google AI API Key to TV!" else "Switched TV to Free AI Fallback Chain",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                            showApiKeyDialog = false
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = CyanPrimary,
-                                            contentColor = Color(0xFF0A0E17)
-                                        ),
-                                        modifier = Modifier.testTag("phone_controller_send_api_key_btn")
-                                    ) {
-                                        Text("Send to TV", fontWeight = FontWeight.ExtraBold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                com.frostysys.ui.tv.AddAiApiDialog(
+                    context = context,
+                    isMobileCompanion = true,
+                    onSendConfigToTv = { payload ->
+                        RnaControllerNetworkBridge.sendAiApiConfigFromPhone(payload)
+                    },
+                    onDismiss = { showApiKeyDialog = false }
+                )
             }
 
             // ── EDIT CONTROLLER NAME DIALOG ──
@@ -1477,7 +1349,7 @@ private fun ExpressiveTvRemoteView(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Icon(Icons.Default.Key, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(18.dp))
-                                        Text("Google AI API Key", color = AmberAccent, fontWeight = FontWeight.SemiBold)
+                                        Text("Add AI API", color = AmberAccent, fontWeight = FontWeight.SemiBold)
                                     }
                                 },
                                 onClick = { onSelectMode("API_KEY") }
@@ -1567,7 +1439,7 @@ private fun ExpressiveTvRemoteView(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Icon(Icons.Default.Key, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(18.dp))
-                                        Text("Google AI API Key", color = textPrimary)
+                                        Text("Add AI API", color = textPrimary)
                                     }
                                 },
                                 onClick = {
@@ -2565,7 +2437,7 @@ private fun XboxLandscapeGamepadView(
                                             onClick = { onSelectMode("CONTROLLER") }
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Google AI API Key", color = AmberAccent, fontFamily = BodyFontFamily, fontWeight = FontWeight.SemiBold) },
+                                            text = { Text("Add AI API", color = AmberAccent, fontFamily = BodyFontFamily, fontWeight = FontWeight.SemiBold) },
                                             onClick = { onSelectMode("API_KEY") }
                                         )
                                     }
@@ -3181,7 +3053,7 @@ private fun PspGoNoScreenGamepadView(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Google AI API Key", color = AmberAccent, fontFamily = BodyFontFamily, fontWeight = FontWeight.SemiBold) },
+                                    text = { Text("Add AI API", color = AmberAccent, fontFamily = BodyFontFamily, fontWeight = FontWeight.SemiBold) },
                                     onClick = { onSelectMode("API_KEY") }
                                 )
                             }

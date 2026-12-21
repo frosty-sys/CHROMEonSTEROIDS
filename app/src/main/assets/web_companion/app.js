@@ -493,6 +493,9 @@
       "tg-icon-rec": ICONS.videocam(22),
       "tg-icon-apps": ICONS.apps(22),
       "tg-icon-remote": ICONS.remote(22),
+      "tg-icon-manage-ai": ICONS.sparkles(22),
+      "tg-icon-add-ai": ICONS.key(22),
+      "dlg-manage-ai-icon": ICONS.sparkles(20),
       "sub-icon-ai": ICONS.sparkles(16),
       "sub-icon-shell": ICONS.terminal(16),
       "icon-new-chat": ICONS.addComment(18),
@@ -1358,43 +1361,276 @@
     });
   }
 
-  // ── GEMINI API KEY MODAL ────────────────────────────────────────────────────────────
+  // ── ADD AI API & MANAGE AI MODALS ───────────────────────────────────────────────────
+  let aiModalStep = "picker";
+  let fetchedGoogleModels = [];
+  let fetchedSandBaseModels = [];
+  let fetchedCustomModels = [];
+  let selectedCustomModelIds = new Set();
+  let manageAiSnapshot = null;
+  let expandedAiProviders = new Set();
+  let manageSingleModelMode = false;
+  let pendingSandBaseWarnModelId = null;
+
+  function setAiModalStep(step) {
+    aiModalStep = step;
+    const steps = {
+      picker: "ai-step-picker",
+      google: "ai-step-google",
+      sandbase: "ai-step-sandbase",
+      custom_openai: "ai-step-custom"
+    };
+    Object.keys(steps).forEach((k) => {
+      const el = $(steps[k]);
+      if (el) el.classList.toggle("hidden", k !== step);
+    });
+    const backBtn = $("btn-ai-back");
+    if (backBtn) backBtn.classList.toggle("hidden", step === "picker");
+    const titleEl = $("ai-modal-title");
+    if (titleEl) {
+      titleEl.textContent =
+        step === "google" ? "Google" :
+        step === "sandbase" ? "SandBase" :
+        step === "custom_openai" ? "Custom OpenAI Endpoint" :
+        "Add AI API";
+    }
+  }
+
   function openGeminiKeyModal() {
     closeAllDropdowns();
-    renderGeminiModelChips();
+    setAiModalStep("picker");
     openDialog("dlg-api-key");
   }
 
-  function renderGeminiModelChips() {
-    const row = $("gemini-model-chips");
-    if (!row) return;
-    row.innerHTML = "";
-    state.geminiModels.forEach((m) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "model-chip" + (state.selectedGeminiModel === m.id ? " selected" : "");
-      chip.textContent = m.badge ? `${m.name} (${m.badge})` : m.name;
-      chip.onclick = () => {
-        state.selectedGeminiModel = m.id;
-        renderGeminiModelChips();
+  function renderCustomFetchedChecklist() {
+    const host = $("custom-fetched-models-list");
+    if (!host) return;
+    if (!fetchedCustomModels.length) {
+      host.classList.add("hidden");
+      host.innerHTML = "";
+      return;
+    }
+    host.classList.remove("hidden");
+    host.innerHTML = "";
+    fetchedCustomModels.forEach((mid) => {
+      const row = document.createElement("label");
+      row.className = "ai-check-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = selectedCustomModelIds.has(mid);
+      cb.onchange = () => {
+        if (cb.checked) selectedCustomModelIds.add(mid);
+        else selectedCustomModelIds.delete(mid);
       };
-      row.appendChild(chip);
+      const span = document.createElement("span");
+      span.textContent = mid;
+      row.appendChild(cb);
+      row.appendChild(span);
+      host.appendChild(row);
     });
   }
 
-  async function submitGeminiKey(apiKey) {
-    try {
-      await apiPost("/api/gemini-key", {
-        deviceId: state.deviceId,
-        apiKey: apiKey,
-        modelId: state.selectedGeminiModel
-      });
-      state.hasGeminiKey = !!apiKey.trim();
-      closeAllDialogs();
-      showToast(apiKey.trim() ? "Gemini API Key beamed to TV!" : "Switched TV back to Free AI");
-    } catch (_) {
-      showToast("Could not beam API key to TV");
+  async function fetchModelsForProvider(provider) {
+    const statusId = provider === "google" ? "status-google-fetch" : provider === "sandbase" ? "status-sandbase-fetch" : "status-custom-fetch";
+    const statusEl = $(statusId);
+    if (statusEl) statusEl.textContent = "Fetching...";
+    const body = { provider };
+    if (provider === "google") body.apiKey = ($("input-google-api-key").value || "").trim();
+    if (provider === "sandbase") body.apiKey = ($("input-sandbase-api-key").value || "").trim();
+    if (provider === "custom_openai") {
+      body.endpointUrl = ($("input-custom-openai-url").value || "").trim();
+      body.apiKey = ($("input-custom-openai-key").value || "").trim();
     }
+    try {
+      const res = await apiPost("/api/ai-fetch-models", body);
+      if (res && res.status === "OK" && Array.isArray(res.models)) {
+        if (provider === "google") fetchedGoogleModels = res.models;
+        if (provider === "sandbase") fetchedSandBaseModels = res.models;
+        if (provider === "custom_openai") {
+          fetchedCustomModels = res.models.map((m) => m.openAiModelId || m.id).filter(Boolean);
+          selectedCustomModelIds = new Set(fetchedCustomModels);
+          renderCustomFetchedChecklist();
+        }
+        if (statusEl) statusEl.textContent = `Fetched ${res.models.length} models`;
+      } else {
+        if (statusEl) statusEl.textContent = (res && res.message) || "Fetch failed";
+      }
+    } catch (_) {
+      if (statusEl) statusEl.textContent = "Fetch failed";
+    }
+  }
+
+  async function submitAiConfigToTv(payload, successLabel) {
+    try {
+      const res = await apiPost("/api/ai-config", Object.assign({ deviceId: state.deviceId }, payload));
+      if (res && res.status === "ERROR") {
+        showToast(res.message || "Could not save AI API");
+        return;
+      }
+      manageAiSnapshot = res;
+      state.hasGeminiKey = !!(res && res.hasGoogleKey);
+      closeAllDialogs();
+      showToast(successLabel);
+    } catch (_) {
+      showToast("Could not reach TV");
+    }
+  }
+
+  async function openManageAiModal() {
+    closeAllDropdowns();
+    manageSingleModelMode = false;
+    openDialog("dlg-manage-ai");
+    try {
+      manageAiSnapshot = await apiGet("/api/ai-state");
+      renderManageAiModal();
+    } catch (_) {
+      showToast("Could not load AI state from TV");
+    }
+  }
+
+  async function dispatchManageAiAction(actionObj) {
+    try {
+      const updated = await apiPost("/api/ai-manage", Object.assign({ deviceId: state.deviceId }, actionObj));
+      if (updated && Array.isArray(updated.providers)) {
+        manageAiSnapshot = updated;
+        renderManageAiModal();
+      }
+    } catch (_) {
+      showToast("Failed to update TV AI setting");
+    }
+  }
+
+  function renderManageAiModal() {
+    const listEl = $("manage-ai-providers-list");
+    const singleBtn = $("btn-manage-single-model");
+    const singleLabel = $("manage-single-model-label");
+    const resetPill = $("btn-manage-single-reset");
+    if (!listEl || !manageAiSnapshot) return;
+
+    const fbDisabled = !!manageAiSnapshot.fallbackDisabled;
+    const overrideId = manageAiSnapshot.singleModelOverrideId || "";
+    if (singleBtn) singleBtn.classList.toggle("active", fbDisabled);
+    if (singleLabel) {
+      singleLabel.textContent = fbDisabled
+        ? `Using Only: ${overrideId.includes(":") ? overrideId.split(":").slice(1).join(":") : overrideId}`
+        : "Disable fallback chain and use only";
+    }
+    if (resetPill) resetPill.classList.toggle("hidden", !fbDisabled);
+
+    listEl.innerHTML = "";
+    const providers = Array.isArray(manageAiSnapshot.providers) ? manageAiSnapshot.providers : [];
+
+    if (manageSingleModelMode) {
+      providers.forEach((prov) => {
+        (prov.models || []).forEach((m) => {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "ai-single-model-bar" + (fbDisabled && overrideId === m.id ? " active" : "");
+          row.innerHTML = `<span>${escapeHtml(m.displayName || m.id)} (${escapeHtml(prov.displayName || prov.id)})</span>`;
+          row.onclick = () => {
+            manageSingleModelMode = false;
+            dispatchManageAiAction({ action: "set_single_model", modelId: m.id });
+          };
+          listEl.appendChild(row);
+        });
+      });
+      return;
+    }
+
+    providers.forEach((prov) => {
+      const card = document.createElement("div");
+      card.className = "manage-prov-card" + (prov.isRecommended ? " recommended" : "");
+
+      const row = document.createElement("div");
+      row.className = "manage-prov-row";
+
+      const info = document.createElement("div");
+      info.className = "manage-prov-info";
+      info.innerHTML =
+        `<div class="manage-prov-title-row">` +
+        `<span class="manage-prov-name">${escapeHtml(prov.displayName || prov.id)}</span>` +
+        (prov.isRecommended ? `<span class="ai-rec-badge">Recommended</span>` : "") +
+        `</div>` +
+        `<div class="manage-prov-count">${Number(prov.enabledCount || 0)} / ${Number(prov.modelCount || 0)} enabled</div>`;
+      row.appendChild(info);
+
+      if (prov.isByo) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "manage-del-btn";
+        delBtn.setAttribute("aria-label", `Remove ${prov.displayName}`);
+        delBtn.innerHTML = ICONS.trash(17);
+        delBtn.onclick = () => dispatchManageAiAction({ action: "clear_provider", providerId: prov.id });
+        row.appendChild(delBtn);
+      }
+
+      // Chevron expand button (NO horizontal line) placed BEFORE the master ON/OFF toggle switch
+      const isExpanded = expandedAiProviders.has(prov.id);
+      const chevBtn = document.createElement("button");
+      chevBtn.type = "button";
+      chevBtn.className = "manage-chevron-btn" + (isExpanded ? " expanded" : "");
+      chevBtn.setAttribute("aria-label", isExpanded ? "Collapse models" : "Expand models");
+      chevBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
+      chevBtn.onclick = () => {
+        if (expandedAiProviders.has(prov.id)) expandedAiProviders.delete(prov.id);
+        else expandedAiProviders.add(prov.id);
+        renderManageAiModal();
+      };
+      row.appendChild(chevBtn);
+
+      const provSwitch = document.createElement("button");
+      provSwitch.type = "button";
+      provSwitch.className = "manage-switch" + (prov.enabled ? " on" : "") + (prov.isRecommended ? " rec" : "");
+      provSwitch.setAttribute("role", "switch");
+      provSwitch.setAttribute("aria-checked", prov.enabled ? "true" : "false");
+      provSwitch.onclick = () => dispatchManageAiAction({
+        action: "toggle_provider",
+        providerId: prov.id,
+        enabled: !prov.enabled
+      });
+      row.appendChild(provSwitch);
+
+      card.appendChild(row);
+
+      if (isExpanded) {
+        const panel = document.createElement("div");
+        panel.className = "manage-models-panel";
+        (prov.models || []).forEach((m) => {
+          const mRow = document.createElement("div");
+          mRow.className = "manage-model-row";
+          const meta = document.createElement("div");
+          meta.className = "manage-model-meta";
+          meta.innerHTML =
+            `<div class="manage-model-name${m.enabled ? "" : " off"}">${escapeHtml(m.displayName || m.id)}` +
+            (m.isSandBaseDefault ? `<span class="manage-default-pill">Default</span>` : "") +
+            `</div>` +
+            `<div class="manage-model-id">${escapeHtml(m.openAiModelId || m.id)}</div>`;
+          const mSwitch = document.createElement("button");
+          mSwitch.type = "button";
+          mSwitch.className = "manage-switch" + (m.enabled ? " on" : "") + (m.isSandBaseDefault ? " rec" : "");
+          mSwitch.setAttribute("role", "switch");
+          mSwitch.setAttribute("aria-checked", m.enabled ? "true" : "false");
+          mSwitch.onclick = () => {
+            const next = !m.enabled;
+            const needsWarn = !!m.requiresRateLimitWarning ||
+              (String(m.id || "").toLowerCase().startsWith("sandbase:") &&
+               String(m.id || "").toLowerCase() !== "sandbase:alibaba/qwen3.7-flash");
+            if (next && needsWarn) {
+              pendingSandBaseWarnModelId = m.id;
+              openDialog("dlg-sandbase-warning");
+            } else {
+              dispatchManageAiAction({ action: "toggle_model", modelId: m.id, enabled: next });
+            }
+          };
+          mRow.appendChild(meta);
+          mRow.appendChild(mSwitch);
+          panel.appendChild(mRow);
+        });
+        card.appendChild(panel);
+      }
+
+      listEl.appendChild(card);
+    });
   }
 
   // ── GAMEPAD CONTROLLER DECK (XBOX + PPSSPP + PSP) ───────────────────────────────────
@@ -2734,13 +2970,59 @@
     $("btn-psp-unpair").addEventListener("click", unpairFromTv);
     $("btn-psp-close").addEventListener("click", closeRemoteModal);
 
-    // Gemini Key Modal buttons
-    $("btn-use-free-ai").addEventListener("click", () => {
-      $("input-gemini-key").value = "";
-      submitGeminiKey("");
+    // Multi-Provider Add AI API Modal buttons
+    $("btn-ai-back").addEventListener("click", () => setAiModalStep("picker"));
+    document.querySelectorAll("[data-ai-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => setAiModalStep(btn.getAttribute("data-ai-pick")));
     });
-    $("btn-send-gemini-key").addEventListener("click", () => {
-      submitGeminiKey(($("input-gemini-key").value || "").trim());
+    $("btn-fetch-google-models").addEventListener("click", () => fetchModelsForProvider("google"));
+    $("btn-fetch-sandbase-models").addEventListener("click", () => fetchModelsForProvider("sandbase"));
+    $("btn-fetch-custom-models").addEventListener("click", () => fetchModelsForProvider("custom_openai"));
+    $("btn-remove-google").addEventListener("click", () => submitAiConfigToTv({ provider: "google", apiKey: "" }, "Google removed from TV"));
+    $("btn-save-google").addEventListener("click", () => {
+      const key = ($("input-google-api-key").value || "").trim();
+      if (!key) return showToast("Enter your Google API key first");
+      submitAiConfigToTv({ provider: "google", apiKey: key, models: fetchedGoogleModels }, "Google sent to TV");
+    });
+    $("btn-remove-sandbase").addEventListener("click", () => submitAiConfigToTv({ provider: "sandbase", apiKey: "" }, "SandBase removed from TV"));
+    $("btn-save-sandbase").addEventListener("click", () => {
+      const key = ($("input-sandbase-api-key").value || "").trim();
+      if (!key) return showToast("Enter your SandBase API key first");
+      submitAiConfigToTv({ provider: "sandbase", apiKey: key, models: fetchedSandBaseModels }, "SandBase sent to TV");
+    });
+    $("btn-remove-custom").addEventListener("click", () => submitAiConfigToTv({ provider: "custom_openai", endpointUrl: "", apiKey: "", modelIds: [] }, "Custom endpoint removed"));
+    $("btn-save-custom").addEventListener("click", () => {
+      const url = ($("input-custom-openai-url").value || "").trim();
+      const key = ($("input-custom-openai-key").value || "").trim();
+      const manual = ($("input-custom-manual-models").value || "").split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+      const modelIds = Array.from(new Set(Array.from(selectedCustomModelIds).concat(manual)));
+      if (!url) return showToast("Enter an endpoint URL");
+      if (!modelIds.length) return showToast("Fetch or enter at least one model");
+      submitAiConfigToTv({ provider: "custom_openai", endpointUrl: url, apiKey: key, modelIds }, "Custom endpoint sent to TV");
+    });
+
+    // Manage AI Modal buttons
+    $("btn-manage-open-add").addEventListener("click", openGeminiKeyModal);
+    $("btn-manage-single-model").addEventListener("click", () => {
+      manageSingleModelMode = !manageSingleModelMode;
+      renderManageAiModal();
+    });
+    $("btn-manage-single-reset").addEventListener("click", (e) => {
+      e.stopPropagation();
+      manageSingleModelMode = false;
+      dispatchManageAiAction({ action: "set_single_model", modelId: "" });
+    });
+
+    // SandBase Rate Limit Warning Modal buttons
+    $("btn-sb-warn-cancel").addEventListener("click", () => {
+      pendingSandBaseWarnModelId = null;
+      openDialog("dlg-manage-ai");
+    });
+    $("btn-sb-warn-confirm").addEventListener("click", () => {
+      const mid = pendingSandBaseWarnModelId;
+      pendingSandBaseWarnModelId = null;
+      openDialog("dlg-manage-ai");
+      if (mid) dispatchManageAiAction({ action: "toggle_model", modelId: mid, enabled: true });
     });
 
     // Find My Phone alarm
@@ -2772,7 +3054,16 @@
 
     document.querySelectorAll(".tool-grid-card").forEach((card) => {
       card.addEventListener("click", () => {
-        state.activeToolSubWindow = card.getAttribute("data-tool");
+        const t = card.getAttribute("data-tool");
+        if (t === "MANAGE_AI") {
+          openManageAiModal();
+          return;
+        }
+        if (t === "ADD_AI_API") {
+          openGeminiKeyModal();
+          return;
+        }
+        state.activeToolSubWindow = t;
         renderToolsChrome();
       });
     });

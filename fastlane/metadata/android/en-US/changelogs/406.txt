@@ -1,0 +1,6 @@
+- Replaced "Google AI API Key" with "Add AI API" across TV, mobile, and web companion (Google, SandBase with Recommended badge, and Custom OpenAI Endpoint)
+- Auto-fetches models from Google, SandBase, and Custom OpenAI (plus manual entry for Custom OpenAI)
+- SandBase defaults to alibaba/qwen3.7-flash enabled only and warns before enabling other models
+- Added "Disable fallback chain and use only" single-model override on TV and conditional BYO provider visibility
+- Added Manage AI and Add AI API tools on mobile and web companion with live TV sync
+- Moved Continue Watching above YouTube search bar and hardened WebDAV connection pooling/timeouts

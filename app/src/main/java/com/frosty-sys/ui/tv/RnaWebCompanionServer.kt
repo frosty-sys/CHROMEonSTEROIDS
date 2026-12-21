@@ -51,23 +51,22 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.5 "Real 1:1 Web Replicas, Mobile Header Fix & Clean Changelogs"
+# 🚀✨ RNA. TV — v4.0.6 "Multi-Provider AI, Manage AI & Continue Watching Fixes"
 
-> **Every interactive website demo is now a true 1:1 replica of the real RNA. TV app UI, the mobile top bar is crisp with zero horizontal overflow, and all release workflows stop appending duplicate Full Changelog lines! ✨**
+> **Add Google, SandBase (Recommended), or any Custom OpenAI Endpoint from TV, mobile, or web companion, manage individual providers and models live, disable the fallback chain to use a single model, and enjoy improved Continue Watching placement and WebDAV stability.**
 
 ---
 
-### 🌐✨ Authentic 1:1 Website App Replicas
-- **Real Interactive App UIs**: Rebuilt all 6 showcases in pure HTML/CSS/JS matching exact RNA. TV colors, tokens, layouts, and controls: **Home Launcher**, **Ultra Lite Controls**, **RNA. AI (split-pane)**, **Web Companion Remote** (D-Pad, draggable Air-Mouse Touchpad, Clip Beam, volume), **6-tab RNA. Browser** (Adblock Shield & Floating PiP), and **Remote Key Remapper**.
-- **Live Synced Controls**: Toggling **Continue Watching Shelf**, **Ultra Lite File Manager**, or **Ultra Lite AI App** inside the Ultra Lite Controls replica updates the Home Launcher preview live.
+### 🤖✨ Add AI API & Live Manage AI
+- **Unified Add AI API Flow**: Replaced the Gemini-only key prompt across TV, mobile, and web companion with **Add AI API** supporting **Google**, **SandBase** (green **Recommended** badge), and **Custom OpenAI Endpoint**.
+- **Dynamic Model Fetching**: Auto-fetches available models from Google, SandBase, and Custom OpenAI endpoints (plus manual model entry for Custom OpenAI).
+- **SandBase Safe Default**: Only `alibaba/qwen3.7-flash` is enabled by default on SandBase; enabling other SandBase models shows a rate-limit confirmation notice.
+- **Single-Model Override & Conditional Providers**: Added **"Disable fallback chain and use only"** on TV, and BYO providers appear in the reliability bar only after being added.
+- **Mobile & Web Manage AI**: Added **Manage AI** and **Add AI API** inside Tools with expandable provider chevrons before each toggle switch and instant live TV sync.
 
-### 📱🧹 Mobile Header & Zero-Overflow Polish
-- **Clean Mobile Top Bar**: Removed the `Download APK` text button from the mobile header (`< 960px`), keeping only the RNA. TV logo, wordmark, theme switcher, and menu button.
-- **Zero Horizontal Stretching**: Enforced `overflow-x: clip` and fluid responsive grids across every section down to 320px viewports.
-
-### 🔁🛡️ Duplicate Changelog Prevention
-- **Smarter Release Workflows**: Updated `BUILD_TEST.yml`, `build.yml`, and `build4.yml` to check whether the release body already includes a changelog before enabling `generate_release_notes`.
-- **Feed & Website Deduplication**: `generate_update_feed.py` and `website/app.js` also deduplicate repeated `**Full Changelog**:` lines automatically.
+### 📺 Continue Watching & Server Stability
+- **Better Shelf Placement**: Continue Watching now sits above the YouTube search bar when enabled with smoother D-Pad navigation.
+- **Stable Network Shares**: Added connection pooling, timeouts, and error guards to WebDAV/network share operations to prevent TV lag and crashes.
 
 ---
 
@@ -312,6 +311,122 @@ object RnaWebCompanionServer {
                     }
                     writeJsonResponse(output, 200, JSONObject().put("status", "OK"))
                 }
+                req.method == "GET" && req.path == "/api/ai-state" -> {
+                    writeJsonResponse(output, 200, RnaFreeAiRouter.buildAiManagementSnapshotJson(context))
+                }
+                req.method == "POST" && req.path == "/api/ai-config" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    val deviceId = body.optString("deviceId")
+                    RnaControllerNetworkBridge.touchControllerActivity(deviceId, senderIp, "Add AI API")
+                    val res = RnaControllerNetworkBridge.applyAiApiConfigFromJson(context, body)
+                    val ok = res.optString("status") == "OK"
+                    if (ok) {
+                        val label = res.optString("label", "AI API")
+                        val removed = res.optBoolean("removed", false)
+                        mainHandler.post {
+                            Toast.makeText(
+                                context,
+                                if (removed) "$label removed from TV." else "$label updated on TV!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    val snap = RnaFreeAiRouter.buildAiManagementSnapshotJson(context).apply {
+                        if (!ok) {
+                            put("status", "ERROR")
+                            put("message", res.optString("message", "Failed to save AI API"))
+                        }
+                    }
+                    writeJsonResponse(output, if (ok) 200 else 400, snap)
+                }
+                req.method == "POST" && req.path == "/api/ai-manage" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    RnaControllerNetworkBridge.touchControllerActivity(body.optString("deviceId"), senderIp, "Manage AI")
+                    val updated = RnaFreeAiRouter.applyAiManagementAction(context, body)
+                    writeJsonResponse(output, 200, updated)
+                }
+                req.method == "POST" && req.path == "/api/ai-fetch-models" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val provider = body.optString("provider").trim().lowercase(Locale.US)
+                    val apiKey = body.optString("apiKey").trim()
+                    val endpointUrl = body.optString("endpointUrl").trim()
+                    val resp = when (provider) {
+                        "google", "gemini" -> {
+                            val fetched = runBlocking { RnaFreeAiRouter.fetchGoogleModels(apiKey) }
+                            fetched.fold(
+                                onSuccess = { list ->
+                                    val arr = JSONArray()
+                                    list.forEach { s ->
+                                        arr.put(
+                                            JSONObject()
+                                                .put("id", s.id)
+                                                .put("displayName", s.displayName)
+                                                .put("openAiModelId", s.openAiModelId)
+                                                .put("provider", s.provider)
+                                                .put("rateLimitBadge", s.rateLimitBadge)
+                                                .put("contextBadge", s.contextBadge)
+                                                .put("hasVision", s.hasVision)
+                                        )
+                                    }
+                                    JSONObject().put("status", "OK").put("models", arr)
+                                },
+                                onFailure = { err ->
+                                    JSONObject().put("status", "ERROR").put("message", err.message ?: "Failed to fetch Google models")
+                                }
+                            )
+                        }
+                        "sandbase" -> {
+                            val fetched = runBlocking { RnaFreeAiRouter.fetchSandBaseModels(apiKey) }
+                            fetched.fold(
+                                onSuccess = { list ->
+                                    val arr = JSONArray()
+                                    list.forEach { s ->
+                                        arr.put(
+                                            JSONObject()
+                                                .put("id", s.id)
+                                                .put("displayName", s.displayName)
+                                                .put("openAiModelId", s.openAiModelId)
+                                                .put("provider", s.provider)
+                                                .put("rateLimitBadge", s.rateLimitBadge)
+                                                .put("contextBadge", s.contextBadge)
+                                                .put("hasVision", s.hasVision)
+                                                .put("isSandBaseDefault", RnaFreeAiRouter.isSandBaseDefaultModel(s))
+                                                .put("requiresRateLimitWarning", RnaFreeAiRouter.isSandBaseWarningRequired(s))
+                                        )
+                                    }
+                                    JSONObject().put("status", "OK").put("models", arr)
+                                },
+                                onFailure = { err ->
+                                    JSONObject().put("status", "ERROR").put("message", err.message ?: "Failed to fetch SandBase models")
+                                }
+                            )
+                        }
+                        "custom_openai", "custom" -> {
+                            val normalized = RnaFreeAiRouter.normalizeOpenAiBaseUrl(endpointUrl)
+                            if (!normalized.startsWith("http://", true) && !normalized.startsWith("https://", true)) {
+                                JSONObject().put("status", "ERROR").put("message", "Enter a valid HTTP/HTTPS URL")
+                            } else {
+                                val fetched = runBlocking { RnaFreeAiRouter.fetchCustomOpenAiModels(normalized, apiKey) }
+                                fetched.fold(
+                                    onSuccess = { ids ->
+                                        val arr = JSONArray()
+                                        ids.forEach { mid ->
+                                            arr.put(JSONObject().put("id", mid).put("displayName", mid).put("openAiModelId", mid))
+                                        }
+                                        JSONObject().put("status", "OK").put("models", arr)
+                                    },
+                                    onFailure = { err ->
+                                        JSONObject().put("status", "ERROR").put("message", err.message ?: "Failed to fetch models")
+                                    }
+                                )
+                            }
+                        }
+                        else -> JSONObject().put("status", "ERROR").put("message", "Unknown provider")
+                    }
+                    writeJsonResponse(output, if (resp.optString("status") == "OK") 200 else 400, resp)
+                }
                 req.method == "POST" && req.path == "/api/tv-settings" -> {
                     val body = readBodyJson(input, req.contentLength)
                     if (body.has("perfMode")) {
@@ -498,6 +613,9 @@ object RnaWebCompanionServer {
             put("geminiModels", modelsArr)
             put("selectedGeminiModel", RnaFreeAiRouter.getSelectedGeminiModel(context))
             put("hasGeminiKey", RnaFreeAiRouter.getUserGeminiApiKey(context).isNotBlank())
+            put("hasSandBaseKey", RnaFreeAiRouter.getSandBaseApiKey(context).isNotBlank())
+            put("hasCustomOpenAi", RnaFreeAiRouter.isCustomOpenAiConfigured(context))
+            put("fallbackDisabled", RnaFreeAiRouter.isFallbackChainDisabled(context))
             put("agentStarterPrompts", startersArr)
             put("shellPresets", presetsArr)
             put("apps", appsArr)

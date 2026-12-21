@@ -813,6 +813,45 @@ object RnaControllerNetworkBridge {
                     writer.println(JSONObject().apply { put("status", "OK") }.toString())
                 }
 
+                "SUBMIT_AI_API_CONFIG" -> {
+                    val deviceId = req.optString("deviceId")
+                    touchControllerActivity(deviceId, senderIp, "Submit AI API Config")
+                    val ctx = appContextRef?.get()
+                    if (ctx != null) {
+                        val res = applyAiApiConfigFromJson(ctx, req)
+                        val label = res.optString("label", "AI API")
+                        val removed = res.optBoolean("removed", false)
+                        mainHandler.post {
+                            val msg = if (removed) "$label removed from TV." else "$label updated on TV!"
+                            android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                        writer.println(RnaFreeAiRouter.buildAiManagementSnapshotJson(ctx).toString())
+                    } else {
+                        writer.println(JSONObject().put("status", "ERROR").toString())
+                    }
+                }
+
+                "GET_AI_STATE" -> {
+                    val ctx = appContextRef?.get()
+                    if (ctx != null) {
+                        writer.println(RnaFreeAiRouter.buildAiManagementSnapshotJson(ctx).toString())
+                    } else {
+                        writer.println(JSONObject().put("status", "ERROR").toString())
+                    }
+                }
+
+                "MANAGE_AI_ACTION" -> {
+                    val deviceId = req.optString("deviceId")
+                    touchControllerActivity(deviceId, senderIp, "Manage AI")
+                    val ctx = appContextRef?.get()
+                    if (ctx != null) {
+                        val updated = RnaFreeAiRouter.applyAiManagementAction(ctx, req)
+                        writer.println(updated.toString())
+                    } else {
+                        writer.println(JSONObject().put("status", "ERROR").toString())
+                    }
+                }
+
                 "ADB_BRIDGE_STATUS" -> {
                     val ctx = appContextRef?.get()
                     val snap = RnaAdbEngine.connectionState.value
@@ -3537,6 +3576,162 @@ object RnaControllerNetworkBridge {
                 put("modelId", modelId.trim())
             }
         )
+    }
+
+    internal fun applyAiApiConfigFromJson(context: Context, body: JSONObject): JSONObject {
+        val provider = body.optString("provider").trim().lowercase(java.util.Locale.US)
+        val apiKey = body.optString("apiKey").trim()
+        fun parseSpecs(arr: JSONArray?, fallbackProvider: String): List<FreeAiModelSpec> {
+            if (arr == null || arr.length() == 0) return emptyList()
+            val out = mutableListOf<FreeAiModelSpec>()
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                when (item) {
+                    is JSONObject -> {
+                        val id = item.optString("id").trim()
+                        val openId = item.optString("openAiModelId", id).trim().ifBlank { id }
+                        val name = item.optString("displayName", openId).trim().ifBlank { openId }
+                        val prov = item.optString("provider", fallbackProvider).trim().ifBlank { fallbackProvider }
+                        if (id.isNotBlank()) {
+                            out.add(
+                                FreeAiModelSpec(
+                                    id = id,
+                                    displayName = name,
+                                    provider = prov,
+                                    rateLimitBadge = item.optString("rateLimitBadge", "User Key"),
+                                    contextBadge = item.optString("contextBadge", ""),
+                                    hasVision = item.optBoolean("hasVision", false),
+                                    hasTools = item.optBoolean("hasTools", true),
+                                    baseReliability = item.optInt("baseReliability", 84),
+                                    openAiModelId = openId
+                                )
+                            )
+                        }
+                    }
+                    is String -> {
+                        val mid = item.trim()
+                        if (mid.isNotBlank()) {
+                            out.add(
+                                FreeAiModelSpec(
+                                    id = if (fallbackProvider == "gemini") mid else "$fallbackProvider:$mid",
+                                    displayName = mid,
+                                    provider = fallbackProvider,
+                                    rateLimitBadge = "User Key",
+                                    contextBadge = "",
+                                    openAiModelId = mid
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            return out
+        }
+
+        return when (provider) {
+            "google", "gemini" -> {
+                if (apiKey.isBlank()) {
+                    RnaFreeAiRouter.saveUserGeminiApiKey(context, "", autoActivate = false)
+                    JSONObject().put("status", "OK").put("label", "Google").put("removed", true)
+                } else {
+                    val provided = parseSpecs(body.optJSONArray("models"), "gemini")
+                    val finalModels = if (provided.isNotEmpty()) {
+                        provided
+                    } else {
+                        kotlinx.coroutines.runBlocking {
+                            RnaFreeAiRouter.fetchGoogleModels(apiKey).getOrDefault(emptyList())
+                        }
+                    }
+                    RnaFreeAiRouter.saveUserGeminiApiKey(context, apiKey, autoActivate = true)
+                    if (finalModels.isNotEmpty()) {
+                        RnaFreeAiRouter.saveGoogleFetchedModels(context, finalModels)
+                    }
+                    val selModel = body.optString("modelId").trim()
+                    if (selModel.isNotBlank()) {
+                        RnaFreeAiRouter.setSelectedGeminiModel(context, selModel)
+                    }
+                    JSONObject().put("status", "OK").put("label", "Google").put("removed", false).put("modelCount", finalModels.size)
+                }
+            }
+            "sandbase" -> {
+                if (apiKey.isBlank()) {
+                    RnaFreeAiRouter.saveSandBaseApiKey(context, "")
+                    JSONObject().put("status", "OK").put("label", "SandBase").put("removed", true)
+                } else {
+                    val provided = parseSpecs(body.optJSONArray("models"), "sandbase")
+                    val finalModels = if (provided.isNotEmpty()) {
+                        provided
+                    } else {
+                        kotlinx.coroutines.runBlocking {
+                            RnaFreeAiRouter.fetchSandBaseModels(apiKey).getOrDefault(emptyList())
+                        }
+                    }
+                    RnaFreeAiRouter.saveSandBaseApiKey(context, apiKey, finalModels)
+                    JSONObject().put("status", "OK").put("label", "SandBase").put("removed", false).put("modelCount", finalModels.size)
+                }
+            }
+            "custom_openai", "custom" -> {
+                val rawUrl = body.optString("endpointUrl").trim()
+                val normalized = RnaFreeAiRouter.normalizeOpenAiBaseUrl(rawUrl)
+                val idsArr = body.optJSONArray("modelIds") ?: body.optJSONArray("models")
+                val modelIds = mutableListOf<String>()
+                if (idsArr != null) {
+                    for (i in 0 until idsArr.length()) {
+                        val el = idsArr.opt(i)
+                        val mid = when (el) {
+                            is JSONObject -> el.optString("openAiModelId").ifBlank { el.optString("id") }.trim()
+                            is String -> el.trim()
+                            else -> ""
+                        }
+                        if (mid.isNotBlank() && mid !in modelIds) modelIds.add(mid)
+                    }
+                }
+                if (normalized.isBlank() || modelIds.isEmpty()) {
+                    RnaFreeAiRouter.saveCustomOpenAiConfig(context, "", "", emptyList())
+                    JSONObject().put("status", "OK").put("label", "Custom OpenAI").put("removed", true)
+                } else {
+                    if (!normalized.startsWith("http://", true) && !normalized.startsWith("https://", true)) {
+                        return JSONObject().put("status", "ERROR").put("message", "Invalid endpoint URL.")
+                    }
+                    RnaFreeAiRouter.saveCustomOpenAiConfig(context, normalized, apiKey, modelIds)
+                    JSONObject().put("status", "OK").put("label", "Custom OpenAI").put("removed", false).put("modelCount", modelIds.size)
+                }
+            }
+            else -> JSONObject().put("status", "ERROR").put("message", "Unknown provider.")
+        }
+    }
+
+    fun sendAiApiConfigFromPhone(config: JSONObject, onResult: ((JSONObject?) -> Unit)? = null) {
+        val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
+        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val payload = JSONObject(config.toString()).apply {
+            put("type", "SUBMIT_AI_API_CONFIG")
+            put("deviceId", devId)
+        }
+        sendPhoneTcpControlPacket(tvIp = tvIp, payload = payload, onResult = onResult)
+    }
+
+    fun fetchAiStateFromTv(onResult: (JSONObject?) -> Unit) {
+        val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
+        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        sendPhoneTcpControlPacket(
+            tvIp = tvIp,
+            payload = JSONObject().apply {
+                put("type", "GET_AI_STATE")
+                put("deviceId", devId)
+            },
+            onResult = onResult
+        )
+    }
+
+    fun sendManageAiActionFromPhone(action: JSONObject, onResult: (JSONObject?) -> Unit) {
+        val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
+        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val payload = JSONObject(action.toString()).apply {
+            put("type", "MANAGE_AI_ACTION")
+            put("deviceId", devId)
+        }
+        sendPhoneTcpControlPacket(tvIp = tvIp, payload = payload, onResult = onResult)
     }
 
     fun sendXboxButtonEventImmediate(keyCode: Int, isDown: Boolean) {
