@@ -158,12 +158,28 @@ jobs:
           name: RNA-v${{ steps.version.outputs.version_name }}-source-code
           path: release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
 
+      - name: Check If Release Already Has Changelog
+        id: check_notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          BODY=$(gh release view "$TAG" --json body --jq '.body // ""' 2>/dev/null || echo "")
+          if echo "$BODY" | grep -qE '(\*\*Full Changelog\*\*:|Full Changelog)'; then
+            echo "Release ${TAG} already contains a changelog — skipping duplicate generation."
+            echo "should_generate_notes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release ${TAG} does not yet contain a changelog — generating release notes."
+            echo "should_generate_notes=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Attach GitHub APK & Source Code to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           draft: true
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.check_notes.outputs.should_generate_notes == 'true' }}
           files: |
             release-apks/RNA-v${{ steps.version.outputs.version_name }}-github.apk
             release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip

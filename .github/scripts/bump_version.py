@@ -121,17 +121,20 @@ def main() -> int:
 
     # 5. Website fallback version strings
     def bump_website_html(t: str) -> str:
-        t = replace_sub(t, r'(id="hero-version-badge"[\s\S]*?<span>v)\d+\.\d+\.\d+', rf"\g<1>{ver}", "hero-version-badge")
-        t = replace_sub(t, r'(id="hero-download-label">Download APK \(v)\d+\.\d+\.\d+(\)<)', rf"\g<1>{ver}\g<2>", "hero-download-label")
-        t = replace_sub(t, r'(id="release-source-pill"[^>]*>Latest Release · v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "release-source-pill")
+        t = replace_sub(t, r'(id="hero-version-pill">RNA\. TV v)\d+\.\d+\.\d+', rf"\g<1>{ver}", "hero-version-pill")
+        t = replace_sub(t, r'(id="release-tag-pill">v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "release-tag-pill")
+        t = replace_sub(t, r'(id="release-title">RNA\. TV v)\d+\.\d+\.\d+', rf"\g<1>{ver}", "release-title")
         t = replace_sub(t, r'(id="floating-version-text">RNA\. TV v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "floating-version-text")
+        t = replace_sub(t, r'(id="footer-version-label">v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "footer-version-label")
+        return t
+
+    def bump_website_js(t: str) -> str:
+        t = replace_sub(t, r'(data\.versionName \|\| "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "website fallback tag")
+        t = replace_sub(t, r'(Showing bundled v)\d+\.\d+\.\d+', rf"\g<1>{ver}", "website offline fallback")
         return t
 
     changed_any |= update_file("website/index.html", bump_website_html)
-    changed_any |= update_file(
-        "website/app.js",
-        lambda t: replace_sub(t, r'(var FALLBACK_TAG = "v)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "website FALLBACK_TAG"),
-    )
+    changed_any |= update_file("website/app.js", bump_website_js)
 
     # 6. Small docs / templates / badges (targeted lines only!)
     changed_any |= update_file(

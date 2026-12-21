@@ -17,7 +17,17 @@ OUT_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "_site"
 
 
 def strip_html_comments(text: str) -> str:
-    return re.sub(r"<!--[\s\S]*?-->", "", text).strip()
+    cleaned = re.sub(r"<!--[\s\S]*?-->", "", text).strip()
+    seen_fc = set()
+    out_lines = []
+    for line in cleaned.splitlines():
+        key = line.strip()
+        if key.startswith("**Full Changelog**:") or key.startswith("Full Changelog:"):
+            if key in seen_fc:
+                continue
+            seen_fc.add(key)
+        out_lines.append(line)
+    return "\n".join(out_lines).strip()
 
 
 def extract_first_sentence(body: str) -> str:
@@ -41,7 +51,7 @@ def read_gradle_version() -> tuple[str, int]:
     gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
     vn = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
     vc = re.search(r"versionCode\s*=\s*(\d+)", gradle)
-    return (vn.group(1) if vn else "4.0.4", int(vc.group(1)) if vc else 404)
+    return (vn.group(1) if vn else "4.0.5", int(vc.group(1)) if vc else 405)
 
 
 def pick_best_apk(assets: list[dict]) -> dict | None:

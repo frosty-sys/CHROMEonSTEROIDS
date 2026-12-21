@@ -51,30 +51,29 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.4 "GitHub Pages Auto-Deploy & Rock-Solid Ultra Lite"
+# 🚀✨ RNA. TV — v4.0.5 "Real 1:1 Web Replicas, Mobile Header Fix & Clean Changelogs"
 
-> **Automated GitHub Pages deployment, crash-free Ultra Lite Mode, full RNA. AI & File Explorer by default with opt-in Lite toggles, and automated version-bump CI! ✨ v4.0.4 makes both the app and repository pipelines effortless and reliable.**
+> **Every interactive website demo is now a true 1:1 replica of the real RNA. TV app UI, the mobile top bar is crisp with zero horizontal overflow, and all release workflows stop appending duplicate Full Changelog lines! ✨**
 
 ---
 
-### 🌐🚀 Automated GitHub Pages Website & Update Feed
-- **New `deploy-website.yml` Workflow**: Automatically publishes `website/` to GitHub Pages (`https://frosty-sys.github.io/rnatv/`) while generating `update.json`, `description.txt`, and `description.html` from the latest release — and preserving `/repo/` for F-Droid.
-- **Unified `fdroid-repo.yml`**: Combines website, update feed, and F-Droid repo into a single `_site/` artifact so neither workflow overwrites the other.
-- **Zero-Rate-Limit Updater**: `RnaUpdateManager` now checks `https://frosty-sys.github.io/rnatv/update.json` first, falls back to GitHub Releases API, and keeps `edvanced.ct.ws` as legacy fallback. Companion apps (`app1..app20`) stay on `edvanced.ct.ws`.
+### 🌐✨ Authentic 1:1 Website App Replicas
+- **Real Interactive App UIs**: Rebuilt all 6 showcases in pure HTML/CSS/JS matching exact RNA. TV colors, tokens, layouts, and controls: **Home Launcher**, **Ultra Lite Controls**, **RNA. AI (split-pane)**, **Web Companion Remote** (D-Pad, draggable Air-Mouse Touchpad, Clip Beam, volume), **6-tab RNA. Browser** (Adblock Shield & Floating PiP), and **Remote Key Remapper**.
+- **Live Synced Controls**: Toggling **Continue Watching Shelf**, **Ultra Lite File Manager**, or **Ultra Lite AI App** inside the Ultra Lite Controls replica updates the Home Launcher preview live.
 
-### ⚡🛠️ Crash-Free, Lighter Ultra Lite Mode
-- **Fixed Fatal Launch Crash**: Resolved the `IllegalStateException` double-attach bug in `UltraLiteLauncherActivity` (`ensureHomeView` / `rebuildHomeView` / `switchTab`).
-- **Truly Lightweight**: Added a shared `RecyclerView.RecycledViewPool`, tighter 8 MB icon cache with safe bitmap copies, main-thread safe `customMap` loading, and strict Activity lifecycle guards.
-- **Full RNA. AI & File Explorer by Default**: Opening **RNA. AI** or **File Explorer** from Ultra Lite now launches the full apps by default. Added optional **OFF-by-default** toggles in **Control Panel → Ultra Settings** (`Ultra Lite File Manager` and `Ultra Lite AI App`).
+### 📱🧹 Mobile Header & Zero-Overflow Polish
+- **Clean Mobile Top Bar**: Removed the `Download APK` text button from the mobile header (`< 960px`), keeping only the RNA. TV logo, wordmark, theme switcher, and menu button.
+- **Zero Horizontal Stretching**: Enforced `overflow-x: clip` and fluid responsive grids across every section down to 320px viewports.
 
-### 🤖🔄 Automated Version Bump Workflow
-- Added `.github/workflows/bump-version.yml` and `.github/scripts/bump_version.py` to automatically bump active version numbers on release without modifying release archives.
+### 🔁🛡️ Duplicate Changelog Prevention
+- **Smarter Release Workflows**: Updated `BUILD_TEST.yml`, `build.yml`, and `build4.yml` to check whether the release body already includes a changelog before enabling `generate_release_notes`.
+- **Feed & Website Deduplication**: `generate_update_feed.py` and `website/app.js` also deduplicate repeated `**Full Changelog**:` lines automatically.
 
 ---
 
 ### 📋 Upgrade Notes
 - **Safe Direct Update**: Install directly over your existing RNA. TV app — all chats, remotes, shares, triggers, profiles, bookmarks, and layouts are preserved.
-"""
+    """
 
     @Volatile
     private var started = false
@@ -798,7 +797,7 @@ object RnaWebCompanionServer {
         }
         val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_LATEST_RELEASE_NOTES.trim()
         val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
-            ?: "RNA. TV v${BuildConfig.VERSION_NAME} adds automated GitHub Pages deployment with update.json, fixes the Ultra Lite launch crash, defaults to full AI & File Explorer with opt-in Lite toggles, and adds auto version-bump CI."
+            ?: "RNA. TV v${BuildConfig.VERSION_NAME} introduces true 1:1 interactive website app replicas, fixes mobile top bar overflow, and prevents duplicate Full Changelog lines across all release workflows."
         val resolvedApkUrl = remoteInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() }
             ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL
         val json = JSONObject().apply {

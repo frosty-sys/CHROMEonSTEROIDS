@@ -1,252 +1,51 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   RNA. TV Showcase Website — Vanilla JS (Zero Dependencies / No Build Step)
-   ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
 
   var REPO = "frosty-sys/rnatv";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
-  var FALLBACK_TAG = "v4.0.4";
-  var FALLBACK_PAGE = "https://github.com/" + REPO + "/releases/latest";
-  var THEME_KEY = "rna_site_theme";
+  var FEED_URL = "./update.json";
+  var DEFAULT_RELEASES_URL = "https://github.com/" + REPO + "/releases/latest";
 
-  var yearEl = document.getElementById("year");
-  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
-
-  // ── 1. Theme Management (Auto follows device + Light / Dark override) ──
-  var themeBtn = document.getElementById("theme-toggle");
-  var themeIcon = document.getElementById("theme-icon");
-  var themeLabel = document.getElementById("theme-label");
-  var footerThemeStatus = document.getElementById("footer-theme-status");
-  var mediaDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-  var themeOrder = ["auto", "light", "dark"];
-
-  function getSavedTheme() {
-    try {
-      var val = localStorage.getItem(THEME_KEY);
-      if (val === "light" || val === "dark" || val === "auto") return val;
-    } catch (e) {}
-    return "auto";
-  }
-
-  function applyTheme(mode) {
-    if (mode === "light" || mode === "dark") {
-      document.documentElement.setAttribute("data-theme", mode);
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
-    try {
-      localStorage.setItem(THEME_KEY, mode);
-    } catch (e) {}
-
-    var effectiveDark = mode === "dark" || (mode === "auto" && mediaDark && mediaDark.matches);
-    if (themeLabel) {
-      themeLabel.textContent = mode === "auto" ? "Auto" : mode === "light" ? "Light" : "Dark";
-    }
-    if (themeBtn) {
-      themeBtn.title = "Theme: " + (mode.charAt(0).toUpperCase() + mode.slice(1));
-      themeBtn.setAttribute("aria-label", "Theme " + mode + ". Click to switch between Auto, Light, and Dark.");
-    }
-    if (footerThemeStatus) {
-      footerThemeStatus.textContent =
-        mode === "auto"
-          ? "Theme: Auto (" + (effectiveDark ? "Dark" : "Light") + " from device)"
-          : "Theme: " + (mode === "dark" ? "Dark" : "Light");
-    }
-    if (themeIcon) {
-      if (mode === "auto") {
-        themeIcon.innerHTML =
-          '<circle cx="12" cy="12" r="9"></circle>' +
-          '<path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"></path>';
-      } else if (effectiveDark) {
-        themeIcon.innerHTML =
-          '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-      } else {
-        themeIcon.innerHTML =
-          '<circle cx="12" cy="12" r="4"></circle>' +
-          '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>';
-      }
-    }
-  }
-
-  var currentTheme = getSavedTheme();
-  applyTheme(currentTheme);
-
-  if (themeBtn) {
-    themeBtn.addEventListener("click", function () {
-      var idx = themeOrder.indexOf(currentTheme);
-      currentTheme = themeOrder[(idx + 1) % themeOrder.length];
-      applyTheme(currentTheme);
-    });
-  }
-
-  if (mediaDark) {
-    var onSchemeChange = function () {
-      if (currentTheme === "auto") applyTheme("auto");
-    };
-    if (mediaDark.addEventListener) mediaDark.addEventListener("change", onSchemeChange);
-    else if (mediaDark.addListener) mediaDark.addListener(onSchemeChange);
-  }
-
-  // ── 2. Mobile Navigation Drawer ──
-  var menuToggle = document.getElementById("menu-toggle");
-  var mobileDrawer = document.getElementById("mobile-drawer");
-
-  function setDrawerOpen(open) {
-    if (!mobileDrawer || !menuToggle) return;
-    mobileDrawer.classList.toggle("open", open);
-    menuToggle.setAttribute("aria-expanded", String(open));
-    menuToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-  }
-
-  if (menuToggle && mobileDrawer) {
-    menuToggle.addEventListener("click", function () {
-      setDrawerOpen(!mobileDrawer.classList.contains("open"));
-    });
-    mobileDrawer.querySelectorAll("a").forEach(function (link) {
-      link.addEventListener("click", function () {
-        setDrawerOpen(false);
-      });
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") setDrawerOpen(false);
-    });
-  }
-
-  // ── 3. Motion Play/Pause Toggle ──
-  var motionBtn = document.getElementById("motion-toggle");
-  var motionIcon = document.getElementById("motion-icon");
-  var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var motionPaused = Boolean(prefersReduced);
-
-  function syncMotionState() {
-    document.body.classList.toggle("motion-paused", motionPaused);
-    if (motionBtn) {
-      motionBtn.setAttribute("aria-label", motionPaused ? "Resume animations" : "Pause animations");
-      motionBtn.title = motionPaused ? "Resume animations" : "Pause animations";
-    }
-    if (motionIcon) {
-      motionIcon.innerHTML = motionPaused
-        ? '<polygon points="7 5 19 12 7 19 7 5"></polygon>'
-        : '<rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect>';
-    }
-  }
-  syncMotionState();
-
-  if (motionBtn) {
-    motionBtn.addEventListener("click", function () {
-      motionPaused = !motionPaused;
-      syncMotionState();
-    });
-  }
-
-  // ── 4. Hero Focus Sweep & Prompt Cycle ──
-  var heroTiles = Array.prototype.slice.call(document.querySelectorAll(".tv-tile"));
-  var heroPromptEl = document.getElementById("hero-prompt-text");
-  var heroPrompts = [
-    "Ask RNA AI to launch apps, search, or optimize TV…",
-    "\"Switch to HDMI 2 and turn on Game Mode\"",
-    "\"Open SmartTube and search space documentaries\"",
-    "\"Trim background RAM for smoother playback\""
-  ];
-  var aiPromptEl = document.getElementById("ai-typed-prompt");
-  var aiReplyEl = document.getElementById("ai-typed-reply");
-  var aiSamples = [
-    {
-      q: '"Open SmartTube and trim TV RAM"',
-      a: "Cleared background cache, freed 284 MB, and launched SmartTube on your living room TV."
+  var state = {
+    tvTab: "home",
+    engine: "ultra",
+    ultra: {
+      ultraMode: true,
+      xmlAnim: false,
+      solidBackdrop: true,
+      lowRamBitmaps: true,
+      ultraFiles: false,
+      ultraAi: false,
+      continueWatching: false
     },
-    {
-      q: '"Switch input to HDMI 2"',
-      a: "Switched TV source to HDMI 2. Use Hold + Home anytime to jump right back to RNA. TV."
-    },
-    {
-      q: '"Find sci-fi shows to watch tonight"',
-      a: "Here are 5 top-rated sci-fi picks ready to open in Stremio or search inside RNA. Browser."
-    }
-  ];
-  var tick = 0;
+    aiView: "chat",
+    aiChips: { Voice: false, Agent: false, Incognito: false },
+    aiMessages: [
+      { role: "bot", text: "Hi! I'm RNA. AI running gemini-3.5-flash-lite. Ask about Ultra Lite Mode, remote shortcuts, or TV setup." }
+    ],
+    aiHistory: [
+      "Enable Ultra Lite Mode on 1 GB TV",
+      "Connect Web Companion Remote via QR",
+      "Remap MIC button to RNA. AI Voice"
+    ],
+    browserTabs: [
+      { id: 1, title: "Quick Start", url: "https://rnatv.local/guide", desc: "Fast, remote-optimized TV browsing with D-Pad cursor snapping, 6 concurrent tabs, and native ad filtering." },
+      { id: 2, title: "RNA. TV GitHub", url: "https://github.com/frosty-sys/rnatv", desc: "Browse source code, release notes, and automated GitHub Pages update feeds." }
+    ],
+    activeBrowserTabId: 1,
+    nextTabId: 3,
+    adblockOn: true,
+    pipOn: false,
+    blockedCount: 14,
+    remapGesture: "Single Press"
+  };
 
-  window.setInterval(function () {
-    if (motionPaused) return;
-    tick++;
-    if (heroTiles.length) {
-      var activeIdx = tick % heroTiles.length;
-      heroTiles.forEach(function (t, i) {
-        t.classList.toggle("focused", i === activeIdx);
-      });
-    }
-    if (heroPromptEl) {
-      heroPromptEl.textContent = heroPrompts[tick % heroPrompts.length];
-    }
-    if (aiPromptEl && aiReplyEl && tick % 2 === 0) {
-      var item = aiSamples[(tick / 2) % aiSamples.length];
-      aiPromptEl.textContent = item.q;
-      aiReplyEl.textContent = item.a;
-    }
-  }, 3000);
-
-  // ── 5. Interactive Ultra Lite Switcher ──
-  var ultraMockup = document.getElementById("ultra-mockup");
-  var engineUi = document.getElementById("engine-ui");
-  var engineAnim = document.getElementById("engine-anim");
-  var engineMem = document.getElementById("engine-mem");
-
-  if (ultraMockup) {
-    ultraMockup.querySelectorAll("[data-engine]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var mode = btn.getAttribute("data-engine") === "ultra" ? "ultra" : "standard";
-        ultraMockup.setAttribute("data-mode", mode);
-        ultraMockup.querySelectorAll("[data-engine]").forEach(function (b) {
-          b.classList.toggle("active", b === btn);
-        });
-        if (engineUi) engineUi.textContent = mode === "ultra" ? "Pure View" : "Compose";
-        if (engineAnim) engineAnim.textContent = mode === "ultra" ? "0ms / XML" : "Spring";
-        if (engineMem) engineMem.textContent = mode === "ultra" ? "Ultra Low" : "Rich";
-      });
-    });
+  function byId(id) {
+    return document.getElementById(id);
   }
 
-  // ── 6. Interactive Web Companion Pad Switcher ──
-  var padCenter = document.getElementById("pad-center-label");
-  document.querySelectorAll("[data-pad]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var pad = btn.getAttribute("data-pad") || "Remote";
-      document.querySelectorAll("[data-pad]").forEach(function (b) {
-        b.classList.toggle("active", b === btn);
-      });
-      if (padCenter) {
-        padCenter.textContent = pad === "Xbox" ? "A / X" : pad === "PSP" ? "CROSS" : "OK";
-      }
-    });
-  });
-
-  // ── 7. Screenshots Carousel Arrows ──
-  var track = document.getElementById("carousel-track");
-  var prevBtn = document.getElementById("carousel-prev");
-  var nextBtn = document.getElementById("carousel-next");
-
-  function scrollCarousel(dir) {
-    if (!track) return;
-    var step = Math.max(280, Math.round(track.clientWidth * 0.72));
-    track.scrollBy({ left: dir * step, behavior: "smooth" });
-  }
-  if (prevBtn) prevBtn.addEventListener("click", function () { scrollCarousel(-1); });
-  if (nextBtn) nextBtn.addEventListener("click", function () { scrollCarousel(1); });
-
-  // ── 8. Floating Bottom CTA Pill on Scroll ──
-  var floatingCta = document.getElementById("floating-cta");
-  if (floatingCta) {
-    var onScroll = function () {
-      floatingCta.classList.toggle("visible", window.scrollY > 560);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-  }
-
-  // ── 9. Safe HTML Escaping & Minimal Markdown Renderer for Release Notes ──
   function escapeHtml(str) {
-    return String(str)
+    return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
@@ -255,224 +54,757 @@
   }
 
   function safeUrl(url) {
-    var trimmed = String(url || "").trim();
+    if (!url) return "#";
+    var trimmed = String(url).trim();
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
     return "#";
   }
 
-  function formatInline(raw) {
-    var s = escapeHtml(raw);
-    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function (_, label, url) {
-      return '<a href="' + escapeHtml(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer">' + label + "</a>";
-    });
-    return s;
+  /* ── Theme Switcher (Auto / Light / Dark) ── */
+  function initTheme() {
+    var btn = byId("theme-toggle-btn");
+    var label = byId("theme-label");
+    var icons = {
+      auto: byId("theme-icon-auto"),
+      light: byId("theme-icon-light"),
+      dark: byId("theme-icon-dark")
+    };
+    var order = ["auto", "light", "dark"];
+
+    function currentMode() {
+      try {
+        var saved = localStorage.getItem("rna_site_theme");
+        if (saved === "light" || saved === "dark") return saved;
+      } catch (e) {}
+      return "auto";
+    }
+
+    function applyMode(mode) {
+      if (mode === "auto") {
+        document.documentElement.removeAttribute("data-theme");
+        try { localStorage.removeItem("rna_site_theme"); } catch (e) {}
+      } else {
+        document.documentElement.setAttribute("data-theme", mode);
+        try { localStorage.setItem("rna_site_theme", mode); } catch (e) {}
+      }
+      var titleText = mode.charAt(0).toUpperCase() + mode.slice(1);
+      if (label) label.textContent = titleText;
+      if (btn) btn.title = "Theme: " + titleText;
+      Object.keys(icons).forEach(function (k) {
+        if (icons[k]) icons[k].style.display = k === mode ? "block" : "none";
+      });
+    }
+
+    applyMode(currentMode());
+
+    if (btn) {
+      btn.addEventListener("click", function () {
+        var idx = order.indexOf(currentMode());
+        applyMode(order[(idx + 1) % order.length]);
+      });
+    }
   }
 
+  /* ── Mobile Drawer ── */
+  function initDrawer() {
+    var btn = byId("hamburger-btn");
+    var drawer = byId("mobile-drawer");
+    if (!btn || !drawer) return;
+
+    function setOpen(open) {
+      drawer.classList.toggle("open", open);
+      drawer.setAttribute("aria-hidden", open ? "false" : "true");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    btn.addEventListener("click", function () {
+      setOpen(!drawer.classList.contains("open"));
+    });
+
+    drawer.querySelectorAll("a").forEach(function (link) {
+      link.addEventListener("click", function () { setOpen(false); });
+    });
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") setOpen(false);
+    });
+  }
+
+  /* ── DEMO 1: 1:1 RNA. TV Home Launcher ── */
+  function updateTvClock() {
+    var el = byId("tv-home-clock");
+    if (!el) return;
+    var now = new Date();
+    var hh = String(now.getHours()).padStart(2, "0");
+    var mm = String(now.getMinutes()).padStart(2, "0");
+    el.textContent = hh + ":" + mm;
+  }
+
+  function setTvToast(prefix, strongText) {
+    var el = byId("tv-home-toast");
+    if (!el) return;
+    el.innerHTML = "<span>" + escapeHtml(prefix) + "</span> <strong>" + escapeHtml(strongText) + "</strong>";
+  }
+
+  function tileHtml(code, label, bg, msg) {
+    return (
+      '<button class="rna-tv-tile" type="button" data-tv-action="' + escapeHtml(msg) + '">' +
+        '<div class="rna-tv-banner" style="background:' + bg + '">' + escapeHtml(code) + "</div>" +
+        "<span>" + escapeHtml(label) + "</span>" +
+      "</button>"
+    );
+  }
+
+  function renderTvHome() {
+    var container = byId("tv-home-content");
+    if (!container) return;
+
+    var html = "";
+    if (state.tvTab === "home") {
+      html += '<div class="rna-tv-section-lbl">Inputs</div>';
+      html += '<div class="rna-tv-grid">';
+      html += tileHtml("HDMI 1", "Console", "linear-gradient(135deg,#1d4ed8,#0ea5e9)", "Switched to HDMI 1 · Console");
+      html += tileHtml("HDMI 2", "Media Box", "linear-gradient(135deg,#334155,#475569)", "Switched to HDMI 2 · Media Box");
+      html += tileHtml("AV", "Legacy Input", "linear-gradient(135deg,#312e81,#4f46e5)", "Switched to AV input");
+      html += tileHtml("USB", "Local Media", "linear-gradient(135deg,#065f46,#10b981)", "Opened USB storage in File Explorer");
+      html += "</div>";
+
+      html += '<div class="rna-tv-section-lbl">Favorites</div>';
+      html += '<div class="rna-tv-grid">';
+      html += tileHtml("AI", state.ultra.ultraAi ? "Ultra AI" : "RNA. AI", "linear-gradient(135deg,#1e3a8a,#6366f1)", state.ultra.ultraAi ? "Launched optional Ultra Lite AI" : "Launched full RNA. AI (default)");
+      html += tileHtml("FILE", state.ultra.ultraFiles ? "Ultra Files" : "File Explorer", "linear-gradient(135deg,#0f766e,#14b8a6)", state.ultra.ultraFiles ? "Launched optional Ultra Lite File Manager" : "Launched full File Explorer (default)");
+      html += tileHtml("WEB", "RNA. Browser", "linear-gradient(135deg,#1d4ed8,#38bdf8)", "Launched 6-tab RNA. Browser");
+      html += tileHtml("QR", "Web Remote", "linear-gradient(135deg,#6d28d9,#a855f7)", "QR ready — open local LAN URL on phone");
+      html += "</div>";
+
+      if (state.ultra.continueWatching) {
+        html += '<div class="rna-tv-section-lbl">Continue Watching</div>';
+        html += '<div class="rna-tv-cw-row">';
+        html += '<div class="rna-cw-card"><strong>Night Orbit S02 · E04</strong><small>28m left • Resume</small></div>';
+        html += '<div class="rna-cw-card"><strong>Open Source TV Docs</strong><small>12m left • Resume</small></div>';
+        html += "</div>";
+      }
+    } else if (state.tvTab === "apps") {
+      html += '<div class="rna-tv-section-lbl">All Installed Apps (' + (state.engine === "ultra" ? "Ultra Lite View" : "Standard View") + ")</div>";
+      html += '<div class="rna-tv-grid">';
+      html += tileHtml("YT", "SmartTube", "linear-gradient(135deg,#b91c1c,#ef4444)", "Opening SmartTube");
+      html += tileHtml("KODI", "Media Player", "linear-gradient(135deg,#0369a1,#38bdf8)", "Opening Media Player");
+      html += tileHtml("KEY", "Key Remapper", "linear-gradient(135deg,#4338ca,#818cf8)", "Opening Remote Key Remapper");
+      html += tileHtml("MORE", "More Apps", "linear-gradient(135deg,#334155,#64748b)", "Loading companion apps from edvanced.ct.ws");
+      html += tileHtml("SET", "TV Settings", "linear-gradient(135deg,#1f2937,#4b5563)", "Opening system settings");
+      html += tileHtml("UPD", "Updates", "linear-gradient(135deg,#047857,#34d399)", "Checking GitHub Pages update.json");
+      html += tileHtml("CAST", "Local Share", "linear-gradient(135deg,#7e22ce,#c084fc)", "Ready to receive phone uploads");
+      html += tileHtml("CTRL", "Ultra Controls", "linear-gradient(135deg,#1e293b,#3b82f6)", "Opened Ultra Lite Controls dialog");
+      html += "</div>";
+    } else {
+      html += '<div class="rna-tv-section-lbl">RNA. Browser Quick Launch</div>';
+      html += '<div class="rna-tv-grid">';
+      html += tileHtml("DOC", "RNA. TV Guide", "linear-gradient(135deg,#1e40af,#3b82f6)", "Opening rnatv.local/guide");
+      html += tileHtml("GH", "GitHub Releases", "linear-gradient(135deg,#111827,#374151)", "Opening github.com/frosty-sys/rnatv");
+      html += tileHtml("AD", "Shield Active", "linear-gradient(135deg,#065f46,#10b981)", "Adblock shield active · 14 blocked");
+      html += tileHtml("PiP", "Floating PiP", "linear-gradient(135deg,#7c2d12,#ea580c)", "Picture-in-Picture overlay ready");
+      html += "</div>";
+    }
+
+    container.innerHTML = html;
+    container.querySelectorAll("[data-tv-action]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        setTvToast("Launcher •", el.getAttribute("data-tv-action"));
+      });
+    });
+  }
+
+  function initTvHome() {
+    updateTvClock();
+    setInterval(updateTvClock, 30000);
+    renderTvHome();
+
+    document.querySelectorAll("[data-tv-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.tvTab = btn.getAttribute("data-tv-tab");
+        document.querySelectorAll("[data-tv-tab]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        renderTvHome();
+        setTvToast("Tab switched •", btn.textContent);
+      });
+    });
+
+    document.querySelectorAll(".rna-tv-topbar [data-tv-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setTvToast("Action •", btn.getAttribute("data-tv-action"));
+      });
+    });
+  }
+
+  /* ── DEMO 2: 1:1 Ultra Lite Controls ── */
+  function initUltraControls() {
+    var win = byId("ultra-controls-demo");
+    if (!win) return;
+
+    function syncRows() {
+      win.setAttribute("data-xml-anim", state.ultra.xmlAnim ? "on" : "off");
+      win.querySelectorAll("[data-ultra-key]").forEach(function (row) {
+        var key = row.getAttribute("data-ultra-key");
+        var on = Boolean(state.ultra[key]);
+        row.setAttribute("aria-pressed", on ? "true" : "false");
+        var badge = row.querySelector(".ultra-ctrl-badge");
+        if (badge) {
+          badge.textContent = on ? "ON" : "OFF";
+          badge.classList.toggle("on", on);
+        }
+      });
+    }
+
+    win.querySelectorAll("[data-engine]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.engine = btn.getAttribute("data-engine");
+        state.ultra.ultraMode = state.engine === "ultra";
+        win.querySelectorAll("[data-engine]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        syncRows();
+        renderTvHome();
+        setTvToast("Engine •", state.engine === "ultra" ? "Ultra Lite (Native Views)" : "Standard Launcher");
+      });
+    });
+
+    win.querySelectorAll("[data-ultra-key]").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var key = row.getAttribute("data-ultra-key");
+        state.ultra[key] = !state.ultra[key];
+        if (key === "ultraMode") {
+          state.engine = state.ultra.ultraMode ? "ultra" : "standard";
+          win.querySelectorAll("[data-engine]").forEach(function (b) {
+            b.classList.toggle("active", b.getAttribute("data-engine") === state.engine);
+          });
+        }
+        syncRows();
+        renderTvHome();
+        if (key === "continueWatching") {
+          setTvToast("Synced •", state.ultra.continueWatching ? "Continue Watching shelf shown above" : "Continue Watching shelf hidden");
+        }
+      });
+    });
+
+    syncRows();
+  }
+
+  /* ── DEMO 3: 1:1 RNA. AI TV App ── */
+  function buildAiReply(prompt) {
+    var q = prompt.toLowerCase();
+    var modeTags = Object.keys(state.aiChips).filter(function (k) { return state.aiChips[k]; });
+    var prefix = modeTags.length ? "[" + modeTags.join(" · ") + "] " : "";
+    if (q.indexOf("ultra") !== -1) {
+      return prefix + "Open Quick Controls → Ultra Lite Controls → toggle Ultra Lite Mode ON. Full RNA. AI and File Explorer stay enabled unless you flip their optional toggles.";
+    }
+    if (q.indexOf("remote") !== -1 || q.indexOf("phone") !== -1 || q.indexOf("qr") !== -1) {
+      return prefix + "Open Web Remote from the TV favorites row and scan the QR code with your phone on the same Wi-Fi. No app install required.";
+    }
+    if (q.indexOf("mic") !== -1 || q.indexOf("remap") !== -1 || q.indexOf("button") !== -1) {
+      return prefix + "Go to Remote Key Remapper, pick Single/Double/Long press, and bind MIC to RNA. AI Voice or Universal Search.";
+    }
+    return prefix + "Got it! On RNA. TV v4.0.5 I can help configure Ultra Lite Mode, key mappings, adblock tabs, or your local LAN remote.";
+  }
+
+  function renderAiPane() {
+    var box = byId("ai-messages");
+    var title = byId("ai-pane-title");
+    if (!box) return;
+
+    if (state.aiView === "chat") {
+      if (title) title.textContent = "RNA. AI";
+      box.innerHTML = state.aiMessages.map(function (m) {
+        return '<div class="ai-msg ' + (m.role === "user" ? "user" : "bot") + '">' + escapeHtml(m.text) + "</div>";
+      }).join("");
+      box.scrollTop = box.scrollHeight;
+    } else if (state.aiView === "history") {
+      if (title) title.textContent = "Chat History";
+      box.innerHTML = state.aiHistory.map(function (h) {
+        return '<div class="ai-msg bot">' + escapeHtml(h) + "</div>";
+      }).join("");
+    } else {
+      if (title) title.textContent = "AI Settings";
+      box.innerHTML =
+        '<div class="ai-msg bot">Default Model: gemini-3.5-flash-lite</div>' +
+        '<div class="ai-msg bot">Variant: ' + (state.ultra.ultraAi ? "Ultra Lite AI (Optional)" : "Full Split-Pane RNA. AI (Default)") + "</div>";
+    }
+  }
+
+  function initAiDemo() {
+    var form = byId("ai-composer-form");
+    var input = byId("ai-composer-input");
+    var newBtn = byId("ai-new-chat-btn");
+
+    function sendPrompt(text) {
+      var trimmed = String(text || "").trim();
+      if (!trimmed) return;
+      state.aiView = "chat";
+      document.querySelectorAll("[data-ai-view]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-ai-view") === "chat");
+      });
+      state.aiMessages.push({ role: "user", text: trimmed });
+      if (!state.aiChips.Incognito) {
+        state.aiHistory.unshift(trimmed);
+        if (state.aiHistory.length > 6) state.aiHistory.pop();
+      }
+      state.aiMessages.push({ role: "bot", text: buildAiReply(trimmed) });
+      renderAiPane();
+    }
+
+    if (form && input) {
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        sendPrompt(input.value);
+        input.value = "";
+      });
+    }
+
+    if (newBtn) {
+      newBtn.addEventListener("click", function () {
+        state.aiView = "chat";
+        state.aiMessages = [{ role: "bot", text: "Started a fresh chat session on gemini-3.5-flash-lite." }];
+        document.querySelectorAll("[data-ai-view]").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-ai-view") === "chat");
+        });
+        renderAiPane();
+      });
+    }
+
+    document.querySelectorAll("[data-ai-view]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.aiView = btn.getAttribute("data-ai-view");
+        document.querySelectorAll("[data-ai-view]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        renderAiPane();
+      });
+    });
+
+    document.querySelectorAll("[data-ai-chip]").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        var name = chip.getAttribute("data-ai-chip");
+        state.aiChips[name] = !state.aiChips[name];
+        chip.style.borderColor = state.aiChips[name] ? "rgba(186,195,255,0.6)" : "";
+        chip.style.color = state.aiChips[name] ? "#BAC3FF" : "";
+        chip.style.background = state.aiChips[name] ? "rgba(186,195,255,0.14)" : "";
+      });
+    });
+
+    document.querySelectorAll("[data-prompt]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        sendPrompt(btn.getAttribute("data-prompt"));
+      });
+    });
+
+    renderAiPane();
+  }
+
+  /* ── DEMO 4: 1:1 Web Companion Remote ── */
+  function initRemoteDemo() {
+    var status = byId("rem-status");
+    function setStatus(msg) {
+      if (status) status.textContent = msg;
+    }
+
+    document.querySelectorAll("[data-rem-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var target = btn.getAttribute("data-rem-tab");
+        document.querySelectorAll("[data-rem-tab]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        ["dpad", "touchpad", "beam"].forEach(function (p) {
+          var el = byId("rem-panel-" + p);
+          if (el) el.classList.toggle("active", p === target);
+        });
+        setStatus("Switched mode → " + btn.textContent);
+      });
+    });
+
+    document.querySelectorAll("[data-rem-cmd]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setStatus("Sent: " + btn.getAttribute("data-rem-cmd"));
+      });
+    });
+
+    var slider = byId("rem-vol-slider");
+    var volVal = byId("rem-vol-val");
+    if (slider && volVal) {
+      slider.addEventListener("input", function () {
+        volVal.textContent = slider.value + "%";
+        setStatus("Volume set to " + slider.value + "%");
+      });
+    }
+
+    var pad = byId("real-touchpad");
+    var dot = byId("tp-cursor-dot");
+    if (pad && dot) {
+      var dragging = false;
+      function moveDot(clientX, clientY) {
+        var rect = pad.getBoundingClientRect();
+        var x = Math.max(8, Math.min(rect.width - 8, clientX - rect.left));
+        var y = Math.max(8, Math.min(rect.height - 8, clientY - rect.top));
+        dot.style.left = x + "px";
+        dot.style.top = y + "px";
+        setStatus("Air-Mouse: " + Math.round((x / rect.width) * 100) + "%, " + Math.round((y / rect.height) * 100) + "%");
+      }
+      pad.addEventListener("pointerdown", function (ev) {
+        dragging = true;
+        pad.setPointerCapture(ev.pointerId);
+        moveDot(ev.clientX, ev.clientY);
+      });
+      pad.addEventListener("pointermove", function (ev) {
+        if (dragging) moveDot(ev.clientX, ev.clientY);
+      });
+      pad.addEventListener("pointerup", function () { dragging = false; });
+      pad.addEventListener("pointercancel", function () { dragging = false; });
+    }
+
+    var beamBtn = byId("beam-send-btn");
+    var beamClear = byId("beam-clear-btn");
+    var beamInput = byId("beam-textarea");
+    if (beamBtn && beamInput) {
+      beamBtn.addEventListener("click", function () {
+        var txt = beamInput.value.trim();
+        setStatus(txt ? "Clip Beam sent: " + txt.slice(0, 32) : "Enter text to beam to TV");
+      });
+    }
+    if (beamClear && beamInput) {
+      beamClear.addEventListener("click", function () {
+        beamInput.value = "";
+        setStatus("Clip Beam cleared");
+      });
+    }
+  }
+
+  /* ── DEMO 5: 1:1 6-Tab RNA. Browser ── */
+  function renderBrowser() {
+    var strip = byId("br-tabs-strip");
+    var urlBox = byId("br-url-box");
+    var titleEl = byId("br-page-title");
+    var descEl = byId("br-page-desc");
+    var shieldBtn = byId("br-shield-btn");
+    var adBanner = byId("br-ad-banner");
+    var pipBox = byId("br-pip-box");
+    var pipBtn = byId("br-pip-btn");
+    if (!strip) return;
+
+    var active = state.browserTabs.find(function (t) { return t.id === state.activeBrowserTabId; }) || state.browserTabs[0];
+    if (!active) return;
+
+    strip.innerHTML =
+      state.browserTabs.map(function (tab) {
+        var cls = tab.id === active.id ? "br-tab active" : "br-tab";
+        var closeBtn = state.browserTabs.length > 1
+          ? '<span class="br-tab-close" data-close-tab="' + tab.id + '" title="Close tab">×</span>'
+          : "";
+        return '<button class="' + cls + '" type="button" data-select-tab="' + tab.id + '"><span>' + escapeHtml(tab.title) + "</span>" + closeBtn + "</button>";
+      }).join("") +
+      (state.browserTabs.length < 6 ? '<button class="br-new-tab" type="button" id="br-new-tab-btn" aria-label="New tab">+</button>' : "");
+
+    if (urlBox) urlBox.textContent = active.url;
+    if (titleEl) titleEl.textContent = active.title;
+    if (descEl) descEl.textContent = active.desc;
+
+    if (shieldBtn) {
+      shieldBtn.classList.toggle("off", !state.adblockOn);
+      shieldBtn.textContent = state.adblockOn ? "Shield ON · " + state.blockedCount : "Shield OFF";
+    }
+    if (adBanner) adBanner.style.display = state.adblockOn ? "none" : "flex";
+    if (pipBox) pipBox.classList.toggle("hidden", !state.pipOn);
+    if (pipBtn) pipBtn.classList.toggle("off", !state.pipOn);
+
+    strip.querySelectorAll("[data-select-tab]").forEach(function (el) {
+      el.addEventListener("click", function (ev) {
+        var closeTarget = ev.target && ev.target.getAttribute && ev.target.getAttribute("data-close-tab");
+        if (closeTarget) return;
+        state.activeBrowserTabId = Number(el.getAttribute("data-select-tab"));
+        renderBrowser();
+      });
+    });
+
+    strip.querySelectorAll("[data-close-tab]").forEach(function (el) {
+      el.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var id = Number(el.getAttribute("data-close-tab"));
+        if (state.browserTabs.length <= 1) return;
+        state.browserTabs = state.browserTabs.filter(function (t) { return t.id !== id; });
+        if (state.activeBrowserTabId === id) {
+          state.activeBrowserTabId = state.browserTabs[0].id;
+        }
+        renderBrowser();
+      });
+    });
+
+    var newTabBtn = byId("br-new-tab-btn");
+    if (newTabBtn) {
+      newTabBtn.addEventListener("click", function () {
+        if (state.browserTabs.length >= 6) return;
+        var id = state.nextTabId++;
+        state.browserTabs.push({
+          id: id,
+          title: "Tab " + id,
+          url: "https://rnatv.local/tab-" + id,
+          desc: "New D-Pad-ready tab (" + (state.browserTabs.length + 1) + "/6 max open tabs)."
+        });
+        state.activeBrowserTabId = id;
+        renderBrowser();
+      });
+    }
+  }
+
+  function initBrowserDemo() {
+    var shieldBtn = byId("br-shield-btn");
+    var pipBtn = byId("br-pip-btn");
+
+    if (shieldBtn) {
+      shieldBtn.addEventListener("click", function () {
+        state.adblockOn = !state.adblockOn;
+        if (state.adblockOn) state.blockedCount += 1;
+        renderBrowser();
+      });
+    }
+    if (pipBtn) {
+      pipBtn.addEventListener("click", function () {
+        state.pipOn = !state.pipOn;
+        renderBrowser();
+      });
+    }
+    renderBrowser();
+  }
+
+  /* ── DEMO 6: Remote Key Remapper ── */
+  function initRemapDemo() {
+    var status = byId("remap-status");
+    var pill = byId("remap-gesture-pill");
+    var chipsWrap = byId("remap-gesture-chips");
+
+    if (chipsWrap) {
+      chipsWrap.querySelectorAll("[data-gesture]").forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          state.remapGesture = chip.getAttribute("data-gesture");
+          if (pill) pill.textContent = state.remapGesture;
+          chipsWrap.querySelectorAll("[data-gesture]").forEach(function (c) {
+            var active = c === chip;
+            c.style.borderColor = active ? "rgba(186,195,255,0.5)" : "";
+            c.style.color = active ? "#BAC3FF" : "";
+          });
+          if (status) {
+            status.innerHTML = "<span>Gesture •</span> <strong>Editing " + escapeHtml(state.remapGesture) + " bindings</strong>";
+          }
+        });
+      });
+    }
+
+    document.querySelectorAll("[data-remap-key]").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var keyName = sel.getAttribute("data-remap-key");
+        if (status) {
+          status.innerHTML = "<span>Bound •</span> <strong>" + escapeHtml(keyName) + " (" + escapeHtml(state.remapGesture) + ") → " + escapeHtml(sel.value) + "</strong>";
+        }
+      });
+    });
+  }
+
+  /* ── Screenshots Carousel ── */
+  function initCarousel() {
+    var track = byId("carousel-track");
+    var prev = byId("carousel-prev");
+    var next = byId("carousel-next");
+    if (!track) return;
+
+    function scrollByCard(dir) {
+      var firstCard = track.querySelector(".shot-card");
+      var amount = firstCard ? firstCard.getBoundingClientRect().width + 14 : 320;
+      track.scrollBy({ left: dir * amount, behavior: "smooth" });
+    }
+
+    if (prev) prev.addEventListener("click", function () { scrollByCard(-1); });
+    if (next) next.addEventListener("click", function () { scrollByCard(1); });
+  }
+
+  /* ── Floating Bottom CTA Pill ── */
+  function initFloatingCta() {
+    var bar = byId("floating-cta");
+    if (!bar) return;
+
+    function update() {
+      var show = window.scrollY > 420;
+      bar.classList.toggle("visible", show);
+      bar.setAttribute("aria-hidden", show ? "false" : "true");
+    }
+
+    window.addEventListener("scroll", update, { passive: true });
+    update();
+  }
+
+  /* ── Safe Markdown Renderer (strips duplicate Full Changelog lines) ── */
   function renderMarkdownSafe(md) {
-    var clean = String(md || "")
+    if (!md) return "";
+    var rawLines = String(md)
       .replace(/<!--[\s\S]*?-->/g, "")
       .replace(/\r\n/g, "\n")
-      .trim();
-    if (!clean) return "<p>See full release notes on GitHub Releases.</p>";
+      .split("\n");
 
-    var lines = clean.split("\n");
+    var seenChangelog = false;
+    var lines = [];
+    for (var i = 0; i < rawLines.length; i++) {
+      var line = rawLines[i];
+      if (/^\s*(?:\*\*Full Changelog\*\*:|Full Changelog:)/i.test(line)) {
+        if (seenChangelog) continue;
+        seenChangelog = true;
+      }
+      lines.push(line);
+    }
+
+    function inlineFmt(text) {
+      var s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
+
     var html = [];
     var inList = false;
-
-    function closeList() {
-      if (inList) {
-        html.push("</ul>");
-        inList = false;
+    lines.forEach(function (raw) {
+      var trimmed = raw.trim();
+      if (!trimmed) {
+        if (inList) { html.push("</ul>"); inList = false; }
+        return;
       }
-    }
-
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i].trim();
-      if (!line) {
-        closeList();
-        continue;
-      }
-      if (/^---+$/.test(line) || /^\*\*\*+$/.test(line)) {
-        closeList();
+      if (/^---+$/.test(trimmed)) {
+        if (inList) { html.push("</ul>"); inList = false; }
         html.push("<hr />");
-        continue;
+        return;
       }
-      if (/^\|/.test(line)) {
-        // Skip raw markdown table rows in compact summary view
-        closeList();
-        continue;
+      var hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+      if (hMatch) {
+        if (inList) { html.push("</ul>"); inList = false; }
+        var level = Math.min(4, Math.max(2, hMatch[1].length));
+        html.push("<h" + level + ">" + inlineFmt(hMatch[2]) + "</h" + level + ">");
+        return;
       }
-      var heading = line.match(/^(#{1,4})\s+(.*)$/);
-      if (heading) {
-        closeList();
-        var level = Math.min(4, Math.max(2, heading[1].length));
-        html.push("<h" + level + ">" + formatInline(heading[2]) + "</h" + level + ">");
-        continue;
+      if (/^>\s*/.test(trimmed)) {
+        if (inList) { html.push("</ul>"); inList = false; }
+        html.push("<blockquote>" + inlineFmt(trimmed.replace(/^>\s*/, "")) + "</blockquote>");
+        return;
       }
-      if (line.indexOf("> ") === 0) {
-        closeList();
-        html.push("<blockquote>" + formatInline(line.slice(2)) + "</blockquote>");
-        continue;
+      var liMatch = trimmed.match(/^[-*]\s+(.*)$/);
+      if (liMatch) {
+        if (!inList) { html.push("<ul>"); inList = true; }
+        html.push("<li>" + inlineFmt(liMatch[1]) + "</li>");
+        return;
       }
-      var bullet = line.match(/^[-*+]\s+(.*)$/);
-      if (bullet) {
-        if (!inList) {
-          html.push("<ul>");
-          inList = true;
-        }
-        html.push("<li>" + formatInline(bullet[1]) + "</li>");
-        continue;
-      }
-      closeList();
-      html.push("<p>" + formatInline(line) + "</p>");
-    }
-    closeList();
+      if (inList) { html.push("</ul>"); inList = false; }
+      html.push("<p>" + inlineFmt(trimmed) + "</p>");
+    });
+    if (inList) html.push("</ul>");
     return html.join("\n");
   }
 
-  function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return "";
-    var mb = bytes / (1024 * 1024);
-    return mb.toFixed(1) + " MB";
-  }
-
-  // ── 10. Live GitHub Releases Integration (Seamless Fallback) ──
-  function setDownloadLinks(url, tag, sizeBytes) {
-    var safeHref = safeUrl(url);
-    var sizeText = formatBytes(sizeBytes);
-    [
-      "nav-download-btn",
-      "drawer-download-btn",
-      "hero-download-btn",
-      "release-download-btn",
-      "floating-download-btn",
-      "footer-dl-link"
-    ].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el && safeHref !== "#") el.href = safeHref;
-    });
-
-    var heroLabel = document.getElementById("hero-download-label");
-    if (heroLabel) {
-      heroLabel.textContent = "Download APK (" + tag + (sizeText ? " · " + sizeText : "") + ")";
-    }
-    var relLabel = document.getElementById("release-download-label");
-    if (relLabel) {
-      relLabel.textContent = sizeText ? "Download " + sizeText : "Download APK";
-    }
-    var heroBadge = document.getElementById("hero-version-badge");
-    if (heroBadge) {
-      heroBadge.innerHTML = '<span class="badge-dot" aria-hidden="true"></span><span>' + escapeHtml(tag) + " · Free &amp; Open Source</span>";
-    }
-    var floatingVersion = document.getElementById("floating-version-text");
-    if (floatingVersion) {
-      floatingVersion.textContent = "RNA. TV " + tag;
-    }
-  }
-
+  /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
   function applyReleaseData(data) {
-    var tag = (data.tag_name || FALLBACK_TAG).trim();
-    var title = (data.name || "RNA. TV " + tag).trim();
-    var pageUrl = safeUrl(data.html_url || FALLBACK_PAGE);
-    var downloadUrl = data.apk_url ? safeUrl(data.apk_url) : "";
-    var sizeBytes = Number(data.apk_size || 0);
-    var bestAssetName = data.apk_name || "";
+    var tag = data.tag || data.versionName || "v4.0.5";
+    if (tag && tag.charAt(0) !== "v") tag = "v" + tag;
+    var title = data.title || ("RNA. TV " + tag);
+    var dl = safeUrl(data.apkUrl || data.downloadUrl || DEFAULT_RELEASES_URL);
+    var page = safeUrl(data.releaseUrl || DEFAULT_RELEASES_URL);
+    var notes = data.notes || data.body || "";
 
-    if (!downloadUrl) {
-      var assets = Array.isArray(data.assets) ? data.assets : [];
-      var bestAsset = null;
-      var bestScore = -1;
-      assets.forEach(function (a) {
-        var name = String(a && a.name || "");
-        var dl = String(a && a.browser_download_url || "");
-        if (!/\.apk$/i.test(name) || !dl) return;
-        var lower = name.toLowerCase();
-        var score = lower.indexOf("-github.apk") >= 0 || lower.indexOf("_github.apk") >= 0
-          ? 3
-          : lower.indexOf("fdroid") < 0 && lower.indexOf("f-droid") < 0
-            ? 2
-            : 0;
-        if (score > bestScore) {
-          bestScore = score;
-          bestAsset = a;
-        }
-      });
-      downloadUrl = bestAsset ? bestAsset.browser_download_url : pageUrl;
-      sizeBytes = bestAsset ? Number(bestAsset.size || 0) : 0;
-      bestAssetName = bestAsset ? String(bestAsset.name || "") : "";
+    var heroPill = byId("hero-version-pill");
+    var relTag = byId("release-tag-pill");
+    var relTitle = byId("release-title");
+    var relMeta = byId("release-meta");
+    var relBody = byId("release-body");
+    var floatText = byId("floating-version-text");
+    var footerLabel = byId("footer-version-label");
+
+    if (heroPill) heroPill.textContent = "RNA. TV " + tag + " • Open Source";
+    if (relTag) relTag.textContent = tag;
+    if (relTitle) relTitle.textContent = title;
+    if (floatText) floatText.textContent = "RNA. TV " + tag;
+    if (footerLabel) footerLabel.textContent = tag;
+
+    if (relMeta) {
+      var dateStr = data.publishedAt ? new Date(data.publishedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+      var source = data.sourceLabel || "GitHub Pages update.json";
+      relMeta.textContent = [dateStr, source].filter(Boolean).join(" • ");
     }
 
-    setDownloadLinks(downloadUrl, tag, sizeBytes);
+    ["nav-download-btn", "drawer-download-btn", "hero-download-btn", "release-download-btn", "floating-download-btn", "footer-dl-link"].forEach(function (id) {
+      var el = byId(id);
+      if (el && dl !== "#") el.href = dl;
+    });
+    var pageBtn = byId("release-page-btn");
+    if (pageBtn && page !== "#") pageBtn.href = page;
 
-    var sourcePill = document.getElementById("release-source-pill");
-    if (sourcePill) sourcePill.textContent = "Latest Release · " + tag;
-
-    var headingEl = document.getElementById("release-heading");
-    if (headingEl) headingEl.textContent = title;
-
-    var pageBtn = document.getElementById("release-page-btn");
-    if (pageBtn && pageUrl !== "#") pageBtn.href = pageUrl;
-
-    var published = "";
-    if (data.published_at) {
-      var d = new Date(data.published_at);
-      if (!isNaN(d.getTime())) {
-        published = d.toLocaleDateString(undefined, {
-          year: "numeric",
-          month: "short",
-          day: "numeric"
-        });
-      }
-    }
-    var metaEl = document.getElementById("release-meta");
-    if (metaEl) {
-      var parts = [data.source || "GitHub Pages"];
-      if (published) parts.push("Published " + published);
-      if (bestAssetName) parts.push(bestAssetName);
-      metaEl.textContent = parts.join(" · ");
-    }
-
-    var bodyEl = document.getElementById("release-body");
-    if (bodyEl && data.body) {
-      bodyEl.innerHTML = renderMarkdownSafe(data.body);
+    if (relBody && notes) {
+      relBody.innerHTML = renderMarkdownSafe(notes);
     }
   }
 
-  function fetchLatestRelease() {
-    var metaEl = document.getElementById("release-meta");
-    if (!window.fetch) {
-      if (metaEl) metaEl.textContent = "Showing bundled " + FALLBACK_TAG + " release highlights.";
-      return;
-    }
+  function pickPreferredApk(assets) {
+    if (!Array.isArray(assets) || !assets.length) return "";
+    var apks = assets.filter(function (a) { return a && /\.apk$/i.test(a.name || ""); });
+    var githubApk = apks.find(function (a) { return /github/i.test(a.name || ""); });
+    return (githubApk || apks[0] || {}).browser_download_url || "";
+  }
 
-    fetch("./update.json", { cache: "no-cache" })
-      .then(function (res) {
-        if (!res.ok) throw new Error("Pages feed status " + res.status);
-        return res.json();
+  function loadLatestRelease() {
+    fetch(FEED_URL, { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("feed unavailable");
+        return r.json();
       })
-      .then(function (data) {
-        applyReleaseData(data);
+      .then(function (feed) {
+        applyReleaseData({
+          tag: feed.versionName || feed.tag_name || feed.tag,
+          title: feed.title || ("RNA. TV " + (feed.versionName || "")),
+          notes: feed.description || feed.releaseNotes || feed.body || "",
+          apkUrl: feed.downloadUrl || feed.apkUrl || DEFAULT_RELEASES_URL,
+          releaseUrl: feed.releaseUrl || DEFAULT_RELEASES_URL,
+          publishedAt: feed.publishedAt || feed.updatedAt || "",
+          sourceLabel: "Synced via GitHub Pages update.json"
+        });
       })
       .catch(function () {
-        return fetch(API_LATEST, {
-          headers: { Accept: "application/vnd.github+json" }
-        })
-          .then(function (res) {
-            if (!res.ok) throw new Error("GitHub API status " + res.status);
-            return res.json();
+        fetch(API_LATEST, { headers: { Accept: "application/vnd.github+json" } })
+          .then(function (r) {
+            if (!r.ok) throw new Error("api unavailable");
+            return r.json();
           })
-          .then(function (data) {
-            applyReleaseData(data);
+          .then(function (rel) {
+            applyReleaseData({
+              tag: rel.tag_name,
+              title: rel.name || ("RNA. TV " + rel.tag_name),
+              notes: rel.body || "",
+              apkUrl: pickPreferredApk(rel.assets) || rel.html_url || DEFAULT_RELEASES_URL,
+              releaseUrl: rel.html_url || DEFAULT_RELEASES_URL,
+              publishedAt: rel.published_at || "",
+              sourceLabel: "Synced via GitHub Releases API"
+            });
           })
           .catch(function () {
-            if (metaEl) {
-              metaEl.textContent = "Showing bundled " + FALLBACK_TAG + " notes (live feed unavailable right now).";
-            }
+            var relMeta = byId("release-meta");
+            if (relMeta) relMeta.textContent = "Showing bundled v4.0.5 notes • Offline fallback active";
           });
       });
   }
 
-  fetchLatestRelease();
+  /* ── Boot ── */
+  document.addEventListener("DOMContentLoaded", function () {
+    initTheme();
+    initDrawer();
+    initTvHome();
+    initUltraControls();
+    initAiDemo();
+    initRemoteDemo();
+    initBrowserDemo();
+    initRemapDemo();
+    initCarousel();
+    initFloatingCta();
+    loadLatestRelease();
+  });
 })();
