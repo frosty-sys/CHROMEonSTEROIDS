@@ -123,10 +123,12 @@ object RnaNetworkShareEngine {
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectionPool(okhttp3.ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
+            .retryOnConnectionFailure(true)
             .build()
     }
 
@@ -312,30 +314,25 @@ object RnaNetworkShareEngine {
     }
 
     private fun listWebDavDirectory(share: SavedNetworkShare, subPath: String): List<RemoteShareEntry> {
-        val url = buildWebDavUrl(share, subPath, asDirectory = true)
-        val propfindXml = """<?xml version="1.0" encoding="utf-8"?>
-<D:propfind xmlns:D="DAV:">
-  <D:prop>
-    <D:displayname/>
-    <D:getcontentlength/>
-    <D:getcontenttype/>
-    <D:resourcetype/>
-  </D:prop>
-</D:propfind>""".toRequestBody("application/xml; charset=utf-8".toMediaType())
-
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .method("PROPFIND", propfindXml)
-            .header("Depth", "1")
-        buildWebDavAuthHeader(share)?.let { reqBuilder.header("Authorization", it) }
-
-        val xmlBody = httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-            if (!resp.isSuccessful && resp.code != 207) {
-                throw IllegalStateException("WebDAV HTTP ${resp.code}")
+        return runCatching {
+            val url = buildWebDavUrl(share, subPath, asDirectory = true)
+            val propfindXml = """<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:">  <D:prop>    <D:displayname/>    <D:getcontentlength/>    <D:getcontenttype/>    <D:resourcetype/>  </D:prop></D:propfind>""".toRequestBody("application/xml; charset=utf-8".toMediaType())
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .method("PROPFIND", propfindXml)
+                .header("Depth", "1")
+            buildWebDavAuthHeader(share)?.let { reqBuilder.header("Authorization", it) }
+            val xmlBody = httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 207) {
+                    throw IllegalStateException("WebDAV HTTP ${resp.code}")
+                }
+                resp.body?.string().orEmpty()
             }
-            resp.body?.string().orEmpty()
+            parseWebDavPropfindXml(xmlBody, url, subPath)
+        }.getOrElse { exc ->
+            android.util.Log.e("RnaNetworkShareEngine", "WebDAV listing failed for ${share.name} ($subPath): ${exc.message}")
+            emptyList()
         }
-        return parseWebDavPropfindXml(xmlBody, url, subPath)
     }
 
     private fun parseWebDavPropfindXml(

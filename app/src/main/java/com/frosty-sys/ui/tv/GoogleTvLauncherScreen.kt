@@ -5541,11 +5541,37 @@ private fun GoogleTvHomeTab(
         ),
         verticalArrangement = if (youtubeKbActive) Arrangement.Top else Arrangement.Bottom
     ) {
-        // 0. Optional YouTube Search Bar Above Apps (Toggleable in Control Panel -> Home & Layout)
+        // 0. Unified Continue Watching Shelf (Placed ABOVE YouTube Search Bar when enabled)
+        if (showContinueWatchingShelf) {
+            item(key = "section_continue_watching") {
+                TvContinueWatchingShelf(
+                    programs = continueWatchingPrograms,
+                    nowPlayingState = nowPlayingState,
+                    selectedTvInputSource = selectedTvInputSource,
+                    isUltraMode = false,
+                    firstShelfItemFocusRequester = firstContinueFocusRequester,
+                    attachFirstContentFocus = true,
+                    firstContentFocusRequester = firstContentFocusRequester,
+                    upFocusRequester = topBarFocusRequester,
+                    downFocusRequester = when {
+                        showYoutubeSearchBar -> youtubeSearchFocusRequester
+                        recentVisible -> firstRecentItemFocusRequester
+                        smartVisible -> firstSmartFocusRequester
+                        else -> firstFavAppFocusRequester
+                    },
+                    onResumeProgram = onResumeWatchNext,
+                    onDismissProgram = onDismissWatchNext,
+                    onQuickSwitchHdmi = onQuickSwitchHdmi,
+                    onOpenHdmiSwitcherDialog = onOpenHdmiSwitcher,
+                    onHideShelf = onHideContinueWatchingShelf
+                )
+            }
+        }
+        // 0.5 Optional YouTube Search Bar (Placed below Continue Watching shelf when Continue Watching is ON, or at top when OFF)
         if (showYoutubeSearchBar) {
             item(key = "section_youtube_search_bar") {
+                val upFromYoutubeBar = if (showContinueWatchingShelf) firstContinueFocusRequester else topBarFocusRequester
                 val downFromYoutubeBar = when {
-                    showContinueWatchingShelf -> firstContinueFocusRequester
                     recentVisible -> firstRecentItemFocusRequester
                     smartVisible -> firstSmartFocusRequester
                     else -> firstFavAppFocusRequester
@@ -5561,34 +5587,8 @@ private fun GoogleTvHomeTab(
                     searchFocusRequester = youtubeSearchFocusRequester,
                     firstContentFocusRequester = firstContentFocusRequester,
                     submitBtnFocusRequester = youtubeSearchSubmitBtnFocusRequester,
-                    upFocusRequester = topBarFocusRequester,
+                    upFocusRequester = upFromYoutubeBar,
                     downFocusRequester = downFromYoutubeBar
-                )
-            }
-        }
-
-        // 0.5 Unified Continue Watching & Live HDMI Quick Switcher Shelf (above Recent Apps / Favorites)
-        if (showContinueWatchingShelf) {
-            item(key = "section_continue_watching") {
-                TvContinueWatchingShelf(
-                    programs = continueWatchingPrograms,
-                    nowPlayingState = nowPlayingState,
-                    selectedTvInputSource = selectedTvInputSource,
-                    isUltraMode = false,
-                    firstShelfItemFocusRequester = firstContinueFocusRequester,
-                    attachFirstContentFocus = !showYoutubeSearchBar,
-                    firstContentFocusRequester = firstContentFocusRequester,
-                    upFocusRequester = if (showYoutubeSearchBar) youtubeSearchFocusRequester else topBarFocusRequester,
-                    downFocusRequester = when {
-                        recentVisible -> firstRecentItemFocusRequester
-                        smartVisible -> firstSmartFocusRequester
-                        else -> firstFavAppFocusRequester
-                    },
-                    onResumeProgram = onResumeWatchNext,
-                    onDismissProgram = onDismissWatchNext,
-                    onQuickSwitchHdmi = onQuickSwitchHdmi,
-                    onOpenHdmiSwitcherDialog = onOpenHdmiSwitcher,
-                    onHideShelf = onHideContinueWatchingShelf
                 )
             }
         }

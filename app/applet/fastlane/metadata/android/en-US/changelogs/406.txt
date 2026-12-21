@@ -1,0 +1,5 @@
+- Continue Watching shelf is now positioned cleanly above YouTube search when enabled
+- Fixed D-Pad remote focus routing so pressing UP lands smoothly on media and watch-next cards without jumping to screen corners
+- Optimized WebDAV and network share streaming with dedicated OkHttp connection pooling, 8s connect / 15s read timeouts, and non-blocking background execution to eliminate TV lag and crashes
+- Updated website and update feeds to point directly to GitHub Release download URLs
+- Bumped repository version to v4.0.6 (versionCode 406)

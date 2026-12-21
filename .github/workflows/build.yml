@@ -207,61 +207,85 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Fetch the newest published (non-draft) release
-          RELEASE_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" 2>/dev/null || true)
-          if [ -z "$RELEASE_JSON" ] || ! echo "$RELEASE_JSON" | jq -e '.tag_name' >/dev/null 2>&1; then
-            RELEASE_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" \
-              --jq 'map(select(.draft == false)) | .[0]' 2>/dev/null || true)
-          fi
+          fetch_latest_published() {
+            local json
+            json=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" 2>/dev/null || true)
+            if [ -z "$json" ] || ! echo "$json" | jq -e '.tag_name' >/dev/null 2>&1; then
+              json=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" \
+                --jq 'map(select(.draft == false)) | .[0]' 2>/dev/null || true)
+            fi
+            echo "$json"
+          }
 
-          if [ -z "$RELEASE_JSON" ] || [ "$RELEASE_JSON" = "null" ]; then
+          upload_with_retry() {
+            local kind="$1"
+            local built_file="$2"
+            local target_file_tpl="$3"
+            local attempt tag release_id release_ver target_file assets pattern
+
+            if [ "$kind" = "apk" ]; then
+              pattern='\.apk$'
+            else
+              pattern='source-code.*\.zip$'
+            fi
+
+            if [ ! -s "$built_file" ]; then
+              echo "WARN: Built file missing or empty (${built_file}) — skipping ${kind} upload."
+              return 0
+            fi
+
+            for attempt in 1 2 3; do
+              RELEASE_JSON=$(fetch_latest_published)
+              if [ -z "$RELEASE_JSON" ] || [ "$RELEASE_JSON" = "null" ] || ! echo "$RELEASE_JSON" | jq -e '.id and .tag_name' >/dev/null 2>&1; then
+                echo "No published GitHub release found (attempt ${attempt}/3)."
+                if [ "$attempt" -lt 3 ]; then
+                  sleep $((attempt * 5))
+                  continue
+                fi
+                echo "Skipping ${kind} upload — no published release available."
+                return 0
+              fi
+
+              tag=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
+              release_id=$(echo "$RELEASE_JSON" | jq -r '.id')
+              release_ver="${tag#v}"
+              assets=$(echo "$RELEASE_JSON" | jq -r '.assets[].name' || true)
+
+              if echo "$assets" | grep -qiE "$pattern"; then
+                echo "Release ${tag} already has ${kind} attached — skipping."
+                return 0
+              fi
+
+              target_file="${target_file_tpl//__VER__/$release_ver}"
+              if [ "$built_file" != "$target_file" ]; then
+                cp "$built_file" "$target_file"
+              fi
+
+              echo "Uploading ${target_file} to release ${tag} (id=${release_id}, attempt ${attempt}/3)..."
+              if gh release upload "$tag" "$target_file" --clobber; then
+                echo "Successfully uploaded ${target_file} to ${tag}."
+                return 0
+              fi
+
+              echo "WARN: Upload failed for ${target_file} on ${tag} (id=${release_id}) — attempt ${attempt}/3."
+              if [ "$attempt" -lt 3 ]; then
+                sleep $((attempt * 6))
+              fi
+            done
+
+            echo "ERROR: Could not upload ${kind} after 3 attempts (release may have been deleted, converted to draft, or uploads.github.com returned 404)."
+            return 1
+          }
+
+          RELEASE_JSON=$(fetch_latest_published)
+          if [ -z "$RELEASE_JSON" ] || [ "$RELEASE_JSON" = "null" ] || ! echo "$RELEASE_JSON" | jq -e '.tag_name' >/dev/null 2>&1; then
             echo "No published GitHub release found yet. Skipping auto-attach check."
             exit 0
           fi
 
-          TAG_NAME=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
-          RELEASE_VER="${TAG_NAME#v}"
-          ASSETS=$(echo "$RELEASE_JSON" | jq -r '.assets[].name' || true)
-
-          echo "Newest published release: ${TAG_NAME}"
+          echo "Newest published release: $(echo "$RELEASE_JSON" | jq -r '.tag_name') (id=$(echo "$RELEASE_JSON" | jq -r '.id'))"
           echo "Existing release assets:"
-          echo "${ASSETS:-<none>}"
+          echo "$(echo "$RELEASE_JSON" | jq -r '.assets[].name' || true)"
 
-          HAS_APK=false
-          HAS_SOURCE=false
-          if echo "$ASSETS" | grep -qiE '\.apk$'; then
-            HAS_APK=true
-          fi
-          if echo "$ASSETS" | grep -qiE 'source-code.*\.zip$'; then
-            HAS_SOURCE=true
-          fi
-
-          MISSING_FILES=()
-
-          if [ "$HAS_APK" = "false" ]; then
-            TARGET_APK="release-apks/RNA-v${RELEASE_VER}-github.apk"
-            BUILT_APK="release-apks/RNA-v${VERSION_NAME}-github.apk"
-            if [ "$BUILT_APK" != "$TARGET_APK" ]; then
-              cp "$BUILT_APK" "$TARGET_APK"
-            fi
-            echo "APK missing on release ${TAG_NAME} — queued ${TARGET_APK}"
-            MISSING_FILES+=("$TARGET_APK")
-          fi
-
-          if [ "$HAS_SOURCE" = "false" ]; then
-            TARGET_ZIP="release-apks/RNA-v${RELEASE_VER}.source-code.zip"
-            BUILT_ZIP="release-apks/RNA-v${VERSION_NAME}.source-code.zip"
-            if [ "$BUILT_ZIP" != "$TARGET_ZIP" ]; then
-              cp "$BUILT_ZIP" "$TARGET_ZIP"
-            fi
-            echo "Source code zip missing on release ${TAG_NAME} — queued ${TARGET_ZIP}"
-            MISSING_FILES+=("$TARGET_ZIP")
-          fi
-
-          if [ "${#MISSING_FILES[@]}" -gt 0 ]; then
-            echo "Attaching ${#MISSING_FILES[@]} missing asset(s) to published release ${TAG_NAME}..."
-            gh release upload "$TAG_NAME" "${MISSING_FILES[@]}" --clobber
-            echo "Successfully attached missing release assets to ${TAG_NAME}."
-          else
-            echo "Release ${TAG_NAME} already has both APK and source code attached."
-          fi
+          upload_with_retry "apk" "release-apks/RNA-v${VERSION_NAME}-github.apk" "release-apks/RNA-v__VER__-github.apk"
+          upload_with_retry "source" "release-apks/RNA-v${VERSION_NAME}.source-code.zip" "release-apks/RNA-v__VER__.source-code.zip"
