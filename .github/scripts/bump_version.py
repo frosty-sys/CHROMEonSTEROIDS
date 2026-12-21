@@ -126,6 +126,8 @@ def main() -> int:
         t = replace_sub(t, r'(id="release-title">RNA\. TV v)\d+\.\d+\.\d+', rf"\g<1>{ver}", "release-title")
         t = replace_sub(t, r'(id="floating-version-text">RNA\. TV v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "floating-version-text")
         t = replace_sub(t, r'(id="footer-version-label">v)\d+\.\d+\.\d+(<)', rf"\g<1>{ver}\g<2>", "footer-version-label")
+        t = replace_sub(t, r'(href="styles\.css\?v=)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "styles.css cache-bust")
+        t = replace_sub(t, r'(src="app\.js\?v=)\d+\.\d+\.\d+(")', rf"\g<1>{ver}\g<2>", "app.js cache-bust")
         return t
 
     def bump_website_js(t: str) -> str:

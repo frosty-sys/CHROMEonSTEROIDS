@@ -145,7 +145,7 @@ body {
 a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 
 .container {
   width: 100%;
@@ -465,10 +465,11 @@ img { max-width: 100%; display: block; }
 }
 .hero-shot-img {
   width: 100%;
+  max-width: 100%;
   height: auto;
   display: block;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
+  object-fit: contain;
+  background: #0A0E17;
 }
 
 
@@ -1459,7 +1460,7 @@ img { max-width: 100%; display: block; }
 }
 
 .shot-media { aspect-ratio: 16 / 9; background: #0b1120; overflow: hidden; }
-.shot-media img { width: 100%; height: 100%; object-fit: cover; }
+.shot-media img { width: 100%; height: 100%; object-fit: contain; background: #0b1120; }
 
 .shot-graphic {
   aspect-ratio: 16 / 9;
@@ -1582,6 +1583,7 @@ img { max-width: 100%; display: block; }
 .floating-cta.visible { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 .floating-cta-brand { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; font-weight: 700; white-space: nowrap; }
 .floating-cta-brand img { width: 24px; height: 24px; border-radius: 50%; }
+.floating-cta .btn { white-space: nowrap; flex-shrink: 0; }
 
 /* ── Footer ── */
 .footer { border-top: 1px solid var(--hairline); padding: 44px 0 88px; background: var(--bg-soft); }

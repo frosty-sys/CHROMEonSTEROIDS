@@ -10,7 +10,13 @@ on:
       - ".github/scripts/generate_update_feed.py"
       - ".github/workflows/deploy-website.yml"
   release:
-    types: [published]
+    types: [published, edited, released]
+  workflow_run:
+    workflows:
+      - "Create and build signed apks and code V3"
+      - "Create and build signed apks and code OG"
+      - "Create and build signed apks and code V4 No Shrinking"
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +30,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
