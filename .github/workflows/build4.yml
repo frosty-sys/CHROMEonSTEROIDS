@@ -10,9 +10,9 @@ on:
 
 env:
   # Toggle automatic workflow runs on/off (set to true or false)
-  AUTO_RUN_ON_COMMIT: true
-  AUTO_RUN_ON_TAG: true
-  AUTO_RUN_ON_RELEASE: true
+  AUTO_RUN_ON_COMMIT: false
+  AUTO_RUN_ON_TAG: false
+  AUTO_RUN_ON_RELEASE: false
 
 permissions:
   contents: write
