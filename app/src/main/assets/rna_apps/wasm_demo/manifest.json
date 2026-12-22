@@ -1,0 +1,11 @@
+{
+  "id": "rna_wasm_demo",
+  "name": "Wasm Sandbox Demo",
+  "version": "1.0.0",
+  "type": "wasm_bundle",
+  "entry": "https://appassets.rnatv.local/assets/rna_apps/wasm_demo/index.html",
+  "userAgentMode": "tv",
+  "defaultNavMode": "dpad",
+  "permissions": ["storage", "toast", "nav", "exit"],
+  "enableAdBlock": false
+}

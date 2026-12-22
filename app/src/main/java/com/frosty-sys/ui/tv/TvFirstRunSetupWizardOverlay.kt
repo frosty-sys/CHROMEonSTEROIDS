@@ -804,11 +804,16 @@ internal fun TvFirstRunSetupWizardOverlay(
                                                 actionLabel = if (isAccessibilityReady) "Settings" else "Grant",
                                                 actionHighlighted = !isAccessibilityReady,
                                                 onAction = {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Go to Device Preferences → Accessibility and enable RNA. TV",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
                                                     openTvPermissionIntent(
                                                         context,
                                                         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
                                                         Intent(Settings.ACTION_SETTINGS),
-                                                        fallbackToast = "Open Android Settings > Accessibility > RNA. TV"
+                                                        fallbackToast = "Go to Device Preferences → Accessibility and enable RNA. TV"
                                                     )
                                                 },
                                                 actionModifier = Modifier.focusRequester(step3Focus),

@@ -448,9 +448,10 @@ fun RnaWebInputOverlay(
                 }
             } else {
                 when (inputMode) {
-                    WebContainerActivity.MODE_DPAD -> "D-Pad Controls (Default) • Hold OK for Mouse Cursor"
-                    WebContainerActivity.MODE_MOUSE -> "Mouse Cursor Active (${String.format("%.1f", mouseSpeed)}x) • Hold OK for Scroll Wheel • Back for D-Pad"
-                    else -> "Scroll Wheel Active • Press Back for Mouse • Back twice for D-Pad"
+                    WebContainerActivity.MODE_DPAD -> "D-Pad • Hold OK for Cursor"
+                    WebContainerActivity.MODE_MOUSE -> "Cursor (${String.format("%.1f", mouseSpeed)}x) • Hold OK for Scroll"
+                    WebContainerActivity.MODE_PASSTHROUGH -> "Passthrough • Press Menu for Options"
+                    else -> "Scroll • Back for Cursor"
                 }
             }
 
@@ -469,6 +470,7 @@ fun RnaWebInputOverlay(
                         imageVector = when (inputMode) {
                             WebContainerActivity.MODE_MOUSE -> Icons.Default.Mouse
                             WebContainerActivity.MODE_SCROLL -> Icons.Default.SwapVert
+                            WebContainerActivity.MODE_PASSTHROUGH -> Icons.Default.Tv
                             else -> Icons.Default.Tv
                         },
                         contentDescription = null,

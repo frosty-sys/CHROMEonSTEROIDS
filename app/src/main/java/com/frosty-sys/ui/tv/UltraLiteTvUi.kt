@@ -2686,6 +2686,22 @@ internal fun UltraLiteControlPanelDialog(
                                 }
                             }
                             item {
+                                var disableBrowserMemLimits by remember {
+                                    mutableStateOf(TvBrowserTabsManager.isSafeRamAutoKillDisabled(context))
+                                }
+                                LiteToggleTile(
+                                    title = "Disable Browser Memory Limits",
+                                    icon = Icons.Default.FlashOn,
+                                    checked = disableBrowserMemLimits,
+                                    accent = AmberAccent,
+                                    onToggle = { next ->
+                                        disableBrowserMemLimits = next
+                                        TvBrowserTabsManager.setSafeRamAutoKillDisabled(context, next)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("toggle_disable_browser_memory_limits")
+                                )
+                            }
+                            item {
                                 var isCleaningRam by remember { mutableStateOf(false) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     LiteToggleTile(

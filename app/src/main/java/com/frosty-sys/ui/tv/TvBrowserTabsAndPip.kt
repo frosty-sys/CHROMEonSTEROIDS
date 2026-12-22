@@ -139,6 +139,9 @@ object TvBrowserTabsManager {
             .edit().putBoolean(KEY_DISABLE_SAFE_RAM_KILL, disabled).apply()
     }
 
+    fun effectiveMaxTabs(context: Context): Int =
+        if (isSafeRamAutoKillDisabled(context)) 99 else MAX_TABS
+
     fun loadInitialTabs(
         context: Context,
         namespace: String,
@@ -196,7 +199,8 @@ object TvBrowserTabsManager {
                 .apply()
             return
         }
-        val nonPrivate = tabs.filterNot { it.isPrivate }.take(MAX_TABS)
+        val maxTabs = effectiveMaxTabs(context)
+        val nonPrivate = tabs.filterNot { it.isPrivate }.take(maxTabs)
         val arr = JSONArray()
         nonPrivate.forEach { tab ->
             arr.put(
@@ -268,8 +272,10 @@ fun TvBrowserTabsSwitcherDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(Icons.Default.Tab, null, tint = CyanPrimary, modifier = Modifier.size(24.dp))
+                            val maxTabsAllowed = TvBrowserTabsManager.effectiveMaxTabs(androidx.compose.ui.platform.LocalContext.current)
+                            val capLabel = if (maxTabsAllowed > TvBrowserTabsManager.MAX_TABS) "∞" else "$maxTabsAllowed"
                             Text(
-                                text = "Tabs (${tabs.size}/${TvBrowserTabsManager.MAX_TABS})",
+                                text = "Tabs (${tabs.size}/$capLabel)",
                                 color = Color.White,
                                 fontSize = 21.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -304,7 +310,8 @@ fun TvBrowserTabsSwitcherDialog(
                                 }
                             }
 
-                            if (tabs.size < TvBrowserTabsManager.MAX_TABS) {
+                            val canAddMoreTabs = tabs.size < TvBrowserTabsManager.effectiveMaxTabs(androidx.compose.ui.platform.LocalContext.current)
+                            if (canAddMoreTabs) {
                                 TvDpadDialogButton(
                                     text = "New Tab",
                                     icon = Icons.Default.Add,
@@ -322,7 +329,7 @@ fun TvBrowserTabsSwitcherDialog(
                                 containerColor = Color(0xFF252D46),
                                 contentColor = Color.White,
                                 onClick = onDismiss,
-                                modifier = if (tabs.size >= TvBrowserTabsManager.MAX_TABS) Modifier.focusRequester(newTabFocus) else Modifier,
+                                modifier = if (!canAddMoreTabs) Modifier.focusRequester(newTabFocus) else Modifier,
                                 testTag = "browser_tabs_done_btn"
                             )
                         }

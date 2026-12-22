@@ -106,6 +106,13 @@ import com.frostysys.ui.tv.stepBackInputModeOnBack
 import com.frostysys.ui.wizard.buildFaviconUrlForWebsite
 import com.frostysys.ui.wizard.resolveWebsiteLogoToPersistentDataUri
 import com.frostysys.util.configureAppCheck
+import com.frostysys.runtime.RnaAppManifest
+import com.frostysys.runtime.RnaAssetServer
+import com.frostysys.runtime.RnaCapabilityBridge
+import com.frostysys.runtime.RnaRuntimeInputController
+import com.frostysys.runtime.RnaRuntimeModeHudPill
+import com.frostysys.runtime.RnaRuntimeQuickMenuOverlay
+import com.frostysys.runtime.RnaSpatialNavScript
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -120,10 +127,15 @@ class WebContainerActivity : ComponentActivity() {
         const val EXTRA_DIRECT_URL = "extra_direct_url"
         const val EXTRA_DIRECT_TITLE = "extra_direct_title"
         const val EXTRA_BROWSER_MODE = "extra_browser_mode"
+        const val EXTRA_USER_AGENT_MODE = "extra_user_agent_mode"
+        const val EXTRA_DEFAULT_NAV_MODE = "extra_default_nav_mode"
+        const val EXTRA_ENABLE_ADBLOCK = "extra_enable_adblock"
+        const val EXTRA_MANIFEST_JSON = "extra_manifest_json"
 
         const val MODE_DPAD = 0
         const val MODE_MOUSE = 1
         const val MODE_SCROLL = 2
+        const val MODE_PASSTHROUGH = 3
 
         const val PREFS_WEB_CONTROLS = "rna_web_controls_prefs"
         const val KEY_CURSOR_DESIGN = "cursor_design"
@@ -202,119 +214,8 @@ class WebContainerActivity : ComponentActivity() {
             })()
         """
 
-        // Injected Spatial D-Pad Navigation & Focus Highlighter for real websites
-        const val JS_INIT_SPATIAL_NAV = """
-            javascript:(function() {
-                if (window.__rnaSpatialInitialized) return;
-                window.__rnaSpatialInitialized = true;
-                var style = document.createElement('style');
-                style.id = '__rna_spatial_style__';
-                style.innerHTML = '.__rna_dpad_focus__ { outline: 3px solid #BAC3FF !important; outline-offset: 3px !important; box-shadow: 0 0 18px rgba(186,195,255,0.75) !important; border-radius: 4px !important; transition: outline 0.12s ease !important; }';
-                document.head.appendChild(style);
-
-                window.__rnaFocusedEl = null;
-
-                window.__rnaGetFocusable = function() {
-                    var selector = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"]), [onclick]';
-                    var nodes = Array.prototype.slice.call(document.querySelectorAll(selector));
-                    return nodes.filter(function(el) {
-                        var rect = el.getBoundingClientRect();
-                        var st = window.getComputedStyle(el);
-                        return rect.width > 8 && rect.height > 8 && st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0';
-                    });
-                };
-
-                window.__rnaClearFocus = function() {
-                    if (window.__rnaFocusedEl) {
-                        window.__rnaFocusedEl.classList.remove('__rna_dpad_focus__');
-                    }
-                };
-
-                window.__rnaMoveDpad = function(dir) {
-                    var keyMap = { 'UP': 'ArrowUp', 'DOWN': 'ArrowDown', 'LEFT': 'ArrowLeft', 'RIGHT': 'ArrowRight' };
-                    var codeMap = { 'UP': 38, 'DOWN': 40, 'LEFT': 37, 'RIGHT': 39 };
-                    window.dispatchEvent(new KeyboardEvent('keydown', { key: keyMap[dir], code: keyMap[dir], keyCode: codeMap[dir], bubbles: true }));
-
-                    var items = window.__rnaGetFocusable();
-                    if (!items.length) {
-                        if (dir === 'DOWN') window.scrollBy({top: 160, behavior: 'smooth'});
-                        if (dir === 'UP') window.scrollBy({top: -160, behavior: 'smooth'});
-                        if (dir === 'RIGHT') window.scrollBy({left: 160, behavior: 'smooth'});
-                        if (dir === 'LEFT') window.scrollBy({left: -160, behavior: 'smooth'});
-                        return;
-                    }
-
-                    if (!window.__rnaFocusedEl || !document.body.contains(window.__rnaFocusedEl)) {
-                        var visibleFirst = items.find(function(el) {
-                            var r = el.getBoundingClientRect();
-                            return r.top >= 0 && r.bottom <= window.innerHeight;
-                        }) || items[0];
-                        window.__rnaFocusedEl = visibleFirst;
-                        window.__rnaFocusedEl.classList.add('__rna_dpad_focus__');
-                        window.__rnaFocusedEl.focus({preventScroll: true});
-                        window.__rnaFocusedEl.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
-                        return;
-                    }
-
-                    var curRect = window.__rnaFocusedEl.getBoundingClientRect();
-                    var cx = curRect.left + curRect.width / 2;
-                    var cy = curRect.top + curRect.height / 2;
-
-                    var best = null;
-                    var bestScore = Infinity;
-
-                    items.forEach(function(el) {
-                        if (el === window.__rnaFocusedEl) return;
-                        var r = el.getBoundingClientRect();
-                        var ex = r.left + r.width / 2;
-                        var ey = r.top + r.height / 2;
-                        var dx = ex - cx;
-                        var dy = ey - cy;
-
-                        var valid = false;
-                        var primary = 0;
-                        var secondary = 0;
-                        if (dir === 'RIGHT' && dx > 6) { valid = true; primary = dx; secondary = Math.abs(dy); }
-                        else if (dir === 'LEFT' && dx < -6) { valid = true; primary = -dx; secondary = Math.abs(dy); }
-                        else if (dir === 'DOWN' && dy > 6) { valid = true; primary = dy; secondary = Math.abs(dx); }
-                        else if (dir === 'UP' && dy < -6) { valid = true; primary = -dy; secondary = Math.abs(dx); }
-
-                        if (valid) {
-                            var score = primary + secondary * 2.2;
-                            if (score < bestScore) {
-                                bestScore = score;
-                                best = el;
-                            }
-                        }
-                    });
-
-                    if (best) {
-                        window.__rnaFocusedEl.classList.remove('__rna_dpad_focus__');
-                        window.__rnaFocusedEl = best;
-                        best.classList.add('__rna_dpad_focus__');
-                        best.focus({preventScroll: true});
-                        best.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
-                    } else {
-                        if (dir === 'DOWN') window.scrollBy({top: 200, behavior: 'smooth'});
-                        if (dir === 'UP') window.scrollBy({top: -200, behavior: 'smooth'});
-                        if (dir === 'RIGHT') window.scrollBy({left: 160, behavior: 'smooth'});
-                        if (dir === 'LEFT') window.scrollBy({left: -160, behavior: 'smooth'});
-                    }
-                };
-
-                window.__rnaActivateFocused = function() {
-                    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
-                    var el = window.__rnaFocusedEl || document.activeElement;
-                    if (el) {
-                        el.focus();
-                        el.click();
-                        var tag = (el.tagName || '').toUpperCase();
-                        return (tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable) ? 'INPUT' : 'CLICKED';
-                    }
-                    return 'NONE';
-                };
-            })();
-        """
+        // Injected Spatial D-Pad Navigation & Focus Highlighter (delegates to RnaSpatialNavScript)
+        const val JS_INIT_SPATIAL_NAV = "javascript:${RnaSpatialNavScript.INJECT_SPATIAL_NAV_JS}"
     }
 
     private var webView: WebView? = null
@@ -352,6 +253,34 @@ class WebContainerActivity : ComponentActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var capturedSiteFavicon: Bitmap? = null
     private var isConvertingDirectSite by mutableStateOf(false)
+    private var activeManifest by mutableStateOf<RnaAppManifest?>(null)
+    private var activeUserAgentMode by mutableStateOf(RnaAppManifest.UA_TV)
+    private var showRuntimeQuickMenu by mutableStateOf(false)
+    private val assetLoader by lazy { RnaAssetServer.createAssetLoader(applicationContext) }
+    private val runtimeInputController by lazy {
+        RnaRuntimeInputController(
+            context = this,
+            scope = lifecycleScope,
+            webViewProvider = { webView },
+            topBarHeightProvider = { topBarHeightPx },
+            isBrowserModeProvider = { isBrowserMode },
+            mouseSpeedProvider = { runtimeMouseSpeed },
+            screenSizeProvider = {
+                resources.displayMetrics.widthPixels.toFloat() to resources.displayMetrics.heightPixels.toFloat()
+            },
+            getInputMode = { inputMode },
+            setInputMode = { inputMode = it },
+            getCursorPos = { cursorX to cursorY },
+            setCursorPos = { x, y -> cursorX = x; cursorY = y },
+            setCursorPressed = { isCursorPressed = it },
+            setActiveDirection = { activeDirectionKey = it },
+            getActiveDirection = { activeDirectionKey },
+            onModeBannerRequested = { triggerModeToast() },
+            onToggleQuickMenu = { showRuntimeQuickMenu = !showRuntimeQuickMenu },
+            onExitRequested = { finish() },
+            decorViewDispatch = { ev -> window.decorView.dispatchTouchEvent(ev) }
+        )
+    }
 
     private fun killWebContainerForLowMemory(reason: String) {
         if (com.frostysys.ui.tv.TvBrowserTabsManager.isSafeRamAutoKillDisabled(this)) return
@@ -429,8 +358,17 @@ class WebContainerActivity : ComponentActivity() {
         val directUrl = targetIntent.getStringExtra(EXTRA_DIRECT_URL)
         val directTitle = targetIntent.getStringExtra(EXTRA_DIRECT_TITLE) ?: "RNA. TV Browser"
         val browserModeExtra = targetIntent.getBooleanExtra(EXTRA_BROWSER_MODE, directUrl != null)
+        val manifestJsonExtra = targetIntent.getStringExtra(EXTRA_MANIFEST_JSON)
+        val uaModeExtra = targetIntent.getStringExtra(EXTRA_USER_AGENT_MODE)
+        val navModeExtra = targetIntent.getStringExtra(EXTRA_DEFAULT_NAV_MODE)
+        val adBlockExtra = if (targetIntent.hasExtra(EXTRA_ENABLE_ADBLOCK)) {
+            targetIntent.getBooleanExtra(EXTRA_ENABLE_ADBLOCK, true)
+        } else {
+            null
+        }
         isBrowserMode = browserModeExtra
         appLoadError = null
+        showRuntimeQuickMenu = false
 
         val appIdExtra = targetIntent.getStringExtra(EXTRA_APP_ID)
         val componentName = targetIntent.component?.className ?: ""
@@ -444,20 +382,51 @@ class WebContainerActivity : ComponentActivity() {
 
         val repo = (application as RnaApplication).repository
         lifecycleScope.launch {
+            val parsedExtraManifest = manifestJsonExtra?.let { RnaAppManifest.parseJson(it) }
             val app = when {
-                directUrl != null -> {
+                parsedExtraManifest != null -> {
+                    val safeEntry = if (parsedExtraManifest.isWasmBundle) {
+                        RnaAssetServer.toVirtualBundleUrlIfLocal(this@WebContainerActivity, parsedExtraManifest.entry)
+                            ?: parsedExtraManifest.entry
+                    } else {
+                        parsedExtraManifest.entry
+                    }
                     RnaApp(
-                        id = "direct_search",
-                        packageName = "com.rna.browser",
-                        title = directTitle,
-                        sourceType = "URL",
-                        sourceUriOrContent = directUrl,
+                        id = parsedExtraManifest.id,
+                        packageName = "com.rna.sandbox.${parsedExtraManifest.id}",
+                        title = parsedExtraManifest.name,
+                        version = parsedExtraManifest.version,
+                        sourceType = if (parsedExtraManifest.isWasmBundle) "BUNDLE" else "URL",
+                        sourceUriOrContent = safeEntry,
                         isTvEnabled = true,
-                        defaultInputMode = savedBrowserDefault,
+                        defaultInputMode = parsedExtraManifest.defaultNavMode.uppercase(),
                         mouseSpeed = controlPrefs.getFloat(KEY_BROWSER_MOUSE_SPEED, 1.2f),
                         forceDarkMode = false,
                         showLoadingBar = true,
-                        loadingBarColor = "#BAC3FF"
+                        loadingBarColor = "#38BDF8",
+                        permissions = parsedExtraManifest.permissions.toList()
+                    )
+                }
+                directUrl != null -> {
+                    RnaApp(
+                        id = "direct_${RnaAppManifest.sanitizeId(directTitle)}",
+                        packageName = "com.rna.browser",
+                        title = directTitle,
+                        sourceType = if (RnaAssetServer.isVirtualOriginUrl(directUrl)) "BUNDLE" else "URL",
+                        sourceUriOrContent = directUrl,
+                        isTvEnabled = true,
+                        defaultInputMode = navModeExtra?.uppercase() ?: savedBrowserDefault,
+                        mouseSpeed = controlPrefs.getFloat(KEY_BROWSER_MOUSE_SPEED, 1.2f),
+                        forceDarkMode = false,
+                        showLoadingBar = true,
+                        loadingBarColor = "#38BDF8",
+                        permissions = listOf(
+                            RnaAppManifest.PERM_STORAGE,
+                            RnaAppManifest.PERM_TOAST,
+                            RnaAppManifest.PERM_NAV,
+                            RnaAppManifest.PERM_EXIT,
+                            RnaAppManifest.PERM_INTERNET
+                        )
                     )
                 }
                 appIdExtra != null -> repo.getAppById(appIdExtra)
@@ -466,20 +435,36 @@ class WebContainerActivity : ComponentActivity() {
             }
 
             if (app != null) {
+                val baseManifest = parsedExtraManifest ?: RnaAppManifest.fromRnaApp(app)
+                val resolvedEntry = if (baseManifest.isWasmBundle) {
+                    RnaAssetServer.toVirtualBundleUrlIfLocal(this@WebContainerActivity, baseManifest.entry)
+                        ?: baseManifest.entry
+                } else {
+                    baseManifest.entry
+                }
+                val finalManifest = baseManifest.copy(
+                    entry = resolvedEntry,
+                    userAgentMode = RnaAppManifest.normalizeUserAgentMode(uaModeExtra ?: baseManifest.userAgentMode),
+                    defaultNavMode = RnaAppManifest.normalizeNavMode(navModeExtra ?: baseManifest.defaultNavMode),
+                    enableAdBlock = adBlockExtra ?: baseManifest.enableAdBlock
+                )
+                activeManifest = finalManifest
+                activeUserAgentMode = finalManifest.userAgentMode
+
                 val previousId = currentApp?.id
-                currentApp = app
-                currentUrlState = app.sourceUriOrContent
+                currentApp = app.copy(sourceUriOrContent = resolvedEntry)
+                currentUrlState = resolvedEntry
                 currentTitleState = app.title
                 isForcedDark = app.forceDarkMode
                 runtimeMouseSpeed = app.mouseSpeed.coerceIn(0.5f, 3.0f)
-                val base = if (app.defaultInputMode == "MOUSE") MODE_MOUSE else MODE_DPAD
-                defaultBaseMode = base
+                val base = finalManifest.toInputModeInt()
+                defaultBaseMode = if (base == MODE_PASSTHROUGH) MODE_DPAD else base
                 inputMode = base
-                if (app.id != "direct_search") {
+                if (parsedExtraManifest == null && !app.id.startsWith("direct_")) {
                     repo.markAppLaunched(app.id)
                 }
                 if (previousId != null && previousId != app.id) {
-                    webView?.let { loadAppContent(it, app) }
+                    webView?.let { loadAppContent(it, app.copy(sourceUriOrContent = resolvedEntry)) }
                 }
                 triggerModeToast()
             } else {
@@ -542,18 +527,22 @@ class WebContainerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runtimeInputController.cancelAllJobs()
         movementJob?.cancel()
+        holdOkJob?.cancel()
         bannerAutoHideJob?.cancel()
-        // Strictly destroy WebView and release all DOM/JS memory when container closes
+        com.frostysys.ui.tv.RnaControllerNetworkBridge.activeWebViewRef = null
+        // Strictly destroy WebView and release all DOM/JS/Wasm memory when container closes
         webView?.let { wv ->
-            try {
+            runCatching {
+                wv.evaluateJavascript(RnaSpatialNavScript.DESTROY_JS, null)
+                wv.removeJavascriptInterface(RnaCapabilityBridge.JS_OBJECT_NAME)
                 wv.stopLoading()
                 wv.loadUrl("about:blank")
                 wv.clearHistory()
                 (wv.parent as? ViewGroup)?.removeView(wv)
                 wv.removeAllViews()
                 wv.destroy()
-            } catch (_: Exception) {
             }
         }
         webView = null
@@ -564,7 +553,7 @@ class WebContainerActivity : ComponentActivity() {
         modeBannerVisible = true
         bannerAutoHideJob?.cancel()
         bannerAutoHideJob = lifecycleScope.launch {
-            delay(3000)
+            delay(2500L)
             modeBannerVisible = false
         }
     }
@@ -763,16 +752,55 @@ class WebContainerActivity : ComponentActivity() {
                                                 databaseEnabled = true
                                                 loadWithOverviewMode = true
                                                 useWideViewPort = true
-                                                allowFileAccess = true
-                                                allowContentAccess = true
-                                                mediaPlaybackRequiresUserGesture = fastBrowserOn
+                                                allowFileAccess = false
+                                                allowContentAccess = false
+                                                @Suppress("DEPRECATION")
+                                                allowFileAccessFromFileURLs = false
+                                                @Suppress("DEPRECATION")
+                                                allowUniversalAccessFromFileURLs = false
+                                                mediaPlaybackRequiresUserGesture = if (activeManifest?.isWasmBundle == true) false else fastBrowserOn
                                                 cacheMode = WebSettings.LOAD_DEFAULT
                                                 setSupportZoom(true)
                                                 builtInZoomControls = true
                                                 displayZoomControls = false
-                                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                                mixedContentMode = if (activeManifest?.isWasmBundle == true) {
+                                                    WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                                } else {
+                                                    WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                                }
                                                 setSupportMultipleWindows(false)
-                                                userAgentString = settings.userAgentString.replace("; wv", "")
+                                                userAgentString = RnaAppManifest.resolveUserAgent(
+                                                    activeUserAgentMode,
+                                                    settings.userAgentString
+                                                )
+                                            }
+
+                                            activeManifest?.let { manifest ->
+                                                addJavascriptInterface(
+                                                    RnaCapabilityBridge(
+                                                        context = ctx,
+                                                        manifest = manifest,
+                                                        currentOriginProvider = { currentUrlState },
+                                                        navModeProvider = {
+                                                            when (inputMode) {
+                                                                MODE_MOUSE -> RnaAppManifest.NAV_CURSOR
+                                                                MODE_PASSTHROUGH -> RnaAppManifest.NAV_PASSTHROUGH
+                                                                else -> RnaAppManifest.NAV_DPAD
+                                                            }
+                                                        },
+                                                        onRequestNavMode = { req ->
+                                                            val modeInt = when (req) {
+                                                                RnaAppManifest.NAV_CURSOR -> MODE_MOUSE
+                                                                RnaAppManifest.NAV_PASSTHROUGH -> MODE_PASSTHROUGH
+                                                                else -> MODE_DPAD
+                                                            }
+                                                            runtimeInputController.applyInputMode(modeInt)
+                                                            true
+                                                        },
+                                                        onExitRequested = { finish() }
+                                                    ),
+                                                    RnaCapabilityBridge.JS_OBJECT_NAME
+                                                )
                                             }
 
                                             webViewClient = object : WebViewClient() {
@@ -780,9 +808,15 @@ class WebContainerActivity : ComponentActivity() {
                                                     view: WebView?,
                                                     request: WebResourceRequest?
                                                 ): android.webkit.WebResourceResponse? {
-                                                    val reqUrl = request?.url?.toString()
+                                                    val reqUri = request?.url
                                                         ?: return super.shouldInterceptRequest(view, request)
-                                                    if (com.frostysys.ui.tv.TvBrowserAdBlocker.isActiveForSite(ctx, currentUrlState) &&
+                                                    val reqUrl = reqUri.toString()
+                                                    if (RnaAssetServer.isVirtualOriginUrl(reqUrl)) {
+                                                        return assetLoader.shouldInterceptRequest(reqUri)
+                                                    }
+                                                    val adBlockAllowed = activeManifest?.enableAdBlock ?: true
+                                                    if (adBlockAllowed &&
+                                                        com.frostysys.ui.tv.TvBrowserAdBlocker.isActiveForSite(ctx, currentUrlState) &&
                                                         com.frostysys.ui.tv.TvBrowserAdBlocker.isAdOrTrackerUrl(reqUrl)
                                                     ) {
                                                         return com.frostysys.ui.tv.TvBrowserAdBlocker.emptyBlockedResponse()
@@ -808,12 +842,14 @@ class WebContainerActivity : ComponentActivity() {
                                                     if (!view?.title.isNullOrBlank()) {
                                                         currentTitleState = view?.title ?: currentTitleState
                                                     }
-                                                    view?.loadUrl(JS_INIT_SPATIAL_NAV)
-                                                    if (fastBrowserOn) {
+                                                    view?.evaluateJavascript(RnaSpatialNavScript.INJECT_SPATIAL_NAV_JS, null)
+                                                    if (fastBrowserOn && activeManifest?.isWasmBundle != true) {
                                                         view?.loadUrl(JS_FAST_BROWSER_OPTIMIZER)
                                                     }
                                                     view?.evaluateJavascript(com.frostysys.ui.tv.RnaControllerNetworkBridge.buildXboxGamepadSpoofJs(), null)
-                                                    com.frostysys.ui.tv.TvBrowserAdBlocker.injectCookieAndNagAutoDismissIfEnabled(ctx, view, url ?: currentUrlState)
+                                                    if (activeManifest?.isWasmBundle != true) {
+                                                        com.frostysys.ui.tv.TvBrowserAdBlocker.injectCookieAndNagAutoDismissIfEnabled(ctx, view, url ?: currentUrlState)
+                                                    }
                                                     if (isForcedDark) {
                                                         view?.loadUrl(CSS_FORCE_DARK)
                                                     }
@@ -825,9 +861,15 @@ class WebContainerActivity : ComponentActivity() {
                                                 ): Boolean {
                                                     val target = request?.url?.toString() ?: return false
                                                     val lower = target.lowercase()
-                                                    if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file://")) {
+                                                    if (RnaAssetServer.isVirtualOriginUrl(target) ||
+                                                        lower.startsWith("http://") ||
+                                                        lower.startsWith("https://")
+                                                    ) {
                                                         currentUrlState = target
                                                         return false
+                                                    }
+                                                    if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("file:")) {
+                                                        return true
                                                     }
                                                     // Handle intent:// fallback URLs cleanly instead of showing ERR_UNKNOWN_URL_SCHEME
                                                     if (lower.startsWith("intent://")) {
@@ -945,7 +987,7 @@ class WebContainerActivity : ComponentActivity() {
                     }
                 }
 
-                // 3. Unified 3-Stage Overlay: Virtual Mouse Cursor (in MODE_MOUSE) & Scroll Wheel HUD (in MODE_SCROLL)
+                // 3. Unified Cursor / Scroll Overlay + Minimal Auto-Hiding Runtime Mode HUD Pill
                 RnaWebInputOverlay(
                     inputMode = inputMode,
                     defaultBaseMode = defaultBaseMode,
@@ -955,13 +997,47 @@ class WebContainerActivity : ComponentActivity() {
                     cursorDesign = cursorDesign,
                     scrollWheelDesign = scrollWheelDesign,
                     mouseSpeed = runtimeMouseSpeed,
-                    modeBannerVisible = modeBannerVisible,
+                    modeBannerVisible = false,
                     activeScrollDirection = activeDirectionKey,
                     onScrollStepClick = { dx, dy ->
                         webView?.scrollBy(dx, dy)
-                        webView?.evaluateJavascript("window.scrollBy({left: $dx, top: $dy, behavior: 'smooth'});", null)
+                        webView?.evaluateJavascript("window.scrollBy({left: $dx, top: $dy, behavior: 'auto'});", null)
                     }
                 )
+
+                RnaRuntimeModeHudPill(
+                    inputMode = inputMode,
+                    visible = modeBannerVisible && !showRuntimeQuickMenu,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (isBrowserMode) 64.dp else 20.dp)
+                )
+
+                if (showRuntimeQuickMenu) {
+                    RnaRuntimeQuickMenuOverlay(
+                        appName = currentTitleState.ifBlank { app.title },
+                        inputMode = inputMode,
+                        userAgentMode = activeUserAgentMode,
+                        onSelectInputMode = { nextMode ->
+                            runtimeInputController.applyInputMode(nextMode)
+                        },
+                        onToggleUserAgent = {
+                            val nextUa = if (activeUserAgentMode == RnaAppManifest.UA_DESKTOP) {
+                                RnaAppManifest.UA_TV
+                            } else {
+                                RnaAppManifest.UA_DESKTOP
+                            }
+                            activeUserAgentMode = nextUa
+                            webView?.let { wv ->
+                                wv.settings.userAgentString = RnaAppManifest.resolveUserAgent(nextUa, WebSettings.getDefaultUserAgent(this@WebContainerActivity))
+                                wv.reload()
+                            }
+                        },
+                        onReload = { webView?.reload() },
+                        onExitApp = { finish() },
+                        onDismiss = { showRuntimeQuickMenu = false }
+                    )
+                }
 
                 // 4. Compact Bottom-Right Controls & Dark Mode Floating Pills (when not in Browser Mode)
                 if (!isBrowserMode) {
@@ -1470,10 +1546,12 @@ class WebContainerActivity : ComponentActivity() {
         when (app.sourceType.uppercase()) {
             "URL" -> {
                 val trimmed = app.sourceUriOrContent.trim()
-                val url = if (trimmed.startsWith("http://", ignoreCase = true) ||
-                    trimmed.startsWith("https://", ignoreCase = true) ||
-                    trimmed.startsWith("file://", ignoreCase = true)
-                ) {
+                val lower = trimmed.lowercase()
+                if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("file:")) {
+                    appLoadError = "Blocked unsafe app URL scheme."
+                    return
+                }
+                val url = if (lower.startsWith("http://") || lower.startsWith("https://")) {
                     trimmed
                 } else {
                     "https://$trimmed"
@@ -1481,243 +1559,40 @@ class WebContainerActivity : ComponentActivity() {
                 wv.loadUrl(url)
             }
             "CODE", "HTML" -> {
-                wv.loadDataWithBaseURL("https://rna.local/", app.sourceUriOrContent, "text/html", "UTF-8", null)
+                wv.loadDataWithBaseURL(RnaAssetServer.VIRTUAL_ORIGIN + "/", app.sourceUriOrContent, "text/html", "UTF-8", null)
             }
             "BUNDLE" -> {
-                wv.loadUrl(app.sourceUriOrContent)
+                val safeUrl = RnaAssetServer.toVirtualBundleUrlIfLocal(this, app.sourceUriOrContent)
+                    ?: app.sourceUriOrContent
+                if (RnaAssetServer.isVirtualOriginUrl(safeUrl) || safeUrl.startsWith("https://", ignoreCase = true)) {
+                    wv.loadUrl(safeUrl)
+                } else {
+                    appLoadError = "Invalid bundle entry URL."
+                }
             }
         }
     }
 
-    // ── Smooth 60fps 3-Stage Input Engine: D-Pad -> Hold OK for Mouse -> Hold OK for Scroll -> Back Steps Down ─────
+    // ── Native D-Pad / Virtual Cursor / Scroll / Passthrough Input Router ─────
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // Let Compose handle D-Pad navigation when showing OOM or error UI instead of hijacking keys
         if (outOfMemoryMessage != null || appLoadError != null || currentApp == null) {
             return super.onKeyDown(keyCode, event)
         }
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (!isOkKeyDown) {
-                    isOkKeyDown = true
-                    okKeyDownTime = SystemClock.uptimeMillis()
-                    isLongPressTriggered = false
-                    holdOkJob?.cancel()
-                    holdOkJob = lifecycleScope.launch {
-                        delay(420L)
-                        if (isOkKeyDown && !isLongPressTriggered) {
-                            isLongPressTriggered = true
-                            val nextMode = advanceInputModeOnHoldOk(inputMode, defaultBaseMode)
-                            if (nextMode != MODE_DPAD) {
-                                webView?.evaluateJavascript("if(window.__rnaClearFocus) window.__rnaClearFocus();", null)
-                            }
-                            inputMode = nextMode
-                            triggerModeToast()
-                        }
-                    }
-                }
-                return true
-            }
-
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (inputMode == MODE_DPAD) {
-                    if (event?.repeatCount == 0 || (event?.repeatCount ?: 0) % 2 == 0) {
-                        val dir = when (keyCode) {
-                            KeyEvent.KEYCODE_DPAD_UP -> "UP"
-                            KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
-                            KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"
-                            else -> "RIGHT"
-                        }
-                        webView?.evaluateJavascript(
-                            "if(window.__rnaMoveDpad) window.__rnaMoveDpad('$dir');",
-                            null
-                        )
-                    }
-                    return true
-                } else {
-                    if (activeDirectionKey != keyCode) {
-                        activeDirectionKey = keyCode
-                        startContinuousMovement(keyCode)
-                    }
-                    return true
-                }
-            }
+        if (runtimeInputController.handleKeyDown(keyCode, event, showRuntimeQuickMenu)) {
+            return true
         }
         return super.onKeyDown(keyCode, event)
-    }
-
-    private fun startContinuousMovement(keyCode: Int) {
-        movementJob?.cancel()
-        movementJob = lifecycleScope.launch {
-            var ticks = 0
-            val speedMultiplier = runtimeMouseSpeed.coerceIn(0.5f, 3.0f)
-            val screenW = resources.displayMetrics.widthPixels.toFloat()
-            val screenH = resources.displayMetrics.heightPixels.toFloat()
-            val edgeMarginY = screenH * 0.12f
-            val edgeMarginX = screenW * 0.08f
-
-            while (isActive && activeDirectionKey == keyCode) {
-                ticks++
-                val accel = (0.85f + (ticks.coerceAtMost(22) * 0.08f)) * speedMultiplier
-
-                if (inputMode == MODE_MOUSE) {
-                    val delta = 8.5f * accel
-                    when (keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            cursorX = (cursorX - delta).coerceAtLeast(6f)
-                            if (cursorX < edgeMarginX) {
-                                webView?.scrollBy((-10 * speedMultiplier).toInt(), 0)
-                                webView?.evaluateJavascript("window.scrollBy(-12, 0);", null)
-                            }
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            cursorX = (cursorX + delta).coerceAtMost(screenW - 6f)
-                            if (cursorX > screenW - edgeMarginX) {
-                                webView?.scrollBy((10 * speedMultiplier).toInt(), 0)
-                                webView?.evaluateJavascript("window.scrollBy(12, 0);", null)
-                            }
-                        }
-                        KeyEvent.KEYCODE_DPAD_UP -> {
-                            cursorY = (cursorY - delta).coerceAtLeast(6f)
-                            if (cursorY < edgeMarginY + topBarHeightPx) {
-                                val scrollAmt = (-14 * accel).toInt()
-                                webView?.scrollBy(0, scrollAmt)
-                                webView?.evaluateJavascript("window.scrollBy(0, $scrollAmt);", null)
-                            }
-                        }
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            cursorY = (cursorY + delta).coerceAtMost(screenH - 6f)
-                            if (cursorY > screenH - edgeMarginY) {
-                                val scrollAmt = (14 * accel).toInt()
-                                webView?.scrollBy(0, scrollAmt)
-                                webView?.evaluateJavascript("window.scrollBy(0, $scrollAmt);", null)
-                            }
-                        }
-                    }
-                } else if (inputMode == MODE_SCROLL) {
-                    val scrollStep = (24f * accel).toInt()
-                    when (keyCode) {
-                        KeyEvent.KEYCODE_DPAD_UP -> {
-                            webView?.scrollBy(0, -scrollStep)
-                            webView?.evaluateJavascript("window.scrollBy(0, -$scrollStep);", null)
-                        }
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            webView?.scrollBy(0, scrollStep)
-                            webView?.evaluateJavascript("window.scrollBy(0, $scrollStep);", null)
-                        }
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            webView?.scrollBy(-scrollStep, 0)
-                            webView?.evaluateJavascript("window.scrollBy(-$scrollStep, 0);", null)
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            webView?.scrollBy(scrollStep, 0)
-                            webView?.evaluateJavascript("window.scrollBy($scrollStep, 0);", null)
-                        }
-                    }
-                }
-                delay(16L)
-            }
-        }
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (outOfMemoryMessage != null || appLoadError != null || currentApp == null) {
             return super.onKeyUp(keyCode, event)
         }
-        if (keyCode == activeDirectionKey) {
-            activeDirectionKey = 0
-            movementJob?.cancel()
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-            isOkKeyDown = false
-            holdOkJob?.cancel()
-            if (!isLongPressTriggered) {
-                when (inputMode) {
-                    MODE_DPAD -> {
-                        webView?.evaluateJavascript(
-                            "if(window.__rnaActivateFocused) window.__rnaActivateFocused(); else 'NONE';"
-                        ) { result ->
-                            if (result?.contains("INPUT") == true) {
-                                webView?.requestFocus()
-                                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                                webView?.let { imm?.showSoftInput(it, InputMethodManager.SHOW_IMPLICIT) }
-                            }
-                        }
-                    }
-                    MODE_MOUSE -> {
-                        simulateClick(cursorX, cursorY)
-                    }
-                    MODE_SCROLL -> {
-                        // Short tap in Scroll Mode steps back to Mouse Mode
-                        inputMode = MODE_MOUSE
-                        triggerModeToast()
-                    }
-                }
-            }
-            isLongPressTriggered = false
+        if (runtimeInputController.handleKeyUp(keyCode, showRuntimeQuickMenu)) {
             return true
         }
         return super.onKeyUp(keyCode, event)
-    }
-
-    private fun simulateClick(x: Float, y: Float) {
-        isCursorPressed = true
-        val downTime = SystemClock.uptimeMillis()
-        val eventTime = SystemClock.uptimeMillis()
-
-        if (isBrowserMode && y <= topBarHeightPx && topBarHeightPx > 0) {
-            val downEvent = MotionEvent.obtain(downTime, eventTime, MotionEvent.ACTION_DOWN, x, y, 0)
-            val upEvent = MotionEvent.obtain(downTime, eventTime + 45, MotionEvent.ACTION_UP, x, y, 0)
-            window.decorView.dispatchTouchEvent(downEvent)
-            window.decorView.postDelayed({
-                window.decorView.dispatchTouchEvent(upEvent)
-                downEvent.recycle()
-                upEvent.recycle()
-                isCursorPressed = false
-            }, 50)
-            return
-        }
-
-        val wv = webView ?: return
-        val webY = (y - (if (isBrowserMode) topBarHeightPx else 0)).coerceAtLeast(1f)
-        val downEvent = MotionEvent.obtain(downTime, eventTime, MotionEvent.ACTION_DOWN, x, webY, 0)
-        val upEvent = MotionEvent.obtain(downTime, eventTime + 45, MotionEvent.ACTION_UP, x, webY, 0)
-
-        wv.dispatchTouchEvent(downEvent)
-        wv.postDelayed({
-            wv.dispatchTouchEvent(upEvent)
-            downEvent.recycle()
-            upEvent.recycle()
-            isCursorPressed = false
-        }, 50)
-
-        val density = resources.displayMetrics.density
-        val cssX = (x / density).toInt()
-        val cssY = (webY / density).toInt()
-        wv.evaluateJavascript(
-            """
-            (function() {
-                var el = document.elementFromPoint($cssX, $cssY);
-                if (el) {
-                    el.focus();
-                    var tag = (el.tagName || '').toUpperCase();
-                    if (tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable) return 'INPUT';
-                }
-                return 'OK';
-            })();
-            """.trimIndent()
-        ) { res ->
-            if (res?.contains("INPUT") == true) {
-                wv.requestFocus()
-                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(wv, InputMethodManager.SHOW_IMPLICIT)
-            }
-        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1728,16 +1603,10 @@ class WebContainerActivity : ComponentActivity() {
             customViewCallback = null
             return
         }
-        val previousMode = stepBackInputModeOnBack(inputMode, defaultBaseMode)
-        if (previousMode != null) {
-            inputMode = previousMode
-            triggerModeToast()
+        if (showRuntimeQuickMenu) {
+            showRuntimeQuickMenu = false
             return
         }
-        if (webView?.canGoBack() == true) {
-            webView?.goBack()
-        } else {
-            super.onBackPressed()
-        }
+        runtimeInputController.handleShortBack()
     }
 }

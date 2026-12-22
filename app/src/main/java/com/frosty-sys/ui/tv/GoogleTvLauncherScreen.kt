@@ -696,12 +696,8 @@ fun GoogleTvLauncherScreen(
     val homeFirstItemFocusRequester = remember { FocusRequester() }
     val appsFirstItemFocusRequester = remember { FocusRequester() }
     val browserFirstToolbarFocusRequester = remember { FocusRequester() }
-
-    val activeDownFocusRequester = when (tvTab) {
-        0 -> homeFirstItemFocusRequester
-        1 -> appsFirstItemFocusRequester
-        else -> browserFirstToolbarFocusRequester
-    }
+    val accessibilityBannerEnableFocusRequester = remember { FocusRequester() }
+    val accessibilityBannerDismissFocusRequester = remember { FocusRequester() }
 
     var currentTime by remember {
         mutableStateOf(SimpleDateFormat("h:mm", Locale.getDefault()).format(Date()))
@@ -747,6 +743,17 @@ fun GoogleTvLauncherScreen(
         mutableStateOf(RnaHomeInterceptorService.isAccessibilityServiceEnabled(context))
     }
     var showAccessibilityBanner by remember { mutableStateOf(!isAccessibilityEnabled) }
+    val isAccessibilityBannerVisibleNow = showAccessibilityBanner && !isAccessibilityEnabled && !(tvTab == 2 && isBrowserFullScreen)
+    val tabBodyFirstFocusRequester = when (tvTab) {
+        0 -> homeFirstItemFocusRequester
+        1 -> appsFirstItemFocusRequester
+        else -> browserFirstToolbarFocusRequester
+    }
+    val activeDownFocusRequester = if (isAccessibilityBannerVisibleNow) {
+        accessibilityBannerEnableFocusRequester
+    } else {
+        tabBodyFirstFocusRequester
+    }
 
     // Dialog, Context Menu, Move Mode & Custom Input Selector States
     var showSearchUtilityDialog by remember { mutableStateOf(false) }
@@ -2483,42 +2490,18 @@ fun GoogleTvLauncherScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (dismissBtnFocused) Color.White else Color(0xFF20273D),
-                                border = BorderStroke(
-                                    width = if (dismissBtnFocused) 2.dp else 1.dp,
-                                    color = if (dismissBtnFocused) CyanPrimary else Color(0x44FFFFFF)
-                                ),
-                                modifier = Modifier
-                                    .onFocusChanged { dismissBtnFocused = it.isFocused }
-                                    .focusable()
-                                    .onKeyEvent { ev ->
-                                        if (ev.type == KeyEventType.KeyDown &&
-                                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
-                                        ) {
-                                            showAccessibilityBanner = false
-                                            true
-                                        } else false
-                                    }
-                                    .clickable { showAccessibilityBanner = false }
-                                    .testTag("tv_accessibility_banner_dismiss_btn")
-                            ) {
-                                Text(
-                                    text = "Dismiss",
-                                    color = if (dismissBtnFocused) Color(0xFF0A0E17) else Color(0xFFD6DEFF),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
                                 color = if (enableBtnFocused) Color.White else CyanPrimary,
                                 border = BorderStroke(
                                     width = if (enableBtnFocused) 2.5.dp else 1.dp,
                                     color = if (enableBtnFocused) EmeraldSuccess else CyanPrimary
                                 ),
                                 modifier = Modifier
+                                    .focusRequester(accessibilityBannerEnableFocusRequester)
+                                    .focusProperties {
+                                        up = homeTabFocusRequester
+                                        down = tabBodyFirstFocusRequester
+                                        right = accessibilityBannerDismissFocusRequester
+                                    }
                                     .onFocusChanged { enableBtnFocused = it.isFocused }
                                     .focusable()
                                     .onKeyEvent { ev ->
@@ -2550,6 +2533,42 @@ fun GoogleTvLauncherScreen(
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (dismissBtnFocused) Color.White else Color(0xFF20273D),
+                                border = BorderStroke(
+                                    width = if (dismissBtnFocused) 2.dp else 1.dp,
+                                    color = if (dismissBtnFocused) CyanPrimary else Color(0x44FFFFFF)
+                                ),
+                                modifier = Modifier
+                                    .focusRequester(accessibilityBannerDismissFocusRequester)
+                                    .focusProperties {
+                                        up = homeTabFocusRequester
+                                        down = tabBodyFirstFocusRequester
+                                        left = accessibilityBannerEnableFocusRequester
+                                    }
+                                    .onFocusChanged { dismissBtnFocused = it.isFocused }
+                                    .focusable()
+                                    .onKeyEvent { ev ->
+                                        if (ev.type == KeyEventType.KeyDown &&
+                                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
+                                        ) {
+                                            showAccessibilityBanner = false
+                                            true
+                                        } else false
+                                    }
+                                    .clickable { showAccessibilityBanner = false }
+                                    .testTag("tv_accessibility_banner_dismiss_btn")
+                            ) {
+                                Text(
+                                    text = "Dismiss",
+                                    color = if (dismissBtnFocused) Color(0xFF0A0E17) else Color(0xFFD6DEFF),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
                             }
                         }
                     }
@@ -9837,6 +9856,26 @@ private fun TvPowerHubDialog(
                                         }
 
                                         item {
+                                            var disableBrowserMemLimits by remember {
+                                                mutableStateOf(TvBrowserTabsManager.isSafeRamAutoKillDisabled(context))
+                                            }
+                                            ExpressiveToggleTile(
+                                                title = "Disable Browser Memory Limits",
+                                                badge = "",
+                                                icon = Icons.Default.Memory,
+                                                checked = disableBrowserMemLimits,
+                                                accentColor = AmberAccent,
+                                                onCheckedChange = { next ->
+                                                    disableBrowserMemLimits = next
+                                                    TvBrowserTabsManager.setSafeRamAutoKillDisabled(context, next)
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("toggle_disable_browser_memory_limits")
+                                            )
+                                        }
+
+                                        item {
                                             val adbConnState by RnaAdbEngine.connectionState.collectAsState()
                                             val adbReady = adbConnState.status == AdbConnectionStatus.CONNECTED
                                             var isFreeingRam by remember { mutableStateOf(false) }
@@ -10274,6 +10313,28 @@ private fun TvPowerHubDialog(
                                                 },
                                                 modifier = Modifier.testTag("btn_select_rna_ime")
                                             )
+                                        }
+                                        item {
+                                            var showSandboxHubDialog by remember { mutableStateOf(false) }
+                                            ExpressiveFunctionCard(
+                                                title = "Web & Wasm Hub",
+                                                badge = "SANDBOX",
+                                                icon = Icons.Default.Language,
+                                                accentColor = CyanPrimary,
+                                                onClick = { showSandboxHubDialog = true },
+                                                modifier = Modifier.testTag("btn_open_sandbox_hub_from_hub")
+                                            )
+                                            if (showSandboxHubDialog) {
+                                                Dialog(
+                                                    onDismissRequest = { showSandboxHubDialog = false },
+                                                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                                                ) {
+                                                    RnaSandboxHubOverlay(
+                                                        context = context,
+                                                        onDismiss = { showSandboxHubDialog = false }
+                                                    )
+                                                }
+                                            }
                                         }
                                         item {
                                             ExpressiveFunctionCard(

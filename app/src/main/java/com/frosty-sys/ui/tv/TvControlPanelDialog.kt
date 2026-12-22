@@ -246,6 +246,19 @@ internal fun TvControlPanelDialogContent(
         )
     }
 
+    var showSandboxHubDialog by remember { mutableStateOf(false) }
+    if (showSandboxHubDialog) {
+        Dialog(
+            onDismissRequest = { showSandboxHubDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            RnaSandboxHubOverlay(
+                context = context,
+                onDismiss = { showSandboxHubDialog = false }
+            )
+        }
+    }
+
     val sidebarTabs = remember {
         listOf(
             ControlPanelSidebarTab(0, "Home & Layout", Icons.Default.ViewAgenda, ControlCyan),
@@ -1055,6 +1068,24 @@ internal fun TvControlPanelDialogContent(
                                     )
                                 }
                                 item {
+                                    var disableBrowserMemLimits by remember {
+                                        mutableStateOf(TvBrowserTabsManager.isSafeRamAutoKillDisabled(context))
+                                    }
+                                    ControlToggleRow(
+                                        title = "Disable Browser Memory Limits",
+                                        icon = Icons.Default.Speed,
+                                        iconTint = if (disableBrowserMemLimits) ControlAmber else Color(0xFF9E9FAF),
+                                        checked = disableBrowserMemLimits,
+                                        onToggle = {
+                                            val next = !disableBrowserMemLimits
+                                            disableBrowserMemLimits = next
+                                            TvBrowserTabsManager.setSafeRamAutoKillDisabled(context, next)
+                                        },
+                                        rowTestTag = "tv_settings_disable_browser_memory_limits_row",
+                                        switchTestTag = "tv_settings_disable_browser_memory_limits_switch"
+                                    )
+                                }
+                                item {
                                     var adbAutoKill by remember { mutableStateOf(TvResourceOptimizer.isAutoKillBackgroundEnabled(context)) }
                                     ControlToggleRow(
                                         title = "Auto-Kill Closed Apps (ADB)",
@@ -1206,6 +1237,18 @@ internal fun TvControlPanelDialogContent(
                                             accentColor = Color(0xFF60A5FA),
                                             testTag = "tv_open_rna_keyboard_ime_settings_btn",
                                             onClick = { com.frostysys.RnaTvKeyboardBridge.openStandaloneSettings(context) }
+                                        )
+                                    )
+                                    add(
+                                        ExpressiveFunctionSpec(
+                                            title = "Web & Wasm Hub",
+                                            badge = "SANDBOX",
+                                            icon = Icons.Default.Devices,
+                                            containerColor = Color(0xFF122638),
+                                            iconContainerColor = Color(0xFF0284C7),
+                                            accentColor = ControlCyan,
+                                            testTag = "tv_open_sandbox_hub_btn",
+                                            onClick = { showSandboxHubDialog = true }
                                         )
                                     )
                                     add(

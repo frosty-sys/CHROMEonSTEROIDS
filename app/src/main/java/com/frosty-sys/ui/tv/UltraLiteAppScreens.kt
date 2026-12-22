@@ -1488,7 +1488,7 @@ internal fun UltraLiteBrowserTab(
                 showTabsDialog = false
             },
             onNewTab = {
-                if (browserTabs.size < TvBrowserTabsManager.MAX_TABS) {
+                if (browserTabs.size < TvBrowserTabsManager.effectiveMaxTabs(context)) {
                     val created = TvBrowserTabState(
                         url = "https://www.google.com",
                         title = "New Tab",

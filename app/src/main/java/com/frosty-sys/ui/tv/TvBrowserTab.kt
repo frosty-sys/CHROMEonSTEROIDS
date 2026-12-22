@@ -592,7 +592,7 @@ fun TvBrowserTab(
     }
 
     fun killWebpageToProtectApp(reason: String) {
-        if (disableSafeRamKill) return
+        if (disableSafeRamKill || TvBrowserTabsManager.isSafeRamAutoKillDisabled(context)) return
         if (outOfMemoryKilledUrl != null) return
         val failedUrl = currentUrl
         val wv = webViewRef
@@ -644,8 +644,9 @@ fun TvBrowserTab(
         if (!isWebViewMounted || outOfMemoryKilledUrl != null || disableSafeRamKill) return@LaunchedEffect
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@LaunchedEffect
         val memInfo = ActivityManager.MemoryInfo()
-        while (isWebViewMounted && outOfMemoryKilledUrl == null && !disableSafeRamKill) {
+        while (isWebViewMounted && outOfMemoryKilledUrl == null && !disableSafeRamKill && !TvBrowserTabsManager.isSafeRamAutoKillDisabled(context)) {
             delay(5000L)
+            if (TvBrowserTabsManager.isSafeRamAutoKillDisabled(context)) break
             am.getMemoryInfo(memInfo)
             val availMb = memInfo.availMem / (1024L * 1024L)
             if (memInfo.lowMemory || (memInfo.totalMem > 0L && availMb < 75L)) {
@@ -3476,7 +3477,7 @@ fun TvBrowserTab(
                 focusWebCanvasSafely()
             },
             onNewTab = {
-                if (browserTabs.size < TvBrowserTabsManager.MAX_TABS) {
+                if (browserTabs.size < TvBrowserTabsManager.effectiveMaxTabs(context)) {
                     val created = TvBrowserTabState(
                         url = "https://www.google.com",
                         title = "New Tab",

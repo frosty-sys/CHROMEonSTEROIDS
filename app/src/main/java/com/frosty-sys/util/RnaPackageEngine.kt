@@ -184,24 +184,55 @@ object RnaPackageEngine {
             val targetDir = File(context.filesDir, "imported_${System.currentTimeMillis()}")
             targetDir.mkdirs()
 
-            while (entry != null) {
-                if (entry.name == "manifest.json") {
-                    manifestContent = zis.bufferedReader(Charsets.UTF_8).readText()
-                } else if (entry.name.startsWith("web/") || entry.name.endsWith(".html") || entry.name.endsWith(".js") || entry.name.endsWith(".css") || entry.name.endsWith(".ts")) {
-                    hasWebFiles = true
-                    val relPath = entry.name.removePrefix("web/")
-                    val destFile = File(targetDir, relPath)
-                    destFile.parentFile?.mkdirs()
-                    if (!entry.isDirectory) {
-                        FileOutputStream(destFile).use { out ->
-                            zis.copyTo(out)
+            val allowedExts = setOf("html", "htm", "js", "mjs", "css", "ts", "wasm", "json", "svg", "png", "jpg", "jpeg", "webp", "gif", "woff", "woff2", "ttf", "mp3", "ogg", "wav")
+            var totalBytes = 0L
+            val maxTotalBytes = 60L * 1024L * 1024L
+            val buffer = ByteArray(8192)
+
+            try {
+                while (entry != null) {
+                    val entryName = entry.name
+                    val ext = entryName.substringAfterLast('.', "").lowercase()
+                    if (entryName == "manifest.json") {
+                        val baos = java.io.ByteArrayOutputStream()
+                        var read = zis.read(buffer)
+                        var manifestLen = 0
+                        while (read != -1) {
+                            manifestLen += read
+                            if (manifestLen > 256 * 1024) {
+                                throw SecurityException("Manifest exceeds maximum allowed size")
+                            }
+                            baos.write(buffer, 0, read)
+                            read = zis.read(buffer)
+                        }
+                        manifestContent = String(baos.toByteArray(), Charsets.UTF_8)
+                    } else if (!entry.isDirectory && (entryName.startsWith("web/") || ext in allowedExts)) {
+                        val relPath = entryName.removePrefix("web/").removePrefix("./")
+                        val destFile = com.frostysys.runtime.RnaAssetServer.safeResolveZipTarget(targetDir, relPath)
+                            ?: throw SecurityException("Blocked unsafe path in archive: $entryName")
+                        val destExt = destFile.name.substringAfterLast('.', "").lowercase()
+                        if (destExt in allowedExts) {
+                            hasWebFiles = true
+                            destFile.parentFile?.mkdirs()
+                            FileOutputStream(destFile).use { out ->
+                                var read = zis.read(buffer)
+                                while (read != -1) {
+                                    totalBytes += read
+                                    if (totalBytes > maxTotalBytes) {
+                                        throw SecurityException("Bundle exceeds maximum allowed size")
+                                    }
+                                    out.write(buffer, 0, read)
+                                    read = zis.read(buffer)
+                                }
+                            }
                         }
                     }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
                 }
-                zis.closeEntry()
-                entry = zis.nextEntry
+            } finally {
+                runCatching { zis.close() }
             }
-            zis.close()
 
             if (manifestContent != null) {
                 val json = JSONObject(manifestContent)
@@ -211,55 +242,72 @@ object RnaPackageEngine {
                     perms.add(permsArray.getString(i))
                 }
 
-                val sourceType = json.optString("sourceType", "URL")
+                val rawType = json.optString("type", "").trim().lowercase()
+                val sourceType = when {
+                    rawType == "wasm_bundle" || rawType == "bundle" -> "BUNDLE"
+                    else -> json.optString("sourceType", "URL")
+                }
                 var sourceContent = json.optString("sourceUriOrContent", "")
-                if (sourceType == "BUNDLE") {
-                    val indexFile = File(targetDir, "index.html")
-                    sourceContent = "file://${indexFile.absolutePath}"
+                    .ifBlank { json.optString("entry", "") }
+                if (sourceType.equals("BUNDLE", ignoreCase = true)) {
+                    val indexFile = targetDir.walkTopDown().maxDepth(3)
+                        .firstOrNull { it.isFile && it.name.equals("index.html", ignoreCase = true) }
+                        ?: File(targetDir, "index.html")
+                    val rawFileUrl = "file://${indexFile.absolutePath}"
+                    sourceContent = com.frostysys.runtime.RnaAssetServer.toVirtualBundleUrlIfLocal(context, rawFileUrl) ?: rawFileUrl
                 }
 
                 val assignedSlot = json.optInt("assignedSlot", -1).let { if (it > 0) it else null }
+                val navMode = json.optString("defaultInputMode", "")
+                    .ifBlank { json.optString("defaultNavMode", "DPAD") }
+                    .uppercase()
 
                 RnaApp(
                     id = UUID.randomUUID().toString(),
                     packageName = json.optString("packageName", "com.rna.custom"),
-                    title = json.optString("title", "Imported Web App"),
+                    title = json.optString("title", "").ifBlank { json.optString("name", "Imported Web App") },
                     version = json.optString("version", "1.0.0"),
                     sourceType = sourceType,
                     sourceUriOrContent = sourceContent,
                     iconBase64 = json.optString("iconBase64", "").ifBlank { null },
                     bannerBase64 = json.optString("bannerBase64", "").ifBlank { null },
                     isTvEnabled = json.optBoolean("isTvEnabled", true),
-                    defaultInputMode = json.optString("defaultInputMode", "DPAD"),
+                    defaultInputMode = if (navMode == "CURSOR") "MOUSE" else navMode,
                     mouseSpeed = json.optDouble("mouseSpeed", 1.5).toFloat(),
                     forceDarkMode = json.optBoolean("forceDarkMode", false),
                     showLoadingBar = json.optBoolean("showLoadingBar", true),
                     loadingBarColor = json.optString("loadingBarColor", "#00E5FF"),
                     isInstalled = true,
-                    permissions = if (perms.isEmpty()) listOf("INTERNET") else perms,
+                    permissions = if (perms.isEmpty()) listOf("INTERNET", "storage", "toast", "nav", "exit") else perms,
                     assignedSlot = assignedSlot,
                     isPinnedShortcut = json.optBoolean("isPinnedShortcut", false)
                 )
             } else if (hasWebFiles) {
-                // Imported a raw ZIP bundle of HTML/TS/Vite files
-                val indexHtml = targetDir.walkTopDown().firstOrNull { it.name.equals("index.html", ignoreCase = true) }
-                    ?: targetDir.walkTopDown().firstOrNull { it.name.endsWith(".html", ignoreCase = true) }
+                val indexHtml = targetDir.walkTopDown().maxDepth(3).firstOrNull { it.isFile && it.name.equals("index.html", ignoreCase = true) }
+                    ?: targetDir.walkTopDown().maxDepth(3).firstOrNull { it.isFile && it.name.endsWith(".html", ignoreCase = true) }
                 if (indexHtml != null) {
+                    val rawFileUrl = "file://${indexHtml.absolutePath}"
+                    val safeEntry = com.frostysys.runtime.RnaAssetServer.toVirtualBundleUrlIfLocal(context, rawFileUrl) ?: rawFileUrl
                     RnaApp(
                         id = UUID.randomUUID().toString(),
                         packageName = "com.rna.bundle.${System.currentTimeMillis() % 10000}",
                         title = "Web Bundle App",
                         version = "1.0.0",
                         sourceType = "BUNDLE",
-                        sourceUriOrContent = "file://${indexHtml.absolutePath}",
+                        sourceUriOrContent = safeEntry,
                         isTvEnabled = true,
                         defaultInputMode = "DPAD",
                         mouseSpeed = 1.5f,
                         showLoadingBar = true,
-                        loadingBarColor = "#00E5FF"
+                        loadingBarColor = "#00E5FF",
+                        permissions = listOf("storage", "toast", "nav", "exit")
                     )
-                } else null
+                } else {
+                    targetDir.deleteRecursively()
+                    null
+                }
             } else {
+                targetDir.deleteRecursively()
                 null
             }
         } catch (e: Exception) {

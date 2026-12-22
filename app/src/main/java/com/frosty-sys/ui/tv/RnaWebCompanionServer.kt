@@ -51,9 +51,9 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.6 "Multi-Provider AI, Manage AI & Continue Watching Fixes" Release
+# 🚀✨ RNA. TV — v4.0.7 "Sandboxed Web/Wasm Runtime & Native D-Pad Engine" Release
 
-> **Bring your own AI with one unified Add AI API flow across TV, mobile, and web — featuring Google, SandBase (Recommended), and Custom OpenAI Endpoints with dynamic model fetching, live Manage AI controls, single-model override, improved Continue Watching placement, and rock-solid WebDAV stability! ✨**
+> **Introducing RNA. TV's first-class sandboxed Web & WebAssembly app runtime! Load offline `.rna`/`.wasm` mini-apps over a secure virtual HTTPS origin with built-in Spatial D-Pad Navigation, smooth Virtual Cursor, Passthrough gaming mode, curated cloud presets, smarter Accessibility guidance, and unrestricted browser memory controls. ✨**
 
 ---
 
@@ -61,8 +61,8 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.0.6-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.6/RNA-v4.0.6-github.apk) | Supports in-app auto updates |
-| 📂 **Source Code Archive** | [`RNA-v4.0.6.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.6/RNA-v4.0.6.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.0.7-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.7/RNA-v4.0.7-github.apk) | Supports in-app auto updates |
+| 📂 **Source Code Archive** | [`RNA-v4.0.7.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.7/RNA-v4.0.7.source-code.zip) | Full repository snapshot |
 
 ---
 
@@ -70,54 +70,45 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🤖 **Add AI API** | Unified setup for **Google**, **SandBase** (`Recommended`), and **Custom OpenAI Endpoint** | Standard / Ultra / Mobile / Web |
-| 🔄 **Dynamic Model Fetching** | Auto-fetches available models from Google, SandBase, and Custom OpenAI (+ manual entry) | TV / Mobile / Web |
-| 🎛️ **Live Manage AI** | Expandable provider rows with chevron-before-switch controls and instant live TV sync | TV / Mobile / Web |
-| 🔒 **Single-Model Override** | **Disable fallback chain and use only** button locks requests to one chosen model | TV / Mobile / Web |
-| 📺 **Continue Watching Shelf** | Moved above the YouTube search bar for natural D-Pad navigation when enabled | Standard / Ultra |
-| 🌐 **WebDAV & Server Stability** | Connection pooling, explicit timeouts, and error guards prevent TV lag and crashes | TV |
+| 🧩 **Sandboxed `.rna` / Wasm Runtime** | Serves local `.rna` and `.wasm` bundles on `https://appassets.rnatv.local/` with `application/wasm` MIME type and Zip Slip protection | TV |
+| 🧭 **Spatial D-Pad & Cursor Engine** | Built-in `D-Pad`, smooth `Cursor`, `Scroll`, and raw `Passthrough` modes with auto-hiding HUD & Quick-Menu | TV |
+| 🌐 **Web & Wasm Hub** | Curated presets (**Wasm Demo**, **Xbox Cloud Gaming**, **Discord**, **PairDrop**, **Home Assistant**) + 1-click Web App / `.rna` import | TV |
+| 🔐 **Capability Bridge (`window.rna`)** | Origin-checked, permission-gated `storage`, `toast`, `nav`, and `exitApp` APIs isolated per app ID | TV |
+| ♿ **Accessibility Focus & Wizard Toast** | Setup Wizard guides to `Device Preferences → Accessibility → RNA. TV`; Home banner focuses **How to Enable** first | Standard / Ultra |
+| 🧠 **Disable Browser Memory Limits** | Control Panel toggle bypasses low-memory auto-kill watchdogs and removes the 6-tab browser cap | Standard / Ultra |
 
 ---
 
-## 🎉 What's New in v4.0.6
+## 🎉 What's New in v4.0.7
 
-### 🤖✨ Unified "Add AI API" Flow Across TV, Mobile & Web
-- **SandBase (`Recommended` green badge)**: *"Free $1 credit that goes a long way."* Includes setup steps linking to `https://sandbase.ai`, connects to `https://api.sandbase.ai/v1`, auto-fetches models via `GET /models`, and enables only `alibaba/qwen3.7-flash` (`Qwen3.7 Flash`) by default.
-- **Google**: *"Google's frontier models, highly limited by rate limits on free plans."* Walks through creating a project and API key in Google AI Studio (`https://aistudio.google.com/app/apikey`) and dynamically fetching available models.
-- **Custom OpenAI Endpoint**: Zero-subtext setup for any HTTP/HTTPS OpenAI-compatible URL + optional API key, with auto-fetch checkboxes and manual model ID entry.
+### 🧩 Sandboxed Web & WebAssembly Runtime
+- **Unified `RnaAppManifest`**: Strict JSON parsing and validation for web apps and offline `.wasm` bundles with safe scheme checks.
+- **Virtual HTTPS Asset Origin (`RnaAssetServer`)**: `WebViewAssetLoader` serving `application/wasm` with canonical path checks and Zip Slip-safe extraction on `Dispatchers.IO`.
+- **Capability-Gated `window.rna` Bridge**: Per-app namespaced `storage`, `toast`, `nav`, and `exitApp` gated by origin and manifest permissions.
 
-### 🔄 Dynamic Model Fetching & SandBase Rate-Limit Guard
-- **Automatic Discovery**: Queries Google, SandBase, and Custom OpenAI endpoints directly (proxied via `POST /api/ai-fetch-models` for the Web Companion).
-- **Safe SandBase Default & Notice**: Only `alibaba/qwen3.7-flash` starts enabled; enabling any other SandBase model prompts *"These models have higher rate limits. Are you sure you want to use them?"* on TV, mobile, and web.
+### 🧭 Built-In Spatial D-Pad, Virtual Cursor & Passthrough Input Engine
+- **4-Mode Native Key Router**: `D-Pad`, smooth `Cursor` (edge auto-scroll + synthetic hover/click), `Scroll`, and raw `Passthrough`.
+- **Spatial Navigation v2**: Modal-aware directional scoring, floating `pointer-events: none` focus ring, throttled `MutationObserver`, zero idle polling, and clean Back stack.
 
-### 🎛️ Live "Manage AI" & Single-Model Override
-- **Mobile & Web Tools**: Added **Manage AI** and **Add AI API** inside Tools with expandable provider chevrons (`>`) before each master toggle switch and instant live TV sync.
-- **Conditional BYO Visibility**: Added providers appear in the TV reliability bar only once configured.
-- **Single-Model Lock**: **"Disable fallback chain and use only"** bypasses fallback hedging and routes exclusively to one selected model until reset.
+### 🌐 Web & Wasm Hub & Offline Proof-of-Concept
+- **Curated Presets**: Offline **Wasm Demo** (`demo.wasm`), **Xbox Cloud Gaming**, **Discord**, **PairDrop**, and editable **Home Assistant**.
+- **1-Click Custom App & `.rna` Importer**: Add web apps or load local `.rna` bundles via Android's document picker.
 
 ---
 
 ## 🛠️ Fixes, Stability & Performance
 
-- **Continue Watching Shelf Placement**: Moved `TvContinueWatchingShelf` above `HomeYoutubeSearchBar` with updated D-Pad focus transitions.
-- **WebDAV & Network Share Hardening**: Added `ConnectionPool(16, 5, TimeUnit.MINUTES)`, explicit timeouts (`8s`/`15s`/`10s` HTTP, `12s`/`25s` socket), and `runCatching` guards to prevent TV lag and crashes.
-- **Security & Compatibility**: Validated HTTP/HTTPS endpoint URLs, avoided logging raw API keys, escaped dynamic HTML in `web_companion/app.js`, and kept `SUBMIT_GEMINI_API_KEY` backward-compatible.
-
----
-
-## 💡 Quick Start Tips
-
-1. **Add SandBase or Google**: Open **Tools → Add AI API**, select a provider, follow the steps, tap **Fetch Models**, and save/send to TV.
-2. **Manage Models Live**: Open **Tools → Manage AI**, tap the chevron (`>`) beside any provider, and toggle individual models with instant TV sync.
-3. **Lock to One Model**: Open **Control Panel → AI Router → Disable fallback chain and use only** on TV.
+- **WebView Security & Teardown Hardening**: Disabled file/content/universal file access and enforced strict teardown on exit.
+- **RnaPackageEngine Zip Slip Fix**: Added canonical path guards, extension allow-list, size caps, and virtual HTTPS bundle URLs.
+- **Setup Wizard & Home Banner Accessibility**: Added explicit TV Accessibility toast and routed Down from Home top bar to **How to Enable** first.
+- **Disable Browser Memory Limits Toggle**: Available across Standard, Ultra, and Control Panel dialogs to bypass auto-kill watchdogs and lift the 6-tab cap.
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
-- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. All saved chats, paired remotes, network shares, profiles, parental limits, triggers, bookmarks, fonts, and launcher layouts are preserved.
-- **📱 Version Info**: `v4.0.6` (`versionCode 406`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
-- **💬 Feedback & Issues**: Found a bug or have an idea? Open an issue on GitHub with your TV model, Android version, and active permissions so we can squash it fast!
+- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
+- **📱 Version Info**: `v4.0.7` (`versionCode 407`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
     """
 
     @Volatile
