@@ -50,7 +50,7 @@ import java.util.concurrent.Executors
 object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-    private const val BUNDLED_LATEST_RELEASE_NOTES = """
+    private val BUNDLED_LATEST_RELEASE_NOTES = """
 # 🚀✨ RNA. TV — v4.0.8 "AI Manager, Per-App Profiles & Companion Sync" Release
 
 > **A complete redesign of RNA. TV's AI control center plus smarter TV-grade runtime polish! Manage every provider, prompt, fallback rule, and live streaming flag from one clean sidebar dialog, while enjoying auto-extracted website logos, per-app remote key mappings, Back-button remapper safety, sleeping browser tabs with live free-RAM readouts, and one-tap `.data` backup/restore & link/`.rna` sync from your phone. ✨**
