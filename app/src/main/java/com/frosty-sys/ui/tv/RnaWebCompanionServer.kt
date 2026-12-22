@@ -51,27 +51,73 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.6 "Multi-Provider AI, Manage AI & Continue Watching Fixes"
+# 🚀✨ RNA. TV — v4.0.6 "Multi-Provider AI, Manage AI & Continue Watching Fixes" Release
 
-> **Add Google, SandBase (Recommended), or any Custom OpenAI Endpoint from TV, mobile, or web companion, manage individual providers and models live, disable the fallback chain to use a single model, and enjoy improved Continue Watching placement and WebDAV stability.**
-
----
-
-### 🤖✨ Add AI API & Live Manage AI
-- **Unified Add AI API Flow**: Replaced the Gemini-only key prompt across TV, mobile, and web companion with **Add AI API** supporting **Google**, **SandBase** (green **Recommended** badge), and **Custom OpenAI Endpoint**.
-- **Dynamic Model Fetching**: Auto-fetches available models from Google, SandBase, and Custom OpenAI endpoints (plus manual model entry for Custom OpenAI).
-- **SandBase Safe Default**: Only `alibaba/qwen3.7-flash` is enabled by default on SandBase; enabling other SandBase models shows a rate-limit confirmation notice.
-- **Single-Model Override & Conditional Providers**: Added **"Disable fallback chain and use only"** on TV, and BYO providers appear in the reliability bar only after being added.
-- **Mobile & Web Manage AI**: Added **Manage AI** and **Add AI API** inside Tools with expandable provider chevrons before each toggle switch and instant live TV sync.
-
-### 📺 Continue Watching & Server Stability
-- **Better Shelf Placement**: Continue Watching now sits above the YouTube search bar when enabled with smoother D-Pad navigation.
-- **Stable Network Shares**: Added connection pooling, timeouts, and error guards to WebDAV/network share operations to prevent TV lag and crashes.
+> **Bring your own AI with one unified Add AI API flow across TV, mobile, and web — featuring Google, SandBase (Recommended), and Custom OpenAI Endpoints with dynamic model fetching, live Manage AI controls, single-model override, improved Continue Watching placement, and rock-solid WebDAV stability! ✨**
 
 ---
 
-### 📋 Upgrade Notes
-- **Safe Direct Update**: Install directly over your existing RNA. TV app — all chats, remotes, shares, triggers, profiles, bookmarks, and layouts are preserved.
+## 📦 Downloads
+
+| Asset | File | Notes |
+| :--- | :--- | :--- |
+| 📱 **GitHub Release APK** | [`RNA-v4.0.6-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.6/RNA-v4.0.6-github.apk) | Supports in-app auto updates |
+| 📂 **Source Code Archive** | [`RNA-v4.0.6.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.6/RNA-v4.0.6.source-code.zip) | Full repository snapshot |
+
+---
+
+## 🌟 At a Glance
+
+| Area | Headline Feature | Modes |
+| :--- | :--- | :--- |
+| 🤖 **Add AI API** | Unified setup for **Google**, **SandBase** (`Recommended`), and **Custom OpenAI Endpoint** | Standard / Ultra / Mobile / Web |
+| 🔄 **Dynamic Model Fetching** | Auto-fetches available models from Google, SandBase, and Custom OpenAI (+ manual entry) | TV / Mobile / Web |
+| 🎛️ **Live Manage AI** | Expandable provider rows with chevron-before-switch controls and instant live TV sync | TV / Mobile / Web |
+| 🔒 **Single-Model Override** | **Disable fallback chain and use only** button locks requests to one chosen model | TV / Mobile / Web |
+| 📺 **Continue Watching Shelf** | Moved above the YouTube search bar for natural D-Pad navigation when enabled | Standard / Ultra |
+| 🌐 **WebDAV & Server Stability** | Connection pooling, explicit timeouts, and error guards prevent TV lag and crashes | TV |
+
+---
+
+## 🎉 What's New in v4.0.6
+
+### 🤖✨ Unified "Add AI API" Flow Across TV, Mobile & Web
+- **SandBase (`Recommended` green badge)**: *"Free $1 credit that goes a long way."* Includes setup steps linking to `https://sandbase.ai`, connects to `https://api.sandbase.ai/v1`, auto-fetches models via `GET /models`, and enables only `alibaba/qwen3.7-flash` (`Qwen3.7 Flash`) by default.
+- **Google**: *"Google's frontier models, highly limited by rate limits on free plans."* Walks through creating a project and API key in Google AI Studio (`https://aistudio.google.com/app/apikey`) and dynamically fetching available models.
+- **Custom OpenAI Endpoint**: Zero-subtext setup for any HTTP/HTTPS OpenAI-compatible URL + optional API key, with auto-fetch checkboxes and manual model ID entry.
+
+### 🔄 Dynamic Model Fetching & SandBase Rate-Limit Guard
+- **Automatic Discovery**: Queries Google, SandBase, and Custom OpenAI endpoints directly (proxied via `POST /api/ai-fetch-models` for the Web Companion).
+- **Safe SandBase Default & Notice**: Only `alibaba/qwen3.7-flash` starts enabled; enabling any other SandBase model prompts *"These models have higher rate limits. Are you sure you want to use them?"* on TV, mobile, and web.
+
+### 🎛️ Live "Manage AI" & Single-Model Override
+- **Mobile & Web Tools**: Added **Manage AI** and **Add AI API** inside Tools with expandable provider chevrons (`>`) before each master toggle switch and instant live TV sync.
+- **Conditional BYO Visibility**: Added providers appear in the TV reliability bar only once configured.
+- **Single-Model Lock**: **"Disable fallback chain and use only"** bypasses fallback hedging and routes exclusively to one selected model until reset.
+
+---
+
+## 🛠️ Fixes, Stability & Performance
+
+- **Continue Watching Shelf Placement**: Moved `TvContinueWatchingShelf` above `HomeYoutubeSearchBar` with updated D-Pad focus transitions.
+- **WebDAV & Network Share Hardening**: Added `ConnectionPool(16, 5, TimeUnit.MINUTES)`, explicit timeouts (`8s`/`15s`/`10s` HTTP, `12s`/`25s` socket), and `runCatching` guards to prevent TV lag and crashes.
+- **Security & Compatibility**: Validated HTTP/HTTPS endpoint URLs, avoided logging raw API keys, escaped dynamic HTML in `web_companion/app.js`, and kept `SUBMIT_GEMINI_API_KEY` backward-compatible.
+
+---
+
+## 💡 Quick Start Tips
+
+1. **Add SandBase or Google**: Open **Tools → Add AI API**, select a provider, follow the steps, tap **Fetch Models**, and save/send to TV.
+2. **Manage Models Live**: Open **Tools → Manage AI**, tap the chevron (`>`) beside any provider, and toggle individual models with instant TV sync.
+3. **Lock to One Model**: Open **Control Panel → AI Router → Disable fallback chain and use only** on TV.
+
+---
+
+## 📋 Upgrade & Compatibility Notes
+
+- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. All saved chats, paired remotes, network shares, profiles, parental limits, triggers, bookmarks, fonts, and launcher layouts are preserved.
+- **📱 Version Info**: `v4.0.6` (`versionCode 406`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **💬 Feedback & Issues**: Found a bug or have an idea? Open an issue on GitHub with your TV model, Android version, and active permissions so we can squash it fast!
     """
 
     @Volatile
