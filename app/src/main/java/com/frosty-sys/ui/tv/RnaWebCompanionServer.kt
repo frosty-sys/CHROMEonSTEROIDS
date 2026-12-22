@@ -51,9 +51,9 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private const val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.7 "Sandboxed Web/Wasm Runtime & Native D-Pad Engine" Release
+# 🚀✨ RNA. TV — v4.0.8 "AI Manager, Per-App Profiles & Companion Sync" Release
 
-> **Introducing RNA. TV's first-class sandboxed Web & WebAssembly app runtime! Load offline `.rna`/`.wasm` mini-apps over a secure virtual HTTPS origin with built-in Spatial D-Pad Navigation, smooth Virtual Cursor, Passthrough gaming mode, curated cloud presets, smarter Accessibility guidance, and unrestricted browser memory controls. ✨**
+> **A complete redesign of RNA. TV's AI control center plus smarter TV-grade runtime polish! Manage every provider, prompt, fallback rule, and live streaming flag from one clean sidebar dialog, while enjoying auto-extracted website logos, per-app remote key mappings, Back-button remapper safety, sleeping browser tabs with live free-RAM readouts, and one-tap `.data` backup/restore & link/`.rna` sync from your phone. ✨**
 
 ---
 
@@ -61,8 +61,8 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.0.7-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.7/RNA-v4.0.7-github.apk) | Supports in-app auto updates |
-| 📂 **Source Code Archive** | [`RNA-v4.0.7.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.7/RNA-v4.0.7.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.0.8-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.8/RNA-v4.0.8-github.apk) | Supports in-app auto updates |
+| 📂 **Source Code Archive** | [`RNA-v4.0.8.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.8/RNA-v4.0.8.source-code.zip) | Full repository snapshot |
 
 ---
 
@@ -70,45 +70,39 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🧩 **Sandboxed `.rna` / Wasm Runtime** | Serves local `.rna` and `.wasm` bundles on `https://appassets.rnatv.local/` with `application/wasm` MIME type and Zip Slip protection | TV |
-| 🧭 **Spatial D-Pad & Cursor Engine** | Built-in `D-Pad`, smooth `Cursor`, `Scroll`, and raw `Passthrough` modes with auto-hiding HUD & Quick-Menu | TV |
-| 🌐 **Web & Wasm Hub** | Curated presets (**Wasm Demo**, **Xbox Cloud Gaming**, **Discord**, **PairDrop**, **Home Assistant**) + 1-click Web App / `.rna` import | TV |
-| 🔐 **Capability Bridge (`window.rna`)** | Origin-checked, permission-gated `storage`, `toast`, `nav`, and `exitApp` APIs isolated per app ID | TV |
-| ♿ **Accessibility Focus & Wizard Toast** | Setup Wizard guides to `Device Preferences → Accessibility → RNA. TV`; Home banner focuses **How to Enable** first | Standard / Ultra |
-| 🧠 **Disable Browser Memory Limits** | Control Panel toggle bypasses low-memory auto-kill watchdogs and removes the 6-tab browser cap | Standard / Ultra |
+| 🤖 **Full-Screen AI Manager** | Replaces inline AI clutter with a 4-tab sidebar (**Home**, **Models & Keys**, **Prompts**, **Behavior**) | Standard / Ultra |
+| ⚡ **AI Actions, File Writes & Logos** | Webpage summaries, launcher mode switches, jailed `file.write`, and website logo auto-extraction | TV |
+| 🎛️ **Per-App Profiles & Remote Keys** | Saves nav mode, User-Agent, ad-block, zoom, and custom remote-to-key mappings per app or domain | TV |
+| 🛡️ **Back Button Remapper Safety** | Auto-lists Back button unassigned with a confirmation warning before overriding single press | TV |
+| 💤 **Sleeping Tabs & Free-RAM Meter** | Marks inactive browser tabs as sleeping and shows live free RAM under the Control Panel speed test | Standard / Ultra |
+| 📦 **`.data` Sync & One-Tap Push** | Export/import `.data` backups (Exclude API keys toggle) and push links/`.rna` bundles from phone & web | Mobile / Web / TV |
 
 ---
 
-## 🎉 What's New in v4.0.7
+## 🎉 What's New in v4.0.8
 
-### 🧩 Sandboxed Web & WebAssembly Runtime
-- **Unified `RnaAppManifest`**: Strict JSON parsing and validation for web apps and offline `.wasm` bundles with safe scheme checks.
-- **Virtual HTTPS Asset Origin (`RnaAssetServer`)**: `WebViewAssetLoader` serving `application/wasm` with canonical path checks and Zip Slip-safe extraction on `Dispatchers.IO`.
-- **Capability-Gated `window.rna` Bridge**: Per-app namespaced `storage`, `toast`, `nav`, and `exitApp` gated by origin and manifest permissions.
+### 🤖 Redesigned Full-Screen AI Manager
+- **4-Tab Sidebar**: Home, Models & Keys, Prompts (split editable parts with read-only auto-injected context), and Behavior (**Call all free models**, **Text streaming live**).
+- **Numbers-Only Fallback Chain**: Replaced visual metric bars with compact **Rel**, **Spd**, and **Int** numbers.
 
-### 🧭 Built-In Spatial D-Pad, Virtual Cursor & Passthrough Input Engine
-- **4-Mode Native Key Router**: `D-Pad`, smooth `Cursor` (edge auto-scroll + synthetic hover/click), `Scroll`, and raw `Passthrough`.
-- **Spatial Navigation v2**: Modal-aware directional scoring, floating `pointer-events: none` focus ring, throttled `MutationObserver`, zero idle polling, and clean Back stack.
+### ⚡ AI Page Actions, File Writes & Logos
+- **Commands & Jailed File Writes**: Active webpage summaries, `mode.ultralite`/`mode.standard`, and `${'$'}start file.write[path]{content} rna-tools;`.
+- **Auto Website Logos**: Extracts `apple-touch-icon`, `rel="icon"`, `og:image`, or `/favicon.ico` for AI-created URL apps.
 
-### 🌐 Web & Wasm Hub & Offline Proof-of-Concept
-- **Curated Presets**: Offline **Wasm Demo** (`demo.wasm`), **Xbox Cloud Gaming**, **Discord**, **PairDrop**, and editable **Home Assistant**.
-- **1-Click Custom App & `.rna` Importer**: Add web apps or load local `.rna` bundles via Android's document picker.
+### 🎛️ Per-App Profiles, Remote Keys & Remapper Safety
+- **Per-App Memory & Quick Menu Remote Keys**: Maps Red/Green/Yellow/Blue/Rewind/FF/Menu/Info to web shortcuts or nav modes.
+- **Back Button Safety**: Auto-listed unassigned with a single-press override warning.
 
----
-
-## 🛠️ Fixes, Stability & Performance
-
-- **WebView Security & Teardown Hardening**: Disabled file/content/universal file access and enforced strict teardown on exit.
-- **RnaPackageEngine Zip Slip Fix**: Added canonical path guards, extension allow-list, size caps, and virtual HTTPS bundle URLs.
-- **Setup Wizard & Home Banner Accessibility**: Added explicit TV Accessibility toast and routed Down from Home top bar to **How to Enable** first.
-- **Disable Browser Memory Limits Toggle**: Available across Standard, Ultra, and Control Panel dialogs to bypass auto-kill watchdogs and lift the 6-tab cap.
+### 💤 Sleeping Tabs, RAM Meter & Phone Sync
+- **Sleeping Browser Tabs & Live Free-RAM Meter**: Keeps low-RAM TV boxes responsive.
+- **`.data` Backup/Restore & Push Link/`.rna`**: Available in the Tools tab on both mobile app and web companion.
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `v4.0.7` (`versionCode 407`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **📱 Version Info**: `v4.0.8` (`versionCode 408`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
     """
 
     @Volatile
@@ -603,6 +597,104 @@ object RnaWebCompanionServer {
                         )
                     } else {
                         writeEmptyResponse(output, 404, "APK Not Accessible")
+                    }
+                }
+                req.method == "GET" && req.path == "/api/bridge/backup/export" -> {
+                    val excludeKeys = req.query["excludeKeys"] != "0"
+                    val res = runBlocking { TvBackupRestoreEngine.exportFullBackup(context, excludeApiKeys = excludeKeys) }
+                    val f = File(res.filePath)
+                    if (res.success && f.exists() && f.canRead()) {
+                        streamFileResponse(
+                            output = output,
+                            file = f,
+                            contentType = "application/octet-stream",
+                            downloadName = f.name
+                        )
+                    } else {
+                        writeJsonResponse(output, 500, JSONObject().put("status", "ERROR").put("error", res.message))
+                    }
+                }
+                req.method == "POST" && req.path == "/api/bridge/backup/import" -> {
+                    val maxBytes = 60 * 1024 * 1024
+                    if (req.contentLength <= 0 || req.contentLength > maxBytes) {
+                        writeJsonResponse(output, 400, JSONObject().put("status", "ERROR").put("error", "Invalid backup file size."))
+                    } else {
+                        val tmp = File(context.cacheDir, "import_${System.currentTimeMillis()}.data")
+                        runCatching {
+                            tmp.outputStream().use { fos ->
+                                val buf = ByteArray(8192)
+                                    var remaining = req.contentLength
+                                    while (remaining > 0L) {
+                                        val r = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                                        if (r <= 0) break
+                                        fos.write(buf, 0, r)
+                                        remaining -= r.toLong()
+                                    }
+                            }
+                            val res = runBlocking { TvBackupRestoreEngine.restoreFullBackup(context, tmp) }
+                            writeJsonResponse(output, 200, JSONObject().put("status", if (res.success) "OK" else "ERROR").put("message", res.message))
+                        }.onFailure { err ->
+                            writeJsonResponse(output, 500, JSONObject().put("status", "ERROR").put("error", err.message ?: "Import failed"))
+                        }
+                        runCatching { tmp.delete() }
+                    }
+                }
+                req.method == "POST" && req.path == "/api/bridge/push-bookmark" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    val url = body.optString("url").trim()
+                    val title = body.optString("title").trim().ifBlank { url }
+                    if (url.isBlank() || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) {
+                        writeJsonResponse(output, 400, JSONObject().put("status", "ERROR").put("error", "Enter a valid http(s) URL."))
+                    } else {
+                        mainHandler.post {
+                            val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+                            val key = "phone_pushed_bookmarks_v1"
+                            val arr = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
+                            arr.put(JSONObject().put("title", title).put("url", url).put("ts", System.currentTimeMillis()))
+                            prefs.edit().putString(key, arr.toString()).apply()
+                            runCatching {
+                                val intent = Intent(context, com.frostysys.WebContainerActivity::class.java).apply {
+                                    putExtra(com.frostysys.WebContainerActivity.EXTRA_DIRECT_URL, url)
+                                    putExtra(com.frostysys.WebContainerActivity.EXTRA_DIRECT_TITLE, title)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        }
+                        writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("message", "Sent to TV"))
+                    }
+                }
+                req.method == "POST" && req.path == "/api/bridge/push-rna-bundle" -> {
+                    val maxBytes = 60 * 1024 * 1024
+                    if (req.contentLength <= 0 || req.contentLength > maxBytes) {
+                        writeJsonResponse(output, 400, JSONObject().put("status", "ERROR").put("error", "Invalid .rna bundle size."))
+                    } else {
+                        val tmp = File(context.cacheDir, "pushed_${System.currentTimeMillis()}.rna")
+                        runCatching {
+                            tmp.outputStream().use { fos ->
+                                val buf = ByteArray(8192)
+                                    var remaining = req.contentLength
+                                    while (remaining > 0L) {
+                                        val r = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                                        if (r <= 0) break
+                                        fos.write(buf, 0, r)
+                                        remaining -= r.toLong()
+                                    }
+                            }
+                            val parsedApp = com.frostysys.util.RnaPackageEngine.parseRnaPackage(context, android.net.Uri.fromFile(tmp))
+                            if (parsedApp != null) {
+                                runBlocking {
+                                    com.frostysys.data.RnaDatabase.getDatabase(context).rnaAppDao()
+                                        .insertOrUpdateApp(com.frostysys.data.RnaAppEntity.fromDomain(parsedApp))
+                                }
+                                writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("appName", parsedApp.title))
+                            } else {
+                                writeJsonResponse(output, 400, JSONObject().put("status", "ERROR").put("error", "Invalid .rna package"))
+                            }
+                        }.onFailure { err ->
+                            writeJsonResponse(output, 500, JSONObject().put("status", "ERROR").put("error", err.message ?: "Install failed"))
+                        }
+                        runCatching { tmp.delete() }
                     }
                 }
                 else -> writeEmptyResponse(output, 404, "Not Found")

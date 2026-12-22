@@ -586,7 +586,19 @@ fun TvKeyRemapperScreen(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var bindings by remember { mutableStateOf(loadRemappedKeyBindings(prefs)) }
+    var bindings by remember {
+        mutableStateOf(
+            loadRemappedKeyBindings(prefs).let { loaded ->
+                if (loaded.any { it.keyCode == KeyEvent.KEYCODE_BACK }) loaded
+                else loaded + RemappedKeyBinding(
+                    keyCode = KeyEvent.KEYCODE_BACK,
+                    keyLabel = "Back Button",
+                    enabled = true
+                )
+            }
+        )
+    }
+    var pendingBackSinglePressWarning by remember { mutableStateOf<Pair<KeyPressGestureType, KeyGestureAction>?>(null) }
 
     var showCaptureKeyModal by remember { mutableStateOf(false) }
     var captureForHomeQuickSetup by remember { mutableStateOf(false) }
@@ -1060,12 +1072,52 @@ fun TvKeyRemapperScreen(
             gesture: KeyPressGestureType,
             action: KeyGestureAction
         ) {
+            if (keyCode == KeyEvent.KEYCODE_BACK && gesture == KeyPressGestureType.SINGLE_PRESS && action.isAssigned) {
+                pendingBackSinglePressWarning = gesture to action
+                return
+            }
             val existing = bindings.firstOrNull { it.keyCode == keyCode } ?: RemappedKeyBinding(
                 keyCode = keyCode,
                 keyLabel = KeyRemapperBridge.formatKeyCodeName(keyCode),
                 enabled = true
             )
             upsertBinding(existing.withGestureAction(gesture, action).copy(enabled = true))
+        }
+
+        pendingBackSinglePressWarning?.let { (gesture, action) ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingBackSinglePressWarning = null },
+                containerColor = Color(0xFF1A1D2B),
+                title = {
+                    Text("Back Button Warning", color = Color(0xFFF59E0B), fontWeight = FontWeight.ExtraBold)
+                },
+                text = {
+                    Text(
+                        "Assigning an action to the Back button single press might disable the normal Back feature. Do you want to continue?",
+                        color = Color.White
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            val existing = bindings.firstOrNull { it.keyCode == KeyEvent.KEYCODE_BACK } ?: RemappedKeyBinding(
+                                keyCode = KeyEvent.KEYCODE_BACK,
+                                keyLabel = "Back Button",
+                                enabled = true
+                            )
+                            upsertBinding(existing.withGestureAction(gesture, action).copy(enabled = true))
+                            pendingBackSinglePressWarning = null
+                        }
+                    ) {
+                        Text("Assign Anyway")
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingBackSinglePressWarning = null }) {
+                        Text("Cancel", color = Color(0xFF94A3B8))
+                    }
+                }
+            )
         }
 
         // ── MODAL 1: Press Any Remote Button to Capture ──

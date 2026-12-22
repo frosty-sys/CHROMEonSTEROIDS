@@ -1228,20 +1228,30 @@ object RnaFreeAiRouter {
         return "$providerLabel · $firstModelName"
     }
 
+    fun formatModelDisplayBadge(context: Context, provider: String?, modelName: String?): String {
+        return if (RnaAiManagerPrefs.isShowFullModelNameEnabled(context)) {
+            val prov = provider.orEmpty().trim().ifBlank { "AI" }
+            val model = modelName.orEmpty().trim().ifBlank { "Auto" }
+            "$prov · $model"
+        } else {
+            formatCompactProviderAndModel(provider, modelName)
+        }
+    }
+
     fun getActiveCompactModelBadge(context: Context): String {
         if (isFallbackChainDisabled(context)) {
             val overrideId = getSingleModelOverrideId(context)
             val match = getAllModelsWithRuntimeState(context).firstOrNull { it.spec.id.equals(overrideId, ignoreCase = true) }
             if (match != null) {
-                return "ONLY · " + formatCompactProviderAndModel(match.spec.provider, match.spec.displayName)
+                return "ONLY · " + formatModelDisplayBadge(context, match.spec.provider, match.spec.displayName)
             }
         }
         if (isUsingUserGeminiKey(context) && getUserGeminiApiKey(context).isNotBlank()) {
-            return formatCompactProviderAndModel("gemini", getSelectedGeminiModel(context))
+            return formatModelDisplayBadge(context, "gemini", getSelectedGeminiModel(context))
         }
         val topEnabled = getAllModelsWithRuntimeState(context).firstOrNull { it.enabled }
         return if (topEnabled != null) {
-            formatCompactProviderAndModel(topEnabled.spec.provider, topEnabled.spec.displayName)
+            formatModelDisplayBadge(context, topEnabled.spec.provider, topEnabled.spec.displayName)
         } else {
             _activeProviderAndModelBadge.value
         }
@@ -2471,7 +2481,8 @@ object RnaFreeAiRouter {
         imageBitmap: Bitmap? = null,
         temperature: Float = 0.28f,
         source: String? = null,
-        userDisplayPrompt: String? = null
+        userDisplayPrompt: String? = null,
+        onStreamDelta: ((String) -> Unit)? = null
     ): AiGenerationOutcome = withContext(Dispatchers.IO) {
         val resolvedSource = source?.takeIf { it.isNotBlank() } ?: inferSourceFromPrompts(systemInstruction, prompt)
         val cleanUserQuestion = extractCleanUserQuestion(prompt, userDisplayPrompt)
@@ -2604,7 +2615,7 @@ object RnaFreeAiRouter {
                     val totalUserAndCompTok = userOnlyPromptTokens + compTok
                     val tokPerSec = if (elapsed > 0) (compTok * 1000.0) / elapsed else 0.0
                     _lastUsedModelSummary.value = "${spec.displayName} (${spec.provider} • ${newRel}% rel)"
-                    _activeProviderAndModelBadge.value = formatCompactProviderAndModel(spec.provider, spec.displayName)
+                    _activeProviderAndModelBadge.value = formatModelDisplayBadge(context, spec.provider, spec.displayName)
                     val trailSnapshot = synchronized(synchronizedTrail) { synchronizedTrail.toList() }
 
                     appendUsageLog(
@@ -2632,8 +2643,27 @@ object RnaFreeAiRouter {
                         )
                     )
 
+                    val finalText = rawRes.text.trim()
+                    if (onStreamDelta != null && RnaAiManagerPrefs.isLiveTextStreamingEnabled(context)) {
+                        val words = finalText.split(" ")
+                        if (words.size > 3) {
+                            val acc = StringBuilder()
+                            val chunkSize = (words.size / 14).coerceIn(1, 5)
+                            words.forEachIndexed { idx, w ->
+                                if (acc.isNotEmpty()) acc.append(' ')
+                                acc.append(w)
+                                if ((idx + 1) % chunkSize == 0 || idx == words.lastIndex) {
+                                    onStreamDelta(acc.toString())
+                                    if (idx < words.lastIndex) delay(28L)
+                                }
+                            }
+                        } else {
+                            onStreamDelta(finalText)
+                        }
+                    }
+
                     return AiGenerationOutcome(
-                        text = rawRes.text.trim(),
+                        text = finalText,
                         modelUsedName = spec.displayName,
                         providerUsed = spec.provider,
                         reliabilityScore = newRel,
@@ -2674,6 +2704,40 @@ object RnaFreeAiRouter {
                 }
             } else if (seenPrimaryProviders.add(provKey)) {
                 distinctProviderQueue.add(modelState)
+            }
+        }
+
+        // Pass 0 (Optional "Call all free models" parallel race — disabled by default):
+        // Races the top model of every enabled keyless free server (kilo, ovh, pollinations, aihorde)
+        // in parallel and returns the very first valid response that comes back.
+        if (!fallbackDisabled && RnaAiManagerPrefs.isCallAllFreeModelsEnabled(context)) {
+            val freeNonApiProviders = setOf("kilo", "ovh", "pollinations", "aihorde")
+            val raceCandidates = distinctProviderQueue.filter {
+                it.spec.provider.lowercase(Locale.US) in freeNonApiProviders
+            }
+            if (raceCandidates.size >= 2) {
+                val raceWinner: AiGenerationOutcome? = coroutineScope {
+                    val resultChan = Channel<AiGenerationOutcome?>(raceCandidates.size)
+                    val jobs = raceCandidates.map { cand ->
+                        async(Dispatchers.IO) {
+                            val r = runCatching { tryCandidateModel(cand) }.getOrNull()
+                            resultChan.trySend(r)
+                            r
+                        }
+                    }
+                    var winner: AiGenerationOutcome? = null
+                    repeat(raceCandidates.size) {
+                        val res = resultChan.receive()
+                        if (res != null && winner == null) {
+                            winner = res
+                            jobs.forEach { it.cancel() }
+                            return@repeat
+                        }
+                    }
+                    resultChan.close()
+                    winner
+                }
+                if (raceWinner != null) return@withContext raceWinner
             }
         }
 
@@ -2955,7 +3019,7 @@ object RnaFreeAiRouter {
                             readTimeout = 3_500
                             setRequestProperty("Accept", "application/json")
                             setRequestProperty("Authorization", "Bearer anonymous")
-                            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.7")
+                            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.8")
                         }
                         if (conn.responseCode in 200..299) {
                             val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3059,7 +3123,7 @@ object RnaFreeAiRouter {
             setRequestProperty("Authorization", "Bearer anonymous")
             setRequestProperty("HTTP-Referer", "https://rnatv.app")
             setRequestProperty("X-Title", "RNA TV")
-            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.7")
+            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.8")
         }
 
         val payload = JSONObject().apply {
@@ -3112,7 +3176,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.7")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.8")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3197,7 +3261,7 @@ object RnaFreeAiRouter {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.7")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.8")
                 }
 
                 val payload = JSONObject().apply {
@@ -3260,7 +3324,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.7")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.8")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -3337,7 +3401,7 @@ object RnaFreeAiRouter {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.7 (${spec.id})")
+            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.0.8 (${spec.id})")
         }
 
         val payload = JSONObject().apply {
@@ -3389,7 +3453,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Client-Agent", "RNA-TV:4.0.7:android")
+                    setRequestProperty("Client-Agent", "RNA-TV:4.0.8:android")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3447,7 +3511,7 @@ object RnaFreeAiRouter {
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
             setRequestProperty("apikey", "0000000000")
-            setRequestProperty("Client-Agent", "RNA-TV:4.0.7:android")
+            setRequestProperty("Client-Agent", "RNA-TV:4.0.8:android")
         }
 
         val payload = JSONObject().apply {
@@ -3490,7 +3554,7 @@ object RnaFreeAiRouter {
                 connectTimeout = 5_000
                 readTimeout = 5_000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("Client-Agent", "RNA-TV:4.0.7:android")
+                setRequestProperty("Client-Agent", "RNA-TV:4.0.8:android")
             }
             if (pollConn.responseCode in 200..299) {
                 val pollBody = pollConn.inputStream.bufferedReader().use { it.readText() }
@@ -3987,442 +4051,89 @@ fun ControlPanelAiRouterSection(
     modifier: Modifier = Modifier
 ) {
     val configVersion by RnaFreeAiRouter.configVersion.collectAsState()
+    val mgrRevision by RnaAiManagerPrefs.revision.collectAsState()
     val compactModelBadge by RnaFreeAiRouter.activeProviderAndModelBadge.collectAsState()
-    val activeBadgeDisplay = remember(compactModelBadge, configVersion) {
-        compactModelBadge.ifBlank { RnaFreeAiRouter.getActiveCompactModelBadge(context) }
+    val activeBadgeDisplay = remember(compactModelBadge, configVersion, mgrRevision) {
+        if (RnaAiManagerPrefs.isShowFullModelNameEnabled(context)) {
+            RnaFreeAiRouter.getActiveCompactModelBadge(context)
+        } else {
+            compactModelBadge.ifBlank { RnaFreeAiRouter.getActiveCompactModelBadge(context) }
+        }
     }
+    var showAiManager by remember { mutableStateOf(false) }
+    var btnFocused by remember { mutableStateOf(false) }
 
-    var useUserGeminiKey by remember(configVersion) {
-        mutableStateOf(RnaFreeAiRouter.isUsingUserGeminiKey(context))
-    }
-    var userGeminiKeyInput by remember(configVersion) {
-        mutableStateOf(RnaFreeAiRouter.getUserGeminiApiKey(context))
-    }
-    var selectedGeminiModel by remember(configVersion) {
-        mutableStateOf(RnaFreeAiRouter.getSelectedGeminiModel(context))
-    }
-    var fallbackOrderMode by remember(configVersion) {
-        mutableStateOf(RnaFreeAiRouter.getFallbackOrderMode(context))
-    }
-    var whisperEnabled by remember(configVersion) {
-        mutableStateOf(RnaFreeAiRouter.isWhisperDictationEnabled(context))
-    }
-    var selectedWhisperModel by remember(configVersion) {
-        mutableStateOf(RnaFreeAiRouter.getSelectedWhisperModel(context))
-    }
-    var showFallbackManagerDialog by remember { mutableStateOf(false) }
-    var showAddAiApiDialog by remember { mutableStateOf(false) }
-    var showSingleModelDialog by remember { mutableStateOf(false) }
-    val fallbackChainDisabled = remember(configVersion) { RnaFreeAiRouter.isFallbackChainDisabled(context) }
-    val singleModelOverrideId = remember(configVersion) { RnaFreeAiRouter.getSingleModelOverrideId(context) }
-    val hasByoConfigured = remember(configVersion) { RnaFreeAiRouter.hasAnyByoProviderConfigured(context) }
-    var showAiUsageInfoDialog by remember { mutableStateOf(false) }
-    var showGeminiKeyEditor by remember { mutableStateOf(false) }
-
-    val modelsSnapshot = remember(configVersion) {
-        RnaFreeAiRouter.getAllModelsWithRuntimeState(context)
-    }
-    val disabledProviders = remember(configVersion) {
-        RnaFreeAiRouter.getDisabledProviders(context)
-    }
-    val usageLogsCount = remember(configVersion) {
-        RnaFreeAiRouter.getUsageLogs(context).size
-    }
-    val topThreePreview = remember(modelsSnapshot) {
-        modelsSnapshot.filter { it.enabled }.take(3)
-    }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (btnFocused) Color(0xFF1E293B) else Color(0xFF121724),
+        border = BorderStroke(
+            width = if (btnFocused) 2.dp else 1.dp,
+            color = if (btnFocused) Color(0xFF38BDF8) else Color(0x28FFFFFF)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { btnFocused = it.isFocused }
+            .focusable()
+            .clickable { showAiManager = true }
+            .testTag("control_panel_manage_ai_models_btn")
     ) {
-        // ── 1. Clean Obsidian AI Engine & Reliability Card ──
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color(0xFF121724),
-            border = BorderStroke(1.dp, Color(0x26FFFFFF)),
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("ai_router_control_panel_card")
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF0EA5E9).copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, Color(0xFF38BDF8)),
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF0EA5E9).copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color(0xFF38BDF8)),
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "AI Fallback Chain & Providers",
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.5.sp
-                            )
-                            Text(
-                                text = "Active: $activeBadgeDisplay",
-                                color = Color(0xFF34D399),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Prominent AI USAGE INFO Button right in the Control Panel header!
-                        ExpressiveAiOptionChip(
-                            title = "AI USAGE INFO ($usageLogsCount)",
-                            selected = true,
-                            accentColor = Color(0xFFF59E0B),
-                            onClick = { showAiUsageInfoDialog = true },
-                            testTag = "control_panel_ai_usage_info_btn"
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color(0xFF38BDF8),
+                            modifier = Modifier.size(20.dp)
                         )
-
-                        // Mode Badge
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (useUserGeminiKey) Color(0xFF3B245A) else Color(0xFF0F2E26),
-                            border = BorderStroke(
-                                1.dp,
-                                if (useUserGeminiKey) Color(0xFFC084FC) else Color(0xFF34D399)
-                            )
-                        ) {
-                            Text(
-                                text = when { fallbackChainDisabled -> "SINGLE MODEL ONLY"; hasByoConfigured -> "MULTI-PROVIDER AI"; else -> "FREE AI CHAIN" },
-                                color = if (useUserGeminiKey) Color(0xFFE9D5FF) else Color(0xFF6EE7B7),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
                     }
                 }
-
-                // Engine Source Selector Row: [Free AI Fallback Chain (44 Models)] vs [My Google Gemini API Key]
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ExpressiveAiOptionChip(
-                        title = "Free AI Fallback Chain (${modelsSnapshot.count { it.enabled }} Active)",
-                        selected = !useUserGeminiKey,
-                        accentColor = Color(0xFF34D399),
-                        onClick = {
-                            useUserGeminiKey = false
-                            RnaFreeAiRouter.setUsingUserGeminiKey(context, false)
-                        },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_mode_free_chain_btn"
-                    )
-
-                    ExpressiveAiOptionChip(
-                        title = "Add AI API",
-                        selected = hasByoConfigured,
-                        accentColor = Color(0xFF22C55E),
-                        onClick = { showAddAiApiDialog = true },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_add_ai_api_btn"
-                    )
-                    ExpressiveAiOptionChip(
-                        title = if (fallbackChainDisabled) "Using Only: ${singleModelOverrideId.substringAfter(":")}" else "Disable fallback chain and use only",
-                        selected = fallbackChainDisabled,
-                        accentColor = Color(0xFFF59E0B),
-                        onClick = { showSingleModelDialog = true },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_disable_fallback_btn"
-                    )
-                }
-
-                // Expandable User Google Gemini API Key & Model Picker
-                PerfAnimatedVisibility(visible = showGeminiKeyEditor || useUserGeminiKey) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF121521),
-                        border = BorderStroke(1.dp, Color(0xFFC084FC).copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Key,
-                                        contentDescription = null,
-                                        tint = Color(0xFFC084FC),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Your Google Gemini API Key (Or submit via RNA Phone Controller dropdown)",
-                                        color = Color(0xFFE9D5FF),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = userGeminiKeyInput,
-                                    onValueChange = { userGeminiKeyInput = it },
-                                    placeholder = {
-                                        Text(
-                                            "Paste AIzaSy... Google Gemini API key",
-                                            color = Color(0xFF64748B),
-                                            fontSize = 12.sp
-                                        )
-                                    },
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color(0xFFC084FC),
-                                        unfocusedBorderColor = Color(0xFF334155),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("ai_router_gemini_key_input")
-                                )
-
-                                ExpressiveAiOptionChip(
-                                    title = "Save & Activate",
-                                    selected = true,
-                                    accentColor = Color(0xFFC084FC),
-                                    onClick = {
-                                        RnaFreeAiRouter.saveUserGeminiApiKey(
-                                            context = context,
-                                            apiKey = userGeminiKeyInput,
-                                            autoActivate = userGeminiKeyInput.isNotBlank()
-                                        )
-                                        useUserGeminiKey = userGeminiKeyInput.isNotBlank()
-                                        Toast.makeText(
-                                            context,
-                                            if (userGeminiKeyInput.isNotBlank()) "Custom Gemini API Key saved & activated!"
-                                            else "Switched back to Free AI Fallback Chain",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    testTag = "ai_router_save_gemini_key_btn"
-                                )
-
-                                if (userGeminiKeyInput.isNotBlank()) {
-                                    ExpressiveAiOptionChip(
-                                        title = "Clear",
-                                        selected = false,
-                                        accentColor = Color(0xFFEF4444),
-                                        onClick = {
-                                            userGeminiKeyInput = ""
-                                            useUserGeminiKey = false
-                                            showGeminiKeyEditor = false
-                                            RnaFreeAiRouter.saveUserGeminiApiKey(context, "", autoActivate = false)
-                                        },
-                                        testTag = "ai_router_clear_gemini_key_btn"
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = "Choose Google Gemini Model:",
-                                color = Color(0xFFCBD5E1),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                itemsIndexed(RnaFreeAiRouter.AVAILABLE_GEMINI_MODELS) { _, modelOpt ->
-                                    val isSelected = selectedGeminiModel == modelOpt.id
-                                    ExpressiveAiOptionChip(
-                                        title = "${modelOpt.displayName} (${modelOpt.badge})",
-                                        selected = isSelected,
-                                        accentColor = Color(0xFFC084FC),
-                                        onClick = {
-                                            selectedGeminiModel = modelOpt.id
-                                            RnaFreeAiRouter.setSelectedGeminiModel(context, modelOpt.id)
-                                        },
-                                        testTag = "ai_router_gemini_model_${modelOpt.id}"
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Fallback Sorting Mode + Manage All Free Models + AI USAGE INFO Button Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExpressiveAiOptionChip(
-                        title = "Auto-Sort by Reliability",
-                        selected = fallbackOrderMode == AiFallbackOrderMode.AUTO_RELIABILITY,
-                        accentColor = Color(0xFF34D399),
-                        onClick = {
-                            fallbackOrderMode = AiFallbackOrderMode.AUTO_RELIABILITY
-                            RnaFreeAiRouter.setFallbackOrderMode(context, AiFallbackOrderMode.AUTO_RELIABILITY)
-                        },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_sort_reliability_btn"
-                    )
-
-                    ExpressiveAiOptionChip(
-                        title = "Custom Fallback Order",
-                        selected = fallbackOrderMode == AiFallbackOrderMode.CUSTOM_ORDER,
-                        accentColor = Color(0xFF38BDF8),
-                        onClick = {
-                            fallbackOrderMode = AiFallbackOrderMode.CUSTOM_ORDER
-                            RnaFreeAiRouter.setFallbackOrderMode(context, AiFallbackOrderMode.CUSTOM_ORDER)
-                        },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_sort_custom_btn"
-                    )
-
-                    ExpressiveAiOptionChip(
-                        title = "Manage ${RnaFreeAiRouter.FREE_AI_CATALOG.size} Free Models",
-                        selected = true,
-                        accentColor = Color(0xFF38BDF8),
-                        onClick = { showFallbackManagerDialog = true },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_open_fallback_manager_btn"
-                    )
-
-                    ExpressiveAiOptionChip(
-                        title = "AI USAGE INFO",
-                        selected = true,
-                        accentColor = Color(0xFFF59E0B),
-                        onClick = { showAiUsageInfoDialog = true },
-                        modifier = Modifier.weight(1f),
-                        testTag = "ai_router_open_usage_info_btn"
-                    )
-                }
-
-                // Provider Enable / Disable Controls — appears cleanly once BYO providers are added
-                if (hasByoConfigured) {
-                    AiProviderToggleBar(
-                        context = context,
-                        disabledProviders = disabledProviders
-                    )
-                }
-
-                // Mini Top 3 Priority Strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column {
                     Text(
-                        text = "Priority Queue:",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "Manage AI Models",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp
                     )
-                    if (topThreePreview.isEmpty()) {
-                        Text(
-                            text = "No active providers enabled",
-                            color = Color(0xFFF87171),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        topThreePreview.forEachIndexed { idx, st ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF131724),
-                                border = BorderStroke(1.dp, Color(0x28FFFFFF))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(
-                                        text = "#${idx + 1} ${st.spec.displayName}",
-                                        color = Color.White,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${st.effectiveReliability}%",
-                                        color = Color(0xFF34D399),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = activeBadgeDisplay,
+                        color = Color(0xFF34D399),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
+            Icon(
+                imageVector = Icons.Default.Tune,
+                contentDescription = "Open AI Manager",
+                tint = Color(0xFF38BDF8),
+                modifier = Modifier.size(20.dp)
+            )
         }
-
     }
 
-    if (showFallbackManagerDialog) {
-        FreeAiFallbackManagerDialog(
+    if (showAiManager) {
+        RnaAiManagerDialog(
             context = context,
-            onDismiss = { showFallbackManagerDialog = false }
-        )
-    }
-
-    if (showAiUsageInfoDialog) {
-        AiUsageInfoDialog(
-            context = context,
-            onDismiss = { showAiUsageInfoDialog = false }
-        )
-    }
-    if (showAddAiApiDialog) {
-        AddAiApiDialog(
-            context = context,
-            isMobileCompanion = false,
-            onDismiss = { showAddAiApiDialog = false }
-        )
-    }
-    if (showSingleModelDialog) {
-        SingleModelOverrideDialog(
-            context = context,
-            onDismiss = { showSingleModelDialog = false }
+            onDismiss = { showAiManager = false }
         )
     }
 }
@@ -5739,11 +5450,11 @@ fun FreeAiFallbackManagerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("#", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp))
-                        Text("Model & Provider", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.9f))
-                        Text("● Reliability", color = Color(0xFF22C55E), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.95f))
-                        Text("● Speed", color = Color(0xFF3B82F6), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.85f))
-                        Text("● Intelligence", color = Color(0xFFA855F7), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.95f))
-                        Text("Score", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(60.dp))
+                        Text("Model & Provider", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(2.8f))
+                        Text("Rel", color = Color(0xFF22C55E), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                        Text("Spd", color = Color(0xFF3B82F6), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                        Text("Int", color = Color(0xFFA855F7), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                        Text("Score", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                         Text("Order", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(74.dp))
                         Text("On", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
                     }
@@ -5803,9 +5514,9 @@ fun FreeAiFallbackManagerDialog(
                                         modifier = Modifier.width(34.dp)
                                     )
 
-                                    // Model Name + Provider + Badges (200/hr, 512K ctx, Vision, Tools, Learned/Cooldown)
+                                    // Model Name + Provider + Badges (wider column since scores are numbers only)
                                     Row(
-                                        modifier = Modifier.weight(1.9f),
+                                        modifier = Modifier.weight(2.8f),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -5830,42 +5541,41 @@ fun FreeAiFallbackManagerDialog(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        ModelTinyBadge(text = spec.rateLimitBadge, bg = Color(0xFF1E2433), fg = Color(0xFFCBD5E1))
                                         ModelTinyBadge(text = spec.contextBadge, bg = Color(0xFF1E2433), fg = Color(0xFFCBD5E1))
                                         if (state.disabledByProvider) {
-                                            ModelTinyBadge(text = "Provider Off", bg = Color(0xFF3B1A1E), fg = Color(0xFFF87171))
+                                            ModelTinyBadge(text = "Off", bg = Color(0xFF3B1A1E), fg = Color(0xFFF87171))
                                         } else if (state.isInCooldown) {
-                                            ModelTinyBadge(text = "Cooldown", bg = Color(0xFF3B1A1E), fg = Color(0xFFF87171))
-                                        } else if (state.isDeviceLearned) {
-                                            ModelTinyBadge(text = "Learned", bg = Color(0xFF0F2E26), fg = Color(0xFF34D399))
+                                            ModelTinyBadge(text = "Wait", bg = Color(0xFF3B1A1E), fg = Color(0xFFF87171))
                                         }
                                         if (spec.hasVision) {
-                                            ModelTinyBadge(text = "Vision", bg = Color(0xFF0D3B3E), fg = Color(0xFF2DD4BF))
+                                            ModelTinyBadge(text = "V", bg = Color(0xFF0D3B3E), fg = Color(0xFF2DD4BF))
                                         }
                                         if (spec.hasTools) {
-                                            ModelTinyBadge(text = "Tools", bg = Color(0xFF2D1F4A), fg = Color(0xFFC084FC))
+                                            ModelTinyBadge(text = "T", bg = Color(0xFF2D1F4A), fg = Color(0xFFC084FC))
                                         }
                                     }
 
-                                    // Reliability Bar (Green)
-                                    MetricBarCell(
-                                        score = state.effectiveReliability,
-                                        barColor = Color(0xFF22C55E),
-                                        modifier = Modifier.weight(0.95f)
+                                    // Numeric-only scores (no visual bars so model names have full room)
+                                    Text(
+                                        text = "${state.effectiveReliability}",
+                                        color = Color(0xFF22C55E),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        modifier = Modifier.width(46.dp)
                                     )
-
-                                    // Speed Bar (Blue)
-                                    MetricBarCell(
-                                        score = spec.speedScore,
-                                        barColor = Color(0xFF3B82F6),
-                                        modifier = Modifier.weight(0.85f)
+                                    Text(
+                                        text = "${spec.speedScore}",
+                                        color = Color(0xFF3B82F6),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        modifier = Modifier.width(46.dp)
                                     )
-
-                                    // Intelligence Bar (Purple)
-                                    MetricBarCell(
-                                        score = spec.intelligenceScore,
-                                        barColor = Color(0xFFA855F7),
-                                        modifier = Modifier.weight(0.95f)
+                                    Text(
+                                        text = "${spec.intelligenceScore}",
+                                        color = Color(0xFFA855F7),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        modifier = Modifier.width(46.dp)
                                     )
 
                                     // Overall Score
@@ -5874,7 +5584,7 @@ fun FreeAiFallbackManagerDialog(
                                         color = Color.White,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 12.5.sp,
-                                        modifier = Modifier.width(60.dp)
+                                        modifier = Modifier.width(56.dp)
                                     )
 
                                     // Up / Down Custom Order Buttons

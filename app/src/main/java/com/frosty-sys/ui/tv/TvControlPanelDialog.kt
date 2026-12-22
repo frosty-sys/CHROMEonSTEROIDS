@@ -97,6 +97,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.frostysys.RnaHomeInterceptorService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -1476,6 +1477,71 @@ internal fun TvControlPanelDialogContent(
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+
+                                // Live Free-RAM Meter (right under Speed Test)
+                                item {
+                                    var freeRamMb by remember { mutableStateOf(0L) }
+                                    var totalRamMb by remember { mutableStateOf(1L) }
+                                    LaunchedEffect(Unit) {
+                                        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                                        val mi = android.app.ActivityManager.MemoryInfo()
+                                        while (true) {
+                                            if (am != null) {
+                                                am.getMemoryInfo(mi)
+                                                freeRamMb = mi.availMem / (1024L * 1024L)
+                                                totalRamMb = (mi.totalMem / (1024L * 1024L)).coerceAtLeast(1L)
+                                            }
+                                            delay(2000L)
+                                        }
+                                    }
+                                    val usedFraction = ((totalRamMb - freeRamMb).toFloat() / totalRamMb.toFloat()).coerceIn(0f, 1f)
+                                    val ramColor = when {
+                                        freeRamMb < 220L -> Color(0xFFEF4444)
+                                        freeRamMb < 450L -> ControlAmber
+                                        else -> ControlEmerald
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = Color(0xFF161C29),
+                                        border = BorderStroke(1.dp, ramColor.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("control_panel_live_ram_meter")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Live Free RAM",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = 14.sp
+                                                )
+                                                Text(
+                                                    text = "${freeRamMb} MB free / ${totalRamMb} MB",
+                                                    color = ramColor,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = 13.sp
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { usedFraction },
+                                                color = ramColor,
+                                                trackColor = Color(0xFF283044),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(8.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                            )
                                         }
                                     }
                                 }

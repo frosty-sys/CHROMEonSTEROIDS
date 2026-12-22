@@ -109,7 +109,9 @@ data class TvBrowserTabState(
     val id: String = UUID.randomUUID().toString(),
     val url: String = "https://www.google.com",
     val title: String = "New Tab",
-    val isPrivate: Boolean = false
+    val isPrivate: Boolean = false,
+    val isSleeping: Boolean = false,
+    val lastActiveMs: Long = System.currentTimeMillis()
 )
 
 object TvBrowserTabsManager {
@@ -141,6 +143,21 @@ object TvBrowserTabsManager {
 
     fun effectiveMaxTabs(context: Context): Int =
         if (isSafeRamAutoKillDisabled(context)) 99 else MAX_TABS
+
+    /**
+     * Marks inactive background tabs as sleeping so WebView memory is freed
+     * while preserving each tab's URL and title snapshot for instant wake-up.
+     */
+    fun sleepInactiveTabs(tabs: List<TvBrowserTabState>, activeTabId: String): List<TvBrowserTabState> {
+        val now = System.currentTimeMillis()
+        return tabs.map { tab ->
+            if (tab.id == activeTabId) {
+                tab.copy(isSleeping = false, lastActiveMs = now)
+            } else {
+                tab.copy(isSleeping = true)
+            }
+        }
+    }
 
     fun loadInitialTabs(
         context: Context,
@@ -398,8 +415,23 @@ fun TvBrowserTabsSwitcherDialog(
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
+                                            if (tab.isSleeping && !isActive) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = Color(0xFF283044)
+                                                ) {
+                                                    Text(
+                                                        text = "Sleeping",
+                                                        color = AmberAccent,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
                                         }
 
                                         if (tabs.size > 1) {

@@ -316,10 +316,13 @@ CMD: <exact single-line android adb shell command without "adb shell " prefix>
                 RnaFreeAiRouter.generateTextOrVision(
                     context = context,
                     prompt = conversationText,
-                    systemInstruction = ADB_AGENT_SYSTEM_PROMPT,
+                    systemInstruction = RnaAiManagerPrefs.buildAdbAgentSystemPrompt(context),
                     temperature = 0.2f,
                     source = "ADB_AGENT_AI",
-                    userDisplayPrompt = cleanPrompt
+                    userDisplayPrompt = cleanPrompt,
+                    onStreamDelta = { partial ->
+                        onStatusChanged(partial.replace("\n", " ").take(120))
+                    }
                 )
             } catch (e: Exception) {
                 val errMsg = AdbAgentMessage(

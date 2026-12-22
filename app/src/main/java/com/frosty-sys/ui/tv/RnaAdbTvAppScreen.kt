@@ -1105,12 +1105,14 @@ private fun AdbTvShellTab(
     var shellSubMode by remember { mutableIntStateOf(0) } // 0: AI Agent Chat, 1: Raw Shell
     var agentMessages by remember {
         mutableStateOf(
-            listOf(
-                AdbAgentMessage(
-                    role = AdbAgentRole.ASSISTANT,
-                    text = "Describe what you want to do on your TV. I can run commands, write and modify scripts, inspect outputs, and remember your setup automatically."
+            RnaAdbAgentChatStore.loadMessages(context).ifEmpty {
+                listOf(
+                    AdbAgentMessage(
+                        role = AdbAgentRole.ASSISTANT,
+                        text = "Describe what you want to do on your TV. I can run commands, write and modify scripts, inspect outputs, and remember your setup automatically."
+                    )
                 )
-            )
+            }
         )
     }
     var agentInput by remember { mutableStateOf("") }
@@ -1180,7 +1182,9 @@ private fun AdbTvShellTab(
                 userPrompt = clean,
                 shellExecutor = { cmd -> runShellRaw(cmd) },
                 onMessageAppended = { appended ->
-                    agentMessages = agentMessages + appended
+                    val updated = agentMessages + appended
+                    agentMessages = updated
+                    RnaAdbAgentChatStore.saveMessages(context, updated)
                 },
                 onStatusChanged = { st ->
                     agentStatusText = st

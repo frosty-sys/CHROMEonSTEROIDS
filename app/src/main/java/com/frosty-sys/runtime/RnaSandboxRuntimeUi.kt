@@ -25,10 +25,13 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -120,6 +123,8 @@ fun RnaRuntimeQuickMenuOverlay(
     appName: String,
     inputMode: Int,
     userAgentMode: String,
+    remoteKeyMappings: Map<Int, String> = emptyMap(),
+    onSetRemoteKeyMapping: ((Int, String?) -> Unit)? = null,
     onSelectInputMode: (Int) -> Unit,
     onToggleUserAgent: () -> Unit,
     onReload: () -> Unit,
@@ -127,6 +132,7 @@ fun RnaRuntimeQuickMenuOverlay(
     onDismiss: () -> Unit
 ) {
     val firstItemFocus = remember { FocusRequester() }
+    var showRemoteKeys by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(50L)
         runCatching { firstItemFocus.requestFocus() }
@@ -245,6 +251,44 @@ fun RnaRuntimeQuickMenuOverlay(
                     },
                     testTag = "runtime_menu_toggle_ua"
                 )
+                if (onSetRemoteKeyMapping != null) {
+                    QuickMenuActionRow(
+                        label = if (showRemoteKeys) "Hide Remote Keys" else "Remote Keys",
+                        icon = Icons.Default.Keyboard,
+                        accent = EmeraldSuccess,
+                        onClick = { showRemoteKeys = !showRemoteKeys },
+                        testTag = "runtime_menu_remote_keys"
+                    )
+                    if (showRemoteKeys) {
+                        val actionCycle = remember {
+                            listOf<Pair<String?, String>>(null to "Off") + RnaAppProfilesStore.AVAILABLE_WEB_ACTIONS
+                        }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(168.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 2.dp)
+                        ) {
+                            RnaAppProfilesStore.AVAILABLE_REMOTE_KEYS.forEach { (keyCode, keyLabel) ->
+                                val current = remoteKeyMappings[keyCode]
+                                val curIdx = actionCycle.indexOfFirst { it.first == current }.coerceAtLeast(0)
+                                val curLabel = actionCycle[curIdx].second
+                                QuickMenuActionRow(
+                                    label = "$keyLabel → $curLabel",
+                                    icon = Icons.Default.Keyboard,
+                                    accent = CyanPrimary,
+                                    onClick = {
+                                        val nextPair = actionCycle[(curIdx + 1) % actionCycle.size]
+                                        onSetRemoteKeyMapping(keyCode, nextPair.first)
+                                    },
+                                    testTag = "runtime_menu_key_$keyCode"
+                                )
+                            }
+                        }
+                    }
+                }
                 QuickMenuActionRow(
                     label = "Reload",
                     icon = Icons.Default.Refresh,

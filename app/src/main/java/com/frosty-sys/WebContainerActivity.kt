@@ -107,8 +107,10 @@ import com.frostysys.ui.wizard.buildFaviconUrlForWebsite
 import com.frostysys.ui.wizard.resolveWebsiteLogoToPersistentDataUri
 import com.frostysys.util.configureAppCheck
 import com.frostysys.runtime.RnaAppManifest
+import com.frostysys.runtime.RnaAppProfilesStore
 import com.frostysys.runtime.RnaAssetServer
 import com.frostysys.runtime.RnaCapabilityBridge
+import com.frostysys.runtime.RnaPerAppProfile
 import com.frostysys.runtime.RnaRuntimeInputController
 import com.frostysys.runtime.RnaRuntimeModeHudPill
 import com.frostysys.runtime.RnaRuntimeQuickMenuOverlay
@@ -257,6 +259,8 @@ class WebContainerActivity : ComponentActivity() {
     private var activeUserAgentMode by mutableStateOf(RnaAppManifest.UA_TV)
     private var showRuntimeQuickMenu by mutableStateOf(false)
     private val assetLoader by lazy { RnaAssetServer.createAssetLoader(applicationContext) }
+    private var activeProfileKey: String = "default"
+    private var activeAppProfile: RnaPerAppProfile? = null
     private val runtimeInputController by lazy {
         RnaRuntimeInputController(
             context = this,
@@ -278,7 +282,8 @@ class WebContainerActivity : ComponentActivity() {
             onModeBannerRequested = { triggerModeToast() },
             onToggleQuickMenu = { showRuntimeQuickMenu = !showRuntimeQuickMenu },
             onExitRequested = { finish() },
-            decorViewDispatch = { ev -> window.decorView.dispatchTouchEvent(ev) }
+            decorViewDispatch = { ev -> window.decorView.dispatchTouchEvent(ev) },
+            customKeyMappingsProvider = { activeAppProfile?.remoteKeyMappings.orEmpty() }
         )
     }
 
@@ -442,14 +447,19 @@ class WebContainerActivity : ComponentActivity() {
                 } else {
                     baseManifest.entry
                 }
+                val profileKey = RnaAppProfilesStore.resolveProfileKey(app.id.takeUnless { it.startsWith("direct_") }, resolvedEntry)
+                val savedProfile = RnaAppProfilesStore.getProfile(this@WebContainerActivity, profileKey)
+                activeProfileKey = profileKey
+                activeAppProfile = savedProfile
                 val finalManifest = baseManifest.copy(
                     entry = resolvedEntry,
-                    userAgentMode = RnaAppManifest.normalizeUserAgentMode(uaModeExtra ?: baseManifest.userAgentMode),
-                    defaultNavMode = RnaAppManifest.normalizeNavMode(navModeExtra ?: baseManifest.defaultNavMode),
-                    enableAdBlock = adBlockExtra ?: baseManifest.enableAdBlock
+                    userAgentMode = RnaAppManifest.normalizeUserAgentMode(uaModeExtra ?: savedProfile?.userAgentMode ?: baseManifest.userAgentMode),
+                    defaultNavMode = RnaAppManifest.normalizeNavMode(navModeExtra ?: savedProfile?.navMode ?: baseManifest.defaultNavMode),
+                    enableAdBlock = adBlockExtra ?: savedProfile?.enableAdBlock ?: baseManifest.enableAdBlock
                 )
                 activeManifest = finalManifest
                 activeUserAgentMode = finalManifest.userAgentMode
+                savedProfile?.zoomPercent?.let { zp -> webView?.settings?.textZoom = zp }
 
                 val previousId = currentApp?.id
                 currentApp = app.copy(sourceUriOrContent = resolvedEntry)
@@ -1018,8 +1028,26 @@ class WebContainerActivity : ComponentActivity() {
                         appName = currentTitleState.ifBlank { app.title },
                         inputMode = inputMode,
                         userAgentMode = activeUserAgentMode,
+                        remoteKeyMappings = activeAppProfile?.remoteKeyMappings.orEmpty(),
+                        onSetRemoteKeyMapping = { keyCode, action ->
+                            RnaAppProfilesStore.setKeyMapping(this@WebContainerActivity, activeProfileKey, keyCode, action)
+                            activeAppProfile = RnaAppProfilesStore.getProfile(this@WebContainerActivity, activeProfileKey)
+                        },
                         onSelectInputMode = { nextMode ->
                             runtimeInputController.applyInputMode(nextMode)
+                            val modeSlug = when (nextMode) {
+                                MODE_MOUSE -> "cursor"
+                                MODE_SCROLL -> "scroll"
+                                MODE_PASSTHROUGH -> "passthrough"
+                                else -> "dpad"
+                            }
+                            val updated = (activeAppProfile ?: RnaPerAppProfile(
+                                key = activeProfileKey,
+                                userAgentMode = activeUserAgentMode,
+                                enableAdBlock = activeManifest?.enableAdBlock ?: true
+                            )).copy(navMode = modeSlug)
+                            activeAppProfile = updated
+                            RnaAppProfilesStore.saveProfile(this@WebContainerActivity, updated)
                         },
                         onToggleUserAgent = {
                             val nextUa = if (activeUserAgentMode == RnaAppManifest.UA_DESKTOP) {
@@ -1028,6 +1056,12 @@ class WebContainerActivity : ComponentActivity() {
                                 RnaAppManifest.UA_DESKTOP
                             }
                             activeUserAgentMode = nextUa
+                            val updated = (activeAppProfile ?: RnaPerAppProfile(
+                                key = activeProfileKey,
+                                enableAdBlock = activeManifest?.enableAdBlock ?: true
+                            )).copy(userAgentMode = nextUa)
+                            activeAppProfile = updated
+                            RnaAppProfilesStore.saveProfile(this@WebContainerActivity, updated)
                             webView?.let { wv ->
                                 wv.settings.userAgentString = RnaAppManifest.resolveUserAgent(nextUa, WebSettings.getDefaultUserAgent(this@WebContainerActivity))
                                 wv.reload()

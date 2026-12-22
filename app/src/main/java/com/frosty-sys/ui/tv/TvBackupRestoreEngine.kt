@@ -113,7 +113,15 @@ object TvBackupRestoreEngine {
         "rna_tv_browser_prefs",
         "rna_adb_prefs",
         "rna_triggers_prefs",
-        "rna_slideshow_prefs"
+        "rna_slideshow_prefs",
+        "rna_app_profiles_prefs",
+        "rna_ai_manager_prefs"
+    )
+
+    private val SENSITIVE_API_KEY_PREF_KEYS = setOf(
+        "ai_router_user_gemini_api_key",
+        "ai_router_sandbase_api_key",
+        "ai_router_custom_openai_api_key"
     )
 
     private fun sha256Hex(bytes: ByteArray): String {
@@ -167,7 +175,10 @@ object TvBackupRestoreEngine {
         return found.values.sortedByDescending { it.lastModified }
     }
 
-    suspend fun exportFullBackup(context: Context): TvBackupResult = withContext(Dispatchers.IO) {
+    suspend fun exportFullBackup(
+        context: Context,
+        excludeApiKeys: Boolean = true
+    ): TvBackupResult = withContext(Dispatchers.IO) {
         try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
             val fileName = "RNA_TV_Backup_$timestamp.data"
@@ -207,6 +218,7 @@ object TvBackupRestoreEngine {
                     if (allMap.isNotEmpty()) {
                         val prefObj = JSONObject()
                         allMap.forEach { (k, v) ->
+                            if (excludeApiKeys && k in SENSITIVE_API_KEY_PREF_KEYS) return@forEach
                             val typed = JSONObject()
                             when (v) {
                                 is Boolean -> { typed.put("t", "B"); typed.put("v", v) }
@@ -272,10 +284,15 @@ object TvBackupRestoreEngine {
                 }
                 writeEntry("db/tv_app_customizations.json", customsArr.toString().toByteArray(Charsets.UTF_8))
 
-                // 4. Export internal user files (profile media, wallpapers, web app bundles, slideshow copies)
+                // 4. Export internal user files (profile media, wallpapers, web app bundles, installed .rna bundles, slideshow copies)
                 val filesRoot = context.filesDir
-                val includeRoots = listOf("profile_media", "web_apps", "rna_web_bundles", "slideshow_photos", "profiles_backup")
-                includeRoots.forEach { subName ->
+                val includeRoots = mutableListOf("profile_media", "web_apps", "rna_web_bundles", "rna_bundles", "slideshow_photos", "profiles_backup")
+                filesRoot.listFiles()?.forEach { child ->
+                    if (child.isDirectory && child.name.startsWith("imported_")) {
+                        includeRoots.add(child.name)
+                    }
+                }
+                includeRoots.distinct().forEach { subName ->
                     val subDir = File(filesRoot, subName)
                     if (subDir.exists()) {
                         subDir.walkTopDown().forEach { f ->

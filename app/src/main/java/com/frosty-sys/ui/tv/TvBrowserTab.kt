@@ -3466,10 +3466,13 @@ fun TvBrowserTab(
             onSelectTab = { targetId ->
                 val target = browserTabs.firstOrNull { it.id == targetId }
                 if (target != null) {
+                    val slept = TvBrowserTabsManager.sleepInactiveTabs(browserTabs, target.id)
+                    browserTabs = slept
                     activeTabId = target.id
                     currentUrl = target.url
                     currentTitle = target.title
                     isPrivateMode = target.isPrivate
+                    TvBrowserTabsManager.persistTabs(context, bookmarkNamespace, slept, target.id)
                     TvBrowserHistoryStore.applyPrivateModeToWebView(webViewRef, target.isPrivate)
                     webViewRef?.loadUrl(target.url)
                 }
@@ -3483,7 +3486,7 @@ fun TvBrowserTab(
                         title = "New Tab",
                         isPrivate = isPrivateMode
                     )
-                    val updated = browserTabs + created
+                    val updated = TvBrowserTabsManager.sleepInactiveTabs(browserTabs + created, created.id)
                     browserTabs = updated
                     activeTabId = created.id
                     currentUrl = created.url

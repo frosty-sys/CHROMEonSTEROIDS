@@ -140,8 +140,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.0.7",
-    versionCode: 407,
+    versionName: "4.0.8",
+    versionCode: 408,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -193,7 +193,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.0.7.apk",
+    dlFileName: "RNA-v4.0.8.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -495,6 +495,8 @@
       "tg-icon-remote": ICONS.remote(22),
       "tg-icon-manage-ai": ICONS.sparkles(22),
       "tg-icon-add-ai": ICONS.key(22),
+      "tg-icon-backup": ICONS.save(22),
+      "tg-icon-push": ICONS.link(22),
       "dlg-manage-ai-icon": ICONS.sparkles(20),
       "sub-icon-ai": ICONS.sparkles(16),
       "sub-icon-shell": ICONS.terminal(16),
@@ -1964,7 +1966,9 @@
       SCREENSHOT: "TV Screenshot",
       SCREEN_RECORD: "Screen Record",
       APP_MANAGER: "TV App Manager",
-      ADB_REMOTE: "TV Remote"
+      ADB_REMOTE: "TV Remote",
+      BACKUP_RESTORE: "Backup & Restore",
+      PUSH_SYNC: "Push Link / .rna"
     };
     const tabTitles = ["Tools", "Shell & AI", "System", "ADB & Setup"];
     $("tools-topbar-title").textContent = subWin ? titleMap[subWin] : tabTitles[state.toolsTab];
@@ -1982,7 +1986,7 @@
       });
       if (state.toolsTab === 1) renderAgentFeed();
     } else {
-      ["subwin-transfer", "subwin-screenshot", "subwin-screenrec", "subwin-apps", "subwin-remote"].forEach((id) => {
+      ["subwin-transfer", "subwin-screenshot", "subwin-screenrec", "subwin-apps", "subwin-remote", "subwin-backup", "subwin-push"].forEach((id) => {
         $(id).classList.add("hidden");
       });
       if (subWin === "SEND_FILE" || subWin === "INSTALL_APK") {
@@ -2007,6 +2011,12 @@
       } else if (subWin === "APP_MANAGER") {
         $("subwin-apps").classList.remove("hidden");
         loadBridgeApps();
+      } else if (subWin === "BACKUP_RESTORE") {
+        $("subwin-backup").classList.remove("hidden");
+        $("backup-status-banner").classList.add("hidden");
+      } else if (subWin === "PUSH_SYNC") {
+        $("subwin-push").classList.remove("hidden");
+        $("push-status-banner").classList.add("hidden");
       } else if (subWin === "ADB_REMOTE") {
         $("subwin-remote").classList.remove("hidden");
       }
@@ -3074,6 +3084,100 @@
       const f = e.target.files && e.target.files[0];
       if (!f) return;
       uploadFileWithProgress(f, state.activeToolSubWindow === "INSTALL_APK");
+    });
+
+    // Backup & Restore (.data)
+    $("btn-backup-export").addEventListener("click", async () => {
+      const exclude = $("chk-backup-exclude-keys").checked ? "1" : "0";
+      const banner = $("backup-status-banner");
+      banner.classList.remove("hidden");
+      banner.textContent = "Creating .data backup...";
+      try {
+        const res = await fetch(`/api/bridge/backup/export?excludeKeys=${exclude}`);
+        if (!res.ok) throw new Error("Export failed");
+        const blob = await res.blob();
+        const cd = res.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="([^"]+)"/);
+        const name = m ? m[1] : `RNA_TV_Backup_${Date.now()}.data`;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        banner.textContent = `Downloaded ${name}`;
+      } catch (err) {
+        banner.textContent = err.message || "Backup failed";
+      }
+    });
+    $("btn-backup-import").addEventListener("click", () => $("input-backup-import").click());
+    $("input-backup-import").addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      const banner = $("backup-status-banner");
+      banner.classList.remove("hidden");
+      banner.textContent = `Restoring ${f.name}...`;
+      try {
+        const res = await fetch("/api/bridge/backup/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: f
+        });
+        const data = await res.json();
+        banner.textContent = data.message || data.error || "Done";
+      } catch (err) {
+        banner.textContent = err.message || "Restore failed";
+      }
+    });
+
+    // Push Link / .rna Bundle
+    $("btn-push-bookmark").addEventListener("click", async () => {
+      const url = ($("input-push-url").value || "").trim();
+      const title = ($("input-push-title").value || "").trim();
+      const banner = $("push-status-banner");
+      banner.classList.remove("hidden");
+      if (!/^https?:\/\//i.test(url)) {
+        banner.textContent = "Enter a valid http(s) URL";
+        return;
+      }
+      banner.textContent = "Sending to TV...";
+      try {
+        const res = await fetch("/api/bridge/push-bookmark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, title })
+        });
+        const data = await res.json();
+        banner.textContent = data.message || data.error || "Sent to TV";
+        if (data.status === "OK") {
+          $("input-push-url").value = "";
+          $("input-push-title").value = "";
+        }
+      } catch (err) {
+        banner.textContent = err.message || "Push failed";
+      }
+    });
+    $("btn-push-rna").addEventListener("click", () => $("input-push-rna").click());
+    $("input-push-rna").addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      const banner = $("push-status-banner");
+      banner.classList.remove("hidden");
+      banner.textContent = `Installing ${f.name}...`;
+      try {
+        const res = await fetch("/api/bridge/push-rna-bundle", {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: f
+        });
+        const data = await res.json();
+        banner.textContent = data.status === "OK" ? `Installed ${data.appName || f.name}` : (data.error || "Install failed");
+      } catch (err) {
+        banner.textContent = err.message || "Install failed";
+      }
     });
 
     // Screenshot & Record

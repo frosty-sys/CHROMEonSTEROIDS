@@ -163,7 +163,9 @@ private enum class MobileAdbToolWindow(val title: String, val icon: ImageVector)
     APP_MANAGER("App Manager", Icons.Default.Apps),
     ADB_REMOTE("TV Remote", Icons.Default.SettingsRemote),
     MANAGE_AI("Manage AI", Icons.Default.AutoAwesome),
-    ADD_AI_API("Add AI API", Icons.Default.Key)
+    ADD_AI_API("Add AI API", Icons.Default.Key),
+    BACKUP_RESTORE("Backup & Restore", Icons.Default.Download),
+    PUSH_SYNC("Push Link / .rna", Icons.Default.Link)
 }
 
 @Composable
@@ -712,6 +714,18 @@ internal fun MobileAdbScreen(
                             )
                         }
                         MobileAdbToolWindow.MANAGE_AI, MobileAdbToolWindow.ADD_AI_API -> Unit
+                        MobileAdbToolWindow.BACKUP_RESTORE -> {
+                            MobileBackupRestoreWindow(
+                                palette = palette,
+                                tvIp = tvIpInput
+                            )
+                        }
+                        MobileAdbToolWindow.PUSH_SYNC -> {
+                            MobilePushSyncWindow(
+                                palette = palette,
+                                tvIp = tvIpInput
+                            )
+                        }
                         MobileAdbToolWindow.ADB_REMOTE -> {
                             MobileAdbRemoteWindow(
                                 palette = palette,
@@ -1284,6 +1298,8 @@ private fun MobileToolsGridTab(
                         MobileAdbToolWindow.ADB_REMOTE -> Color(0xFFF59E0B)
                         MobileAdbToolWindow.MANAGE_AI -> Color(0xFF22C55E)
                         MobileAdbToolWindow.ADD_AI_API -> Color(0xFFC084FC)
+                        MobileAdbToolWindow.BACKUP_RESTORE -> Color(0xFF38BDF8)
+                        MobileAdbToolWindow.PUSH_SYNC -> Color(0xFFF59E0B)
                         MobileAdbToolWindow.SEND_FILE -> palette.accent
                     }
                     Surface(

@@ -707,8 +707,8 @@
 
   /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
   function normalizeTag(raw) {
-    var t = String(raw || "v4.0.7").trim();
-    if (!t) return "v4.0.7";
+    var t = String(raw || "v4.0.8").trim();
+    if (!t) return "v4.0.8";
     return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
   }
 
@@ -718,7 +718,7 @@
   }
 
   function applyReleaseData(data) {
-    var tag = normalizeTag(data.tag || data.versionName || "v4.0.7");
+    var tag = normalizeTag(data.tag || data.versionName || "v4.0.8");
     var title = data.title || ("RNA. TV " + tag);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
     var dl = safeUrl(/\.apk(?:\?|$)/i.test(candidateDl) ? candidateDl : buildDirectApkUrl(tag));
@@ -771,7 +771,7 @@
         return r.json();
       })
       .then(function (feed) {
-        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.0.7");
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.0.8");
         applyReleaseData({
           tag: feedTag,
           title: feed.name || feed.title || ("RNA. TV " + feedTag),
@@ -789,7 +789,7 @@
             return r.json();
           })
           .then(function (rel) {
-            var relTag = normalizeTag(rel.tag_name || "v4.0.7");
+            var relTag = normalizeTag(rel.tag_name || "v4.0.8");
             applyReleaseData({
               tag: relTag,
               title: rel.name || ("RNA. TV " + relTag),
@@ -802,7 +802,7 @@
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled v4.0.7 notes • Offline fallback active";
+            if (relMeta) relMeta.textContent = "Showing bundled v4.0.8 notes • Offline fallback active";
           });
       });
   }

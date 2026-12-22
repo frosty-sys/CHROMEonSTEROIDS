@@ -859,54 +859,17 @@ object RnaAutonomousAgentController {
             """.trimIndent()
         }
 
-        val prompt = """
-            You are the Autonomous RNA TV Agent.
-            Keep your spoken status message under 18 words.
+        val agentIntro = if (actCtx != null) RnaAiManagerPrefs.getPromptPart(actCtx, AiPromptTarget.AGENT, "agent_intro") else "You are the Autonomous RNA TV Agent.\nKeep your spoken status message under 18 words."
+        val agentRules = if (actCtx != null) RnaAiManagerPrefs.getPromptPart(actCtx, AiPromptTarget.AGENT, "agent_rules") else ""
+        val agentClosing = if (actCtx != null) RnaAiManagerPrefs.getPromptPart(actCtx, AiPromptTarget.AGENT, "agent_closing") else "When the user's goal is completely fulfilled, include [DONE] at the end of your reply."
 
-            AUTONOMOUS COMMAND SYNTAX (you can chain multiple commands in exact execution order in a single response):
-            1. Screenshot Tool (to inspect the current screen visually):
-               ${'$'}start screenshot tool;
-            2. D-Pad, Hold, Double-Press & Hardware Remote Tools (`tool`):
-               - Single press:
-                 ${'$'}start d-pad.ok tool;
-                 ${'$'}start d-pad.up tool;
-                 ${'$'}start d-pad.down tool;
-                 ${'$'}start d-pad.left tool; (or ${'$'}start d-pad.ok.left tool;)
-                 ${'$'}start d-pad.right tool;
-               - Press and hold (e.g. long-press app/widget or switch D-Pad -> Mouse -> Scroll mode in Browser):
-                 ${'$'}start d-pad.ok[hold] tool;
-               - Double press:
-                 ${'$'}start d-pad.ok[double] tool;
-               - System & TV Remote keys:
-                 ${'$'}start volume.up tool;
-                 ${'$'}start volume.down tool;
-                 ${'$'}start volume.mute tool;
-                 ${'$'}start home tool;
-                 ${'$'}start back tool;
-                 ${'$'}start menu tool;
-                 ${'$'}start play_pause tool;
-            3. Browser Toolbar Controls (`browser-tools`):
-               ${'$'}start home browser-tools;
-               ${'$'}start previous-page browser-tools;
-               ${'$'}start next-page browser-tools;
-               ${'$'}start reload browser-tools;
-               ${'$'}start search-bar browser-tools;
-               ${'$'}start scroll-down browser-tools;
-               ${'$'}start scroll-up browser-tools;
-            4. Website DOM Buttons & Input Fields (`site-tools`):
-               To click or focus any button/input on the active website, use its exact slug from the Live Clickable Website Elements list:
-               ${'$'}start [element-slug] site-tools;
-            5. Typing Text into Any Field (`type`):
-               To type text into the focused input field (in an app or website), wrap the text inside curly braces {}:
-               ${'$'}start {your text here} type;
-            6. Open App or Website directly:
-               ${'$'}start [package-name] app;
-               ${'$'}start [https://url] browser;
-               CRITICAL BROWSER RULE: Whenever the user asks to open something in the browser, open the browser, or search the web, NEVER open any external browser app on the device (never use `${'$'}start chrome app;` or `${'$'}start browser app;`). ALWAYS use `${'$'}start https://... browser;` so it opens directly inside the RNA Browser tab of the RNA app itself!
+        val prompt = """
+            $agentIntro
+
+            $agentRules
 
             ${if (agentCustomInstructions.isNotBlank()) "USER CUSTOM AGENT INSTRUCTIONS: $agentCustomInstructions\n" else ""}
-            When the user's goal is completely fulfilled, include [DONE] at the end of your reply.
-            If you need to see the screen after performing actions or after opening a page/app, include `${'$'}start screenshot tool;` at the end of your commands so you receive the updated screen!
+            $agentClosing
 
             $browserContext
 
@@ -926,7 +889,13 @@ object RnaAutonomousAgentController {
             imageBitmap = screenshot,
             temperature = 0.2f,
             source = "Autonomous Agent",
-            userDisplayPrompt = goal
+            userDisplayPrompt = goal,
+            onStreamDelta = { partial ->
+                val compact = partial.replace(Regex("""\${'$'}start[^;]*;?"""), "").trim().take(120)
+                if (compact.isNotBlank()) {
+                    _statusText.value = compact
+                }
+            }
         )
         val rawResponse = outcome.text
 

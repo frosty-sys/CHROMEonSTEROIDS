@@ -424,6 +424,24 @@ object RnaAiToolsEngine {
                 runCatching {
                     RnaDatabase.getDatabase(context).rnaAppDao().insertOrUpdateApp(RnaAppEntity.fromDomain(appObj))
                 }
+                // For website apps, fetch the real high-res logo/favicon from the site HTML and update Home Screen icon
+                if (!isHtml && stagedAppUrl.isNotBlank()) {
+                    val extractedLogo = fetchWebsiteLogoDataUriOrUrl(stagedAppUrl)
+                    if (!extractedLogo.isNullOrBlank() && extractedLogo != finalLogo) {
+                        val updatedApp = appObj.copy(iconBase64 = extractedLogo, bannerBase64 = extractedLogo)
+                        runCatching {
+                            RnaDatabase.getDatabase(context).rnaAppDao().insertOrUpdateApp(RnaAppEntity.fromDomain(updatedApp))
+                        }
+                        onAppCreatedOrUpdatedCallback?.invoke(updatedApp)
+                        _hoverAppPreview.value = RnaAppHoverPreview(
+                            appId = updatedApp.id,
+                            appName = updatedApp.title,
+                            displaySubtitle = stagedAppUrl,
+                            logoUri = extractedLogo,
+                            createdApp = updatedApp
+                        )
+                    }
+                }
             }
             onAppCreatedOrUpdatedCallback?.invoke(appObj)
 
@@ -439,6 +457,19 @@ object RnaAiToolsEngine {
             stagedAppUrl = ""
             stagedAppHtml = ""
         }
+
+        // 2.9. Parse `$start file.write[relative/path]{content} rna-tools;` BEFORE generic regex
+        val fileWriteRegex = Regex(
+            pattern = """\${'$'}start\s+file\.write\[([^\]\r\n]+)\]\{([\s\S]*?)\}\s+rna-tools\s*;?""",
+            option = RegexOption.IGNORE_CASE
+        )
+        fileWriteRegex.findAll(workingText).forEach { match ->
+            val relPath = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            val content = match.groupValues.getOrNull(2).orEmpty()
+            val summary = executeSafeAiFileWrite(context, relPath, content)
+            if (summary != null) summaries.add(summary)
+        }
+        workingText = workingText.replace(fileWriteRegex, "")
 
         // 3. Parse `$start [command] rna-tools;`
         val rnaToolsRegex = Regex(
@@ -470,6 +501,18 @@ object RnaAiToolsEngine {
     private fun executeSingleRnaToolCommand(context: Context, cmd: String): String? {
         val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
         val lower = cmd.lowercase(Locale.US).trim()
+
+        // 0. Quick Launcher Mode Switch: `mode.ultralite` / `mode.standard`
+        if (lower == "mode.ultralite" || lower == "mode.ultra_lite" || lower == "mode.ultra") {
+            TvPerformanceMode.setPerformanceMode(context, true)
+            onApplyControlPanelSettingCallback?.invoke("performance_mode", "on")
+            return "Switched to Ultra Lite Mode"
+        }
+        if (lower == "mode.standard" || lower == "mode.normal") {
+            TvPerformanceMode.setPerformanceMode(context, false)
+            onApplyControlPanelSettingCallback?.invoke("performance_mode", "off")
+            return "Switched to Standard Mode"
+        }
 
         // 1. Wallpaper change: `wallpaper.wp_05.jpg` or `wallpaper.live_wp_01_cyber_nebula.mp4` or direct `wp_05.jpg` / `live_wp_...`
         if (lower.startsWith("wallpaper.")) {
@@ -972,3 +1015,96 @@ fun RnaAppCreationHoverCardOverlay(
         }
     }
 }
+
+internal fun executeSafeAiFileWrite(
+    context: Context,
+    rawRelativePath: String,
+    content: String
+): String? {
+    val cleanRel = rawRelativePath.replace('\\', '/').trim().removePrefix("/")
+    if (cleanRel.isBlank() || cleanRel.contains("..") || cleanRel.contains('\u0000')) {
+        return "Blocked unsafe file path"
+    }
+    if (content.toByteArray(Charsets.UTF_8).size > 256 * 1024) {
+        return "File too large (max 256 KB)"
+    }
+    return runCatching {
+        val root = File(context.filesDir, "rna_ai_files").apply { mkdirs() }
+        val target = File(root, cleanRel).canonicalFile
+        val rootCanon = root.canonicalPath + File.separator
+        if (!target.path.startsWith(rootCanon)) {
+            return "Blocked unsafe file path"
+        }
+        target.parentFile?.mkdirs()
+        target.writeText(content, Charsets.UTF_8)
+        "Saved file rna_ai_files/$cleanRel"
+    }.getOrElse { err ->
+        "File write failed: ${err.message}"
+    }
+}
+
+internal fun fetchWebsiteLogoDataUriOrUrl(rawUrl: String): String? {
+    return runCatching {
+        val baseUrl = java.net.URL(rawUrl)
+        val conn = (baseUrl.openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5000
+            readTimeout = 5000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) RNA.TV/4.0.8")
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.disconnect()
+            return@runCatching null
+        }
+        val html = conn.inputStream.bufferedReader().use { r ->
+            val buf = CharArray(32_768)
+            val n = r.read(buf)
+            if (n > 0) String(buf, 0, n) else ""
+        }
+        conn.disconnect()
+
+        val iconRegexes = listOf(
+            Regex("""<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*apple-touch-icon[^"']*["']""", RegexOption.IGNORE_CASE),
+            Regex("""<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*icon[^"']*["']""", RegexOption.IGNORE_CASE),
+            Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        )
+        var foundHref: String? = null
+        for (rx in iconRegexes) {
+            val match = rx.find(html)?.groupValues?.getOrNull(1)?.trim()
+            if (!match.isNullOrBlank()) {
+                foundHref = match
+                break
+            }
+        }
+        val candidateUrl = if (!foundHref.isNullOrBlank()) {
+            java.net.URL(baseUrl, foundHref).toString()
+        } else {
+            "${baseUrl.protocol}://${baseUrl.host}/favicon.ico"
+        }
+        val imgConn = (java.net.URL(candidateUrl).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5000
+            readTimeout = 5000
+            instanceFollowRedirects = true
+        }
+        val imgCode = imgConn.responseCode
+        val contentType = imgConn.contentType?.substringBefore(";")?.trim()?.lowercase(Locale.US).orEmpty()
+        if (imgCode in 200..299 && (contentType.startsWith("image/") || candidateUrl.endsWith(".ico", true) || candidateUrl.endsWith(".png", true))) {
+            val bytes = imgConn.inputStream.use { it.readBytes() }
+            imgConn.disconnect()
+            if (bytes.isNotEmpty() && bytes.size <= 350_000) {
+                val mime = if (contentType.startsWith("image/")) contentType else "image/png"
+                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                return@runCatching "data:$mime;base64,$b64"
+            }
+        } else {
+            imgConn.disconnect()
+        }
+        candidateUrl
+    }.getOrNull()
+}
+

@@ -76,7 +76,7 @@
           <section id="tab-install" class="tab-panel" aria-label="Install">
             <div class="page-header-row">
               <h1 class="page-title">Install</h1>
-              <span id="install-version-badge" class="mono-pill accent">v4.0.7</span>
+              <span id="install-version-badge" class="mono-pill accent">v4.0.8</span>
             </div>
 
             <!-- F-Droid Card (shown only for F-Droid flavor) -->
@@ -85,7 +85,7 @@
                 <div class="install-icon-box" id="fdroid-icon-box"></div>
                 <div>
                   <div class="install-app-title">F-Droid</div>
-                  <div id="fdroid-version-sub" class="install-app-sub">v4.0.7</div>
+                  <div id="fdroid-version-sub" class="install-app-sub">v4.0.8</div>
                 </div>
               </div>
               <a id="btn-open-fdroid" class="primary-btn full" target="_blank" rel="noopener">
@@ -100,7 +100,7 @@
                 <div class="install-icon-box" id="install-status-icon-box"></div>
                 <div>
                   <div class="install-app-title">RNA. TV</div>
-                  <div id="install-status-sub" class="install-app-sub">Installed v4.0.7</div>
+                  <div id="install-status-sub" class="install-app-sub">Installed v4.0.8</div>
                 </div>
               </div>
 
@@ -282,7 +282,7 @@
                     <span class="row-icon muted" id="set-icon-version"></span>
                     <span class="row-title">Version</span>
                   </div>
-                  <span id="setting-version-val" class="row-val mono">v4.0.7</span>
+                  <span id="setting-version-val" class="row-val mono">v4.0.8</span>
                 </div>
               </div>
             </div>
@@ -785,6 +785,14 @@
                   <div class="tool-grid-icon purple" id="tg-icon-add-ai"></div>
                   <span class="tool-grid-title">Add AI API</span>
                 </button>
+                <button type="button" class="tool-grid-card" data-tool="BACKUP_RESTORE">
+                  <div class="tool-grid-icon sky" id="tg-icon-backup"></div>
+                  <span class="tool-grid-title">Backup &amp; Restore</span>
+                </button>
+                <button type="button" class="tool-grid-card" data-tool="PUSH_SYNC">
+                  <div class="tool-grid-icon orange" id="tg-icon-push"></div>
+                  <span class="tool-grid-title">Push Link / .rna</span>
+                </button>
               </div>
             </div>
 
@@ -1041,6 +1049,40 @@
                   <span id="icon-adb-remote-send"></span>
                 </button>
               </div>
+            </div>
+
+            <!-- Backup & Restore (.data) -->
+            <div id="subwin-backup" class="subwin hidden system-scroll">
+              <div class="sys-card">
+                <div class="sys-card-title">Export .data Backup</div>
+                <label class="row-between" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;cursor:pointer;">
+                  <span class="row-title">Exclude API keys</span>
+                  <input type="checkbox" id="chk-backup-exclude-keys" checked style="width:20px;height:20px;accent-color:#38bdf8;" />
+                </label>
+                <button type="button" id="btn-backup-export" class="primary-btn full h48">Download .data Backup</button>
+              </div>
+              <div class="sys-card">
+                <div class="sys-card-title">Restore .data Backup</div>
+                <input type="file" id="input-backup-import" accept=".data,application/octet-stream" class="sr-only" />
+                <button type="button" id="btn-backup-import" class="outlined-btn full h48">Select .data File</button>
+              </div>
+              <div id="backup-status-banner" class="result-banner hidden"></div>
+            </div>
+
+            <!-- Push Link / .rna Bundle -->
+            <div id="subwin-push" class="subwin hidden system-scroll">
+              <div class="sys-card">
+                <div class="sys-card-title">Push Link to TV</div>
+                <input type="text" id="input-push-title" class="m3-input" placeholder="Title (optional)" />
+                <input type="url" id="input-push-url" class="m3-input" placeholder="https://example.com" />
+                <button type="button" id="btn-push-bookmark" class="primary-btn full h48">Send to TV</button>
+              </div>
+              <div class="sys-card">
+                <div class="sys-card-title">Push .rna Bundle</div>
+                <input type="file" id="input-push-rna" accept=".rna,application/octet-stream" class="sr-only" />
+                <button type="button" id="btn-push-rna" class="outlined-btn full h48">Select .rna File</button>
+              </div>
+              <div id="push-status-banner" class="result-banner hidden"></div>
             </div>
           </div>
         </div>

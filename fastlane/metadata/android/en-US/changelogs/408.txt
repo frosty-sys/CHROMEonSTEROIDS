@@ -1,0 +1,9 @@
+RNA. TV v4.0.8 — AI Manager, Per-App Profiles & Companion Sync
+
+- New full-screen AI Manager sidebar (Home, Models & Keys, Prompts, Behavior) replacing inline AI clutter
+- Live text streaming toggle, optional parallel free-model racing, and numbers-only fallback chain table
+- AI webpage summaries, Ultra Lite/Standard commands, jailed file.write tool, and automatic website logo extraction
+- Per-app profiles (nav mode, UA, ad-block, zoom) and Remote Keys editor in the sandbox Quick Menu
+- TV Key Remapper auto-lists Back button unassigned with a single-press warning dialog
+- Sleeping background browser tabs pill and live free-RAM meter under the Control Panel speed test
+- .data Backup/Restore with Exclude API keys toggle and one-tap Push Link / .rna on mobile app & web

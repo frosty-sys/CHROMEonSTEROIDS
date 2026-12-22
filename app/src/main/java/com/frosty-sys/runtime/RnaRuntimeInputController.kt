@@ -41,7 +41,8 @@ class RnaRuntimeInputController(
     private val onModeBannerRequested: () -> Unit,
     private val onToggleQuickMenu: () -> Unit,
     private val onExitRequested: () -> Unit,
-    private val decorViewDispatch: (MotionEvent) -> Boolean
+    private val decorViewDispatch: (MotionEvent) -> Boolean,
+    private val customKeyMappingsProvider: () -> Map<Int, String> = { emptyMap() }
 ) {
     private var movementJob: Job? = null
     private var holdOkJob: Job? = null
@@ -67,6 +68,21 @@ class RnaRuntimeInputController(
     }
 
     fun handleKeyDown(keyCode: Int, event: KeyEvent?, quickMenuOpen: Boolean): Boolean {
+        if (!quickMenuOpen && event?.repeatCount == 0) {
+            val mappedAction = customKeyMappingsProvider()[keyCode]
+            if (!mappedAction.isNullOrBlank()) {
+                when (mappedAction) {
+                    "MODE:DPAD" -> { setInputMode(WebContainerActivity.MODE_DPAD); onModeBannerRequested(); return true }
+                    "MODE:CURSOR" -> { setInputMode(WebContainerActivity.MODE_MOUSE); onModeBannerRequested(); return true }
+                    "MODE:PASSTHROUGH" -> { setInputMode(WebContainerActivity.MODE_PASSTHROUGH); onModeBannerRequested(); return true }
+                    else -> {
+                        webViewProvider()?.evaluateJavascript(RnaAppProfilesStore.dispatchWebKeyJs(mappedAction), null)
+                        return true
+                    }
+                }
+            }
+        }
+
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             if (event?.repeatCount == 0) {
                 cancelAllJobs()

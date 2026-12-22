@@ -671,6 +671,51 @@ fun RnaAiTvAppScreen(
         saveRnaAiChatSessions(prefs, updatedList)
     }
 
+    fun upsertMessageById(msg: RnaAiChatMessage, persist: Boolean) {
+        if (isIncognito) {
+            val idx = incognitoMessages.indexOfFirst { it.id == msg.id }
+            incognitoMessages = if (idx >= 0) {
+                incognitoMessages.toMutableList().apply { set(idx, msg) }
+            } else {
+                incognitoMessages + msg
+            }
+            return
+        }
+        val existingIdx = savedSessions.indexOfFirst { it.id == activeSessionId }
+        val now = System.currentTimeMillis()
+        val updatedList = if (existingIdx >= 0) {
+            val current = savedSessions[existingIdx]
+            val msgIdx = current.messages.indexOfFirst { it.id == msg.id }
+            val nextMsgs = if (msgIdx >= 0) {
+                current.messages.toMutableList().apply { set(msgIdx, msg) }
+            } else {
+                current.messages + msg
+            }
+            val updated = current.copy(
+                updatedAt = now,
+                messages = nextMsgs,
+                lastModelUsed = msg.modelUsedBadge ?: current.lastModelUsed
+            )
+            savedSessions.toMutableList().apply {
+                removeAt(existingIdx)
+                add(0, updated)
+            }
+        } else {
+            val created = RnaAiChatSession(
+                id = activeSessionId,
+                title = "Chat",
+                updatedAt = now,
+                messages = listOf(msg),
+                lastModelUsed = msg.modelUsedBadge
+            )
+            listOf(created) + savedSessions
+        }
+        savedSessions = updatedList
+        if (persist) {
+            saveRnaAiChatSessions(prefs, updatedList)
+        }
+    }
+
     fun deleteSession(sessionId: String) {
         val next = savedSessions.filterNot { it.id == sessionId }
         savedSessions = next
@@ -727,11 +772,24 @@ fun RnaAiTvAppScreen(
         isThinking = true
 
         scope.launch {
+            val aiMsgId = "a_${System.currentTimeMillis()}"
+            val streamEnabled = RnaAiManagerPrefs.isLiveTextStreamingEnabled(context)
+            var lastStreamUiUpdateMs = 0L
             val response = generateRnaAiChatResponse(
                 context = context,
                 history = historySnapshot,
                 installedApps = allApps,
-                settings = customSettings
+                settings = customSettings,
+                onStreamDelta = if (streamEnabled) { partial ->
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastStreamUiUpdateMs >= 80L) {
+                        lastStreamUiUpdateMs = nowMs
+                        upsertMessageById(
+                            RnaAiChatMessage(id = aiMsgId, role = "ai", text = partial),
+                            persist = false
+                        )
+                    }
+                } else null
             )
             isThinking = false
 
@@ -751,13 +809,13 @@ fun RnaAiTvAppScreen(
             }
 
             val aiMsg = RnaAiChatMessage(
-                id = "a_${System.currentTimeMillis()}",
+                id = aiMsgId,
                 role = "ai",
                 text = response.replyText,
                 actionSummary = actionSummary,
                 modelUsedBadge = response.modelUsedBadge
             )
-            appendMessageToCurrentChat(aiMsg)
+            upsertMessageById(aiMsg, persist = true)
             if (autoSpeakReply) {
                 speakMessageText(response.replyText)
             }
@@ -1928,9 +1986,9 @@ fun RnaAiTvAppScreen(
             modifier = Modifier.align(Alignment.TopEnd)
         )
 
-        // Models & Providers Manager Dialog
+        // AI Manager Dialog
         if (showFallbackManagerDialog) {
-            FreeAiFallbackManagerDialog(
+            RnaAiManagerDialog(
                 context = context,
                 onDismiss = { showFallbackManagerDialog = false }
             )
@@ -2777,36 +2835,37 @@ internal suspend fun generateRnaAiChatResponse(
     context: Context,
     history: List<RnaAiChatMessage>,
     installedApps: List<UnifiedLauncherApp>,
-    settings: RnaAiCustomizationSettings
+    settings: RnaAiCustomizationSettings,
+    onStreamDelta: ((String) -> Unit)? = null
 ): RnaAiParsedResponse = withContext(Dispatchers.IO) {
     val rnaToolsSystemSection = RnaAiToolsEngine.buildRnaToolsAndAppToolsSystemPrompt(context, installedApps)
     val conversationContext = history.takeLast(14).joinToString("\n") { m ->
         val speaker = if (m.role == "user") "USER" else "RNA AI"
         "$speaker: ${m.text}"
     }
+    val activePageContext = if (BrowserAgentBridge.currentUrl.isNotBlank()) {
+        "ACTIVE WEBPAGE CONTEXT:\n- URL: ${BrowserAgentBridge.currentUrl}\n- Title: ${BrowserAgentBridge.currentTitle}"
+    } else ""
+
+    val partIntro = RnaAiManagerPrefs.getPromptPart(context, AiPromptTarget.CHAT, "chat_intro")
+    val partRules = RnaAiManagerPrefs.getPromptPart(context, AiPromptTarget.CHAT, "chat_rules")
+    val partClosing = RnaAiManagerPrefs.getPromptPart(context, AiPromptTarget.CHAT, "chat_closing")
 
     val prompt = """
-        You are RNA AI, the full-screen Smart TV AI companion inside RNA. TV.
+        $partIntro
         Tone preference: ${settings.chatbotTone}
         ${if (settings.chatbotCustomInstructions.isNotBlank()) "Custom User Behavior Instructions: ${settings.chatbotCustomInstructions}" else ""}
 
         $rnaToolsSystemSection
 
-        CAPABILITIES & ACTION TAGS:
-        1. Answer any question conversationally using the previous chat history context.
-        2. NEVER open an external browser app on the device. Whenever the user asks to open a website, search the web, or open something in the browser, ALWAYS use the internal RNA Browser tag:
-           [OPEN_BROWSER: https://...]
-           (For search queries, use [OPEN_BROWSER: https://www.google.com/search?q=...] or for YouTube in browser use [OPEN_BROWSER: https://www.youtube.com/results?search_query=...])
-        3. If the user asks to launch an installed TV app, you can use `${'$'}start [package_name] rna-tools;` or `[OPEN_APP: package_or_app_name]`.
-        4. If the user asks to change a wallpaper, profile, or Control Panel setting, emit the matching `${'$'}start [command] rna-tools;` directive.
-        5. If the user asks to create or build an app, emit `${'$'}start app-name.[Name] app-tools;`, `${'$'}start app-name.[Name].img-gen app-tools;`, and either `${'$'}start app-url.[url] app-tools;` or `${'$'}start app-html.{<!DOCTYPE html>...} app-tools;` (never dump raw HTML outside the `app-html.{...}` directive).
-        6. If the user asks the autonomous agent to perform a multi-step action on the screen, include:
-           [AGENT_GOAL: <goal description>]
+        $partRules
+
+        $activePageContext
 
         CONVERSATION HISTORY:
         $conversationContext
 
-        Respond to the latest USER message now:
+        $partClosing
     """.trimIndent()
 
     var rawOutput = ""
@@ -2818,10 +2877,11 @@ internal suspend fun generateRnaAiChatResponse(
             prompt = prompt,
             temperature = 0.35f,
             source = "RNA. AI Chat",
-            userDisplayPrompt = latestUserMessageText
+            userDisplayPrompt = latestUserMessageText,
+            onStreamDelta = onStreamDelta
         )
         rawOutput = outcome.text
-        modelBadge = RnaFreeAiRouter.formatCompactProviderAndModel(outcome.providerUsed, outcome.modelUsedName)
+        modelBadge = RnaFreeAiRouter.formatModelDisplayBadge(context, outcome.providerUsed, outcome.modelUsedName)
     } catch (e: Exception) {
         rawOutput = e.localizedMessage
             ?: "All free AI models are currently busy. You can manage providers or add your own Gemini API key in Settings."
