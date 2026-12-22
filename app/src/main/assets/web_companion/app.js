@@ -140,8 +140,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.0.8",
-    versionCode: 408,
+    versionName: "4.0.9",
+    versionCode: 409,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -193,7 +193,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.0.8.apk",
+    dlFileName: "RNA-v4.0.9.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -266,6 +266,43 @@
       }
     }
 
+    function splitTableRow(rawRow) {
+      let s = rawRow.trim();
+      if (s.startsWith("|")) s = s.slice(1);
+      if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+      const cells = [];
+      let cur = "";
+      for (let c = 0; c < s.length; c++) {
+        if (s[c] === "\\" && c + 1 < s.length && s[c + 1] === "|") {
+          cur += "|";
+          c++;
+        } else if (s[c] === "|") {
+          cells.push(cur.trim());
+          cur = "";
+        } else {
+          cur += s[c];
+        }
+      }
+      cells.push(cur.trim());
+      return cells;
+    }
+
+    function parseTableAlignments(rawSep) {
+      const t = rawSep.trim();
+      if (!t.includes("|") && !t.includes("-")) return null;
+      const parts = splitTableRow(t);
+      if (!parts.length) return null;
+      const aligns = [];
+      for (let a = 0; a < parts.length; a++) {
+        const cell = parts[a].trim();
+        if (!/^:?-{2,}:?$/.test(cell)) return null;
+        if (cell.startsWith(":") && cell.endsWith(":")) aligns.push("center");
+        else if (cell.endsWith(":")) aligns.push("right");
+        else aligns.push("left");
+      }
+      return aligns;
+    }
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (line.trim().startsWith("```")) {
@@ -288,15 +325,46 @@
         closeList();
         continue;
       }
+      if (trimmed.includes("|") && i + 1 < lines.length) {
+        const aligns = parseTableAlignments(lines[i + 1]);
+        if (aligns) {
+          closeList();
+          const headers = splitTableRow(trimmed);
+          const colCount = Math.max(headers.length, aligns.length);
+          let tHtml = '<div class="md-table-wrap"><table class="md-table"><thead><tr>';
+          for (let hc = 0; hc < colCount; hc++) {
+            const ha = aligns[hc] || "left";
+            tHtml += `<th style="text-align:${ha}">${renderInlineMarkdown(headers[hc] || "")}</th>`;
+          }
+          tHtml += "</tr></thead><tbody>";
+          i += 2;
+          while (i < lines.length) {
+            const rTrim = lines[i].trim();
+            if (!rTrim || !rTrim.includes("|") || rTrim.startsWith("```") || /^#{1,4}\s+/.test(rTrim)) break;
+            const rowCells = splitTableRow(rTrim);
+            tHtml += "<tr>";
+            for (let rc = 0; rc < colCount; rc++) {
+              const ra = aligns[rc] || "left";
+              tHtml += `<td style="text-align:${ra}">${renderInlineMarkdown(rowCells[rc] || "")}</td>`;
+            }
+            tHtml += "</tr>";
+            i++;
+          }
+          i--; // loop will increment
+          tHtml += "</tbody></table></div>";
+          out += tHtml;
+          continue;
+        }
+      }
       if (/^---+$/.test(trimmed) || /^\*\*\*+$/.test(trimmed)) {
         closeList();
         out += '<hr style="border:0;border-top:1px solid var(--border);margin:10px 0;" />';
         continue;
       }
-      const hMatch = trimmed.match(/^(#{1,3})\s+(.*)$/);
+      const hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
       if (hMatch) {
         closeList();
-        const lvl = hMatch[1].length;
+        const lvl = Math.min(3, hMatch[1].length);
         out += `<h${lvl}>${renderInlineMarkdown(hMatch[2])}</h${lvl}>`;
         continue;
       }
@@ -1804,6 +1872,9 @@
     wellEl.addEventListener("pointercancel", (e) => {
       if (e.pointerId === activePtrId) resetStick();
     });
+    wellEl.addEventListener("lostpointercapture", (e) => {
+      if (e.pointerId === activePtrId) resetStick();
+    });
   }
 
   function setupSlideableDpad(wellEl) {
@@ -1872,6 +1943,9 @@
     wellEl.addEventListener("pointercancel", (e) => {
       if (e.pointerId === activePtrId) clearDirs();
     });
+    wellEl.addEventListener("lostpointercapture", (e) => {
+      if (e.pointerId === activePtrId) clearDirs();
+    });
   }
 
   function wireGamepadControls() {
@@ -1916,6 +1990,7 @@
       });
       btn.addEventListener("pointerup", (e) => { if (e.pointerId === ptrId) release(); });
       btn.addEventListener("pointercancel", (e) => { if (e.pointerId === ptrId) release(); });
+      btn.addEventListener("lostpointercapture", (e) => { if (e.pointerId === ptrId) release(); });
     });
   }
 

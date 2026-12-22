@@ -30,8 +30,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -149,7 +154,9 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsInputComposite
@@ -627,14 +634,10 @@ data class UnifiedLauncherApp(
 )
 
 /**
- * All 43 user-uploaded 4K wallpapers bundled in APK assets for instant 60fps rendering
- * (includes wp_01 default + the 6 newly added wallpapers wp_38..wp_43 + wp_02..wp_37).
+ * Exactly 5 bundled 4K wallpapers ship in the APK for slim size and instant offline rendering.
+ * Remaining wallpapers auto-load or install on demand from GitHub Pages into filesDir/wallpapers/.
  */
-val PRESET_WALLPAPER_ASSET_URIS: List<String> = (
-    listOf(1) + (38..43) + (2..37)
-).map { index ->
-    String.format(Locale.US, "file:///android_asset/wallpapers/wp_%02d.jpg", index)
-}
+val PRESET_WALLPAPER_ASSET_URIS: List<String> = RnaWallpaperRepository.BUNDLED_WALLPAPER_URIS
 
 @Composable
 fun GoogleTvLauncherScreen(
@@ -728,12 +731,15 @@ fun GoogleTvLauncherScreen(
     var openProfileDialogInCreateMode by remember { mutableStateOf(false) }
     var showDevicesDrawer by remember { mutableStateOf(false) }
 
-    // Active wallpaper URI per profile (defaults to the first uploaded 4K preset wallpaper wp_01.jpg)
+    // Active wallpaper URI per profile (defaults to bundled wp_03.jpg; resolves legacy wp_01.jpg safely)
     var activeWallpaperUri by remember(activeProfile.id) {
         mutableStateOf(
-            activeProfile.wallpaperUri.ifBlank {
-                prefs.getString("wallpaper_uri", null) ?: PRESET_WALLPAPER_ASSET_URIS.first()
-            }
+            RnaWallpaperRepository.resolveValidActiveWallpaperUri(
+                context,
+                activeProfile.wallpaperUri.ifBlank {
+                    prefs.getString("wallpaper_uri", null) ?: RnaWallpaperRepository.DEFAULT_WALLPAPER_URI
+                }
+            )
         )
     }
     var showWallpaperAppliedBanner by remember { mutableStateOf(false) }
@@ -1072,7 +1078,10 @@ fun GoogleTvLauncherScreen(
                 .commit()
         } else {
             wallpaperModeType = "STATIC"
-            val staticWp = chosen.wallpaperUri.ifBlank { PRESET_WALLPAPER_ASSET_URIS.first() }
+            val staticWp = RnaWallpaperRepository.resolveValidActiveWallpaperUri(
+                context,
+                chosen.wallpaperUri.ifBlank { RnaWallpaperRepository.DEFAULT_WALLPAPER_URI }
+            )
             activeWallpaperUri = staticWp
             prefs.edit()
                 .putString("wallpaper_mode_type", "STATIC")
@@ -7457,7 +7466,7 @@ private fun CircularActionIcon(
  * Wallpapers Gallery Dialog with Static & Live Pill Buttons:
  * - Header is simply "Wallpapers" with no subtext underneath.
  * - Under "Wallpapers", two small pill-shaped buttons switch between "Static" and "Live".
- * - Static: 3-per-row 4K static wallpapers + "Choose Custom Image" (opens RNA File Explorer in Images category) + "Search More Wallpapers" (opens TV Browser) + "Load More Wallpapers (+5)".
+ * - Static: 3-per-row 4K static wallpapers (5 bundled + auto-loaded/gallery downloads) + "Manage Wallpapers" + "Wallpaper Gallery" + "Omitted Wallpapers".
  * - Live: 3-per-row 360p live video preview cards (no subtext under live wallpapers) + user-uploaded videos + "Upload / Pick Video" (opens RNA File Explorer in Video category) + "Download Live Wallpapers" (opens TV Browser; no server load-more button).
  */
 @Composable
@@ -7482,20 +7491,22 @@ private fun WallpaperCustomizerDialog(
         mutableStateOf(if (wallpaperModeType.equals("LIVE", ignoreCase = true)) "LIVE" else "STATIC")
     }
 
-    val downloadedDir = remember {
-        File(context.filesDir, "downloaded_wallpapers").apply { mkdirs() }
-    }
     val userLiveWallpapersDir = remember {
         File(context.filesDir, "live_wallpapers").apply { mkdirs() }
     }
 
-    var downloadedFiles by remember {
-        mutableStateOf(
-            downloadedDir.listFiles()
-                ?.filter { it.isFile && it.length() > 512L }
-                ?.sortedBy { it.name }
-                ?: emptyList()
-        )
+    val staticWallpapers by RnaWallpaperRepository.wallpapers.collectAsState()
+    val omittedNames by RnaWallpaperRepository.omittedFileNames.collectAsState()
+    val isRepoSyncing by RnaWallpaperRepository.isSyncing.collectAsState()
+    val syncStatusText by RnaWallpaperRepository.syncStatusText.collectAsState()
+
+    var isManagingWallpapers by remember { mutableStateOf(false) }
+    var pendingDeleteWallpaper by remember { mutableStateOf<RnaWallpaperEntry?>(null) }
+    var showGalleryDialog by remember { mutableStateOf(false) }
+    var showOmittedDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        RnaWallpaperRepository.refreshLocalState(context)
     }
 
     var userLiveVideoFiles by remember {
@@ -7505,18 +7516,6 @@ private fun WallpaperCustomizerDialog(
                 ?.sortedBy { it.name }
                 ?: emptyList()
         )
-    }
-
-    var nextWallpaperBatchStart by remember {
-        mutableIntStateOf(prefs.getInt("next_wallpaper_batch_start", 1))
-    }
-    var isDownloadingBatch by remember { mutableStateOf(false) }
-    var loadMoreStatusMessage by remember { mutableStateOf<String?>(null) }
-    var noMoreAvailable by remember { mutableStateOf(false) }
-
-    val allStaticWallpapers = remember(downloadedFiles) {
-        val dlUris = downloadedFiles.map { "file://${it.absolutePath}" }
-        PRESET_WALLPAPER_ASSET_URIS + dlUris
     }
 
     val allLiveWallpapers = remember(userLiveVideoFiles) {
@@ -7530,19 +7529,6 @@ private fun WallpaperCustomizerDialog(
         BUNDLED_LIVE_WALLPAPERS + userItems
     }
 
-    fun deleteDownloadedWallpaper(uri: String) {
-        val path = uri.removePrefix("file://")
-        val targetFile = File(path)
-        if (targetFile.exists()) {
-            targetFile.delete()
-        }
-        downloadedFiles = downloadedDir.listFiles()
-            ?.filter { it.isFile && it.length() > 512L }
-            ?.sortedBy { it.name }
-            ?: emptyList()
-        Toast.makeText(context, "Deleted downloaded wallpaper", Toast.LENGTH_SHORT).show()
-    }
-
     fun deleteUserLiveWallpaper(uri: String) {
         val path = uri.removePrefix("file://")
         val targetFile = File(path)
@@ -7554,80 +7540,6 @@ private fun WallpaperCustomizerDialog(
             ?.sortedBy { it.name }
             ?: emptyList()
         Toast.makeText(context, "Deleted live wallpaper video", Toast.LENGTH_SHORT).show()
-    }
-
-    fun loadMoreOnlineWallpapers() {
-        if (isDownloadingBatch) return
-        isDownloadingBatch = true
-        loadMoreStatusMessage = null
-        val startIdx = nextWallpaperBatchStart
-        val endIdx = startIdx + 4
-
-        scope.launch {
-            var downloadedInThisBatch = 0
-            withContext(Dispatchers.IO) {
-                for (i in startIdx..endIdx) {
-                    val destFile = File(downloadedDir, String.format(Locale.US, "wp_online_%03d.png", i))
-                    if (destFile.exists() && destFile.length() > 1024L) {
-                        downloadedInThisBatch++
-                        continue
-                    }
-                    val candidateUrls = listOf(
-                        "https://edvanced.ct.ws/wallpapers/$i.png",
-                        "https://EdVanced.ct.ws/wallpapers/$i.png",
-                        "https://edvanced.ct.ws/wallpapers/$i.jpg"
-                    )
-                    var saved = false
-                    for (urlStr in candidateUrls) {
-                        if (saved) break
-                        try {
-                            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                                requestMethod = "GET"
-                                instanceFollowRedirects = true
-                                connectTimeout = 10_000
-                                readTimeout = 20_000
-                                setRequestProperty("User-Agent", "RNA-TV-Wallpaper-Loader/2.5")
-                            }
-                            val code = conn.responseCode
-                            val cType = (conn.contentType ?: "").lowercase()
-                            if (code in 200..299 && !cType.contains("text/html")) {
-                                val tempFile = File(downloadedDir, "tmp_$i.png")
-                                conn.inputStream.use { input ->
-                                    FileOutputStream(tempFile).use { output ->
-                                        input.copyTo(output)
-                                    }
-                                }
-                                if (tempFile.length() > 1024L) {
-                                    tempFile.renameTo(destFile)
-                                    saved = true
-                                    downloadedInThisBatch++
-                                } else {
-                                    tempFile.delete()
-                                }
-                            }
-                            conn.disconnect()
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            }
-
-            downloadedFiles = downloadedDir.listFiles()
-                ?.filter { it.isFile && it.length() > 512L }
-                ?.sortedBy { it.name }
-                ?: emptyList()
-
-            isDownloadingBatch = false
-            if (downloadedInThisBatch > 0) {
-                nextWallpaperBatchStart = endIdx + 1
-                prefs.edit().putInt("next_wallpaper_batch_start", nextWallpaperBatchStart).apply()
-                noMoreAvailable = false
-                loadMoreStatusMessage = "Downloaded $downloadedInThisBatch new wallpaper(s)"
-            } else {
-                noMoreAvailable = true
-                loadMoreStatusMessage = "No more available"
-            }
-        }
     }
 
     val staticPillFocus = remember { FocusRequester() }
@@ -7918,7 +7830,24 @@ private fun WallpaperCustomizerDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (selectedTabMode == "STATIC") {
-                    // 3 Static Wallpapers Per Row Vertical Grid
+                    // Only run infinite jiggle animation while actively managing wallpapers & animations allowed
+                    val jigglePhase = if (isManagingWallpapers && !TvPerformanceMode.animationsDisabled) {
+                        val inf = rememberInfiniteTransition(label = "WallpaperJiggle")
+                        val angle by inf.animateFloat(
+                            initialValue = -1.35f,
+                            targetValue = 1.35f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 155, easing = LinearEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "WallpaperJiggleAngle"
+                        )
+                        angle
+                    } else {
+                        0f
+                    }
+
+                    // 3 Static Wallpapers Per Row Vertical Grid (auto-updates live as downloads finish)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier
@@ -7930,12 +7859,12 @@ private fun WallpaperCustomizerDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         itemsIndexed(
-                            items = allStaticWallpapers,
-                            key = { _, uri -> uri }
-                        ) { index, wallpaperUri ->
+                            items = staticWallpapers,
+                            key = { _, entry -> entry.fileName }
+                        ) { index, entry ->
+                            val wallpaperUri = entry.uri
                             val isSelected = wallpaperModeType != "LIVE" && activeWallpaperUri == wallpaperUri
                             val isTriggered = animatingSelectionUri == wallpaperUri
-                            val isDownloadedWallpaper = !wallpaperUri.startsWith("file:///android_asset/")
                             var isFocused by remember { mutableStateOf(false) }
 
                             val scale by animateFloatPerf(
@@ -7952,10 +7881,17 @@ private fun WallpaperCustomizerDialog(
                                 label = "WallpaperItemScale"
                             )
 
+                            val cardRotation = if (isManagingWallpapers && !TvPerformanceMode.animationsDisabled) {
+                                if (index % 2 == 0) jigglePhase else -jigglePhase
+                            } else {
+                                0f
+                            }
+
                             val thumbRequest = remember(wallpaperUri) {
                                 ImageRequest.Builder(context)
                                     .data(wallpaperUri)
-                                    .size(640, 360)
+                                    .size(480, 270)
+                                    .bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
                                     .crossfade(false)
                                     .build()
                             }
@@ -7973,26 +7909,36 @@ private fun WallpaperCustomizerDialog(
                                         if (index == 0) Modifier.focusRequester(firstStaticCardFocus)
                                         else Modifier
                                     )
+                                    .graphicsLayer {
+                                        rotationZ = cardRotation
+                                    }
                                     .scale(scale)
                                     .onFocusChanged { isFocused = it.isFocused }
                                     .border(
                                         width = when {
                                             isFocused -> 3.dp
+                                            isManagingWallpapers -> 1.5.dp
                                             isSelected -> 2.5.dp
                                             else -> 1.dp
                                         },
                                         color = when {
+                                            isManagingWallpapers && isFocused -> CoralAccent
                                             isFocused -> Color.White
+                                            isManagingWallpapers -> CoralAccent.copy(alpha = 0.55f)
                                             isSelected -> CyanPrimary
                                             else -> Color(0x26FFFFFF)
                                         },
                                         shape = RoundedCornerShape(18.dp)
                                     )
                                     .clickable {
-                                        animatingSelectionUri = wallpaperUri
-                                        scope.launch {
-                                            delay(120L)
-                                            onSelectWallpaper(wallpaperUri)
+                                        if (isManagingWallpapers) {
+                                            pendingDeleteWallpaper = entry
+                                        } else {
+                                            animatingSelectionUri = wallpaperUri
+                                            scope.launch {
+                                                delay(120L)
+                                                onSelectWallpaper(wallpaperUri)
+                                            }
                                         }
                                     }
                                     .testTag("preset_wallpaper_card_$index")
@@ -8000,59 +7946,57 @@ private fun WallpaperCustomizerDialog(
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     AsyncImage(
                                         model = thumbRequest,
-                                        contentDescription = "Wallpaper ${index + 1}",
+                                        contentDescription = entry.fileName,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
 
-                                    if (isDownloadedWallpaper) {
-                                        var deleteFocused by remember { mutableStateOf(false) }
+                                    if (isManagingWallpapers) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = if (deleteFocused) CoralAccent else Color(0xCC181B26),
-                                            border = BorderStroke(1.dp, if (deleteFocused) Color.White else CoralAccent.copy(alpha = 0.7f)),
+                                            color = if (isFocused) CoralAccent else Color(0xCC181B26),
+                                            border = BorderStroke(
+                                                1.5.dp,
+                                                if (isFocused) Color.White else CoralAccent
+                                            ),
                                             modifier = Modifier
-                                                .align(Alignment.TopStart)
+                                                .align(Alignment.TopEnd)
                                                 .padding(10.dp)
                                                 .size(32.dp)
-                                                .onFocusChanged { deleteFocused = it.isFocused }
-                                                .clickable {
-                                                    deleteDownloadedWallpaper(wallpaperUri)
-                                                }
-                                                .testTag("delete_downloaded_wallpaper_$index")
+                                                .testTag("jiggle_delete_badge_$index")
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = Icons.Default.DeleteOutline,
-                                                    contentDescription = "Delete Downloaded Wallpaper",
-                                                    tint = if (deleteFocused) Color(0xFF12131A) else CoralAccent,
-                                                    modifier = Modifier.size(16.dp)
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Delete Wallpaper",
+                                                    tint = if (isFocused) Color(0xFF12131A) else Color.White,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
-                                    }
-
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = isSelected || isTriggered,
-                                        enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
-                                        exit = scaleOut() + fadeOut(),
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(10.dp)
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = CyanPrimary,
-                                            shadowElevation = 8.dp,
-                                            modifier = Modifier.size(28.dp)
+                                    } else {
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = isSelected || isTriggered,
+                                            enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                                            exit = scaleOut() + fadeOut(),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(10.dp)
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected Wallpaper",
-                                                    tint = Color(0xFF12131A),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = CyanPrimary,
+                                                shadowElevation = 8.dp,
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = "Selected Wallpaper",
+                                                        tint = Color(0xFF12131A),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -8060,98 +8004,182 @@ private fun WallpaperCustomizerDialog(
                             }
                         }
 
-                        // Full-Width Footer Row for Static Wallpapers: Load More (+5) + Search More Wallpapers in Browser
+                        // Persistent bottom action row: Manage Wallpapers, Wallpaper Gallery, Omitted Wallpapers
                         item(span = { GridItemSpan(3) }) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 8.dp, bottom = 14.dp),
+                                    .padding(top = 10.dp, bottom = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (isRepoSyncing && !syncStatusText.isNullOrBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = CyanPrimary,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = syncStatusText ?: "",
+                                            color = CyanPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.testTag("wallpapers_sync_status")
+                                        )
+                                    }
+                                }
+
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    var loadMoreFocused by remember { mutableStateOf(false) }
+                                    var manageFocused by remember { mutableStateOf(false) }
                                     Button(
-                                        onClick = { loadMoreOnlineWallpapers() },
-                                        enabled = !isDownloadingBatch,
+                                        onClick = { isManagingWallpapers = !isManagingWallpapers },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (loadMoreFocused) Color.White else Color(0xFF25293C),
-                                            contentColor = if (loadMoreFocused) Color(0xFF12131A) else CyanPrimary
+                                            containerColor = when {
+                                                manageFocused -> Color.White
+                                                isManagingWallpapers -> CoralAccent
+                                                else -> Color(0xFF25293C)
+                                            },
+                                            contentColor = when {
+                                                manageFocused -> Color(0xFF12131A)
+                                                isManagingWallpapers -> Color(0xFF12131A)
+                                                else -> Color.White
+                                            }
                                         ),
                                         border = BorderStroke(
-                                            width = if (loadMoreFocused) 2.dp else 1.5.dp,
-                                            color = if (loadMoreFocused) Color.White else CyanPrimary
+                                            width = if (manageFocused) 2.dp else 1.2.dp,
+                                            color = when {
+                                                manageFocused -> Color.White
+                                                isManagingWallpapers -> CoralAccent
+                                                else -> Color(0x33FFFFFF)
+                                            }
                                         ),
                                         shape = RoundedCornerShape(22.dp),
                                         modifier = Modifier
-                                            .height(50.dp)
-                                            .onFocusChanged { loadMoreFocused = it.isFocused }
-                                            .testTag("wallpapers_load_more_button")
+                                            .height(48.dp)
+                                            .onFocusChanged { manageFocused = it.isFocused }
+                                            .testTag("manage_wallpapers_btn")
                                     ) {
-                                        if (isDownloadingBatch) {
-                                            CircularProgressIndicator(
-                                                color = CyanPrimary,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = "Downloading Wallpapers $nextWallpaperBatchStart–${nextWallpaperBatchStart + 4}...",
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 13.sp
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Default.CloudDownload,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = if (noMoreAvailable) "No more available" else "Load More Wallpapers (+5)",
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 13.sp
-                                            )
-                                        }
-                                    }
-
-                                    var searchWebFocused by remember { mutableStateOf(false) }
-                                    OutlinedButton(
-                                        onClick = onSearchStaticWallpapersInBrowser,
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = if (searchWebFocused) Color.White else Color(0xFF1D2130),
-                                            contentColor = if (searchWebFocused) Color(0xFF12131A) else Color.White
-                                        ),
-                                        border = BorderStroke(1.5.dp, if (searchWebFocused) Color.White else VioletSecondary),
-                                        shape = RoundedCornerShape(22.dp),
-                                        modifier = Modifier
-                                            .height(50.dp)
-                                            .onFocusChanged { searchWebFocused = it.isFocused }
-                                    ) {
-                                        Icon(imageVector = Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            imageVector = if (isManagingWallpapers) Icons.Default.Check else Icons.Default.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Search More Wallpapers in Browser",
+                                            text = if (isManagingWallpapers) "Done" else "Manage Wallpapers",
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+
+                                    var galleryFocused by remember { mutableStateOf(false) }
+                                    Button(
+                                        onClick = {
+                                            isManagingWallpapers = false
+                                            showGalleryDialog = true
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (galleryFocused) Color.White else Color(0xFF163226),
+                                            contentColor = if (galleryFocused) Color(0xFF12131A) else EmeraldSuccess
+                                        ),
+                                        border = BorderStroke(
+                                            width = if (galleryFocused) 2.dp else 1.4.dp,
+                                            color = if (galleryFocused) Color.White else EmeraldSuccess
+                                        ),
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .onFocusChanged { galleryFocused = it.isFocused }
+                                            .testTag("wallpaper_gallery_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PhotoLibrary,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Wallpaper Gallery",
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+
+                                    var omittedFocused by remember { mutableStateOf(false) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            isManagingWallpapers = false
+                                            showOmittedDialog = true
+                                        },
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (omittedFocused) Color.White else Color(0xFF1D2130),
+                                            contentColor = if (omittedFocused) Color(0xFF12131A) else Color.White
+                                        ),
+                                        border = BorderStroke(
+                                            width = if (omittedFocused) 2.dp else 1.2.dp,
+                                            color = if (omittedFocused) Color.White else VioletSecondary
+                                        ),
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .onFocusChanged { omittedFocused = it.isFocused }
+                                            .testTag("omitted_wallpapers_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Restore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (omittedNames.isNotEmpty()) {
+                                                "Omitted Wallpapers (${omittedNames.size})"
+                                            } else {
+                                                "Omitted Wallpapers"
+                                            },
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 13.sp
                                         )
                                     }
                                 }
-
-                                if (!loadMoreStatusMessage.isNullOrBlank()) {
-                                    Text(
-                                        text = loadMoreStatusMessage ?: "",
-                                        color = if (noMoreAvailable) AmberAccent else EmeraldSuccess,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.testTag("wallpapers_load_more_status")
-                                    )
-                                }
                             }
                         }
+                    }
+
+                    pendingDeleteWallpaper?.let { target ->
+                        RnaDeleteWallpaperConfirmDialog(
+                            fileName = target.fileName,
+                            onConfirmDelete = {
+                                RnaWallpaperRepository.deleteAndOmitWallpaper(context, target.fileName)
+                                if (activeWallpaperUri == target.uri) {
+                                    val fallback = RnaWallpaperRepository.wallpapers.value
+                                        .firstOrNull { it.fileName != target.fileName }?.uri
+                                        ?: RnaWallpaperRepository.DEFAULT_WALLPAPER_URI
+                                    onSelectWallpaper(fallback)
+                                }
+                                pendingDeleteWallpaper = null
+                            },
+                            onDismiss = { pendingDeleteWallpaper = null }
+                        )
+                    }
+
+                    if (showGalleryDialog) {
+                        RnaWallpaperGalleryDialog(
+                            onDismiss = { showGalleryDialog = false }
+                        )
+                    }
+
+                    if (showOmittedDialog) {
+                        RnaOmittedWallpapersDialog(
+                            onDismiss = { showOmittedDialog = false }
+                        )
                     }
                 } else {
                     // 3 Live Wallpapers Per Row Vertical Grid (Previews OFF by default unless enabled in Control Panel)
@@ -8941,6 +8969,30 @@ private fun TvPowerHubDialog(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .testTag("toggle_screen_time_as_app")
+                                            )
+                                        }
+
+                                        item {
+                                            val autoLoadWallpapers by RnaWallpaperRepository.autoLoadEnabled.collectAsState()
+                                            LaunchedEffect(Unit) {
+                                                RnaWallpaperRepository.isAutoLoadEnabled(context)
+                                            }
+                                            ExpressiveToggleTile(
+                                                title = "Auto-load Wallpapers",
+                                                badge = "",
+                                                icon = Icons.Default.PhotoLibrary,
+                                                checked = autoLoadWallpapers,
+                                                accentColor = CyanPrimary,
+                                                onCheckedChange = { next ->
+                                                    RnaWallpaperRepository.setAutoLoadEnabled(
+                                                        context,
+                                                        next,
+                                                        triggerSyncImmediately = true
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("toggle_auto_load_wallpapers")
                                             )
                                         }
 

@@ -667,48 +667,122 @@
       return s;
     }
 
+    function splitTableRow(rawRow) {
+      var s = rawRow.trim();
+      if (s.charAt(0) === "|") s = s.slice(1);
+      if (s.charAt(s.length - 1) === "|" && s.slice(-2) !== "\\|") s = s.slice(0, -1);
+      var cells = [];
+      var cur = "";
+      for (var c = 0; c < s.length; c++) {
+        if (s[c] === "\\" && c + 1 < s.length && s[c + 1] === "|") {
+          cur += "|";
+          c++;
+        } else if (s[c] === "|") {
+          cells.push(cur.trim());
+          cur = "";
+        } else {
+          cur += s[c];
+        }
+      }
+      cells.push(cur.trim());
+      return cells;
+    }
+
+    function parseTableAlignments(rawSep) {
+      var t = rawSep.trim();
+      if (t.indexOf("|") === -1 && t.indexOf("-") === -1) return null;
+      var parts = splitTableRow(t);
+      if (!parts.length) return null;
+      var aligns = [];
+      for (var a = 0; a < parts.length; a++) {
+        var cell = parts[a].trim();
+        if (!/^:?-{2,}:?$/.test(cell)) return null;
+        if (cell.charAt(0) === ":" && cell.charAt(cell.length - 1) === ":") aligns.push("center");
+        else if (cell.charAt(cell.length - 1) === ":") aligns.push("right");
+        else aligns.push("left");
+      }
+      return aligns;
+    }
+
     var html = [];
     var inList = false;
-    lines.forEach(function (raw) {
-      var trimmed = raw.trim();
+    var idx = 0;
+    while (idx < lines.length) {
+      var trimmed = lines[idx].trim();
       if (!trimmed) {
         if (inList) { html.push("</ul>"); inList = false; }
-        return;
+        idx++;
+        continue;
+      }
+      if (trimmed.indexOf("|") !== -1 && idx + 1 < lines.length) {
+        var aligns = parseTableAlignments(lines[idx + 1]);
+        if (aligns) {
+          if (inList) { html.push("</ul>"); inList = false; }
+          var headers = splitTableRow(trimmed);
+          var colCount = Math.max(headers.length, aligns.length);
+          var tHtml = ['<div class="md-table-wrap"><table class="md-table"><thead><tr>'];
+          for (var hc = 0; hc < colCount; hc++) {
+            var ha = aligns[hc] || "left";
+            tHtml.push('<th style="text-align:' + ha + '">' + inlineFmt(headers[hc] || "") + "</th>");
+          }
+          tHtml.push("</tr></thead><tbody>");
+          idx += 2;
+          while (idx < lines.length) {
+            var rTrim = lines[idx].trim();
+            if (!rTrim || rTrim.indexOf("|") === -1 || /^#{1,4}\s+/.test(rTrim)) break;
+            var rowCells = splitTableRow(rTrim);
+            tHtml.push("<tr>");
+            for (var rc = 0; rc < colCount; rc++) {
+              var ra = aligns[rc] || "left";
+              tHtml.push('<td style="text-align:' + ra + '">' + inlineFmt(rowCells[rc] || "") + "</td>");
+            }
+            tHtml.push("</tr>");
+            idx++;
+          }
+          tHtml.push("</tbody></table></div>");
+          html.push(tHtml.join(""));
+          continue;
+        }
       }
       if (/^---+$/.test(trimmed)) {
         if (inList) { html.push("</ul>"); inList = false; }
         html.push("<hr />");
-        return;
+        idx++;
+        continue;
       }
       var hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
       if (hMatch) {
         if (inList) { html.push("</ul>"); inList = false; }
         var level = Math.min(4, Math.max(2, hMatch[1].length));
         html.push("<h" + level + ">" + inlineFmt(hMatch[2]) + "</h" + level + ">");
-        return;
+        idx++;
+        continue;
       }
       if (/^>\s*/.test(trimmed)) {
         if (inList) { html.push("</ul>"); inList = false; }
         html.push("<blockquote>" + inlineFmt(trimmed.replace(/^>\s*/, "")) + "</blockquote>");
-        return;
+        idx++;
+        continue;
       }
       var liMatch = trimmed.match(/^[-*]\s+(.*)$/);
       if (liMatch) {
         if (!inList) { html.push("<ul>"); inList = true; }
         html.push("<li>" + inlineFmt(liMatch[1]) + "</li>");
-        return;
+        idx++;
+        continue;
       }
       if (inList) { html.push("</ul>"); inList = false; }
       html.push("<p>" + inlineFmt(trimmed) + "</p>");
-    });
+      idx++;
+    }
     if (inList) html.push("</ul>");
     return html.join("\n");
   }
 
   /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
   function normalizeTag(raw) {
-    var t = String(raw || "v4.0.8").trim();
-    if (!t) return "v4.0.8";
+    var t = String(raw || "v4.0.9").trim();
+    if (!t) return "v4.0.9";
     return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
   }
 
@@ -718,7 +792,7 @@
   }
 
   function applyReleaseData(data) {
-    var tag = normalizeTag(data.tag || data.versionName || "v4.0.8");
+    var tag = normalizeTag(data.tag || data.versionName || "v4.0.9");
     var title = data.title || ("RNA. TV " + tag);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
     var dl = safeUrl(/\.apk(?:\?|$)/i.test(candidateDl) ? candidateDl : buildDirectApkUrl(tag));
@@ -771,7 +845,7 @@
         return r.json();
       })
       .then(function (feed) {
-        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.0.8");
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.0.9");
         applyReleaseData({
           tag: feedTag,
           title: feed.name || feed.title || ("RNA. TV " + feedTag),
@@ -789,7 +863,7 @@
             return r.json();
           })
           .then(function (rel) {
-            var relTag = normalizeTag(rel.tag_name || "v4.0.8");
+            var relTag = normalizeTag(rel.tag_name || "v4.0.9");
             applyReleaseData({
               tag: relTag,
               title: rel.name || ("RNA. TV " + relTag),
@@ -802,7 +876,7 @@
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled v4.0.8 notes • Offline fallback active";
+            if (relMeta) relMeta.textContent = "Showing bundled v4.0.9 notes • Offline fallback active";
           });
       });
   }

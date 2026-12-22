@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
         skipInitialSplashForBootWarmup =
             intent?.getBooleanExtra(EXTRA_BOOT_WARMUP_RETURN_TO_PREVIOUS, false) == true
         TvPerformanceMode.syncFromPrefs(this)
+        com.frostysys.ui.tv.RnaWallpaperRepository.startAutoLoadSyncIfEnabled(this)
         // Completely bypass Compose initialization when Ultra Lite Mode is active on TV
         if (shouldRouteToUltraLite(intent)) {
             super.onCreate(savedInstanceState)

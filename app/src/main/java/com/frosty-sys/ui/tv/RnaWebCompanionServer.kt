@@ -51,9 +51,9 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.8 "AI Manager, Per-App Profiles & Companion Sync" Release
+# 🚀✨ RNA. TV — v4.0.9 "Slim APK, Smart Wallpapers & Table-Ready Release"
 
-> **A complete redesign of RNA. TV's AI control center plus smarter TV-grade runtime polish! Manage every provider, prompt, fallback rule, and live streaming flag from one clean sidebar dialog, while enjoying auto-extracted website logos, per-app remote key mappings, Back-button remapper safety, sleeping browser tabs with live free-RAM readouts, and one-tap `.data` backup/restore & link/`.rna` sync from your phone. ✨**
+> **A lighter, faster RNA. TV with smart background wallpaper loading, a brand-new Wallpaper Gallery & jiggle manager, proper Markdown tables across TV, mobile, and web, and dramatically larger, more playable mobile web PPSSPP & Xbox controllers. ✨**
 
 ---
 
@@ -61,8 +61,8 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.0.8-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.8/RNA-v4.0.8-github.apk) | Supports in-app auto updates |
-| 📂 **Source Code Archive** | [`RNA-v4.0.8.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.8/RNA-v4.0.8.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.0.9-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.9/RNA-v4.0.9-github.apk) | Supports in-app auto updates |
+| 📂 **Source Code Archive** | [`RNA-v4.0.9.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.9/RNA-v4.0.9.source-code.zip) | Full repository snapshot |
 
 ---
 
@@ -70,39 +70,34 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🤖 **Full-Screen AI Manager** | Replaces inline AI clutter with a 4-tab sidebar (**Home**, **Models & Keys**, **Prompts**, **Behavior**) | Standard / Ultra |
-| ⚡ **AI Actions, File Writes & Logos** | Webpage summaries, launcher mode switches, jailed `file.write`, and website logo auto-extraction | TV |
-| 🎛️ **Per-App Profiles & Remote Keys** | Saves nav mode, User-Agent, ad-block, zoom, and custom remote-to-key mappings per app or domain | TV |
-| 🛡️ **Back Button Remapper Safety** | Auto-lists Back button unassigned with a confirmation warning before overriding single press | TV |
-| 💤 **Sleeping Tabs & Free-RAM Meter** | Marks inactive browser tabs as sleeping and shows live free RAM under the Control Panel speed test | Standard / Ultra |
-| 📦 **`.data` Sync & One-Tap Push** | Export/import `.data` backups (Exclude API keys toggle) and push links/`.rna` bundles from phone & web | Mobile / Web / TV |
+| 🖼️ **Slim APK Wallpapers** | Keeps 5 bundled wallpapers (`wp_03`, `wp_43`, `wp_27`, `wp_14`, `wp_24`) and auto-loads 38 more from GitHub Pages into persistent storage | Standard / Ultra |
+| 🗂️ **Gallery, Jiggle & Omitted** | Adds **Manage Wallpapers**, **Wallpaper Gallery** (translucent green download overlay), and **Omitted Wallpapers** restore dialog | TV |
+| 📊 **Markdown Tables Everywhere** | Responsive GFM pipe-table rendering with alignment, inline formatting, and horizontal scrolling | TV / Mobile / Web |
+| 🎮 **Larger Web Controllers** | Ergonomic `dvw`/`dvh`/`vmin` scaling for mobile web **PPSSPP** and **Xbox** decks with safe-area padding and multi-touch safeguards | Mobile Web |
 
 ---
 
-## 🎉 What's New in v4.0.8
+## 🎉 What's New in v4.0.9
 
-### 🤖 Redesigned Full-Screen AI Manager
-- **4-Tab Sidebar**: Home, Models & Keys, Prompts (split editable parts with read-only auto-injected context), and Behavior (**Call all free models**, **Text streaming live**).
-- **Numbers-Only Fallback Chain**: Replaced visual metric bars with compact **Rel**, **Spd**, and **Int** numbers.
+### 🖼️ Slim APK Wallpaper System & Auto-Loader
+- **5 Bundled + 38 Hosted**: Only `wp_03.jpg`, `wp_43.jpg`, `wp_27.jpg`, `wp_14.jpg`, and `wp_24.jpg` stay in the APK; the rest auto-load from GitHub Pages `wp_list.txt` into `filesDir/wallpapers/` atomically and appear one by one in real time.
+- **Setup Wizard & Control Panel Toggles**: **Auto-load Wallpapers** sits in Setup Wizard Step 1 (ON by default) and directly above **Set RNA. TV as Default Launcher** in Control Panel.
 
-### ⚡ AI Page Actions, File Writes & Logos
-- **Commands & Jailed File Writes**: Active webpage summaries, `mode.ultralite`/`mode.standard`, and `${'$'}start file.write[path]{content} rna-tools;`.
-- **Auto Website Logos**: Extracts `apple-touch-icon`, `rel="icon"`, `og:image`, or `/favicon.ico` for AI-created URL apps.
+### 🗂️ Manage Wallpapers, Gallery & Omitted Wallpapers
+- **Manage Wallpapers**: iPhone-style jiggle rotation (disabled in Ultra no-animation mode) with `✕` delete badge and confirmation dialog.
+- **Wallpaper Gallery**: Streams downsampled remote previews without saving permanently; undownloaded cards show a subtle translucent green overlay and download on click.
+- **Omitted Wallpapers**: Restore hidden bundled wallpapers or re-download deleted hosted ones.
 
-### 🎛️ Per-App Profiles, Remote Keys & Remapper Safety
-- **Per-App Memory & Quick Menu Remote Keys**: Maps Red/Green/Yellow/Blue/Rewind/FF/Menu/Info to web shortcuts or nav modes.
-- **Back Button Safety**: Auto-listed unassigned with a single-press override warning.
-
-### 💤 Sleeping Tabs, RAM Meter & Phone Sync
-- **Sleeping Browser Tabs & Live Free-RAM Meter**: Keeps low-RAM TV boxes responsive.
-- **`.data` Backup/Restore & Push Link/`.rna`**: Available in the Tools tab on both mobile app and web companion.
+### 📊 Markdown Tables & Larger Web Controllers
+- **Markdown Tables**: Full GFM pipe tables in Compose (`RnaMarkdownText.kt`), Web Companion, and the RNA TV Website.
+- **Mobile Web Controllers**: Upgraded PPSSPP and Xbox decks with responsive `dvw`/`dvh`/`vmin` sizing, portrait auto-rotate fixes, and `lostpointercapture` cleanup.
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `v4.0.8` (`versionCode 408`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **📱 Version Info**: `v4.0.9` (`versionCode 409`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
     """
 
     @Volatile

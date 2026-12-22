@@ -223,7 +223,7 @@ object RnaAiToolsEngine {
             1. LAUNCH ANY APP ON TV:
                - `${'$'}start [package_name] rna-tools;` (e.g., `${'$'}start com.google.android.youtube.tv rna-tools;` or `${'$'}start com.rna.fileexplorer rna-tools;`)
             2. CHANGE WALLPAPER (STATIC OR LIVE) FOR CURRENT OR SPECIFIC PROFILE:
-               - Static Wallpapers available: `wp_01.jpg` through `wp_43.jpg`
+               - Static Wallpapers available: bundled `wp_03.jpg`, `wp_43.jpg`, `wp_27.jpg`, `wp_14.jpg`, `wp_24.jpg` (plus downloaded `wp_01.jpg`..`wp_43.jpg`)
                - Live Video Wallpapers available: `live_wp_01_cyber_nebula.mp4`, `live_wp_02_aurora_waves.mp4`, `live_wp_03_neon_horizon.mp4`${if (userLiveVideos.isNotEmpty()) ", " + userLiveVideos.joinToString(", ") else ""}
                - For active profile: `${'$'}start wallpaper.[wallpaper_name] rna-tools;` (e.g. `${'$'}start wallpaper.wp_12.jpg rna-tools;` or `${'$'}start wallpaper.live_wp_01_cyber_nebula.mp4 rna-tools;`)
                - For a specific profile: `${'$'}start [profile_name].[wallpaper_name] rna-tools;` (e.g. `${'$'}start Main.wp_15.jpg rna-tools;`)

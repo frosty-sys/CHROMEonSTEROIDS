@@ -3,21 +3,26 @@ package com.frostysys.ui.tv
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -57,13 +63,65 @@ import com.frostysys.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+private enum class RnaTableAlign { LEFT, CENTER, RIGHT }
+
 private sealed interface RnaMdBlock {
     data class Heading(val level: Int, val text: String) : RnaMdBlock
     data class Bullet(val marker: String, val text: String, val indentLevel: Int = 0) : RnaMdBlock
     data class Quote(val text: String) : RnaMdBlock
     data class CodeBlock(val language: String, val code: String) : RnaMdBlock
+    data class Table(
+        val headers: List<String>,
+        val rows: List<List<String>>,
+        val alignments: List<RnaTableAlign>
+    ) : RnaMdBlock
     data object Divider : RnaMdBlock
     data class Paragraph(val text: String) : RnaMdBlock
+}
+
+private fun splitMarkdownTableRow(line: String): List<String> {
+    var s = line.trim()
+    if (s.startsWith("|")) s = s.drop(1)
+    if (s.endsWith("|") && !s.endsWith("\\|")) s = s.dropLast(1)
+    val cells = mutableListOf<String>()
+    val cur = StringBuilder()
+    var i = 0
+    while (i < s.length) {
+        if (s[i] == '\\' && i + 1 < s.length && s[i + 1] == '|') {
+            cur.append('|')
+            i += 2
+        } else if (s[i] == '|') {
+            cells.add(cur.toString().trim())
+            cur.clear()
+            i++
+        } else {
+            cur.append(s[i])
+            i++
+        }
+    }
+    cells.add(cur.toString().trim())
+    return cells
+}
+
+private fun parseTableDelimiterRow(line: String): List<RnaTableAlign>? {
+    val trimmed = line.trim()
+    if (!trimmed.contains('|') && !trimmed.contains('-')) return null
+    val cells = splitMarkdownTableRow(trimmed)
+    if (cells.isEmpty()) return null
+    val aligns = mutableListOf<RnaTableAlign>()
+    val sepRegex = Regex("^:?-{2,}:?$")
+    for (cell in cells) {
+        val c = cell.trim()
+        if (!sepRegex.matches(c)) return null
+        aligns.add(
+            when {
+                c.startsWith(":") && c.endsWith(":") -> RnaTableAlign.CENTER
+                c.endsWith(":") -> RnaTableAlign.RIGHT
+                else -> RnaTableAlign.LEFT
+            }
+        )
+    }
+    return aligns
 }
 
 private fun parseRnaMarkdownBlocks(raw: String): List<RnaMdBlock> {
@@ -126,6 +184,24 @@ private fun parseRnaMarkdownBlocks(raw: String): List<RnaMdBlock> {
                 val content = trimmed.substringAfter(". ").trim()
                 result.add(RnaMdBlock.Bullet(marker, content, indent))
                 i++
+            }
+            trimmed.contains('|') && i + 1 < lines.size && parseTableDelimiterRow(lines[i + 1]) != null -> {
+                val headers = splitMarkdownTableRow(trimmed)
+                val aligns = parseTableDelimiterRow(lines[i + 1]).orEmpty()
+                val colCount = maxOf(headers.size, aligns.size)
+                val normalizedHeaders = List(colCount) { idx -> headers.getOrElse(idx) { "" } }
+                val normalizedAligns = List(colCount) { idx -> aligns.getOrElse(idx) { RnaTableAlign.LEFT } }
+                i += 2
+                val rows = mutableListOf<List<String>>()
+                while (i < lines.size) {
+                    val rowTrimmed = lines[i].trim()
+                    if (rowTrimmed.isBlank() || !rowTrimmed.contains('|')) break
+                    if (rowTrimmed.startsWith("```") || rowTrimmed.startsWith("#")) break
+                    val rawRow = splitMarkdownTableRow(rowTrimmed)
+                    rows.add(List(colCount) { idx -> rawRow.getOrElse(idx) { "" } })
+                    i++
+                }
+                result.add(RnaMdBlock.Table(normalizedHeaders, rows, normalizedAligns))
             }
             trimmed.isBlank() -> {
                 i++
@@ -480,6 +556,21 @@ fun RnaMarkdownBlockView(
                         )
                     }
                 }
+                is RnaMdBlock.Table -> {
+                    RnaMarkdownTable(
+                        table = block,
+                        textColor = textColor,
+                        headingColor = headingColor,
+                        accentColor = accentColor,
+                        borderColor = codeBorderColor,
+                        headerBgColor = accentColor.copy(alpha = 0.14f),
+                        stripeBgColor = Color.White.copy(alpha = 0.035f),
+                        surfaceBgColor = codeBgColor.copy(alpha = 0.65f),
+                        inlineCodeBgColor = inlineCodeBgColor,
+                        fontSize = (fontSize.value - 1.5f).coerceAtLeast(11.5f).sp,
+                        lineHeight = (lineHeight.value - 2.5f).coerceAtLeast(16f).sp
+                    )
+                }
                 RnaMdBlock.Divider -> {
                     HorizontalDivider(
                         color = codeBorderColor,
@@ -500,6 +591,127 @@ fun RnaMarkdownBlockView(
                         fontSize = fontSize,
                         lineHeight = lineHeight
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RnaMarkdownTable(
+    table: RnaMdBlock.Table,
+    textColor: Color,
+    headingColor: Color,
+    accentColor: Color,
+    borderColor: Color,
+    headerBgColor: Color,
+    stripeBgColor: Color,
+    surfaceBgColor: Color,
+    inlineCodeBgColor: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit
+) {
+    val hScroll = rememberScrollState()
+    val colCount = table.headers.size.coerceAtLeast(1)
+    val columnMinWidth = remember(table.headers, table.rows) {
+        List(colCount) { colIdx ->
+            val maxLen = maxOf(
+                table.headers.getOrElse(colIdx) { "" }.length,
+                table.rows.maxOfOrNull { it.getOrElse(colIdx) { "" }.length } ?: 0
+            )
+            when {
+                maxLen <= 10 -> 96.dp
+                maxLen <= 22 -> 148.dp
+                maxLen <= 40 -> 208.dp
+                else -> 260.dp
+            }
+        }
+    }
+    val resolvedBorder = borderColor.copy(alpha = (borderColor.alpha * 1.4f).coerceIn(0.18f, 0.45f))
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = surfaceBgColor,
+        border = BorderStroke(1.dp, resolvedBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(hScroll)
+        ) {
+            Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(headerBgColor),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    table.headers.forEachIndexed { colIdx, cell ->
+                        val align = when (table.alignments.getOrElse(colIdx) { RnaTableAlign.LEFT }) {
+                            RnaTableAlign.CENTER -> TextAlign.Center
+                            RnaTableAlign.RIGHT -> TextAlign.End
+                            RnaTableAlign.LEFT -> TextAlign.Start
+                        }
+                        val colMod = Modifier
+                            .widthIn(min = columnMinWidth[colIdx], max = 320.dp)
+                            .then(if (colIdx > 0) Modifier.border(width = 0.dp, color = Color.Transparent) else Modifier)
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                        Text(
+                            text = parseRnaInlineMarkdown(
+                                text = cell,
+                                accentColor = accentColor,
+                                boldColor = headingColor,
+                                italicColor = headingColor,
+                                codeBgColor = inlineCodeBgColor
+                            ),
+                            color = headingColor,
+                            fontFamily = DisplayFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = fontSize,
+                            lineHeight = lineHeight,
+                            textAlign = align,
+                            modifier = colMod
+                        )
+                    }
+                }
+                HorizontalDivider(color = accentColor.copy(alpha = 0.35f), thickness = 1.dp)
+                table.rows.forEachIndexed { rowIdx, row ->
+                    if (rowIdx > 0) {
+                        HorizontalDivider(color = resolvedBorder.copy(alpha = 0.5f), thickness = 0.5.dp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (rowIdx % 2 == 1) stripeBgColor else Color.Transparent),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        for (colIdx in 0 until colCount) {
+                            val cell = row.getOrElse(colIdx) { "" }
+                            val align = when (table.alignments.getOrElse(colIdx) { RnaTableAlign.LEFT }) {
+                                RnaTableAlign.CENTER -> TextAlign.Center
+                                RnaTableAlign.RIGHT -> TextAlign.End
+                                RnaTableAlign.LEFT -> TextAlign.Start
+                            }
+                            Text(
+                                text = parseRnaInlineMarkdown(
+                                    text = cell,
+                                    accentColor = accentColor,
+                                    boldColor = headingColor,
+                                    italicColor = textColor,
+                                    codeBgColor = inlineCodeBgColor
+                                ),
+                                color = textColor,
+                                fontFamily = BodyFontFamily,
+                                fontSize = fontSize,
+                                lineHeight = lineHeight,
+                                textAlign = align,
+                                modifier = Modifier
+                                    .widthIn(min = columnMinWidth[colIdx], max = 320.dp)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

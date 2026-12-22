@@ -66,6 +66,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -192,7 +193,12 @@ internal fun TvFirstRunSetupWizardOverlay(
         )
     }
     var chosenStaticWallpaper by remember {
-        mutableStateOf(initialProfile.wallpaperUri.ifBlank { PRESET_WALLPAPER_ASSET_URIS.first() })
+        mutableStateOf(
+            RnaWallpaperRepository.resolveValidActiveWallpaperUri(
+                context,
+                initialProfile.wallpaperUri.ifBlank { RnaWallpaperRepository.DEFAULT_WALLPAPER_URI }
+            )
+        )
     }
     var chosenLiveWallpaper by remember {
         mutableStateOf(initialProfile.liveWallpaperUri.ifBlank { BUNDLED_LIVE_WALLPAPERS.first().uri })
@@ -201,11 +207,15 @@ internal fun TvFirstRunSetupWizardOverlay(
     var chosenShape by remember { mutableStateOf(selectedAppIconShape) }
     var chosenSingleRow by remember { mutableStateOf(singleRowHomeApps) }
     var chosenShowRecent by remember { mutableStateOf(showRecentAppsRow) }
+    var chosenAutoLoadWallpapers by remember {
+        mutableStateOf(RnaWallpaperRepository.isAutoLoadEnabled(context))
+    }
     var chosenSplash by remember { mutableStateOf(splashScreenEnabled) }
     var chosenAskWhoWatching by remember {
         mutableStateOf(wizardPrefs.getBoolean("ask_who_is_watching_on_boot", false))
     }
     var chosenReplaceGoogleAssistant by remember { mutableStateOf(initialReplaceGoogleAssistant) }
+    val wizardWallpapers by RnaWallpaperRepository.wallpapers.collectAsState()
 
     val availableBootSources = remember {
         TvInputSourceManager.getAvailableSourceOptions(context, includePreviousOption = true)
@@ -551,7 +561,8 @@ internal fun TvFirstRunSetupWizardOverlay(
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                 contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)
                                             ) {
-                                                items(PRESET_WALLPAPER_ASSET_URIS.take(12), key = { it }) { uri ->
+                                                items(wizardWallpapers.take(12), key = { it.fileName }) { wpEntry ->
+                                                    val uri = wpEntry.uri
                                                     val isSel = chosenStaticWallpaper == uri
                                                     var wpFocused by remember { mutableStateOf(false) }
                                                     val imageRequest = remember(uri) {
@@ -716,6 +727,22 @@ internal fun TvFirstRunSetupWizardOverlay(
                                                 testTag = "wizard_recent_row_toggle"
                                             )
                                         }
+
+                                        WizardToggleRow(
+                                            title = "Auto-load Wallpapers",
+                                            checked = chosenAutoLoadWallpapers,
+                                            onToggle = {
+                                                val next = !chosenAutoLoadWallpapers
+                                                chosenAutoLoadWallpapers = next
+                                                RnaWallpaperRepository.setAutoLoadEnabled(
+                                                    context,
+                                                    next,
+                                                    triggerSyncImmediately = false
+                                                )
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            testTag = "wizard_auto_load_wallpapers_toggle"
+                                        )
                                     }
                                 }
 
@@ -967,9 +994,21 @@ internal fun TvFirstRunSetupWizardOverlay(
                         var nextFocused by remember { mutableStateOf(false) }
                         Button(
                             onClick = {
+                                if (step == 1) {
+                                    RnaWallpaperRepository.setAutoLoadEnabled(
+                                        context,
+                                        chosenAutoLoadWallpapers,
+                                        triggerSyncImmediately = chosenAutoLoadWallpapers
+                                    )
+                                }
                                 if (step < stepTitles.lastIndex) {
                                     step++
                                 } else {
+                                    RnaWallpaperRepository.setAutoLoadEnabled(
+                                        context,
+                                        chosenAutoLoadWallpapers,
+                                        triggerSyncImmediately = chosenAutoLoadWallpapers
+                                    )
                                     val chosenOpt = availableBootSources.firstOrNull {
                                         it.id.equals(chosenBootSourceId, ignoreCase = true)
                                     }

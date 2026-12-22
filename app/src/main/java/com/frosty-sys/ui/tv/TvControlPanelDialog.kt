@@ -563,6 +563,25 @@ internal fun TvControlPanelDialogContent(
                                             )
                                         )
                                     }
+                                    val autoLoadWallpapers by RnaWallpaperRepository.autoLoadEnabled.collectAsState()
+                                    LaunchedEffect(Unit) {
+                                        RnaWallpaperRepository.isAutoLoadEnabled(context)
+                                    }
+                                    ControlToggleRow(
+                                        title = "Auto-load Wallpapers",
+                                        icon = Icons.Default.Wallpaper,
+                                        iconTint = if (autoLoadWallpapers) ControlCyan else Color(0xFF9E9FAF),
+                                        checked = autoLoadWallpapers,
+                                        onToggle = {
+                                            RnaWallpaperRepository.setAutoLoadEnabled(
+                                                context,
+                                                !autoLoadWallpapers,
+                                                triggerSyncImmediately = true
+                                            )
+                                        },
+                                        rowTestTag = "tv_settings_auto_load_wallpapers_row",
+                                        switchTestTag = "tv_settings_auto_load_wallpapers_switch"
+                                    )
                                     ControlToggleRow(
                                         title = "Set RNA. TV as Default Launcher",
                                         icon = Icons.Default.Tv,
