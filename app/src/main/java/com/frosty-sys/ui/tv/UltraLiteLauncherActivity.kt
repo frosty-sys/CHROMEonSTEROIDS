@@ -11,12 +11,19 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.text.method.LinkMovementMethod
+import android.text.util.Linkify
+import android.widget.ScrollView
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -57,9 +64,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.frostysys.BuildConfig
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -129,6 +138,16 @@ class UltraLiteLauncherActivity : Activity() {
     private var tileHeightPx = 0
     private var iconTargetW = 0
     private var iconTargetH = 0
+    private var updateCheckRunning = false
+    private var updateDialog: AlertDialog? = null
+    private var fullChangelogDialog: AlertDialog? = null
+    private var updateNetCallbackRegistered = false
+    private var updateConnectivityManager: ConnectivityManager? = null
+    private val updateNetCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            mainHandler.post { scheduleUltraUpdateCheck() }
+        }
+    }
 
     private val clockFormat = SimpleDateFormat("h:mm", Locale.getDefault())
     private val clockTickRunnable = object : Runnable {
@@ -173,6 +192,8 @@ class UltraLiteLauncherActivity : Activity() {
         handleIncomingIntent(intent)
         switchTab(activeTab, initial = true)
         loadAppsAsync()
+        registerUltraUpdateNetworkCallback()
+        scheduleUltraUpdateCheck()
     }
 
     override fun onResume() {
@@ -189,6 +210,7 @@ class UltraLiteLauncherActivity : Activity() {
         if (TvWatchNextHelper.isContinueWatchingEnabled(this)) {
             loadContinueWatchingAsync()
         }
+        scheduleUltraUpdateCheck()
     }
 
     override fun onPause() {
@@ -210,11 +232,146 @@ class UltraLiteLauncherActivity : Activity() {
     }
 
     override fun onDestroy() {
+        unregisterUltraUpdateNetworkCallback()
+        runCatching { fullChangelogDialog?.dismiss() }
+        runCatching { updateDialog?.dismiss() }
+        fullChangelogDialog = null
+        updateDialog = null
         mainHandler.removeCallbacksAndMessages(null)
         scope.cancel()
         destroyBrowserWebView()
         sharedRowPool.clear()
         super.onDestroy()
+    }
+
+    private fun registerUltraUpdateNetworkCallback() {
+        if (BuildConfig.IS_FDROID || updateNetCallbackRegistered) return
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            updateConnectivityManager = cm
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, updateNetCallback)
+            updateNetCallbackRegistered = true
+        }
+    }
+
+    private fun unregisterUltraUpdateNetworkCallback() {
+        if (!updateNetCallbackRegistered) return
+        runCatching { updateConnectivityManager?.unregisterNetworkCallback(updateNetCallback) }
+        updateNetCallbackRegistered = false
+        updateConnectivityManager = null
+    }
+
+    private fun scheduleUltraUpdateCheck() {
+        if (BuildConfig.IS_FDROID || updateCheckRunning) return
+        if (!RnaUpdateManager.isUpdateRemindersEnabled(this)) return
+        if (updateDialog?.isShowing == true || fullChangelogDialog?.isShowing == true) return
+        updateCheckRunning = true
+        scope.launch {
+            try {
+                val backoff = longArrayOf(1_500L, 5_000L, 12_000L, 25_000L)
+                for (waitMs in backoff) {
+                    delay(waitMs)
+                    if (isFinishing || isDestroyed) break
+                    if (!RnaUpdateManager.isUpdateRemindersEnabled(this@UltraLiteLauncherActivity)) break
+                    val latest = RnaUpdateManager.fetchLatestUpdateInfo(this@UltraLiteLauncherActivity)
+                    if (latest != null) {
+                        if (updateDialog?.isShowing != true &&
+                            fullChangelogDialog?.isShowing != true &&
+                            RnaUpdateManager.shouldShowUpdateReminder(this@UltraLiteLauncherActivity, latest)
+                        ) {
+                            showUltraUpdateReminderDialog(latest)
+                        }
+                        break
+                    }
+                }
+            } finally {
+                updateCheckRunning = false
+            }
+        }
+    }
+
+    private fun showUltraUpdateReminderDialog(info: RnaParsedUpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        val summary = RnaUpdateManager.toPlainSummaryText(info.firstSentence)
+            .ifBlank { "A new version of RNA. TV is available." }
+        val builder = AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("New Update Available (v${info.remoteVersionNormalized})")
+            .setMessage(summary)
+            .setPositiveButton("Update Now") { _, _ ->
+                val url = info.apkDownloadUrl.ifBlank { info.releasePageUrl }
+                if (url.isNotBlank()) {
+                    openSafeExternalUrl(this, url)
+                } else {
+                    openSafeExternalUrl(this, RnaUpdateManager.GITHUB_RELEASES_PAGE_URL)
+                }
+            }
+            .setNeutralButton("See all") { _, _ ->
+                showUltraFullChangelogDialog(info)
+            }
+            .setNegativeButton("Remind Me Later") { _, _ ->
+                val days = RnaUpdateManager.recordRemindMeLater(this, info.remoteVersionNormalized)
+                Toast.makeText(
+                    this,
+                    "Reminder snoozed for $days ${if (days == 1) "day" else "days"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        updateDialog = builder.create().also { dlg ->
+            dlg.setOnDismissListener { if (updateDialog === dlg) updateDialog = null }
+            dlg.show()
+        }
+    }
+
+    private fun showUltraFullChangelogDialog(info: RnaParsedUpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        val rawBody = stripRnaMarkdownComments(info.fullChangelog.ifBlank { info.firstSentence })
+        val tv = TextView(this).apply {
+            text = rawBody
+            setTextColor(textPrimary)
+            textSize = 14f
+            setLineSpacing(0f, 1.25f)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            autoLinkMask = Linkify.WEB_URLS
+            linksClickable = true
+            movementMethod = LinkMovementMethod.getInstance()
+            setLinkTextColor(accentColor)
+        }
+        val links = extractSafeMarkdownLinks(rawBody, maxCount = 6)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tv)
+            links.forEach { (label, url) ->
+                val btn = TextView(this@UltraLiteLauncherActivity).apply {
+                    text = "↗ $label"
+                    setTextColor(accentColor)
+                    textSize = 13.5f
+                    isFocusable = true
+                    isClickable = true
+                    setBackgroundResource(R.drawable.bg_ultra_tile_selector)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setOnClickListener { openSafeExternalUrl(this@UltraLiteLauncherActivity, url) }
+                }
+                addView(
+                    btn,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(dp(16), dp(4), dp(16), dp(4))
+                    }
+                )
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(container) }
+        fullChangelogDialog = AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Full Changelog (${info.remoteVersionRaw.ifBlank { "v${info.remoteVersionNormalized}" }})")
+            .setView(scroll)
+            .setPositiveButton("Close", null)
+            .create()
+            .also { dlg ->
+                dlg.setOnDismissListener { if (fullChangelogDialog === dlg) fullChangelogDialog = null }
+                dlg.show()
+            }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

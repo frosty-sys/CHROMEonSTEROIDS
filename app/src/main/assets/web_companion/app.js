@@ -140,8 +140,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.0.9",
-    versionCode: 409,
+    versionName: "4.1.0",
+    versionCode: 410,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -193,7 +193,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.0.9.apk",
+    dlFileName: "RNA-v4.1.0.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -242,18 +242,71 @@
       .replace(/"/g, "&quot;");
   }
 
+  function isSafeHttpHref(rawUrl) {
+    const t = String(rawUrl || "").trim();
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(t)) return false;
+    try {
+      const u = new URL(t);
+      return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function trimTrailingUrlPunct(url) {
+    return String(url || "").replace(/[.,;:!?)\]]+$/, "");
+  }
+
   function renderInlineMarkdown(text) {
-    let s = escapeHtml(text);
-    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">$1</a>');
+    const stripped = String(text || "").replace(/<!--[\s\S]*?-->/g, "");
+    const tokens = [];
+    const stash = (html) => {
+      const id = `\u0000T${tokens.length}\u0000`;
+      tokens.push(html);
+      return id;
+    };
+
+    // 1. Stash inline code spans
+    let s = stripped.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
+
+    // 2. Stash [label](url) links (strict http/https only)
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, rawUrl) => {
+      const cleanLabel = escapeHtml(label.replace(/[`*_]{1,2}/g, ""));
+      const url = trimTrailingUrlPunct(rawUrl);
+      if (!isSafeHttpHref(url)) {
+        return stash(`<span>${cleanLabel}</span>`);
+      }
+      return stash(
+        `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">${cleanLabel}</a>`
+      );
+    });
+
+    // 3. Stash bare http:// or https:// URLs
+    s = s.replace(/(https?:\/\/[^\s<>"')\]]+)/gi, (match) => {
+      const url = trimTrailingUrlPunct(match);
+      const tail = match.slice(url.length);
+      if (!isSafeHttpHref(url)) return match;
+      return (
+        stash(
+          `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;">${escapeHtml(url)}</a>`
+        ) + tail
+      );
+    });
+
+    // 4. Escape remaining text, then apply inline emphasis
+    s = escapeHtml(s);
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+    s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
     s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+
+    // 5. Restore stashed HTML tokens
+    s = s.replace(/\u0000T(\d+)\u0000/g, (_, idx) => tokens[Number(idx)] || "");
     return s;
   }
 
   function renderMarkdown(md) {
-    const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+    const lines = String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\r\n/g, "\n").split("\n");
     let out = "";
     let inList = false;
     let inCode = false;
@@ -787,7 +840,7 @@
       }
       if ($("install-notes-summary")) {
         $("install-notes-summary").innerHTML = renderInlineMarkdown(
-          data.firstSentence || `RNA. TV v${state.versionName} APK ready to download and install.`
+          data.summary || data.firstSentence || `RNA. TV v${state.versionName} APK ready to download and install.`
         );
       }
       if ($("dlg-changelog-title")) {

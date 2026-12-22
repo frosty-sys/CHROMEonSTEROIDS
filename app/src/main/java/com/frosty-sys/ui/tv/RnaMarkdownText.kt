@@ -41,9 +41,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -61,7 +68,93 @@ import com.frostysys.ui.theme.CyanPrimary
 import com.frostysys.ui.theme.DisplayFontFamily
 import com.frostysys.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
+import java.net.URI
 import java.util.Locale
+
+private val RNA_HTML_COMMENT_REGEX = Regex("""<!--[\s\S]*?-->""")
+private val RNA_MD_LINK_REGEX = Regex("""\[([^\]]+)]\(([^)\s]+)\)""")
+private val RNA_BARE_URL_REGEX = Regex("""https?://[^\s<>"')\]]+""")
+
+internal fun stripRnaMarkdownComments(raw: String): String =
+    RNA_HTML_COMMENT_REGEX.replace(raw, "").trim()
+
+/**
+ * Strictly allows only http:// and https:// URLs with a non-blank host and no control chars.
+ */
+internal fun isSafeHttpUrl(rawUrl: String): Boolean {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return false
+    if (trimmed.any { it.isWhitespace() || it.code < 0x20 }) return false
+    return runCatching {
+        val uri = URI(trimmed)
+        val scheme = uri.scheme?.lowercase(Locale.US)
+        (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+    }.getOrDefault(false)
+}
+
+internal fun openSafeExternalUrl(context: Context, rawUrl: String) {
+    val trimmed = rawUrl.trim()
+    if (!isSafeHttpUrl(trimmed)) return
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        Toast.makeText(context, "Could not open link on this device", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun trimTrailingUrlPunctuation(raw: String): String {
+    var s = raw
+    while (s.isNotEmpty() && s.last() in charArrayOf('.', ',', ';', ':', '!', '?', ')', ']')) {
+        s = s.dropLast(1)
+    }
+    return s
+}
+
+/**
+ * Extracts unique safe http/https links from Markdown for TV D-Pad action buttons.
+ */
+internal fun extractSafeMarkdownLinks(markdown: String, maxCount: Int = 12): List<Pair<String, String>> {
+    val cleaned = stripRnaMarkdownComments(markdown)
+    if (cleaned.isBlank()) return emptyList()
+    val seenUrls = linkedSetOf<String>()
+    val result = mutableListOf<Pair<String, String>>()
+
+    fun addLink(rawLabel: String, rawUrl: String) {
+        if (result.size >= maxCount) return
+        val url = trimTrailingUrlPunctuation(rawUrl.trim())
+        if (!isSafeHttpUrl(url) || !seenUrls.add(url)) return
+        val label = rawLabel
+            .replace("`", "")
+            .replace("**", "")
+            .replace("__", "")
+            .trim()
+            .ifBlank { runCatching { URI(url).host.orEmpty() }.getOrDefault(url).ifBlank { url } }
+        result.add(label to url)
+    }
+
+    RNA_MD_LINK_REGEX.findAll(cleaned).forEach { m ->
+        addLink(m.groupValues[1], m.groupValues[2])
+    }
+    val withoutMdLinks = RNA_MD_LINK_REGEX.replace(cleaned, " ")
+    RNA_BARE_URL_REGEX.findAll(withoutMdLinks).forEach { m ->
+        val url = trimTrailingUrlPunctuation(m.value)
+        val label = runCatching {
+            val u = URI(url)
+            val host = u.host?.removePrefix("www.").orEmpty()
+            val tail = u.path?.trimEnd('/')?.substringAfterLast('/').orEmpty()
+            when {
+                tail.isNotBlank() && tail.length <= 28 -> "$host/$tail"
+                host.isNotBlank() -> host
+                else -> url
+            }
+        }.getOrDefault(url)
+        addLink(label, url)
+    }
+    return result
+}
 
 private enum class RnaTableAlign { LEFT, CENTER, RIGHT }
 
@@ -126,7 +219,7 @@ private fun parseTableDelimiterRow(line: String): List<RnaTableAlign>? {
 
 private fun parseRnaMarkdownBlocks(raw: String): List<RnaMdBlock> {
     val result = mutableListOf<RnaMdBlock>()
-    val lines = raw.replace("\r\n", "\n").replace("\r", "\n").lines()
+    val lines = stripRnaMarkdownComments(raw.replace("\r\n", "\n").replace("\r", "\n")).lines()
     var i = 0
     while (i < lines.size) {
         val rawLine = lines[i]
@@ -225,13 +318,30 @@ fun parseRnaInlineMarkdown(
     accentColor: Color = CyanPrimary,
     boldColor: Color = Color.White,
     italicColor: Color = Color(0xFFE2E8F0),
-    codeBgColor: Color = Color(0xFF151E32)
+    codeBgColor: Color = Color(0xFF151E32),
+    onOpenUrl: ((String) -> Unit)? = null
 ): AnnotatedString {
+    val linkStyle = TextLinkStyles(
+        style = SpanStyle(
+            color = accentColor,
+            fontWeight = FontWeight.SemiBold,
+            textDecoration = TextDecoration.Underline
+        )
+    )
     return buildAnnotatedString {
         var idx = 0
         val len = text.length
         while (idx < len) {
             when {
+                // HTML comments never display inline
+                text.startsWith("<!--", idx) -> {
+                    val end = text.indexOf("-->", idx + 4)
+                    if (end >= 0) {
+                        idx = end + 3
+                    } else {
+                        break
+                    }
+                }
                 // Escaped markdown characters like \* or \_
                 text[idx] == '\\' && idx + 1 < len && text[idx + 1] in charArrayOf('*', '_', '`', '~', '[', ']', '#') -> {
                     append(text[idx + 1])
@@ -316,19 +426,56 @@ fun parseRnaInlineMarkdown(
                         val closeParen = text.indexOf(')', closeBracket + 2)
                         if (closeParen > closeBracket + 2) {
                             val label = text.substring(idx + 1, closeBracket)
-                            withStyle(
-                                SpanStyle(
-                                    color = accentColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textDecoration = TextDecoration.Underline
+                            val rawUrl = text.substring(closeBracket + 2, closeParen).trim()
+                            val displayLabel = label.replace("`", "").replace("**", "").replace("__", "")
+                            if (isSafeHttpUrl(rawUrl)) {
+                                val annotation = LinkAnnotation.Url(
+                                    url = rawUrl,
+                                    styles = linkStyle,
+                                    linkInteractionListener = if (onOpenUrl != null) {
+                                        { _ -> onOpenUrl(rawUrl) }
+                                    } else {
+                                        null
+                                    }
                                 )
-                            ) {
-                                append(label)
+                                pushLink(annotation)
+                                append(displayLabel)
+                                pop()
+                            } else {
+                                withStyle(SpanStyle(color = accentColor, fontWeight = FontWeight.SemiBold)) {
+                                    append(displayLabel)
+                                }
                             }
                             idx = closeParen + 1
                         } else {
                             append(text[idx++])
                         }
+                    } else {
+                        append(text[idx++])
+                    }
+                }
+                // Bare http:// or https:// URL
+                (text.startsWith("https://", idx) || text.startsWith("http://", idx)) &&
+                    (idx == 0 || text[idx - 1].isWhitespace() || text[idx - 1] in charArrayOf('(', '[', '<')) -> {
+                    var end = idx
+                    while (end < len && !text[end].isWhitespace() && text[end] !in charArrayOf('<', '>', '"')) {
+                        end++
+                    }
+                    val cleanedUrl = trimTrailingUrlPunctuation(text.substring(idx, end))
+                    if (isSafeHttpUrl(cleanedUrl)) {
+                        val annotation = LinkAnnotation.Url(
+                            url = cleanedUrl,
+                            styles = linkStyle,
+                            linkInteractionListener = if (onOpenUrl != null) {
+                                { _ -> onOpenUrl(cleanedUrl) }
+                            } else {
+                                null
+                            }
+                        )
+                        pushLink(annotation)
+                        append(cleanedUrl)
+                        pop()
+                        idx += cleanedUrl.length
                     } else {
                         append(text[idx++])
                     }
@@ -385,20 +532,22 @@ fun RnaMarkdownInlineText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip
 ) {
+    val context = LocalContext.current
     val sanitized = remember(markdown) {
-        markdown
-            .trim()
+        stripRnaMarkdownComments(markdown)
             .replace(Regex("^#{1,6}\\s+"), "")
             .replace(Regex("^[-*•>]\\s+"), "")
             .trim()
     }
-    val annotated = remember(sanitized, accentColor, boldColor, color, codeBgColor) {
+    val openUrl: (String) -> Unit = remember(context) { { url -> openSafeExternalUrl(context, url) } }
+    val annotated = remember(sanitized, accentColor, boldColor, color, codeBgColor, openUrl) {
         parseRnaInlineMarkdown(
             text = sanitized,
             accentColor = accentColor,
             boldColor = boldColor,
             italicColor = color,
-            codeBgColor = codeBgColor
+            codeBgColor = codeBgColor,
+            onOpenUrl = openUrl
         )
     }
     Text(
@@ -432,6 +581,8 @@ fun RnaMarkdownBlockView(
     lineHeight: TextUnit = 21.5.sp,
     blockSpacing: Dp = 8.dp
 ) {
+    val context = LocalContext.current
+    val openUrl: (String) -> Unit = remember(context) { { url -> openSafeExternalUrl(context, url) } }
     val blocks = remember(markdown) { parseRnaMarkdownBlocks(markdown) }
     Column(
         modifier = modifier,
@@ -481,7 +632,8 @@ fun RnaMarkdownBlockView(
                             accentColor = accentColor,
                             boldColor = headingColor,
                             italicColor = headingColor,
-                            codeBgColor = inlineCodeBgColor
+                            codeBgColor = inlineCodeBgColor,
+                            onOpenUrl = openUrl
                         ),
                         color = headingColor,
                         fontFamily = DisplayFontFamily,
@@ -513,7 +665,8 @@ fun RnaMarkdownBlockView(
                                 accentColor = accentColor,
                                 boldColor = headingColor,
                                 italicColor = textColor,
-                                codeBgColor = inlineCodeBgColor
+                                codeBgColor = inlineCodeBgColor,
+                                onOpenUrl = openUrl
                             ),
                             color = textColor,
                             fontFamily = BodyFontFamily,
@@ -545,7 +698,8 @@ fun RnaMarkdownBlockView(
                                 accentColor = accentColor,
                                 boldColor = headingColor,
                                 italicColor = textColor,
-                                codeBgColor = inlineCodeBgColor
+                                codeBgColor = inlineCodeBgColor,
+                                onOpenUrl = openUrl
                             ),
                             color = textColor.copy(alpha = 0.92f),
                             fontFamily = BodyFontFamily,
@@ -568,7 +722,8 @@ fun RnaMarkdownBlockView(
                         surfaceBgColor = codeBgColor.copy(alpha = 0.65f),
                         inlineCodeBgColor = inlineCodeBgColor,
                         fontSize = (fontSize.value - 1.5f).coerceAtLeast(11.5f).sp,
-                        lineHeight = (lineHeight.value - 2.5f).coerceAtLeast(16f).sp
+                        lineHeight = (lineHeight.value - 2.5f).coerceAtLeast(16f).sp,
+                        onOpenUrl = openUrl
                     )
                 }
                 RnaMdBlock.Divider -> {
@@ -584,7 +739,8 @@ fun RnaMarkdownBlockView(
                             accentColor = accentColor,
                             boldColor = headingColor,
                             italicColor = textColor,
-                            codeBgColor = inlineCodeBgColor
+                            codeBgColor = inlineCodeBgColor,
+                            onOpenUrl = openUrl
                         ),
                         color = textColor,
                         fontFamily = BodyFontFamily,
@@ -609,7 +765,8 @@ private fun RnaMarkdownTable(
     surfaceBgColor: Color,
     inlineCodeBgColor: Color,
     fontSize: TextUnit,
-    lineHeight: TextUnit
+    lineHeight: TextUnit,
+    onOpenUrl: ((String) -> Unit)? = null
 ) {
     val hScroll = rememberScrollState()
     val colCount = table.headers.size.coerceAtLeast(1)
@@ -663,7 +820,8 @@ private fun RnaMarkdownTable(
                                 accentColor = accentColor,
                                 boldColor = headingColor,
                                 italicColor = headingColor,
-                                codeBgColor = inlineCodeBgColor
+                                codeBgColor = inlineCodeBgColor,
+                                onOpenUrl = onOpenUrl
                             ),
                             color = headingColor,
                             fontFamily = DisplayFontFamily,
@@ -699,7 +857,8 @@ private fun RnaMarkdownTable(
                                     accentColor = accentColor,
                                     boldColor = headingColor,
                                     italicColor = textColor,
-                                    codeBgColor = inlineCodeBgColor
+                                    codeBgColor = inlineCodeBgColor,
+                                    onOpenUrl = onOpenUrl
                                 ),
                                 color = textColor,
                                 fontFamily = BodyFontFamily,

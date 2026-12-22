@@ -1421,7 +1421,7 @@ private fun MobileUpdatesTab(
                                         modifier = Modifier.testTag("mobile_update_more_changelog_btn")
                                     ) {
                                         Text(
-                                            text = "More",
+                                            text = "See all",
                                             color = palette.accent,
                                             fontFamily = DisplayFontFamily,
                                             fontWeight = FontWeight.Bold,

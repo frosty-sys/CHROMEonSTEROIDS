@@ -30,21 +30,102 @@ def strip_html_comments(text: str) -> str:
     return "\n".join(out_lines).strip()
 
 
-def extract_first_sentence(body: str) -> str:
-    clean = strip_html_comments(body)
-    for raw_line in clean.splitlines():
+SUMMARY_TAG_RE = re.compile(
+    r"<!--\s*SUMMARY_START\s*-->([\s\S]*?)<!--\s*SUMMARY_END\s*-->",
+    re.IGNORECASE,
+)
+
+
+def _clean_blockquote_lines(block: str) -> str:
+    cleaned_lines = []
+    for raw_line in block.splitlines():
         line = raw_line.strip()
-        if not line or line.startswith(("#", "|", "---", "***", "![", "[![", "<")):
-            continue
-        line = line.lstrip(">").strip()
-        line = re.sub(r"^[•*\-+]\s+", "", line)
-        line = re.sub(r"\[([^\]]+)]\([^)]+\)", r"\1", line)
-        line = line.replace("**", "").replace("__", "").replace("`", "").strip()
         if not line:
             continue
-        m = re.search(r"(?<!\d)\.(?=\s|$)|[!?](?=\s|$)", line)
-        return line[: m.end()].strip() if m else line
+        if line.startswith(">"):
+            line = line[1:].strip()
+        if line:
+            cleaned_lines.append(line)
+    return re.sub(r"\s+", " ", " ".join(cleaned_lines)).strip()
+
+
+def _unwrap_outer_bold(text: str) -> str:
+    s = text.strip()
+    if s.startswith("**") and s.endswith("**") and len(s) > 4:
+        inner = s[2:-2].strip()
+        if "**" not in inner:
+            return inner
+    return s
+
+
+def to_plain_summary(text: str) -> str:
+    s = re.sub(r"\[([^\]]+)]\([^)]+\)", r"\1", text)
+    s = s.replace("**", "").replace("__", "").replace("`", "")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _truncate_clean(text: str, max_len: int = 380) -> str:
+    s = re.sub(r"\s+", " ", text).strip()
+    if len(s) <= max_len:
+        return s
+    cut = s[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut}…"
+
+
+def extract_release_summary(raw_body: str) -> str:
+    normalized = str(raw_body or "").replace("\r\n", "\n").replace("\r", "\n")
+
+    # 1. Preferred: explicit <!-- SUMMARY_START --> ... <!-- SUMMARY_END --> block
+    tag_match = SUMMARY_TAG_RE.search(normalized)
+    if tag_match:
+        tagged = _unwrap_outer_bold(_clean_blockquote_lines(tag_match.group(1)))
+        if tagged:
+            return tagged
+
+    # 2. Fallback for older untagged releases: first contiguous blockquote block after title
+    clean = strip_html_comments(normalized)
+    lines = clean.splitlines()
+    for idx, raw_line in enumerate(lines):
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            continue
+        if stripped.startswith(">"):
+            quote_lines = []
+            j = idx
+            while j < len(lines) and lines[j].strip().startswith(">"):
+                q = lines[j].strip()[1:].strip()
+                if q:
+                    quote_lines.append(q)
+                j += 1
+            joined = _unwrap_outer_bold(" ".join(quote_lines))
+            if joined:
+                return _truncate_clean(joined)
+        break
+
+    # 3. Last-resort fallback: first prose paragraph (never splits on "RNA." or decimals)
+    para_lines = []
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line:
+            if para_lines:
+                break
+            continue
+        if line.startswith(("#", "|", "---", "***", "___", "![", "[![", "<")):
+            if para_lines:
+                break
+            continue
+        line = re.sub(r"^[•*\-+]\s+", "", line.lstrip(">").strip())
+        if line:
+            para_lines.append(line)
+    if para_lines:
+        return _truncate_clean(" ".join(para_lines))
     return ""
+
+
+def extract_first_sentence(body: str) -> str:
+    return to_plain_summary(extract_release_summary(body))
 
 
 def read_gradle_version() -> tuple[str, int]:
@@ -103,7 +184,8 @@ def main() -> int:
         tag_name = str(release.get("tag_name") or f"v{gradle_ver}").strip()
         ver_norm = tag_name.lstrip("vV")
         title = str(release.get("name") or f"RNA. TV {tag_name}").strip()
-        body = strip_html_comments(str(release.get("body") or "")).replace("\r\n", "\n")
+        raw_body = str(release.get("body") or "").replace("\r\n", "\n").replace("\r", "\n")
+        body = strip_html_comments(raw_body)
         html_url = str(release.get("html_url") or f"https://github.com/{REPO}/releases/latest")
         published_at = str(release.get("published_at") or "")
         best_apk = pick_best_apk(release.get("assets") or [])
@@ -117,9 +199,10 @@ def main() -> int:
         title = f"RNA. TV — {tag_name}"
         notes_path = ROOT / "app/releases" / f"RELEASE_NOTES_{tag_name}.md"
         if notes_path.exists():
-            body = strip_html_comments(notes_path.read_text(encoding="utf-8")).replace("\r\n", "\n")
+            raw_body = notes_path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
         else:
-            body = f"# RNA. TV {tag_name}\n\nLatest release available on GitHub Releases."
+            raw_body = f"# RNA. TV {tag_name}\n\nLatest release available on GitHub Releases."
+        body = strip_html_comments(raw_body)
         html_url = f"https://github.com/{REPO}/releases/tag/{tag_name}"
         published_at = ""
         apk_url = f"https://github.com/{REPO}/releases/download/{tag_name}/RNA-{tag_name}-github.apk"
@@ -127,13 +210,15 @@ def main() -> int:
         apk_size = 0
         source = "GitHub Pages"
 
-    first_sentence = extract_first_sentence(body) or f"RNA. TV {tag_name} is available."
+    summary_md = extract_release_summary(raw_body) or f"RNA. TV {tag_name} is available."
+    summary_plain = to_plain_summary(summary_md) or f"RNA. TV {tag_name} is available."
     payload = {
         "tag_name": tag_name,
         "version": ver_norm,
         "version_code": gradle_code,
         "name": title,
-        "first_sentence": first_sentence,
+        "summary": summary_md,
+        "first_sentence": summary_plain,
         "body": body,
         "published_at": published_at,
         "html_url": html_url,
@@ -144,7 +229,7 @@ def main() -> int:
     }
 
     (OUT_DIR / "update.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    legacy_text = f"{tag_name}- {first_sentence}\n\n{body}\n"
+    legacy_text = f"{tag_name}- {summary_plain}\n\n{body}\n"
     (OUT_DIR / "description.txt").write_text(legacy_text, encoding="utf-8")
     (OUT_DIR / "description.html").write_text(legacy_text, encoding="utf-8")
     print(f"OK: Generated update.json, description.txt, description.html for {tag_name} in {OUT_DIR}")

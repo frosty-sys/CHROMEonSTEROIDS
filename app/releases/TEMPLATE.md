@@ -2,7 +2,7 @@
   RNA. TV Release Notes Template (Standard Format — v4.0+)
   Save new release notes in: app/releases/RELEASE_NOTES_v<VERSION>.md
   Rules for authors & AI:
-    1. Keep the headline celebratory with emojis and a catchy 1-2 sentence tagline.
+    1. Keep the headline celebratory with emojis and write a concise 1-3 sentence release summary inside `<!-- SUMMARY_START -->` and `<!-- SUMMARY_END -->` tags covering ALL main changes (this exact block powers compact update notifications and cards on TV, mobile, and web — never relies on splitting at the first period).
     2. Include a compact "At a Glance" highlight table summarizing the biggest wins.
     3. Give every major feature its own `### <emoji> Section Title` with detailed, practical
        sub-bullets explaining WHAT it does, HOW to access/use it, and Standard/Ultra parity.
@@ -15,7 +15,9 @@
 
 # 🚀✨ RNA. TV — v<VERSION> "<CODENAME / THEME>" Release
 
-> **<Bold 1-2 sentence hook summarizing why this release is exciting and what changed.>**
+<!-- SUMMARY_START -->
+> **<Short 1-3 sentence summary covering all main changes in this release. Shown verbatim in compact update notifications and cards until the user taps See all.>**
+<!-- SUMMARY_END -->
 
 ---
 

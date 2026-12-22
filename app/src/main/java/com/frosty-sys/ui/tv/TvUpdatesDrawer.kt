@@ -1752,7 +1752,7 @@ private fun RnaMainUpdaterContent(
                                 .testTag("tv_update_more_changelog_btn")
                         ) {
                             Text(
-                                text = "More",
+                                text = "See all",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.5.sp
                             )

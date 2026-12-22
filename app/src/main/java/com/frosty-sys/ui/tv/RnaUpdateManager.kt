@@ -24,9 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,8 +49,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -101,10 +105,18 @@ object RnaUpdateManager {
     private const val KEY_REMIND_VERSION = "rna_update_remind_version"
     private const val KEY_REMIND_BACKOFF_DAYS = "rna_update_remind_backoff_days"
     private const val KEY_REMIND_NEXT_AT_MS = "rna_update_remind_next_at_ms"
+    private const val CACHE_TTL_MS = 30L * 60L * 1000L // 30 minutes so TV launchers left open for days refresh
+    private val SUMMARY_TAG_REGEX = Regex(
+        """<!--\s*SUMMARY_START\s*-->([\s\S]*?)<!--\s*SUMMARY_END\s*-->""",
+        RegexOption.IGNORE_CASE
+    )
 
     @Volatile
     var cachedUpdateInfo: RnaParsedUpdateInfo? = null
         private set
+
+    @Volatile
+    private var lastFetchedAtMs: Long = 0L
 
     fun isUpdateRemindersEnabled(context: Context): Boolean {
         return context.getSharedPreferences(
@@ -131,7 +143,8 @@ object RnaUpdateManager {
         installedVersion: String = BuildConfig.VERSION_NAME,
         sourceLabel: String = "edvanced.ct.ws"
     ): RnaParsedUpdateInfo {
-        val cleaned = stripHtmlComments(rawText).trim()
+        val rawNormalized = rawText.replace("\r\n", "\n").replace("\r", "\n")
+        val cleaned = stripHtmlComments(rawNormalized).trim()
         val firstLine = cleaned.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         val dashIdx = firstLine.indexOf('-')
         val looksLikeLegacyHeader = dashIdx in 1..24 &&
@@ -144,23 +157,23 @@ object RnaUpdateManager {
             Regex("""[vV](\d+(?:\.\d+)+)""").find(firstLine)?.value.orEmpty()
         }
         val bodyForSummary = if (looksLikeLegacyHeader) {
-            val fullDashIdx = cleaned.indexOf('-')
-            if (fullDashIdx >= 0 && fullDashIdx + 1 < cleaned.length) {
-                cleaned.substring(fullDashIdx + 1).trim()
-            } else cleaned
+            val fullDashIdx = rawNormalized.indexOf('-')
+            if (fullDashIdx >= 0 && fullDashIdx + 1 < rawNormalized.length) {
+                rawNormalized.substring(fullDashIdx + 1).trim()
+            } else rawNormalized
         } else {
-            cleaned
+            rawNormalized
         }
 
         val normalizedRemote = normalizeVersionString(versionPartRaw)
         val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
-        val firstSentence = extractFirstSentence(bodyForSummary)
+        val summary = extractReleaseSummary(bodyForSummary)
 
         return RnaParsedUpdateInfo(
             remoteVersionRaw = if (versionPartRaw.isNotBlank()) versionPartRaw else normalizedRemote,
             remoteVersionNormalized = normalizedRemote,
             isNewerThanInstalled = isNewer,
-            firstSentence = firstSentence,
+            firstSentence = summary,
             fullChangelog = cleaned,
             sourceLabel = sourceLabel
         )
@@ -220,7 +233,7 @@ object RnaUpdateManager {
             } else {
                 "# ${releaseName.ifBlank { "RNA. TV $remoteDisplay" }}\n\nA new release is available on GitHub Releases."
             }
-            val summary = extractFirstSentence(changelog)
+            val summary = extractReleaseSummary(rawBody)
                 .ifBlank { releaseName.ifBlank { "RNA. TV $remoteDisplay is available." } }
             val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
 
@@ -243,6 +256,11 @@ object RnaUpdateManager {
         return text.replace(Regex("""<!--[\s\S]*?-->"""), "").trim()
     }
 
+    private fun looksTruncatedAtBrandDot(s: String): Boolean {
+        val t = s.trim()
+        return t.length <= 45 && t.endsWith("RNA.", ignoreCase = true)
+    }
+
     fun parsePagesUpdateJson(
         rawJson: String,
         installedVersion: String = BuildConfig.VERSION_NAME
@@ -252,9 +270,8 @@ object RnaUpdateManager {
             val tagName = obj.optString("tag_name").trim()
             val version = obj.optString("version").trim()
             val title = obj.optString("name").trim()
-            val body = stripHtmlComments(
-                obj.optString("body").replace("\r\n", "\n").replace("\r", "\n")
-            ).trim()
+            val rawBody = obj.optString("body").replace("\r\n", "\n").replace("\r", "\n")
+            val body = stripHtmlComments(rawBody).trim()
             val apkUrl = obj.optString("apk_url").trim()
             val apkName = obj.optString("apk_name").trim()
             val apkSize = obj.optLong("apk_size", 0L)
@@ -263,9 +280,19 @@ object RnaUpdateManager {
             val normalizedRemote = normalizeVersionString(version.ifBlank { tagName.ifBlank { title } })
             if (normalizedRemote.isBlank() && body.isBlank()) return@runCatching null
             val displayTag = tagName.ifBlank { "v$normalizedRemote" }
-            val summary = obj.optString("first_sentence").trim()
-                .ifBlank { extractFirstSentence(body) }
-                .ifBlank { title.ifBlank { "RNA. TV $displayTag is available." } }
+
+            // Prefer explicit "summary" field, then extract from raw body BEFORE falling back to legacy "first_sentence"
+            val explicitSummary = obj.optString("summary").trim()
+                .takeIf { it.isNotBlank() && !looksTruncatedAtBrandDot(it) }
+            val bodySummary = extractReleaseSummary(rawBody)
+                .takeIf { it.isNotBlank() && !looksTruncatedAtBrandDot(it) }
+            val legacyFirst = obj.optString("first_sentence").trim()
+                .takeIf { it.isNotBlank() && !looksTruncatedAtBrandDot(it) }
+            val summary = explicitSummary
+                ?: bodySummary
+                ?: legacyFirst
+                ?: title.ifBlank { "RNA. TV $displayTag is available." }
+
             val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
             RnaParsedUpdateInfo(
                 remoteVersionRaw = displayTag,
@@ -376,39 +403,99 @@ object RnaUpdateManager {
         return 0
     }
 
-    fun extractFirstSentence(body: String): String {
-        val trimmed = stripHtmlComments(body).trim()
-        if (trimmed.isEmpty()) return ""
-        val candidateLine = trimmed.lines()
-            .map { it.trim() }
-            .firstOrNull { line ->
-                line.isNotBlank() &&
-                    !line.startsWith("#") &&
-                    !line.startsWith("|") &&
-                    !line.startsWith("---") &&
-                    !line.startsWith("***") &&
-                    !line.startsWith("![") &&
-                    !line.startsWith("[![") &&
-                    !line.startsWith("<")
-            }
-            ?.removePrefix(">")
-            ?.replace(Regex("""^[•*\-+]\s+"""), "")
-            ?.replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
-            ?.replace("**", "")
-            ?.replace("__", "")
-            ?.replace("`", "")
-            ?.trim()
-            .orEmpty()
-        if (candidateLine.isBlank()) return ""
-        // Match a real sentence-ending period (not a decimal/version number like v4.0.3)
-        val sentenceEnd = Regex("""(?<!\d)\.(?=\s|$)|[!?](?=\s|$)""").find(candidateLine)
-        return if (sentenceEnd != null) {
-            candidateLine.substring(0, sentenceEnd.range.last + 1)
-                .replace(Regex("\\s+"), " ")
-                .trim()
-        } else {
-            candidateLine.replace(Regex("\\s+"), " ").trim()
+    private fun cleanBlockquoteLines(block: String): String {
+        return block.lines()
+            .map { it.trim().removePrefix(">").trim() }
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun unwrapOuterBold(text: String): String {
+        val s = text.trim()
+        if (s.startsWith("**") && s.endsWith("**") && s.length > 4) {
+            val inner = s.substring(2, s.length - 2).trim()
+            if (!inner.contains("**")) return inner
         }
+        return s
+    }
+
+    private fun truncateClean(text: String, maxLen: Int = 380): String {
+        val s = text.replace(Regex("\\s+"), " ").trim()
+        if (s.length <= maxLen) return s
+        val cutIdx = s.lastIndexOf(' ', maxLen).takeIf { it > 40 } ?: maxLen
+        return s.substring(0, cutIdx).trimEnd(' ', ',', ';', ':', '-') + "…"
+    }
+
+    /**
+     * Extracts the dedicated release summary from raw Markdown:
+     * 1. Preferred: block between `<!-- SUMMARY_START -->` and `<!-- SUMMARY_END -->`
+     * 2. Fallback (older releases): first contiguous `> ` blockquote after heading
+     * 3. Last resort: first prose paragraph (never splits at `RNA.` or version decimals)
+     */
+    fun extractReleaseSummary(rawBody: String): String {
+        val normalized = rawBody.replace("\r\n", "\n").replace("\r", "\n")
+
+        val tagged = SUMMARY_TAG_REGEX.find(normalized)
+            ?.groupValues?.getOrNull(1)
+            ?.let { unwrapOuterBold(cleanBlockquoteLines(it)) }
+            .orEmpty()
+        if (tagged.isNotBlank()) return tagged
+
+        val cleanLines = stripHtmlComments(normalized).lines()
+        for (idx in cleanLines.indices) {
+            val trimmed = cleanLines[idx].trim()
+            if (trimmed.isBlank() || trimmed.startsWith("#")) continue
+            if (trimmed.startsWith(">")) {
+                val quoteLines = mutableListOf<String>()
+                var j = idx
+                while (j < cleanLines.size && cleanLines[j].trim().startsWith(">")) {
+                    val q = cleanLines[j].trim().removePrefix(">").trim()
+                    if (q.isNotBlank()) quoteLines.add(q)
+                    j++
+                }
+                val joined = unwrapOuterBold(quoteLines.joinToString(" "))
+                if (joined.isNotBlank()) return truncateClean(joined)
+            }
+            break
+        }
+
+        val paraLines = mutableListOf<String>()
+        for (rawLine in cleanLines) {
+            val line = rawLine.trim()
+            if (line.isBlank()) {
+                if (paraLines.isNotEmpty()) break
+                continue
+            }
+            if (line.startsWith("#") ||
+                line.startsWith("|") ||
+                line.startsWith("---") ||
+                line.startsWith("***") ||
+                line.startsWith("___") ||
+                line.startsWith("![") ||
+                line.startsWith("[![") ||
+                line.startsWith("<")
+            ) {
+                if (paraLines.isNotEmpty()) break
+                continue
+            }
+            val cleaned = line.removePrefix(">").trim().replace(Regex("""^[•*\-+]\s+"""), "")
+            if (cleaned.isNotBlank()) paraLines.add(cleaned)
+        }
+        return if (paraLines.isNotEmpty()) truncateClean(paraLines.joinToString(" ")) else ""
+    }
+
+    fun extractFirstSentence(body: String): String = extractReleaseSummary(body)
+
+    fun toPlainSummaryText(summaryMarkdown: String): String {
+        return summaryMarkdown
+            .replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+            .replace("**", "")
+            .replace("__", "")
+            .replace("`", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 
     suspend fun fetchLatestUpdateInfo(
@@ -416,8 +503,9 @@ object RnaUpdateManager {
         forceRefresh: Boolean = false
     ): RnaParsedUpdateInfo? = withContext(Dispatchers.IO) {
         if (BuildConfig.IS_FDROID) return@withContext null
-        if (!forceRefresh) {
-            cachedUpdateInfo?.let { return@withContext it }
+        val cacheFresh = cachedUpdateInfo != null && (System.currentTimeMillis() - lastFetchedAtMs) < CACHE_TTL_MS
+        if (!forceRefresh && cacheFresh) {
+            return@withContext cachedUpdateInfo
         }
         if (!hasActiveInternetConnection(context)) return@withContext cachedUpdateInfo
 
@@ -427,6 +515,7 @@ object RnaUpdateManager {
             val parsedPages = parsePagesUpdateJson(pagesJson, BuildConfig.VERSION_NAME)
             if (parsedPages != null) {
                 cachedUpdateInfo = parsedPages
+                lastFetchedAtMs = System.currentTimeMillis()
                 return@withContext parsedPages
             }
         }
@@ -437,6 +526,7 @@ object RnaUpdateManager {
             val parsedGh = parseGitHubReleaseJson(ghJson, BuildConfig.VERSION_NAME)
             if (parsedGh != null) {
                 cachedUpdateInfo = parsedGh
+                lastFetchedAtMs = System.currentTimeMillis()
                 return@withContext parsedGh
             }
         }
@@ -450,6 +540,7 @@ object RnaUpdateManager {
         val parsed = parseDescription(raw, BuildConfig.VERSION_NAME, sourceLabel = "edvanced.ct.ws")
             .copy(apkDownloadUrl = RNA_UPDATE_APK_URL, apkAssetName = "rna.apk")
         cachedUpdateInfo = parsed
+        lastFetchedAtMs = System.currentTimeMillis()
         parsed
     }
 
@@ -515,10 +606,23 @@ fun RnaUpdateReminderDialog(
     val accent = if (isDarkTheme || isTv) CyanPrimary else Color(0xFF0284C7)
 
     val updateBtnFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (isTv) {
+    var showFullChangelog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showFullChangelog) {
+        if (isTv && !showFullChangelog) {
             runCatching { updateBtnFocus.requestFocus() }
         }
+    }
+
+    if (showFullChangelog) {
+        RnaFullChangelogDialog(
+            isTv = isTv,
+            isDarkTheme = isDarkTheme,
+            versionLabel = updateInfo.remoteVersionRaw.ifBlank { "v${updateInfo.remoteVersionNormalized}" },
+            fullChangelog = updateInfo.fullChangelog.ifBlank { updateInfo.firstSentence },
+            onDismiss = { showFullChangelog = false }
+        )
+        return
     }
 
     Dialog(
@@ -547,7 +651,7 @@ fun RnaUpdateReminderDialog(
                 shadowElevation = if (isTv) 0.dp else 18.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = if (isTv) 540.dp else 440.dp)
+                    .widthIn(max = if (isTv) 580.dp else 440.dp)
                     .testTag("rna_update_reminder_dialog")
             ) {
                 Column(
@@ -597,17 +701,46 @@ fun RnaUpdateReminderDialog(
                             border = BorderStroke(1.dp, border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            RnaMarkdownInlineText(
-                                markdown = updateInfo.firstSentence,
-                                color = textSecondary,
-                                boldColor = textPrimary,
-                                accentColor = accent,
-                                codeBgColor = if (isDarkTheme || isTv) Color(0xFF0E1526) else Color(0xFFE2E8F0),
-                                fontFamily = BodyFontFamily,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                RnaMarkdownInlineText(
+                                    markdown = updateInfo.firstSentence,
+                                    color = textSecondary,
+                                    boldColor = textPrimary,
+                                    accentColor = accent,
+                                    codeBgColor = if (isDarkTheme || isTv) Color(0xFF0E1526) else Color(0xFFE2E8F0),
+                                    fontFamily = BodyFontFamily,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp
+                                )
+                                if (updateInfo.fullChangelog.isNotBlank()) {
+                                    var seeAllFocused by remember { mutableStateOf(false) }
+                                    OutlinedButton(
+                                        onClick = { showFullChangelog = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            width = if (seeAllFocused) 2.dp else 1.dp,
+                                            color = if (seeAllFocused) Color.White else accent.copy(alpha = 0.6f)
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (seeAllFocused) accent else Color.Transparent,
+                                            contentColor = if (seeAllFocused) Color(0xFF07111C) else accent
+                                        ),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .onFocusChanged { seeAllFocused = it.isFocused }
+                                            .testTag("update_reminder_see_all_btn")
+                                    ) {
+                                        Text(
+                                            text = "See all",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -810,6 +943,54 @@ fun RnaFullChangelogDialog(
                                         .align(Alignment.CenterEnd)
                                         .padding(end = 10.dp)
                                 )
+                            }
+                        }
+                    }
+
+                    val context = LocalContext.current
+                    val tvLinks = remember(fullChangelog, isTv) {
+                        if (isTv) extractSafeMarkdownLinks(fullChangelog, maxCount = 8) else emptyList()
+                    }
+                    if (isTv && tvLinks.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            tvLinks.forEachIndexed { idx, (label, url) ->
+                                var linkFocused by remember { mutableStateOf(false) }
+                                OutlinedButton(
+                                    onClick = { openSafeExternalUrl(context, url) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (linkFocused) 2.dp else 1.dp,
+                                        color = if (linkFocused) Color.White else accent.copy(alpha = 0.55f)
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (linkFocused) accent else Color(0xFF141C2E),
+                                        contentColor = if (linkFocused) Color(0xFF07111C) else accent
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .onFocusChanged { linkFocused = it.isFocused }
+                                        .testTag("full_changelog_link_$idx")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInNew,
+                                        contentDescription = "Open $label",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = label,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 180.dp)
+                                    )
+                                }
                             }
                         }
                     }

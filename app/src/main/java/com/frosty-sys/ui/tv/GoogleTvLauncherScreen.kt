@@ -10,6 +10,10 @@ import android.media.AudioManager
 import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -260,6 +264,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1427,13 +1434,63 @@ fun GoogleTvLauncherScreen(
         }
     }
 
-    // Non-intrusive startup update version check with exponential-backoff reminder (1 -> 2 -> 4 -> 8 days)
-    LaunchedEffect(updateRemindersEnabled) {
-        if (!BuildConfig.IS_FDROID && updateRemindersEnabled) {
-            delay(2_500L)
-            val latest = RnaUpdateManager.fetchLatestUpdateInfo(context)
-            if (latest != null && RnaUpdateManager.shouldShowUpdateReminder(context, latest)) {
-                pendingUpdateReminder = latest
+    // Reliable TV update check: retries during slow Wi-Fi/Ethernet boot, re-checks on ON_RESUME and network regain
+    val updateLifecycleOwner = LocalLifecycleOwner.current
+    var updateCheckTrigger by remember { mutableIntStateOf(0) }
+    var updateCheckInFlight by remember { mutableStateOf(false) }
+
+    DisposableEffect(updateLifecycleOwner, updateRemindersEnabled) {
+        if (BuildConfig.IS_FDROID || !updateRemindersEnabled) {
+            return@DisposableEffect onDispose {}
+        }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateCheckTrigger++
+            }
+        }
+        updateLifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val netCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                mainHandler.post { updateCheckTrigger++ }
+            }
+        }
+        val registered = runCatching {
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm?.registerNetworkCallback(req, netCallback)
+            cm != null
+        }.getOrDefault(false)
+
+        onDispose {
+            updateLifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            if (registered) {
+                runCatching { cm?.unregisterNetworkCallback(netCallback) }
+            }
+            mainHandler.removeCallbacksAndMessages(null)
+        }
+    }
+
+    LaunchedEffect(updateRemindersEnabled, updateCheckTrigger) {
+        if (!BuildConfig.IS_FDROID && updateRemindersEnabled && !updateCheckInFlight) {
+            updateCheckInFlight = true
+            try {
+                val backoffDelays = longArrayOf(1_500L, 5_000L, 12_000L, 25_000L)
+                for (waitMs in backoffDelays) {
+                    delay(waitMs)
+                    val latest = RnaUpdateManager.fetchLatestUpdateInfo(context)
+                    if (latest != null) {
+                        if (pendingUpdateReminder == null && RnaUpdateManager.shouldShowUpdateReminder(context, latest)) {
+                            pendingUpdateReminder = latest
+                        }
+                        break
+                    }
+                }
+            } finally {
+                updateCheckInFlight = false
             }
         }
     }

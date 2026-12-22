@@ -658,13 +658,57 @@
       lines.push(line);
     }
 
+    function isSafeHttpLink(rawUrl) {
+      var t = String(rawUrl || "").trim();
+      if (!/^https?:\/\/[^\s"'<>]+$/i.test(t)) return false;
+      try {
+        var u = new URL(t);
+        return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function trimUrlTail(url) {
+      return String(url || "").replace(/[.,;:!?)\]]+$/, "");
+    }
+
     function inlineFmt(text) {
-      var s = escapeHtml(text);
-      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      var stripped = String(text || "").replace(/<!--[\s\S]*?-->/g, "");
+      var tokens = [];
+      function stash(html) {
+        var id = "\u0000T" + tokens.length + "\u0000";
+        tokens.push(html);
+        return id;
+      }
+
+      var s = stripped.replace(/`([^`]+)`/g, function (_, code) {
+        return stash("<code>" + escapeHtml(code) + "</code>");
+      });
+
+      s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, rawUrl) {
+        var cleanLabel = escapeHtml(label.replace(/[`*_]{1,2}/g, ""));
+        var url = trimUrlTail(rawUrl);
+        if (!isSafeHttpLink(url)) return stash("<span>" + cleanLabel + "</span>");
+        return stash('<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + cleanLabel + "</a>");
+      });
+
+      s = s.replace(/(https?:\/\/[^\s<>"')\]]+)/gi, function (match) {
+        var url = trimUrlTail(match);
+        var tail = match.slice(url.length);
+        if (!isSafeHttpLink(url)) return match;
+        return stash('<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(url) + "</a>") + tail;
+      });
+
+      s = escapeHtml(s);
       s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-      return s;
+      s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+      s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+      s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+
+      return s.replace(/\u0000T(\d+)\u0000/g, function (_, idx) {
+        return tokens[Number(idx)] || "";
+      });
     }
 
     function splitTableRow(rawRow) {
@@ -781,8 +825,8 @@
 
   /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
   function normalizeTag(raw) {
-    var t = String(raw || "v4.0.9").trim();
-    if (!t) return "v4.0.9";
+    var t = String(raw || "v4.1.0").trim();
+    if (!t) return "v4.1.0";
     return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
   }
 
@@ -792,7 +836,7 @@
   }
 
   function applyReleaseData(data) {
-    var tag = normalizeTag(data.tag || data.versionName || "v4.0.9");
+    var tag = normalizeTag(data.tag || data.versionName || "v4.1.0");
     var title = data.title || ("RNA. TV " + tag);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
     var dl = safeUrl(/\.apk(?:\?|$)/i.test(candidateDl) ? candidateDl : buildDirectApkUrl(tag));
@@ -845,7 +889,7 @@
         return r.json();
       })
       .then(function (feed) {
-        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.0.9");
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.1.0");
         applyReleaseData({
           tag: feedTag,
           title: feed.name || feed.title || ("RNA. TV " + feedTag),
@@ -863,7 +907,7 @@
             return r.json();
           })
           .then(function (rel) {
-            var relTag = normalizeTag(rel.tag_name || "v4.0.9");
+            var relTag = normalizeTag(rel.tag_name || "v4.1.0");
             applyReleaseData({
               tag: relTag,
               title: rel.name || ("RNA. TV " + relTag),
@@ -876,7 +920,7 @@
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled v4.0.9 notes • Offline fallback active";
+            if (relMeta) relMeta.textContent = "Showing bundled v4.1.0 notes • Offline fallback active";
           });
       });
   }

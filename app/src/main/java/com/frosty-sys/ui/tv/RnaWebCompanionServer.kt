@@ -51,9 +51,11 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.0.9 "Slim APK, Smart Wallpapers & Table-Ready Release"
+# 🚀✨ RNA. TV — v4.1.0 "Reliable Updates, Tagged Summaries & Clickable Links" Release
 
-> **A lighter, faster RNA. TV with smart background wallpaper loading, a brand-new Wallpaper Gallery & jiggle manager, proper Markdown tables across TV, mobile, and web, and dramatically larger, more playable mobile web PPSSPP & Xbox controllers. ✨**
+<!-- SUMMARY_START -->
+> **RNA. TV v4.1.0 fixes missing TV update notifications across both Standard and Ultra Lite modes, replaces first-dot summary truncation with dedicated summary tags so compact update cards always show the full highlights before clicking See all, and makes Markdown links clickable across TV, mobile, and web.**
+<!-- SUMMARY_END -->
 
 ---
 
@@ -61,8 +63,8 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.0.9-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.9/RNA-v4.0.9-github.apk) | Supports in-app auto updates |
-| 📂 **Source Code Archive** | [`RNA-v4.0.9.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.0.9/RNA-v4.0.9.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.0-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.0/RNA-v4.1.0-github.apk) | Supports in-app auto updates |
+| 📂 **Source Code Archive** | [`RNA-v4.1.0.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.0/RNA-v4.1.0.source-code.zip) | Full repository snapshot |
 
 ---
 
@@ -70,34 +72,34 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🖼️ **Slim APK Wallpapers** | Keeps 5 bundled wallpapers (`wp_03`, `wp_43`, `wp_27`, `wp_14`, `wp_24`) and auto-loads 38 more from GitHub Pages into persistent storage | Standard / Ultra |
-| 🗂️ **Gallery, Jiggle & Omitted** | Adds **Manage Wallpapers**, **Wallpaper Gallery** (translucent green download overlay), and **Omitted Wallpapers** restore dialog | TV |
-| 📊 **Markdown Tables Everywhere** | Responsive GFM pipe-table rendering with alignment, inline formatting, and horizontal scrolling | TV / Mobile / Web |
-| 🎮 **Larger Web Controllers** | Ergonomic `dvw`/`dvh`/`vmin` scaling for mobile web **PPSSPP** and **Xbox** decks with safe-area padding and multi-touch safeguards | Mobile Web |
+| 🔔 **Reliable TV Update Alerts** | Retry backoff, `ON_RESUME` & `NetworkCallback` re-checks, 30-min cache TTL, and native Ultra Lite reminders | Standard / Ultra |
+| 🏷️ **Tagged Release Summaries** | `<!-- SUMMARY_START -->` / `<!-- SUMMARY_END -->` tags instead of splitting at `RNA.` | TV / Mobile / Web |
+| 👀 **See all Flow Everywhere** | Added **See all** to update reminder popups and standardized TV, Mobile, and Web Companion labels | TV / Mobile / Web |
+| 🔗 **Clickable Markdown Links** | Validated `http://`/`https://` links and bare URLs across Compose & Web, plus D-Pad link buttons on TV | TV / Mobile / Web |
 
 ---
 
-## 🎉 What's New in v4.0.9
+## 🎉 What's New in v4.1.0
 
-### 🖼️ Slim APK Wallpaper System & Auto-Loader
-- **5 Bundled + 38 Hosted**: Only `wp_03.jpg`, `wp_43.jpg`, `wp_27.jpg`, `wp_14.jpg`, and `wp_24.jpg` stay in the APK; the rest auto-load from GitHub Pages `wp_list.txt` into `filesDir/wallpapers/` atomically and appear one by one in real time.
-- **Setup Wizard & Control Panel Toggles**: **Auto-load Wallpapers** sits in Setup Wizard Step 1 (ON by default) and directly above **Set RNA. TV as Default Launcher** in Control Panel.
+### 🔔 Reliable TV Update Notifications
+- **Boot Retry & Network Watchers**: Both Standard and Ultra Lite TV modes retry on slow Wi-Fi/Ethernet boot (`1.5s`, `5s`, `12s`, `25s`) and re-check on `ON_RESUME` and network regain.
+- **Ultra Lite Update Reminders**: Lightweight native update reminder and scrollable full changelog dialogs with zero Compose overhead.
+- **30-Min Cache TTL**: Long-running TV launchers refresh release info automatically.
 
-### 🗂️ Manage Wallpapers, Gallery & Omitted Wallpapers
-- **Manage Wallpapers**: iPhone-style jiggle rotation (disabled in Ultra no-animation mode) with `✕` delete badge and confirmation dialog.
-- **Wallpaper Gallery**: Streams downsampled remote previews without saving permanently; undownloaded cards show a subtle translucent green overlay and download on click.
-- **Omitted Wallpapers**: Restore hidden bundled wallpapers or re-download deleted hosted ones.
+### 🏷️ Tagged Summaries & `See all` Flow
+- **Summary Tags**: Extracts `<!-- SUMMARY_START -->` / `<!-- SUMMARY_END -->` from raw release notes before stripping HTML comments, with clean fallback for older untagged releases.
+- **`See all`**: Added directly to update reminders (without snoozing) and renamed **More** → **See all** across TV, Mobile, and Web Companion.
 
-### 📊 Markdown Tables & Larger Web Controllers
-- **Markdown Tables**: Full GFM pipe tables in Compose (`RnaMarkdownText.kt`), Web Companion, and the RNA TV Website.
-- **Mobile Web Controllers**: Upgraded PPSSPP and Xbox decks with responsive `dvw`/`dvh`/`vmin` sizing, portrait auto-rotate fixes, and `lostpointercapture` cleanup.
+### 🔗 Clickable Markdown Links
+- **Compose & Web**: Strictly validated `http://` and `https://` Markdown links and bare URLs open safely, with D-Pad link buttons in TV changelog dialogs.
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `v4.0.9` (`versionCode 409`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **📱 Version Info**: `v4.1.0` (`versionCode 410`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 
     @Volatile
@@ -1038,8 +1040,9 @@ object RnaWebCompanionServer {
                 ?: remoteInfo
         }
         val notes = remoteInfo?.fullChangelog?.takeIf { it.isNotBlank() } ?: BUNDLED_LATEST_RELEASE_NOTES.trim()
-        val firstSentence = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
-            ?: "RNA. TV v${BuildConfig.VERSION_NAME} introduces true 1:1 interactive website app replicas, fixes mobile top bar overflow, and prevents duplicate Full Changelog lines across all release workflows."
+        val summaryMd = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
+            ?: RnaUpdateManager.extractReleaseSummary(BUNDLED_LATEST_RELEASE_NOTES)
+                .ifBlank { "RNA. TV v${BuildConfig.VERSION_NAME} is available." }
         val resolvedApkUrl = remoteInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() }
             ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL
         val json = JSONObject().apply {
@@ -1048,7 +1051,8 @@ object RnaWebCompanionServer {
             put("isFdroid", BuildConfig.IS_FDROID)
             put("apkSizeBytes", apkSize)
             put("releaseNotes", notes)
-            put("firstSentence", firstSentence)
+            put("summary", summaryMd)
+            put("firstSentence", summaryMd)
             put("remoteVersion", remoteInfo?.remoteVersionRaw ?: "v${BuildConfig.VERSION_NAME}")
             put("githubApkUrl", resolvedApkUrl)
             put("releasePageUrl", remoteInfo?.releasePageUrl?.takeIf { it.isNotBlank() } ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL)

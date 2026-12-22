@@ -1,0 +1,4 @@
+v4.1.0 — Reliable Updates, Tagged Summaries & Clickable Links:
+- Fixes TV update notifications in both Standard and Ultra Lite modes with boot retry backoff, ON_RESUME & NetworkCallback re-checks, and 30-min cache TTL.
+- Replaces first-dot truncation ("RNA.") with <!-- SUMMARY_START --> / <!-- SUMMARY_END --> tagged summaries and adds a "See all" button to update reminders, TV Updates, Mobile Updates, and Web Companion.
+- Makes Markdown links and bare http/https URLs clickable across Compose, Web Companion, and the website, with D-Pad link buttons on TV.
