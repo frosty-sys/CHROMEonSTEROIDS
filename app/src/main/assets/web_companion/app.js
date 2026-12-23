@@ -140,8 +140,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.1.0",
-    versionCode: 410,
+    versionName: "4.1.1",
+    versionCode: 411,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -193,7 +193,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.1.0.apk",
+    dlFileName: "RNA-v4.1.1.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state

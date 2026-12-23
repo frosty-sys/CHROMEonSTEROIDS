@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.frostysys.ui.theme.BodyFontFamily
 import com.frostysys.ui.theme.CoralAccent
 import com.frostysys.ui.theme.CyanPrimary
@@ -228,14 +230,19 @@ internal fun RnaWallpaperGalleryDialog(
         }
     }
 
+    DisposableEffect(Unit) {
+        RnaWallpaperRepository.notifyPickerVisibilityChanged(true)
+        onDispose { RnaWallpaperRepository.notifyPickerVisibilityChanged(false) }
+    }
+
     LaunchedEffect(Unit) {
         reloadList()
         delay(80L)
         runCatching { closeFocus.requestFocus() }
     }
 
-    val installedSet = remember(localWallpapers, omittedNames) {
-        localWallpapers.map { it.fileName }.toSet()
+    val installedUriMap = remember(localWallpapers, omittedNames) {
+        localWallpapers.associate { it.fileName to it.uri }
     }
 
     Dialog(
@@ -337,22 +344,28 @@ internal fun RnaWallpaperGalleryDialog(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             itemsIndexed(items, key = { _, it -> it.fileName }) { index, item ->
-                                val isInstalled = installedSet.contains(item.fileName)
+                                val installedUri = installedUriMap[item.fileName]
+                                val isInstalled = installedUri != null
                                 val isDownloading = downloadingNames.contains(item.fileName)
                                 var isFocused by remember { mutableStateOf(false) }
 
-                                // Stream downsampled previews from remote without saving permanently to filesDir.
-                                val previewRequest = remember(item.remoteUrl, isInstalled) {
-                                    val dataSource: Any = if (item.isBundled) {
-                                        item.remoteUrl
-                                    } else {
-                                        RnaWallpaperRepository.localFileFor(context, item.fileName) ?: item.remoteUrl
+                                // Zero main-thread disk I/O: use pre-resolved local URI when available
+                                val previewRequest = remember(item.remoteUrl, installedUri, item.localFileUri) {
+                                    val dataSource: Any = when {
+                                        item.isBundled -> item.remoteUrl
+                                        !installedUri.isNullOrBlank() -> installedUri
+                                        !item.localFileUri.isNullOrBlank() -> item.localFileUri
+                                        else -> item.remoteUrl
                                     }
+                                    val thumbW = if (TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled) 320 else 360
+                                    val thumbH = if (TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled) 180 else 202
                                     ImageRequest.Builder(context)
                                         .data(dataSource)
-                                        .size(480, 270)
+                                        .size(thumbW, thumbH)
+                                        .precision(Precision.INEXACT)
                                         .bitmapConfig(Bitmap.Config.RGB_565)
-                                        .diskCachePolicy(if (item.isBundled) CachePolicy.DISABLED else CachePolicy.READ_ONLY)
+                                        .allowHardware(false)
+                                        .diskCachePolicy(if (item.isBundled || isInstalled) CachePolicy.DISABLED else CachePolicy.ENABLED)
                                         .crossfade(false)
                                         .build()
                                 }

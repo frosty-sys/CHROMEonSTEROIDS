@@ -51,10 +51,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.0 "Reliable Updates, Tagged Summaries & Clickable Links" Release
+# 🚀✨ RNA. TV — v4.1.1 "Crash-Free Wallpapers & Expanded In-App Photos" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.0 fixes missing TV update notifications across both Standard and Ultra Lite modes, replaces first-dot summary truncation with dedicated summary tags so compact update cards always show the full highlights before clicking See all, and makes Markdown links clickable across TV, mobile, and web.**
+> **RNA. TV v4.1.1 eliminates wallpaper picker crashes and lag during background downloads with capped parallel decoding, downsampled RGB_565 thumbnails, off-main-thread scanning, and batched refreshes — and expands Profile In-App Photos to include downloaded wallpapers and custom photos added from the file manager.**
 <!-- SUMMARY_END -->
 
 ---
@@ -63,8 +63,8 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.0-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.0/RNA-v4.1.0-github.apk) | Supports in-app auto updates |
-| 📂 **Source Code Archive** | [`RNA-v4.1.0.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.0/RNA-v4.1.0.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.1-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.1/RNA-v4.1.1-github.apk) | Supports in-app auto updates |
+| 📂 **Source Code Archive** | [`RNA-v4.1.1.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.1/RNA-v4.1.1.source-code.zip) | Full repository snapshot |
 
 ---
 
@@ -72,33 +72,30 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🔔 **Reliable TV Update Alerts** | Retry backoff, `ON_RESUME` & `NetworkCallback` re-checks, 30-min cache TTL, and native Ultra Lite reminders | Standard / Ultra |
-| 🏷️ **Tagged Release Summaries** | `<!-- SUMMARY_START -->` / `<!-- SUMMARY_END -->` tags instead of splitting at `RNA.` | TV / Mobile / Web |
-| 👀 **See all Flow Everywhere** | Added **See all** to update reminder popups and standardized TV, Mobile, and Web Companion labels | TV / Mobile / Web |
-| 🔗 **Clickable Markdown Links** | Validated `http://`/`https://` links and bare URLs across Compose & Web, plus D-Pad link buttons on TV | TV / Mobile / Web |
+| 🛡️ **Crash-Free Wallpapers** | Caps Coil parallel bitmap decodes (`1` low-RAM / `2` standard), tightens memory cache, removes `fd.sync()` stalls, and eliminates main-thread disk I/O | Standard / Ultra |
+| ⚡ **Smoother Grid & Sync** | Batches refreshes, throttles downloads while pickers are open, and uses `RGB_565` `Precision.INEXACT` thumbnails with `0.dp` card elevation | TV |
+| 🖼️ **Expanded In-App Photos** | Profile **In-App Photos** now shows bundled, downloaded, and custom file-manager wallpapers with downsampled circular avatars | TV |
 
 ---
 
-## 🎉 What's New in v4.1.0
+## 🎉 What's New in v4.1.1
 
-### 🔔 Reliable TV Update Notifications
-- **Boot Retry & Network Watchers**: Both Standard and Ultra Lite TV modes retry on slow Wi-Fi/Ethernet boot (`1.5s`, `5s`, `12s`, `25s`) and re-check on `ON_RESUME` and network regain.
-- **Ultra Lite Update Reminders**: Lightweight native update reminder and scrollable full changelog dialogs with zero Compose overhead.
-- **30-Min Cache TTL**: Long-running TV launchers refresh release info automatically.
+### 🛡️ Crash-Free Wallpaper Downloads & Browsing
+- **Bounded Parallel Decoding**: Caps Coil `bitmapFactoryMaxParallelism` (`1` low-RAM / `2` standard) and adapts memory cache to `isLowRamDevice` and `memoryClass`.
+- **Zero Main-Thread Disk I/O**: Refreshes wallpaper state on `Dispatchers.IO` and pre-resolves local gallery URIs.
+- **Throttling & Batching**: Gives CPU/eMMC breathing room between downloads (`650ms` while browsing, `280ms` in background) and batches grid updates while pickers are open.
 
-### 🏷️ Tagged Summaries & `See all` Flow
-- **Summary Tags**: Extracts `<!-- SUMMARY_START -->` / `<!-- SUMMARY_END -->` from raw release notes before stripping HTML comments, with clean fallback for older untagged releases.
-- **`See all`**: Added directly to update reminders (without snoozing) and renamed **More** → **See all** across TV, Mobile, and Web Companion.
-
-### 🔗 Clickable Markdown Links
-- **Compose & Web**: Strictly validated `http://` and `https://` Markdown links and bare URLs open safely, with D-Pad link buttons in TV changelog dialogs.
+### 🖼️ Expanded Profile In-App Photos
+- **All Static Wallpapers Included**: Shows bundled, downloaded, and custom file-manager wallpapers (including legacy custom wallpapers saved before v4.1.1).
+- **Content-Hashed Registration**: File-manager wallpapers are copied atomically to internal storage as `custom_<hash>.<ext>` without duplicates.
+- **Downsampled Circular Previews**: Uses `180×180` / `220×220` `RGB_565` previews instead of full-resolution bitmaps.
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `v4.1.0` (`versionCode 410`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **📱 Version Info**: `v4.1.1` (`versionCode 411`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
 - **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 

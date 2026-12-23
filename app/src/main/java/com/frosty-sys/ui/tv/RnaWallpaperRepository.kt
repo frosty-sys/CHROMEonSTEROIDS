@@ -6,6 +6,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,13 +18,16 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
 data class RnaWallpaperEntry(
     val fileName: String,
     val uri: String,
     val isBundled: Boolean,
     val isLocalDownloaded: Boolean,
-    val isOmitted: Boolean
+    val isOmitted: Boolean,
+    val isCustom: Boolean = false
 )
 
 data class RnaRemoteGalleryItem(
@@ -31,7 +35,8 @@ data class RnaRemoteGalleryItem(
     val remoteUrl: String,
     val isInstalled: Boolean,
     val isBundled: Boolean,
-    val isOmitted: Boolean
+    val isOmitted: Boolean,
+    val localFileUri: String? = null
 )
 
 /**
@@ -49,8 +54,10 @@ object RnaWallpaperRepository {
     private const val PREFS_NAME = "rna_wallpaper_prefs"
     private const val KEY_AUTO_LOAD = "auto_load_wallpapers"
     private const val KEY_OMITTED = "omitted_wallpapers"
+    private const val KEY_HIDDEN_CUSTOM_URIS = "hidden_custom_wallpaper_uris"
     private const val WALLPAPERS_DIR_NAME = "wallpapers"
     private const val LEGACY_DOWNLOADED_DIR_NAME = "downloaded_wallpapers"
+    private const val CUSTOM_PREFIX = "custom_"
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val MAX_WALLPAPER_BYTES = 18L * 1024L * 1024L
@@ -76,6 +83,15 @@ object RnaWallpaperRepository {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
     private val perFileMutex = Mutex()
+    private val activePickerScreens = AtomicInteger(0)
+
+    fun notifyPickerVisibilityChanged(visible: Boolean) {
+        if (visible) {
+            activePickerScreens.incrementAndGet()
+        } else {
+            activePickerScreens.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+        }
+    }
 
     private val _wallpapers = MutableStateFlow<List<RnaWallpaperEntry>>(
         BUNDLED_WALLPAPER_FILES.map { name ->
@@ -191,25 +207,74 @@ object RnaWallpaperRepository {
         return trimmed
     }
 
+    fun refreshLocalStateAsync(context: Context) {
+        val appCtx = context.applicationContext
+        appScope.launch {
+            refreshLocalState(appCtx)
+        }
+    }
+
+    private fun collectLegacyExternalCustomWallpaperFiles(context: Context): List<Pair<String, String>> {
+        val launcherPrefs = context.getSharedPreferences(
+            com.frostysys.RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+        val hiddenUris = prefs(context).getStringSet(KEY_HIDDEN_CUSTOM_URIS, emptySet()).orEmpty()
+        val candidates = linkedSetOf<String>()
+        launcherPrefs.getString("wallpaper_uri", null)?.let { candidates.add(it) }
+        launcherPrefs.getString("selected_tv_wallpaper", null)?.let { candidates.add(it) }
+        runCatching {
+            loadTvProfiles(launcherPrefs).forEach { profile ->
+                if (profile.wallpaperUri.isNotBlank()) candidates.add(profile.wallpaperUri)
+            }
+        }
+        val wpDirCanonical = runCatching { wallpapersDir(context).canonicalFile }.getOrNull()
+        val legacyDirCanonical = runCatching { legacyDownloadedDir(context).canonicalFile }.getOrNull()
+        val result = mutableListOf<Pair<String, String>>()
+        for (raw in candidates) {
+            val uriStr = raw.trim()
+            if (uriStr.isEmpty() || uriStr in hiddenUris) continue
+            if (uriStr.startsWith("file:///android_asset/") || uriStr.startsWith("asset:///")) continue
+            if (!uriStr.startsWith("file://") && !uriStr.startsWith("/")) continue
+            val lower = uriStr.lowercase()
+            val isImage = lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+                lower.endsWith(".png") || lower.endsWith(".webp")
+            if (!isImage) continue
+            val path = if (uriStr.startsWith("file://")) Uri.parse(uriStr).path.orEmpty() else uriStr
+            if (path.isBlank()) continue
+            val file = runCatching { File(path).canonicalFile }.getOrNull() ?: continue
+            if (!file.isFile || file.length() <= 0L) continue
+            if (file.parentFile == wpDirCanonical || file.parentFile == legacyDirCanonical) continue
+            result.add(file.name to Uri.fromFile(file).toString())
+        }
+        return result
+    }
+
     fun refreshLocalState(context: Context) {
         val appCtx = context.applicationContext
         val autoOn = prefs(appCtx).getBoolean(KEY_AUTO_LOAD, true)
         val omitted = getOmittedSet(appCtx)
-        _autoLoadEnabled.value = autoOn
+        if (_autoLoadEnabled.value != autoOn) {
+            _autoLoadEnabled.value = autoOn
+        }
 
         val entries = mutableListOf<RnaWallpaperEntry>()
         val seen = mutableSetOf<String>()
+        val seenUris = mutableSetOf<String>()
 
         BUNDLED_WALLPAPER_FILES.forEach { fileName ->
             seen.add(fileName)
             if (!omitted.contains(fileName)) {
+                val uri = "file:///android_asset/wallpapers/$fileName"
+                seenUris.add(uri)
                 entries.add(
                     RnaWallpaperEntry(
                         fileName = fileName,
-                        uri = "file:///android_asset/wallpapers/$fileName",
+                        uri = uri,
                         isBundled = true,
                         isLocalDownloaded = false,
-                        isOmitted = false
+                        isOmitted = false,
+                        isCustom = false
                     )
                 )
             }
@@ -232,31 +297,158 @@ object RnaWallpaperRepository {
             }
         }
 
-        downloadedFiles.sortBy { it.first.lowercase() }
+        downloadedFiles.sortWith(compareBy({ !it.first.startsWith(CUSTOM_PREFIX) }, { it.first.lowercase() }))
         for ((name, file) in downloadedFiles) {
-            if (!omitted.contains(name)) {
+            val isCustom = name.startsWith(CUSTOM_PREFIX)
+            if (isCustom || !omitted.contains(name)) {
+                val uri = Uri.fromFile(file).toString()
+                if (seenUris.add(uri)) {
+                    entries.add(
+                        RnaWallpaperEntry(
+                            fileName = name,
+                            uri = uri,
+                            isBundled = false,
+                            isLocalDownloaded = !isCustom,
+                            isOmitted = false,
+                            isCustom = isCustom
+                        )
+                    )
+                }
+            }
+        }
+
+        // Include any legacy custom wallpapers picked from file manager before v4.1.1
+        for ((name, uri) in collectLegacyExternalCustomWallpaperFiles(appCtx)) {
+            if (seenUris.add(uri)) {
                 entries.add(
                     RnaWallpaperEntry(
                         fileName = name,
-                        uri = Uri.fromFile(file).toString(),
+                        uri = uri,
                         isBundled = false,
-                        isLocalDownloaded = true,
-                        isOmitted = false
+                        isLocalDownloaded = false,
+                        isOmitted = false,
+                        isCustom = true
                     )
                 )
             }
         }
 
-        _wallpapers.value = entries
+        if (_wallpapers.value != entries) {
+            _wallpapers.value = entries
+        }
     }
+
+    /**
+     * Copies a custom static wallpaper picked from the file manager atomically into
+     * filesDir/wallpapers/custom_<sha256>.<ext> (deduplicated by content hash) so it
+     * appears in both the Wallpapers grid and Profile "In-App Photos" picker.
+     */
+    suspend fun registerCustomWallpaper(context: Context, sourceUriString: String): String =
+        withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val trimmed = sourceUriString.trim()
+            if (trimmed.isEmpty()) return@withContext trimmed
+            if (trimmed.startsWith("file:///android_asset/") || trimmed.startsWith("asset:///")) {
+                return@withContext trimmed
+            }
+            val parsedUri = runCatching {
+                if (trimmed.startsWith("/")) Uri.fromFile(File(trimmed)) else Uri.parse(trimmed)
+            }.getOrNull() ?: return@withContext trimmed
+
+            // Skip re-copying if already inside our internal wallpapers directory
+            if (parsedUri.scheme == "file") {
+                val path = parsedUri.path.orEmpty()
+                val existing = runCatching { File(path).canonicalFile }.getOrNull()
+                val wpDir = runCatching { wallpapersDir(appCtx).canonicalFile }.getOrNull()
+                if (existing != null && wpDir != null && existing.parentFile == wpDir && existing.isFile) {
+                    refreshLocalState(appCtx)
+                    return@withContext Uri.fromFile(existing).toString()
+                }
+            }
+
+            val ext = run {
+                val rawExt = trimmed.substringBefore('?').substringAfterLast('.', "").lowercase()
+                when (rawExt) {
+                    "jpg", "jpeg", "png", "webp" -> if (rawExt == "jpeg") "jpg" else rawExt
+                    else -> "jpg"
+                }
+            }
+            val tmpFile = File(wallpapersDir(appCtx), "${CUSTOM_PREFIX}pending_${System.currentTimeMillis()}.tmp")
+            try {
+                val inputStream = when (parsedUri.scheme?.lowercase()) {
+                    "content" -> appCtx.contentResolver.openInputStream(parsedUri)
+                    "file" -> parsedUri.path?.let { File(it) }?.takeIf { it.isFile }?.inputStream()
+                    else -> File(trimmed).takeIf { it.isFile }?.inputStream()
+                } ?: return@withContext trimmed
+
+                val digest = MessageDigest.getInstance("SHA-256")
+                val header = ByteArray(12)
+                var headerRead = 0
+                var totalBytes = 0L
+                inputStream.use { input ->
+                    FileOutputStream(tmpFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            if (headerRead < header.size) {
+                                val take = minOf(read, header.size - headerRead)
+                                System.arraycopy(buffer, 0, header, headerRead, take)
+                                headerRead += take
+                            }
+                            totalBytes += read
+                            if (totalBytes > MAX_WALLPAPER_BYTES) {
+                                throw IllegalStateException("Custom wallpaper exceeds 18MB limit")
+                            }
+                            digest.update(buffer, 0, read)
+                            output.write(buffer, 0, read)
+                        }
+                        output.flush()
+                    }
+                }
+                if (totalBytes < 256L || !looksLikeImageHeader(header, headerRead)) {
+                    runCatching { tmpFile.delete() }
+                    return@withContext trimmed
+                }
+                val hashPrefix = digest.digest().take(5).joinToString("") { "%02x".format(it) }
+                val fileName = "${CUSTOM_PREFIX}${hashPrefix}.$ext"
+                val target = resolveSafeChild(wallpapersDir(appCtx), fileName) ?: run {
+                    runCatching { tmpFile.delete() }
+                    return@withContext trimmed
+                }
+                if (target.isFile && target.length() > 0L) {
+                    runCatching { tmpFile.delete() }
+                } else if (!tmpFile.renameTo(target)) {
+                    tmpFile.copyTo(target, overwrite = true)
+                    runCatching { tmpFile.delete() }
+                }
+                removeOmittedFlag(appCtx, fileName)
+                val finalUri = Uri.fromFile(target).toString()
+                // Unhide if the user previously removed this custom image
+                val hidden = prefs(appCtx).getStringSet(KEY_HIDDEN_CUSTOM_URIS, emptySet()).orEmpty()
+                if (hidden.contains(finalUri) || hidden.contains(trimmed)) {
+                    val nextHidden = hidden.toMutableSet().apply {
+                        remove(finalUri)
+                        remove(trimmed)
+                    }
+                    prefs(appCtx).edit().putStringSet(KEY_HIDDEN_CUSTOM_URIS, nextHidden).apply()
+                }
+                refreshLocalState(appCtx)
+                finalUri
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to register custom wallpaper: ${e.message}")
+                runCatching { tmpFile.delete() }
+                trimmed
+            }
+        }
 
     fun startAutoLoadSyncIfEnabled(context: Context, forceCheck: Boolean = false) {
         val appCtx = context.applicationContext
-        refreshLocalState(appCtx)
-        if (!isAutoLoadEnabled(appCtx)) return
         if (!forceCheck && _isSyncing.value) return
 
         appScope.launch {
+            refreshLocalState(appCtx)
+            if (!isAutoLoadEnabled(appCtx)) return@launch
             syncMutex.withLock {
                 if (!prefs(appCtx).getBoolean(KEY_AUTO_LOAD, true)) return@withLock
                 _isSyncing.value = true
@@ -278,15 +470,27 @@ object RnaWallpaperRepository {
                         return@withLock
                     }
                     var downloadedCount = 0
-                    for (name in missing) {
+                    var pendingRefresh = 0
+                    for ((idx, name) in missing.withIndex()) {
                         if (!prefs(appCtx).getBoolean(KEY_AUTO_LOAD, true)) break
                         if (getOmittedSet(appCtx).contains(name)) continue
                         _syncStatusText.value = "Downloading ${downloadedCount + 1}/${missing.size}…"
                         val ok = downloadFileAtomicInternal(appCtx, name)
                         if (ok) {
                             downloadedCount++
-                            refreshLocalState(appCtx)
+                            pendingRefresh++
+                            // Batch grid refreshes when picker is open to prevent TV lag/recomposition storms
+                            val pickerOpen = activePickerScreens.get() > 0
+                            if (!pickerOpen || pendingRefresh >= 3 || idx == missing.lastIndex) {
+                                pendingRefresh = 0
+                                refreshLocalState(appCtx)
+                            }
                         }
+                        // Give TV CPU, flash eMMC, and image decoder breathing room between downloads
+                        delay(if (activePickerScreens.get() > 0) 650L else 280L)
+                    }
+                    if (pendingRefresh > 0) {
+                        refreshLocalState(appCtx)
                     }
                     _syncStatusText.value = null
                 } catch (e: Exception) {
@@ -310,7 +514,8 @@ object RnaWallpaperRepository {
                     .filter { validateWallpaperFileName(it) != null }
                 allNames.map { name ->
                     val isBundled = BUNDLED_WALLPAPER_FILES.contains(name)
-                    val isInstalled = isBundled || localFileFor(appCtx, name) != null
+                    val localFile = if (isBundled) null else localFileFor(appCtx, name)
+                    val isInstalled = isBundled || localFile != null
                     val url = if (isBundled) {
                         "file:///android_asset/wallpapers/$name"
                     } else {
@@ -321,7 +526,8 @@ object RnaWallpaperRepository {
                         remoteUrl = url,
                         isInstalled = isInstalled && !omitted.contains(name),
                         isBundled = isBundled,
-                        isOmitted = omitted.contains(name)
+                        isOmitted = omitted.contains(name),
+                        localFileUri = localFile?.let { Uri.fromFile(it).toString() }
                     )
                 }
             }
@@ -344,9 +550,35 @@ object RnaWallpaperRepository {
             ok
         }
 
-    fun deleteAndOmitWallpaper(context: Context, fileName: String) {
+    fun deleteAndOmitWallpaper(context: Context, fileName: String, rawUri: String? = null) {
         val appCtx = context.applicationContext
-        val safe = validateWallpaperFileName(fileName) ?: return
+        val safe = validateWallpaperFileName(fileName)
+        val isCustomEntry = safe?.startsWith(CUSTOM_PREFIX) == true ||
+            (!rawUri.isNullOrBlank() &&
+                !rawUri.startsWith("file:///android_asset/") &&
+                !rawUri.contains("/$WALLPAPERS_DIR_NAME/"))
+
+        if (isCustomEntry) {
+            if (!rawUri.isNullOrBlank()) {
+                val hidden = prefs(appCtx).getStringSet(KEY_HIDDEN_CUSTOM_URIS, emptySet()).orEmpty().toMutableSet()
+                hidden.add(rawUri)
+                prefs(appCtx).edit().putStringSet(KEY_HIDDEN_CUSTOM_URIS, hidden).apply()
+            }
+            if (safe != null && safe.startsWith(CUSTOM_PREFIX)) {
+                appScope.launch {
+                    val customFile = resolveSafeChild(wallpapersDir(appCtx), safe)
+                    if (customFile != null && customFile.exists() && !customFile.delete()) {
+                        Log.w(TAG, "Failed to delete custom wallpaper: ${customFile.name}")
+                    }
+                    refreshLocalState(appCtx)
+                }
+            } else {
+                refreshLocalStateAsync(appCtx)
+            }
+            return
+        }
+
+        if (safe == null) return
         val updatedOmitted = getOmittedSet(appCtx).toMutableSet().apply { add(safe) }
         prefs(appCtx).edit().putStringSet(KEY_OMITTED, updatedOmitted).apply()
         _omittedFileNames.value = updatedOmitted
@@ -366,8 +598,9 @@ object RnaWallpaperRepository {
                 }
                 refreshLocalState(appCtx)
             }
+        } else {
+            refreshLocalStateAsync(appCtx)
         }
-        refreshLocalState(appCtx)
     }
 
     suspend fun restoreOmittedWallpaper(context: Context, fileName: String): Boolean =
@@ -475,7 +708,7 @@ object RnaWallpaperRepository {
                             }
                             output.write(buffer, 0, read)
                         }
-                        output.fd.sync()
+                        output.flush()
                     }
                 }
                 if (bytesWritten < 256L || !looksLikeImageHeader(header, headerRead)) {

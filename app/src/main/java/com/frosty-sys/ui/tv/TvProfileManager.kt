@@ -2,6 +2,7 @@ package com.frostysys.ui.tv
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -87,7 +88,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +122,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.frostysys.RnaHomeInterceptorService
 import com.frostysys.ui.theme.AmberAccent
 import com.frostysys.ui.theme.CoralAccent
@@ -2104,7 +2110,16 @@ fun TvProfileSwitcherDialog(
                                     )
                                 }
 
-                                // All Static Wallpapers (not live ones) cropped in a circular shape
+                                val inAppPhotos by RnaWallpaperRepository.wallpapers.collectAsState()
+                                DisposableEffect(Unit) {
+                                    RnaWallpaperRepository.notifyPickerVisibilityChanged(true)
+                                    onDispose { RnaWallpaperRepository.notifyPickerVisibilityChanged(false) }
+                                }
+                                LaunchedEffect(Unit) {
+                                    RnaWallpaperRepository.refreshLocalStateAsync(context)
+                                }
+
+                                // Bundled + Downloaded + Custom file-manager static wallpapers cropped in a circular shape
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(5),
                                     modifier = Modifier
@@ -2113,7 +2128,11 @@ fun TvProfileSwitcherDialog(
                                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(18.dp)
                                 ) {
-                                    itemsIndexed(PRESET_WALLPAPER_ASSET_URIS) { idx, wallpaperUri ->
+                                    itemsIndexed(
+                                        items = inAppPhotos,
+                                        key = { _, entry -> entry.uri }
+                                    ) { idx, entry ->
+                                        val wallpaperUri = entry.uri
                                         val selected = draftAvatarUri == wallpaperUri
                                         var itemFocused by remember { mutableStateOf(false) }
                                         val itemScale by animateFloatPerf(
@@ -2121,6 +2140,18 @@ fun TvProfileSwitcherDialog(
                                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                                             label = "CircularWallpaperAvatarScale"
                                         )
+                                        val avatarRequest = remember(wallpaperUri) {
+                                            val thumbPx = if (TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled) 180 else 220
+                                            ImageRequest.Builder(context)
+                                                .data(wallpaperUri)
+                                                .size(thumbPx, thumbPx)
+                                                .precision(Precision.INEXACT)
+                                                .bitmapConfig(Bitmap.Config.RGB_565)
+                                                .allowHardware(false)
+                                                .diskCachePolicy(CachePolicy.DISABLED)
+                                                .crossfade(false)
+                                                .build()
+                                        }
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
@@ -2149,8 +2180,8 @@ fun TvProfileSwitcherDialog(
                                                 .testTag("in_app_circular_wallpaper_avatar_$idx")
                                         ) {
                                             AsyncImage(
-                                                model = wallpaperUri,
-                                                contentDescription = "Wallpaper Avatar $idx",
+                                                model = avatarRequest,
+                                                contentDescription = entry.fileName,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
                                                     .fillMaxSize()

@@ -1,7 +1,9 @@
 package com.frostysys
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
 import coil.Coil
@@ -77,11 +79,14 @@ class RnaApplication : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
-        val lowRam = TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val isLowRamDevice = runCatching { am?.isLowRamDevice == true }.getOrDefault(false)
+        val memClassMb = runCatching { am?.memoryClass ?: 256 }.getOrDefault(256)
+        val lowRam = TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled || isLowRamDevice || memClassMb <= 192
         val memFraction = when {
-            TvPerformanceMode.isUltraMode -> 0.08
-            TvPerformanceMode.isEnabled -> 0.12
-            else -> 0.18
+            TvPerformanceMode.isUltraMode || isLowRamDevice -> 0.06
+            lowRam -> 0.10
+            else -> 0.14
         }
         val diskBytes = if (lowRam) 24L * 1024L * 1024L else 48L * 1024L * 1024L
         return ImageLoader.Builder(this)
@@ -96,6 +101,8 @@ class RnaApplication : Application(), ImageLoaderFactory {
                     .maxSizeBytes(diskBytes)
                     .build()
             }
+            // Cap parallel JPEG/PNG decodes to prevent native-heap OOM spikes on 1-2 GB TV boxes
+            .bitmapFactoryMaxParallelism(if (lowRam) 1 else 2)
             .bitmapConfig(if (lowRam) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888)
             .allowRgb565(true)
             .crossfade(false)

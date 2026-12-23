@@ -278,7 +278,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.frostysys.RnaHomeInterceptorService
 import com.frostysys.RnaTvInputMethodService
@@ -3908,7 +3910,10 @@ fun GoogleTvLauncherScreen(
                     onSelectWallpaperImage = { chosenImgUri ->
                         returnToControlPanelTabOnClose = null
                         fileExplorerPickerMode = null
-                        applyWallpaperWithAnimation(chosenImgUri)
+                        scope.launch {
+                            val registeredUri = RnaWallpaperRepository.registerCustomWallpaper(context, chosenImgUri)
+                            applyWallpaperWithAnimation(registeredUri)
+                        }
                     },
                     onSelectLiveWallpaperVideo = { chosenVidUri ->
                         returnToControlPanelTabOnClose = null
@@ -7562,8 +7567,13 @@ private fun WallpaperCustomizerDialog(
     var showGalleryDialog by remember { mutableStateOf(false) }
     var showOmittedDialog by remember { mutableStateOf(false) }
 
+    DisposableEffect(Unit) {
+        RnaWallpaperRepository.notifyPickerVisibilityChanged(true)
+        onDispose { RnaWallpaperRepository.notifyPickerVisibilityChanged(false) }
+    }
+
     LaunchedEffect(Unit) {
-        RnaWallpaperRepository.refreshLocalState(context)
+        RnaWallpaperRepository.refreshLocalStateAsync(context)
     }
 
     var userLiveVideoFiles by remember {
@@ -7917,7 +7927,7 @@ private fun WallpaperCustomizerDialog(
                     ) {
                         itemsIndexed(
                             items = staticWallpapers,
-                            key = { _, entry -> entry.fileName }
+                            key = { _, entry -> entry.uri }
                         ) { index, entry ->
                             val wallpaperUri = entry.uri
                             val isSelected = wallpaperModeType != "LIVE" && activeWallpaperUri == wallpaperUri
@@ -7945,10 +7955,15 @@ private fun WallpaperCustomizerDialog(
                             }
 
                             val thumbRequest = remember(wallpaperUri) {
+                                val thumbW = if (TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled) 320 else 360
+                                val thumbH = if (TvPerformanceMode.isUltraMode || TvPerformanceMode.isEnabled) 180 else 202
                                 ImageRequest.Builder(context)
                                     .data(wallpaperUri)
-                                    .size(480, 270)
+                                    .size(thumbW, thumbH)
+                                    .precision(Precision.INEXACT)
                                     .bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
+                                    .allowHardware(false)
+                                    .diskCachePolicy(CachePolicy.DISABLED)
                                     .crossfade(false)
                                     .build()
                             }
@@ -7956,9 +7971,7 @@ private fun WallpaperCustomizerDialog(
                             Card(
                                 shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1E202B)),
-                                elevation = CardDefaults.cardElevation(
-                                    defaultElevation = if (isFocused || isSelected) 16.dp else 4.dp
-                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(16f / 9f)
@@ -8214,10 +8227,10 @@ private fun WallpaperCustomizerDialog(
                         RnaDeleteWallpaperConfirmDialog(
                             fileName = target.fileName,
                             onConfirmDelete = {
-                                RnaWallpaperRepository.deleteAndOmitWallpaper(context, target.fileName)
+                                RnaWallpaperRepository.deleteAndOmitWallpaper(context, target.fileName, target.uri)
                                 if (activeWallpaperUri == target.uri) {
                                     val fallback = RnaWallpaperRepository.wallpapers.value
-                                        .firstOrNull { it.fileName != target.fileName }?.uri
+                                        .firstOrNull { it.uri != target.uri }?.uri
                                         ?: RnaWallpaperRepository.DEFAULT_WALLPAPER_URI
                                     onSelectWallpaper(fallback)
                                 }
