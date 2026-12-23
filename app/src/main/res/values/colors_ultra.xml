@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 Expressive Tonal Spot Dark Palette (Exact Parity with Color.kt) -->
+    <color name="ultra_surface_dim">#0C0E14</color>
+    <color name="ultra_background">#11131A</color>
+    <color name="ultra_control_panel_bg">#141620</color>
+    <color name="ultra_dialog_surface">#1A1C26</color>
+    <color name="ultra_drawer_surface">#F8121521</color>
+
+    <color name="ultra_surface_container_low">#191B24</color>
+    <color name="ultra_surface_container">#1E202B</color>
+    <color name="ultra_surface_container_high">#282A37</color>
+    <color name="ultra_surface_container_highest">#333544</color>
+    <color name="ultra_sidebar_bg">#222534</color>
+
+    <color name="ultra_on_surface">#E3E1EC</color>
+    <color name="ultra_on_surface_variant">#C6C5D4</color>
+    <color name="ultra_outline">#8F909E</color>
+    <color name="ultra_outline_variant">#454653</color>
+
+    <!-- Accents -->
+    <color name="ultra_primary">#BAC3FF</color>
+    <color name="ultra_on_primary">#172778</color>
+    <color name="ultra_primary_container">#303F9F</color>
+    <color name="ultra_tertiary">#E6BADA</color>
+    <color name="ultra_emerald">#A6F2D1</color>
+    <color name="ultra_amber">#FFD584</color>
+    <color name="ultra_coral">#FFB4AB</color>
+    <color name="ultra_cyan">#80DEEA</color>
+    <color name="ultra_youtube_red">#FF1F1F</color>
+    <color name="ultra_danger">#D90429</color>
+
+    <!-- Frosted Glass & Focus Surfaces -->
+    <color name="ultra_glass_capsule">#77181B26</color>
+    <color name="ultra_glass_pill">#88181B26</color>
+    <color name="ultra_glass_dock">#66141620</color>
+    <color name="ultra_stroke_subtle">#33FFFFFF</color>
+    <color name="ultra_stroke_medium">#38FFFFFF</color>
+    <color name="ultra_stroke_strong">#44FFFFFF</color>
+    <color name="ultra_white">#FFFFFF</color>
+    <color name="ultra_focus_white">#F2F3FA</color>
+    <color name="ultra_focus_tint">#E8EAFA</color>
+    <color name="ultra_on_focus_white">#12131A</color>
+    <color name="ultra_scrim_modal">#A6000000</color>
+</resources>
