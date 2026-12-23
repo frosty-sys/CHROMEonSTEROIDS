@@ -185,19 +185,19 @@ jobs:
           ls -lh release-apks/
 
       - name: Upload Signed GitHub APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RNA-v${{ steps.version.outputs.version_name }}-github
           path: release-apks/RNA-v${{ steps.version.outputs.version_name }}-github.apk
 
       - name: Upload Signed F-Droid APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RNA-v${{ steps.version.outputs.version_name }}-fdroid
           path: release-apks/RNA-v${{ steps.version.outputs.version_name }}-fdroid.apk
 
       - name: Upload Source Code Archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: RNA-v${{ steps.version.outputs.version_name }}-source-code
           path: release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
