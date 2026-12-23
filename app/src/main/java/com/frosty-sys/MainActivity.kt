@@ -351,6 +351,7 @@ class MainActivity : ComponentActivity() {
     private fun launchAppContainer(app: RnaApp) {
         viewModel.recordAppLaunched(app.packageName, app.id)
         val intent = Intent(this, WebContainerActivity::class.java).apply {
+            WebContainerActivity.markInternalIntent(this)
             putExtra(WebContainerActivity.EXTRA_APP_ID, app.id)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
         }
@@ -359,6 +360,7 @@ class MainActivity : ComponentActivity() {
 
     private fun launchDirectUrlContainer(url: String, title: String) {
         val intent = Intent(this, WebContainerActivity::class.java).apply {
+            WebContainerActivity.markInternalIntent(this)
             putExtra(WebContainerActivity.EXTRA_DIRECT_URL, url)
             putExtra(WebContainerActivity.EXTRA_DIRECT_TITLE, title)
             putExtra(WebContainerActivity.EXTRA_BROWSER_MODE, true)

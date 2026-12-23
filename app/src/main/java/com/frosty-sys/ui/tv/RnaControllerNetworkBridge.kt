@@ -290,22 +290,39 @@ object RnaControllerNetworkBridge {
     private const val PREF_PHONE_LAST_TV_IP = "rna_phone_controller_last_tv_ip_v1"
     private const val PREF_PHONE_SHORTCUT_APPS_JSON = "rna_phone_controller_shortcut_apps_v1"
 
+    private const val PREF_PAIR_LOCKOUT_MAP = "rna_tv_pairing_lockout_v1"
     private const val PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
     private const val PAIRING_CODE_LENGTH = 6
     private const val PAIRING_CODE_TTL_MS = 60_000L
     private const val MAX_FAILED_PAIR_ATTEMPTS = 5
     private const val PAIR_LOCKOUT_MS = 5 * 60_000L
+    private const val MAX_TRACKED_LOCKOUT_IPS = 64
     private val secureRandom = SecureRandom()
+
+    // Ephemeral, process-local credentials for same-process loopback fallback (RAM-only, never persisted)
+    private val localProcessToken: String = RnaKeystoreCrypto.generateBearerToken()
+    private val localProcessDeviceId: String = "self_" + RnaKeystoreCrypto.generateBearerToken().take(12)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private data class IpLockoutState(
+        var attempts: Int = 0,
+        var lockoutUntilMs: Long = 0L,
+        var lastSeenMs: Long = System.currentTimeMillis()
+    )
+
     @Volatile private var pinSlot1GeneratedAtMs: Long = System.currentTimeMillis()
     @Volatile private var pinSlot2GeneratedAtMs: Long = System.currentTimeMillis()
-    @Volatile private var failedPairAttempts: Int = 0
-    @Volatile private var pairLockoutUntilMs: Long = 0L
+    private val pairLockoutMap = java.util.LinkedHashMap<String, IpLockoutState>(16, 0.75f, true)
+    @Volatile private var pairLockoutLoaded = false
     private val pendingApprovalDeferreds = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
     private val activeSessionLanTokens = ConcurrentHashMap<String, String>()
+    private val activeSessionIds = ConcurrentHashMap<String, String>()
+    private val udpReplayWindows = ConcurrentHashMap<String, RnaKeystoreCrypto.UdpReplayWindow>()
+    @Volatile private var activePhoneUdpSessionId: String = ""
+    private val phoneUdpSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var pendingPhoneEcdhKeyPair: java.security.KeyPair? = null
 
     // ── TV Server StateFlows ──
     private val _pinCodeSlot1 = MutableStateFlow(generateSecurePairingCode())
@@ -431,26 +448,125 @@ object RnaControllerNetworkBridge {
         }
     }
 
-    fun isPairingLockedOut(): Boolean {
-        return System.currentTimeMillis() < pairLockoutUntilMs
-    }
-
-    fun remainingLockoutSeconds(): Long {
-        val rem = pairLockoutUntilMs - System.currentTimeMillis()
-        return if (rem > 0L) ((rem + 999L) / 1000L) else 0L
-    }
-
-    private fun recordFailedPairingAttempt() {
-        failedPairAttempts += 1
-        if (failedPairAttempts >= MAX_FAILED_PAIR_ATTEMPTS) {
-            pairLockoutUntilMs = System.currentTimeMillis() + PAIR_LOCKOUT_MS
-            failedPairAttempts = 0
+    private fun ensureLockoutLoadedLocked() {
+        if (pairLockoutLoaded) return
+        pairLockoutLoaded = true
+        val ctx = appContextRef?.get() ?: return
+        runCatching {
+            val prefs = ctx.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(PREF_PAIR_LOCKOUT_MAP, null) ?: return
+            val obj = JSONObject(raw)
+            val now = System.currentTimeMillis()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val ip = keys.next()
+                val e = obj.optJSONObject(ip) ?: continue
+                val until = e.optLong("until", 0L)
+                val attempts = e.optInt("attempts", 0)
+                val seen = e.optLong("seen", now)
+                if (until > now || (attempts > 0 && now - seen < PAIR_LOCKOUT_MS)) {
+                    pairLockoutMap[ip] = IpLockoutState(attempts, until, seen)
+                }
+            }
+            pruneLockoutMapLocked(now)
         }
     }
 
-    private fun resetFailedPairingAttempts() {
-        failedPairAttempts = 0
-        pairLockoutUntilMs = 0L
+    private fun pruneLockoutMapLocked(now: Long) {
+        val it = pairLockoutMap.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next().value
+            if (e.lockoutUntilMs <= now && now - e.lastSeenMs > PAIR_LOCKOUT_MS) {
+                it.remove()
+            }
+        }
+        while (pairLockoutMap.size > MAX_TRACKED_LOCKOUT_IPS) {
+            val oldest = pairLockoutMap.entries.iterator()
+            if (oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            } else break
+        }
+    }
+
+    private fun persistLockoutMapLocked() {
+        val ctx = appContextRef?.get() ?: return
+        runCatching {
+            val obj = JSONObject()
+            for ((ip, st) in pairLockoutMap) {
+                obj.put(ip, JSONObject().apply {
+                    put("attempts", st.attempts)
+                    put("until", st.lockoutUntilMs)
+                    put("seen", st.lastSeenMs)
+                })
+            }
+            ctx.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREF_PAIR_LOCKOUT_MAP, obj.toString())
+                .apply()
+        }
+    }
+
+    private fun normalizeLockoutIp(ip: String?): String {
+        val clean = ip?.trim().orEmpty().take(64)
+        return if (clean.isEmpty()) "__unknown__" else clean
+    }
+
+    fun isPairingLockedOut(ipAddress: String? = null): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(pairLockoutMap) {
+            ensureLockoutLoadedLocked()
+            val key = normalizeLockoutIp(ipAddress)
+            return if (ipAddress != null) {
+                val st = pairLockoutMap[key] ?: return false
+                now < st.lockoutUntilMs
+            } else {
+                pairLockoutMap.values.any { now < it.lockoutUntilMs }
+            }
+        }
+    }
+
+    fun remainingLockoutSeconds(ipAddress: String? = null): Long {
+        val now = System.currentTimeMillis()
+        synchronized(pairLockoutMap) {
+            ensureLockoutLoadedLocked()
+            val rem = if (ipAddress != null) {
+                val st = pairLockoutMap[normalizeLockoutIp(ipAddress)] ?: return 0L
+                st.lockoutUntilMs - now
+            } else {
+                pairLockoutMap.values.maxOfOrNull { it.lockoutUntilMs - now } ?: 0L
+            }
+            return if (rem > 0L) ((rem + 999L) / 1000L) else 0L
+        }
+    }
+
+    private fun recordFailedPairingAttempt(ipAddress: String? = null) {
+        val now = System.currentTimeMillis()
+        synchronized(pairLockoutMap) {
+            ensureLockoutLoadedLocked()
+            val key = normalizeLockoutIp(ipAddress)
+            val st = pairLockoutMap.getOrPut(key) { IpLockoutState(lastSeenMs = now) }
+            st.lastSeenMs = now
+            st.attempts += 1
+            if (st.attempts >= MAX_FAILED_PAIR_ATTEMPTS) {
+                st.lockoutUntilMs = now + PAIR_LOCKOUT_MS
+                st.attempts = 0
+            }
+            pruneLockoutMapLocked(now)
+            persistLockoutMapLocked()
+        }
+    }
+
+    private fun resetFailedPairingAttempts(ipAddress: String? = null) {
+        synchronized(pairLockoutMap) {
+            ensureLockoutLoadedLocked()
+            if (ipAddress == null) {
+                pairLockoutMap.clear()
+            } else {
+                pairLockoutMap.remove(normalizeLockoutIp(ipAddress))
+            }
+            persistLockoutMapLocked()
+        }
     }
 
     fun resolvePendingPairing(requestId: String, approved: Boolean) {
@@ -694,18 +810,31 @@ object RnaControllerNetworkBridge {
         rawMsg: String
     ) {
         if (!RnaNetworkPolicy.isPrivateLanAddress(packet.address)) return
-        // Decrypt AES-256-GCM LAN frames (`ENC1:<deviceId>:<iv>:<ct>`) when present
-        val msg = if (rawMsg.startsWith("ENC1:")) {
-            val firstSep = rawMsg.indexOf('|')
-            if (firstSep <= 5) return
-            val deviceId = rawMsg.substring(5, firstSep)
-            val frame = rawMsg.substring(firstSep + 1)
-            val key = getSessionLanToken(deviceId) ?: return
-            RnaKeystoreCrypto.decryptLanPayload(key, frame) ?: return
+        // RNA-07: Only accept ENC2:<deviceId>|<sessionId>|<seq>|<iv>:<ct> authenticated frames with replay protection
+        var isEncrypted = false
+        var verifiedDeviceId = ""
+        val msg = if (rawMsg.startsWith("ENC2:")) {
+            val sep = rawMsg.indexOf('|')
+            if (sep <= 5) return
+            val deviceId = rawMsg.substring(5, sep)
+            val isSelf = packet.address?.isLoopbackAddress == true &&
+                RnaKeystoreCrypto.constantTimeEquals(deviceId, localProcessDeviceId)
+            val key = if (isSelf) localProcessToken else (getSessionLanToken(deviceId) ?: return)
+            val decrypted = RnaKeystoreCrypto.decryptUdpFrame(key, rawMsg) ?: return
+            val (sessionId, seq, plaintext) = decrypted
+            if (!isSelf) {
+                val win = udpReplayWindows[deviceId] ?: return
+                if (!win.accept(sessionId, seq)) return
+            } else {
+                val win = udpReplayWindows.getOrPut(localProcessDeviceId) { RnaKeystoreCrypto.UdpReplayWindow(sessionId) }
+                if (!win.accept(sessionId, seq)) return
+            }
+            isEncrypted = true
+            verifiedDeviceId = deviceId
+            plaintext
         } else {
             rawMsg
         }
-        val isEncrypted = rawMsg.startsWith("ENC1:")
         when {
             msg.startsWith("RNA_DISCOVER") -> {
                 refreshExpiredPinsIfNeeded()
@@ -717,12 +846,13 @@ object RnaControllerNetworkBridge {
             }
 
             msg.startsWith("GP|") -> {
-                // Zero-lag Gamepad frame: require authenticated deviceId & encrypted frame for non-loopback
+                if (!isEncrypted) return
                 val parts = msg.split("|")
                 if (parts.size >= 12) {
                     val deviceId = parts[1]
-                    if (!isEncrypted && packet.address?.isLoopbackAddress != true) return
-                    if (_connectedControllers.value.none { it.deviceId == deviceId }) return
+                    if (deviceId != verifiedDeviceId) return
+                    val isSelf = packet.address?.isLoopbackAddress == true && deviceId == localProcessDeviceId
+                    if (!isSelf && _connectedControllers.value.none { it.deviceId == deviceId }) return
                     val slot = parts[2].toIntOrNull()?.coerceIn(1, 2) ?: 1
                     val bitmask = parts[3].toIntOrNull() ?: 0
                     val lx = parts[4].toFloatOrNull() ?: 0f
@@ -760,11 +890,13 @@ object RnaControllerNetworkBridge {
             }
 
             msg.startsWith("RM|") -> {
+                if (!isEncrypted) return
                 val parts = msg.split("|", limit = 4)
                 if (parts.size >= 3) {
                     val deviceId = parts[1]
-                    if (!isEncrypted && packet.address?.isLoopbackAddress != true) return
-                    if (_connectedControllers.value.none { it.deviceId == deviceId }) return
+                    if (deviceId != verifiedDeviceId) return
+                    val isSelf = packet.address?.isLoopbackAddress == true && deviceId == localProcessDeviceId
+                    if (!isSelf && _connectedControllers.value.none { it.deviceId == deviceId }) return
                     val cmd = parts[2]
                     val arg = parts.getOrNull(3).orEmpty()
                     touchControllerActivity(deviceId, senderIp, "Remote: $cmd")
@@ -773,11 +905,13 @@ object RnaControllerNetworkBridge {
             }
 
             msg.startsWith("TP|") -> {
+                if (!isEncrypted) return
                 val parts = msg.split("|", limit = 5)
                 if (parts.size >= 5) {
                     val deviceId = parts[1]
-                    if (!isEncrypted && packet.address?.isLoopbackAddress != true) return
-                    if (_connectedControllers.value.none { it.deviceId == deviceId }) return
+                    if (deviceId != verifiedDeviceId) return
+                    val isSelf = packet.address?.isLoopbackAddress == true && deviceId == localProcessDeviceId
+                    if (!isSelf && _connectedControllers.value.none { it.deviceId == deviceId }) return
                     val dx = parts[2].toFloatOrNull() ?: 0f
                     val dy = parts[3].toFloatOrNull() ?: 0f
                     val action = parts[4].trim().ifBlank { "MOVE" }
@@ -804,15 +938,47 @@ object RnaControllerNetworkBridge {
                 return
             }
 
-            val req = JSONObject(line)
-            val type = req.optString("type")
-            val suppliedToken = req.optString("token").trim()
-            val suppliedDeviceId = req.optString("deviceId").trim()
+            val outerReq = JSONObject(line)
+            var suppliedToken = outerReq.optString("token").trim()
+            var suppliedDeviceId = outerReq.optString("deviceId").trim()
 
-            // Every TCP operation except initial pairing & AUTO_RECONNECT requires a valid bearer token
+            // Unwrap ENC2 encrypted TCP envelopes when present (used for sensitive secrets/text)
+            val req: JSONObject = if (outerReq.optString("type") == "ENC2_ENVELOPE") {
+                val encFrame = outerReq.optString("payload").trim()
+                val isSelfLoopback = client.inetAddress?.isLoopbackAddress == true &&
+                    suppliedToken.isNotEmpty() &&
+                    RnaKeystoreCrypto.constantTimeEquals(suppliedToken, localProcessToken)
+                val authorized = isSelfLoopback || verifyBearerToken(suppliedToken, suppliedDeviceId.ifBlank { null })
+                if (!authorized || encFrame.isEmpty()) {
+                    writer.println(JSONObject().apply {
+                        put("status", "UNAUTHORIZED")
+                        put("message", "Pairing required.")
+                    }.toString())
+                    return
+                }
+                val sessionSecret = if (isSelfLoopback) localProcessToken else (getSessionLanToken(suppliedDeviceId) ?: return)
+                val tcpKey = RnaKeystoreCrypto.deriveSessionKeyBytes(sessionSecret, "RNA-TCP-V2")
+                val decrypted = RnaKeystoreCrypto.decryptWithKeyBytes(tcpKey, encFrame, "$suppliedDeviceId|RNA-TCP-V2")
+                    ?: run {
+                        writer.println(JSONObject().put("status", "UNAUTHORIZED").put("message", "Invalid encrypted envelope.").toString())
+                        return
+                    }
+                JSONObject(decrypted).also { inner ->
+                    if (!inner.has("deviceId") && suppliedDeviceId.isNotBlank()) inner.put("deviceId", suppliedDeviceId)
+                }
+            } else {
+                outerReq
+            }
+            val type = req.optString("type")
+            if (suppliedDeviceId.isBlank()) suppliedDeviceId = req.optString("deviceId").trim()
+
+            // RNA-01: Every TCP operation except initial pairing & AUTO_RECONNECT requires a valid bearer token
+            // (or the ephemeral RAM-only process token strictly on 127.0.0.1 loopback).
             if (type != "PAIR_WITH_PIN" && type != "AUTO_RECONNECT") {
-                val authorized = (client.inetAddress?.isLoopbackAddress == true && suppliedToken.isEmpty() && suppliedDeviceId == "rna_phone_local") ||
-                    verifyBearerToken(suppliedToken, suppliedDeviceId.ifBlank { null })
+                val isSelfLoopback = client.inetAddress?.isLoopbackAddress == true &&
+                    suppliedToken.isNotEmpty() &&
+                    RnaKeystoreCrypto.constantTimeEquals(suppliedToken, localProcessToken)
+                val authorized = isSelfLoopback || verifyBearerToken(suppliedToken, suppliedDeviceId.ifBlank { null })
                 if (!authorized) {
                     writer.println(JSONObject().apply {
                         put("status", "UNAUTHORIZED")
@@ -828,26 +994,57 @@ object RnaControllerNetworkBridge {
                     val deviceId = suppliedDeviceId.ifBlank { UUID.randomUUID().toString() }
                     val deviceName = req.optString("deviceName").ifBlank { "RNA Phone" }.take(24)
                     val mode = RnaPhoneControllerMode.fromId(req.optString("mode"))
+                    val clientPubKeyB64 = req.optString("clientPubKey").trim()
 
-                    if (isPairingLockedOut()) {
+                    if (isPairingLockedOut(senderIp)) {
                         writer.println(JSONObject().apply {
                             put("status", "LOCKED_OUT")
-                            put("message", "Too many failed attempts. Wait ${remainingLockoutSeconds()}s.")
+                            put("message", "Too many failed attempts. Wait ${remainingLockoutSeconds(senderIp)}s.")
+                        }.toString())
+                        return
+                    }
+
+                    val clientPubKey = RnaKeystoreCrypto.decodeEcdhPublicKey(clientPubKeyB64)
+                    if (clientPubKey == null) {
+                        writer.println(JSONObject().apply {
+                            put("status", "ERROR")
+                            put("message", "Secure ECDH handshake required. Please update RNA on your phone.")
                         }.toString())
                         return
                     }
 
                     val assignedSlot = validatePinAndAssignSlot(pin, deviceId, deviceName, senderIp, mode)
                     if (assignedSlot != null) {
+                        val serverKp = RnaKeystoreCrypto.generateEcdhKeyPair()
+                        val saltB64 = RnaKeystoreCrypto.generateSaltB64(16)
+                        val derivedKey = if (serverKp != null) {
+                            RnaKeystoreCrypto.derivePinAuthenticatedKey(serverKp.private, clientPubKey, pin, saltB64)
+                        } else null
+                        if (serverKp == null || derivedKey == null) {
+                            writer.println(JSONObject().put("status", "ERROR").put("message", "Key agreement failed on TV.").toString())
+                            return
+                        }
                         val issuedToken = issueAndStoreBearerToken(deviceId)
+                        val sessionId = RnaKeystoreCrypto.generateSaltB64(12)
+                        activeSessionIds[deviceId] = sessionId
+                        udpReplayWindows[deviceId] = RnaKeystoreCrypto.UdpReplayWindow(sessionId)
                         saveTrustedController(deviceId, deviceName)
-                        val resp = buildSuccessHandshakeJson(assignedSlot, issuedToken)
+                        val secretPayload = JSONObject().apply {
+                            put("token", issuedToken)
+                            put("sessionId", sessionId)
+                        }.toString()
+                        val encPayload = RnaKeystoreCrypto.encryptWithKeyBytes(derivedKey, secretPayload, "RNA-PAIR-V2|$deviceId")
+                        val resp = buildSuccessHandshakeJson(assignedSlot, bearerToken = null).apply {
+                            put("serverPubKey", RnaKeystoreCrypto.encodePublicKeyB64(serverKp.public))
+                            put("salt", saltB64)
+                            put("encPayload", encPayload.orEmpty())
+                        }
                         writer.println(resp.toString())
                     } else {
                         val err = JSONObject().apply {
-                            put("status", if (isPairingLockedOut()) "LOCKED_OUT" else "ERROR")
+                            put("status", if (isPairingLockedOut(senderIp)) "LOCKED_OUT" else "ERROR")
                             put("message", when {
-                                isPairingLockedOut() -> "Too many failed attempts. Wait ${remainingLockoutSeconds()}s."
+                                isPairingLockedOut(senderIp) -> "Too many failed attempts. Wait ${remainingLockoutSeconds(senderIp)}s."
                                 _connectedControllers.value.size >= MAX_CONTROLLERS -> "Maximum of 2 controllers already connected to TV."
                                 else -> "Pairing denied, expired, or invalid 6-character code."
                             })
@@ -864,7 +1061,12 @@ object RnaControllerNetworkBridge {
                     if (isTrustedController(deviceId) && verifyBearerToken(suppliedToken, deviceId)) {
                         val assignedSlot = assignOrReuseSlotForTrustedDevice(deviceId, deviceName, senderIp, mode)
                         if (assignedSlot != null) {
-                            val resp = buildSuccessHandshakeJson(assignedSlot, suppliedToken)
+                            val sessionId = RnaKeystoreCrypto.generateSaltB64(12)
+                            activeSessionIds[deviceId] = sessionId
+                            udpReplayWindows[deviceId] = RnaKeystoreCrypto.UdpReplayWindow(sessionId)
+                            val resp = buildSuccessHandshakeJson(assignedSlot, bearerToken = null).apply {
+                                put("sessionId", sessionId)
+                            }
                             writer.println(resp.toString())
                         } else {
                             writer.println(JSONObject().apply {
@@ -1414,19 +1616,19 @@ object RnaControllerNetworkBridge {
         mode: RnaPhoneControllerMode,
         requireTvApproval: Boolean = true
     ): Int? {
-        if (isPairingLockedOut()) return null
+        if (isPairingLockedOut(ipAddress)) return null
         refreshExpiredPinsIfNeeded()
 
         val cleanPin = pin.trim().uppercase(java.util.Locale.US)
         if (cleanPin.length != PAIRING_CODE_LENGTH) {
-            recordFailedPairingAttempt()
+            recordFailedPairingAttempt(ipAddress)
             return null
         }
 
         val matchesSlot1 = RnaKeystoreCrypto.constantTimeEquals(cleanPin, _pinCodeSlot1.value)
         val matchesSlot2 = RnaKeystoreCrypto.constantTimeEquals(cleanPin, _pinCodeSlot2.value)
         if (!matchesSlot1 && !matchesSlot2) {
-            recordFailedPairingAttempt()
+            recordFailedPairingAttempt(ipAddress)
             return null
         }
 
@@ -1445,7 +1647,7 @@ object RnaControllerNetworkBridge {
             return null
         }
 
-        resetFailedPairingAttempts()
+        resetFailedPairingAttempts(ipAddress)
         // Single-use code: immediately rotate after consumption
         if (matchesSlot2) {
             _pinCodeSlot2.value = generateSecurePairingCode(avoidPin = _pinCodeSlot2.value)
@@ -1654,10 +1856,12 @@ object RnaControllerNetworkBridge {
         _connectedControllers.value = emptyList()
         prev.forEach { notifyWebViewGamepadConnected(it.slot, false) }
         activeSessionLanTokens.clear()
+        activeSessionIds.clear()
+        udpReplayWindows.clear()
         pendingApprovalDeferreds.values.forEach { it.complete(false) }
         pendingApprovalDeferreds.clear()
         _pendingPairingApproval.value = null
-        resetFailedPairingAttempts()
+        resetFailedPairingAttempts(null)
         _pinCodeSlot1.value = generateSecurePairingCode()
         pinSlot1GeneratedAtMs = System.currentTimeMillis()
         _pinCodeSlot2.value = generateSecurePairingCode()
@@ -3170,12 +3374,17 @@ object RnaControllerNetworkBridge {
         savePhoneControllerName(prefs, controllerName)
         val cleanPin = pin.trim()
         val deviceId = getOrCreatePhoneDeviceId(prefs)
+        val ecdhKp = RnaKeystoreCrypto.generateEcdhKeyPair()
+        pendingPhoneEcdhKeyPair = ecdhKp
         val req = JSONObject().apply {
             put("type", "PAIR_WITH_PIN")
             put("pin", cleanPin)
             put("deviceId", deviceId)
             put("deviceName", controllerName.trim().ifBlank { "RNA Phone" })
             put("mode", mode.id)
+            if (ecdhKp != null) {
+                put("clientPubKey", RnaKeystoreCrypto.encodePublicKeyB64(ecdhKp.public))
+            }
         }
 
         // Stage 0: If user manually entered an explicit TV IP, try it directly first
@@ -3276,7 +3485,29 @@ object RnaControllerNetworkBridge {
                 when (json.optString("status")) {
                     "OK" -> {
                         saveLastTvIp(prefs, tvIp)
-                        val issuedToken = json.optString("token").trim()
+                        var issuedToken = json.optString("token").trim()
+                        var sessionId = json.optString("sessionId").trim()
+                        val serverPubB64 = json.optString("serverPubKey").trim()
+                        val saltB64 = json.optString("salt").trim()
+                        val encPayload = json.optString("encPayload").trim()
+                        if (encPayload.isNotEmpty() && serverPubB64.isNotEmpty() && saltB64.isNotEmpty()) {
+                            val localKp = pendingPhoneEcdhKeyPair
+                            val serverPub = RnaKeystoreCrypto.decodeEcdhPublicKey(serverPubB64)
+                            val pinUsed = req.optString("pin").trim()
+                            val devIdUsed = req.optString("deviceId").trim()
+                            if (localKp != null && serverPub != null) {
+                                val derived = RnaKeystoreCrypto.derivePinAuthenticatedKey(localKp.private, serverPub, pinUsed, saltB64)
+                                val plain = if (derived != null) {
+                                    RnaKeystoreCrypto.decryptWithKeyBytes(derived, encPayload, "RNA-PAIR-V2|$devIdUsed")
+                                } else null
+                                if (!plain.isNullOrBlank()) {
+                                    val secretJson = JSONObject(plain)
+                                    issuedToken = secretJson.optString("token").trim()
+                                    sessionId = secretJson.optString("sessionId").trim()
+                                }
+                            }
+                            pendingPhoneEcdhKeyPair = null
+                        }
                         if (issuedToken.isNotBlank()) {
                             activePhoneBearerToken = issuedToken
                             appContextRef?.get()?.let { ctx ->
@@ -3284,6 +3515,10 @@ object RnaControllerNetworkBridge {
                                 RnaKeystoreCrypto.putEncrypted(ctx, ed, PREF_PHONE_BEARER_TOKEN_ENC, issuedToken)
                                 ed.apply()
                             }
+                        }
+                        if (sessionId.isNotBlank()) {
+                            activePhoneUdpSessionId = sessionId
+                            phoneUdpSeq.set(0L)
                         }
                         val slot = json.optInt("slot", 1)
                         val vol = json.optInt("volumePercent", 50)
@@ -3367,9 +3602,19 @@ object RnaControllerNetworkBridge {
                     append(if (frame.isPpssppMode) "1" else "0").append("|")
                     append(if (frame.proportionalAnalog) "1" else "0")
                 }
-                val encrypted = if (activePhoneBearerToken.isNotBlank()) {
-                    RnaKeystoreCrypto.encryptLanPayload(activePhoneBearerToken, msg)?.let { "ENC1:$deviceId|$it" } ?: msg
-                } else msg
+                val isSelfLoopback = tvIp == "127.0.0.1" && activePhoneBearerToken.isBlank()
+                val key = if (isSelfLoopback) localProcessToken else activePhoneBearerToken
+                if (key.isBlank()) return@execute
+                val sessId = if (isSelfLoopback) {
+                    activePhoneUdpSessionId.ifBlank { "self_sess_1".also { activePhoneUdpSessionId = it } }
+                } else activePhoneUdpSessionId.ifBlank { return@execute }
+                val encrypted = RnaKeystoreCrypto.encryptUdpFrame(
+                    token = key,
+                    deviceId = deviceId,
+                    sessionId = sessId,
+                    seq = phoneUdpSeq.incrementAndGet(),
+                    plaintext = msg
+                ) ?: return@execute
                 val bytes = encrypted.toByteArray(Charsets.UTF_8)
                 val pkt = DatagramPacket(bytes, bytes.size, targetAddr, UDP_PORT)
                 sock.send(pkt)
@@ -3392,9 +3637,19 @@ object RnaControllerNetworkBridge {
             try {
                 val sock = clientUdpSocket ?: DatagramSocket().also { clientUdpSocket = it }
                 val msg = "RM|$deviceId|$cmd|$arg"
-                val encrypted = if (activePhoneBearerToken.isNotBlank()) {
-                    RnaKeystoreCrypto.encryptLanPayload(activePhoneBearerToken, msg)?.let { "ENC1:$deviceId|$it" } ?: msg
-                } else msg
+                val isSelfLoopback = tvIp == "127.0.0.1" && activePhoneBearerToken.isBlank()
+                val key = if (isSelfLoopback) localProcessToken else activePhoneBearerToken
+                if (key.isBlank()) return@launch
+                val sessId = if (isSelfLoopback) {
+                    activePhoneUdpSessionId.ifBlank { "self_sess_1".also { activePhoneUdpSessionId = it } }
+                } else activePhoneUdpSessionId.ifBlank { return@launch }
+                val encrypted = RnaKeystoreCrypto.encryptUdpFrame(
+                    token = key,
+                    deviceId = deviceId,
+                    sessionId = sessId,
+                    seq = phoneUdpSeq.incrementAndGet(),
+                    plaintext = msg
+                ) ?: return@launch
                 val bytes = encrypted.toByteArray(Charsets.UTF_8)
                 val pkt = DatagramPacket(bytes, bytes.size, InetAddress.getByName(tvIp), UDP_PORT)
                 sock.send(pkt)
@@ -3411,15 +3666,31 @@ object RnaControllerNetworkBridge {
         if (tvIp.isBlank()) return
         scope.launch {
             val resp = try {
-                if (activePhoneBearerToken.isNotBlank() && !payload.has("token")) {
-                    payload.put("token", activePhoneBearerToken)
+                val isSelfLoopback = tvIp == "127.0.0.1" && activePhoneBearerToken.isBlank()
+                val authToken = if (isSelfLoopback) localProcessToken else activePhoneBearerToken
+                val devId = payload.optString("deviceId").ifBlank { activePhoneDeviceId.ifBlank { localProcessDeviceId } }
+                val pType = payload.optString("type")
+                val sensitiveType = pType == "SUBMIT_AI_API_CONFIG" || pType == "SUBMIT_GEMINI_API_KEY" || pType == "SEND_TEXT"
+                val wirePayload = if (sensitiveType && authToken.isNotBlank()) {
+                    val tcpKey = RnaKeystoreCrypto.deriveSessionKeyBytes(authToken, "RNA-TCP-V2")
+                    val enc = RnaKeystoreCrypto.encryptWithKeyBytes(tcpKey, payload.toString(), "$devId|RNA-TCP-V2")
+                    if (enc != null) {
+                        JSONObject().apply {
+                            put("type", "ENC2_ENVELOPE")
+                            put("deviceId", devId)
+                            put("token", authToken)
+                            put("payload", enc)
+                        }
+                    } else payload.apply { if (authToken.isNotBlank() && !has("token")) put("token", authToken) }
+                } else {
+                    payload.apply { if (authToken.isNotBlank() && !has("token")) put("token", authToken) }
                 }
                 Socket().use { s ->
                     s.connect(InetSocketAddress(tvIp, TCP_PORT), 2000)
                     s.soTimeout = 2500
                     val writer = PrintWriter(s.getOutputStream(), true)
                     val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-                    writer.println(payload.toString())
+                    writer.println(wirePayload.toString())
                     val line = reader.readLine()
                     if (!line.isNullOrBlank()) JSONObject(line) else null
                 }
@@ -3568,7 +3839,7 @@ object RnaControllerNetworkBridge {
             }
         }
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         sendPhoneRemoteCommand(tvIp, devId, cmd, arg)
     }
 
@@ -3842,7 +4113,7 @@ object RnaControllerNetworkBridge {
             return
         }
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         sendPhoneTcpControlPacket(
             tvIp = tvIp,
             payload = JSONObject().apply {
@@ -3855,7 +4126,7 @@ object RnaControllerNetworkBridge {
 
     fun sendGeminiApiKeyFromPhone(apiKey: String, modelId: String = "gemini-3.5-flash-lite") {
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         sendPhoneTcpControlPacket(
             tvIp = tvIp,
             payload = JSONObject().apply {
@@ -3992,7 +4263,7 @@ object RnaControllerNetworkBridge {
 
     fun sendAiApiConfigFromPhone(config: JSONObject, onResult: ((JSONObject?) -> Unit)? = null) {
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         val payload = JSONObject(config.toString()).apply {
             put("type", "SUBMIT_AI_API_CONFIG")
             put("deviceId", devId)
@@ -4002,7 +4273,7 @@ object RnaControllerNetworkBridge {
 
     fun fetchAiStateFromTv(onResult: (JSONObject?) -> Unit) {
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         sendPhoneTcpControlPacket(
             tvIp = tvIp,
             payload = JSONObject().apply {
@@ -4015,7 +4286,7 @@ object RnaControllerNetworkBridge {
 
     fun sendManageAiActionFromPhone(action: JSONObject, onResult: (JSONObject?) -> Unit) {
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         val payload = JSONObject(action.toString()).apply {
             put("type", "MANAGE_AI_ACTION")
             put("deviceId", devId)
@@ -4063,7 +4334,7 @@ object RnaControllerNetworkBridge {
         proportionalAnalog: Boolean = false
     ) {
         val tvIp = activePhoneTvIp.ifBlank { "127.0.0.1" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         val slot = _phoneAssignedSlot.value.coerceIn(1, 2)
         activePhoneButtonBitmask = buttonsMask
         sendPhoneGamepadFrameUdp(
@@ -4088,7 +4359,7 @@ object RnaControllerNetworkBridge {
 
     fun sendPhoneTouchpadPacketUdp(dx: Float, dy: Float, action: String) {
         val tvIp = activePhoneTvIp.ifBlank { return }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         udpOrderedExecutor.execute {
             try {
                 val sock = clientUdpSocket ?: DatagramSocket().also { clientUdpSocket = it }
@@ -4108,9 +4379,19 @@ object RnaControllerNetworkBridge {
                     dy,
                     action
                 )
-                val encrypted = if (activePhoneBearerToken.isNotBlank()) {
-                    RnaKeystoreCrypto.encryptLanPayload(activePhoneBearerToken, msg)?.let { "ENC1:$devId|$it" } ?: msg
-                } else msg
+                val isSelfLoopback = tvIp == "127.0.0.1" && activePhoneBearerToken.isBlank()
+                val key = if (isSelfLoopback) localProcessToken else activePhoneBearerToken
+                if (key.isBlank()) return@execute
+                val sessId = if (isSelfLoopback) {
+                    activePhoneUdpSessionId.ifBlank { "self_sess_1".also { activePhoneUdpSessionId = it } }
+                } else activePhoneUdpSessionId.ifBlank { return@execute }
+                val encrypted = RnaKeystoreCrypto.encryptUdpFrame(
+                    token = key,
+                    deviceId = devId,
+                    sessionId = sessId,
+                    seq = phoneUdpSeq.incrementAndGet(),
+                    plaintext = msg
+                ) ?: return@execute
                 val bytes = encrypted.toByteArray(Charsets.UTF_8)
                 sock.send(DatagramPacket(bytes, bytes.size, targetAddr, UDP_PORT))
             } catch (_: Exception) {
@@ -4120,7 +4401,7 @@ object RnaControllerNetworkBridge {
 
     suspend fun beamClipboardOrLinkToTv(text: String, mode: String): Pair<Boolean, String> {
         val tvIp = activePhoneTvIp.ifBlank { return false to "Not connected to TV" }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         val resp = sendPhoneBridgeRequest(
             tvIp = tvIp,
             payload = JSONObject().apply {
@@ -4137,7 +4418,7 @@ object RnaControllerNetworkBridge {
 
     suspend fun pingFindMyTv(): Boolean {
         val tvIp = activePhoneTvIp.ifBlank { return false }
-        val devId = activePhoneDeviceId.ifBlank { "rna_phone_local" }
+        val devId = activePhoneDeviceId.ifBlank { localProcessDeviceId }
         val resp = sendPhoneBridgeRequest(
             tvIp = tvIp,
             payload = JSONObject().apply {

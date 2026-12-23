@@ -133,8 +133,165 @@ class RnaCapabilityBridge(
         return true
     }
 
+    /**
+     * Builds the initial JSON snapshot used by the document-start `window.rna` shim so
+     * synchronous reads (`getManifest`, `getNavMode`, `storageGet`) work identically without
+     * exposing `@JavascriptInterface` to untrusted subframes.
+     */
+    fun buildSnapshotJson(): String {
+        val storageObj = JSONObject()
+        if (manifest.hasPermission(RnaAppManifest.PERM_STORAGE)) {
+            runCatching {
+                storagePrefs.all.entries.take(MAX_KEYS).forEach { (k, v) ->
+                    if (v is String) storageObj.put(k, v)
+                }
+            }
+        }
+        val manifestObj = JSONObject().apply {
+            put("id", manifest.id)
+            put("name", manifest.name)
+            put("version", manifest.version)
+            put("type", manifest.type)
+            put("navMode", navModeProvider())
+            put("userAgentMode", manifest.userAgentMode)
+        }
+        return JSONObject().apply {
+            put("manifest", manifestObj)
+            put("navMode", navModeProvider())
+            put("canStorage", manifest.hasPermission(RnaAppManifest.PERM_STORAGE))
+            put("canToast", manifest.hasPermission(RnaAppManifest.PERM_TOAST))
+            put("canNav", manifest.hasPermission(RnaAppManifest.PERM_NAV))
+            put("canExit", manifest.hasPermission(RnaAppManifest.PERM_EXIT))
+            put("storage", storageObj)
+            put("maxKeyLen", MAX_KEY_LEN)
+            put("maxValueLen", MAX_VALUE_LEN)
+            put("maxKeys", MAX_KEYS)
+        }.toString()
+    }
+
+    /**
+     * Handles messages received via `WebViewCompat.addWebMessageListener`.
+     * Enforces both `isMainFrame == true` and strict origin match.
+     */
+    fun handleWebMessage(rawJson: String?, isMainFrame: Boolean, sourceOrigin: String?) {
+        if (!isMainFrame) return
+        val origin = sourceOrigin?.trim().orEmpty()
+        if (!RnaAssetServer.isVirtualOriginUrl(origin) && !isOriginAllowed()) return
+        val msg = runCatching { JSONObject(rawJson.orEmpty()) }.getOrNull() ?: return
+        when (msg.optString("op")) {
+            "storageSet" -> {
+                storageSet(msg.optString("key"), msg.optString("value"))
+            }
+            "storageRemove" -> {
+                storageRemove(msg.optString("key"))
+            }
+            "storageClear" -> {
+                storageClear()
+            }
+            "showToast" -> {
+                showToast(msg.optString("message"))
+            }
+            "requestNavMode" -> {
+                requestNavMode(msg.optString("mode"))
+            }
+            "exitApp" -> {
+                exitApp()
+            }
+        }
+    }
+
+    /**
+     * Returns a hardened document-start script that defines a frozen `window.rna` backed
+     * by the native `__rnaNativePort` WebMessageListener (main-frame virtual-origin only).
+     */
+    fun buildDocumentStartShimJs(): String {
+        val snap = buildSnapshotJson()
+        return """
+            (function() {
+              if (window.__rnaShimInstalled) return;
+              window.__rnaShimInstalled = true;
+              var _snap = $snap;
+              var _store = Object.assign(Object.create(null), _snap.storage || {});
+              var _manifest = _snap.manifest || {};
+              var _navMode = String(_snap.navMode || 'dpad');
+              function _post(obj) {
+                try {
+                  if (window.$PORT_NAME && typeof window.$PORT_NAME.postMessage === 'function') {
+                    window.$PORT_NAME.postMessage(JSON.stringify(obj));
+                    return true;
+                  }
+                } catch (_) {}
+                return false;
+              }
+              var _api = Object.freeze({
+                getManifest: function() {
+                  return JSON.stringify(Object.assign({}, _manifest, { navMode: _navMode }));
+                },
+                storageGet: function(k) {
+                  if (!_snap.canStorage || typeof k !== 'string' || !k) return null;
+                  var sk = k.slice(0, _snap.maxKeyLen || 128);
+                  return Object.prototype.hasOwnProperty.call(_store, sk) ? _store[sk] : null;
+                },
+                storageSet: function(k, v) {
+                  if (!_snap.canStorage || typeof k !== 'string' || !k) return false;
+                  var sk = k.slice(0, _snap.maxKeyLen || 128);
+                  var sv = (v === null || v === undefined ? '' : String(v)).slice(0, _snap.maxValueLen || 65536);
+                  var exists = Object.prototype.hasOwnProperty.call(_store, sk);
+                  if (!exists && Object.keys(_store).length >= (_snap.maxKeys || 200)) return false;
+                  _store[sk] = sv;
+                  return _post({ op: 'storageSet', key: sk, value: sv });
+                },
+                storageRemove: function(k) {
+                  if (!_snap.canStorage || typeof k !== 'string' || !k) return false;
+                  var sk = k.slice(0, _snap.maxKeyLen || 128);
+                  delete _store[sk];
+                  return _post({ op: 'storageRemove', key: sk });
+                },
+                storageClear: function() {
+                  if (!_snap.canStorage) return false;
+                  _store = Object.create(null);
+                  return _post({ op: 'storageClear' });
+                },
+                showToast: function(msg) {
+                  if (!_snap.canToast || typeof msg !== 'string') return false;
+                  var s = msg.trim().slice(0, 140);
+                  if (!s) return false;
+                  return _post({ op: 'showToast', message: s });
+                },
+                getNavMode: function() {
+                  return _navMode;
+                },
+                requestNavMode: function(mode) {
+                  if (!_snap.canNav || typeof mode !== 'string') return false;
+                  var m = mode.trim().toLowerCase();
+                  if (m === 'mouse') m = 'cursor';
+                  if (m === 'gamepad' || m === 'raw') m = 'passthrough';
+                  if (m !== 'dpad' && m !== 'cursor' && m !== 'passthrough') return false;
+                  _navMode = m;
+                  return _post({ op: 'requestNavMode', mode: m });
+                },
+                exitApp: function() {
+                  if (!_snap.canExit) return false;
+                  return _post({ op: 'exitApp' });
+                }
+              });
+              try {
+                Object.defineProperty(window, '$JS_OBJECT_NAME', {
+                  value: _api,
+                  writable: false,
+                  configurable: false,
+                  enumerable: true
+                });
+              } catch (_) {
+                window.$JS_OBJECT_NAME = _api;
+              }
+            })();
+        """.trimIndent()
+    }
+
     companion object {
         const val JS_OBJECT_NAME = "rna"
+        const val PORT_NAME = "__rnaNativePort"
         private const val MAX_KEY_LEN = 128
         private const val MAX_VALUE_LEN = 64 * 1024
         private const val MAX_KEYS = 200

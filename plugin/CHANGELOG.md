@@ -1,0 +1,15 @@
+# RNA Plugin Changelog
+
+All notable changes to the **RNA Plugin** (`com.frostysys.rnaplugin`) failsafe launcher are documented in this file.
+
+## v0.02 (`versionCode = 2`) — Security Hardening Release
+- **HTTPS-Only Recovery Downloads (`RNA-03`)**: Set `android:usesCleartextTraffic="false"` in `AndroidManifest.xml`, disabled automatic cross-protocol redirects, and enforced `https://` plus a strict trusted host allowlist (`frosty-sys.github.io`, `github.com`, `api.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com`) on every redirect hop.
+- **Cryptographic APK Verification**: Added background verification of downloaded recovery APKs before installation — confirming package name (`com.frostysys.rnatv`), matching signing certificate SHA-256 against RNA Plugin's own signing certificate (supporting both API 28+ `GET_SIGNING_CERTIFICATES` and API 23–27 `GET_SIGNATURES`), preventing version downgrades when RNA TV is already installed, and checking `SHA256SUMS.txt` when available.
+- **Safe Cleanup & Error Handling**: Automatically deletes staged `.tmp` files on any verification or network error and updates User-Agent to `RNA-Plugin/0.02`.
+
+## v0.01 (`versionCode = 1`) — Initial Release & Dark Glass Redesign
+- Pure-Java, zero-dependency failsafe HOME launcher matching RNA. TV's dark glass aesthetic.
+- Bundled dark wallpaper (`bg_wallpaper.jpg`), **Home** and **Apps** tabs only, live clock, Android Settings button, and **About** popup (`frosty-sys` / `FrostySYS`, links, architecture, GPL-3.0).
+- Circular Favorites dock keeping **Restore RNA** always pinned first with add/reorder/remove/App Info actions.
+- 3-step Setup Wizard matching RNA. TV's onboarding layout.
+- Synchronous `SharedPreferences.commit()` crash-loop circuit breaker (`< 6000 ms` bounce-back / `> 15000 ms` reset) and built-in pure-Java emergency TCP ADB console.

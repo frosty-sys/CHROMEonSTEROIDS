@@ -1,6 +1,6 @@
-# RNA. TV Complete Documentation (v4.1.6)
+# RNA. TV Complete Documentation (v4.1.7)
 
-Official unified documentation for **RNA. TV (v4.1.6)** and **RNA Plugin (v0.01)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
+Official unified documentation for **RNA. TV (v4.1.7)** and **RNA Plugin (v0.02)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
 
 - **Repository:** https://github.com/frosty-sys/rnatv
 - **Releases:** https://github.com/frosty-sys/rnatv/releases
@@ -59,7 +59,7 @@ Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) 
 
 ### Option 1: Send Files to TV (Recommended)
 1. Install **Send Files to TV (SFTV)** on both your TV and Android phone.
-2. Download `RNA-v4.1.6-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
+2. Download `RNA-v4.1.7-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
 3. Open SFTV on your TV (select **Receive**) and on your phone (select **Send**), then transfer the APK over local Wi-Fi.
 4. Open the transferred file on your TV, allow **Install from unknown sources** for your file manager when prompted, and click **Install**.
 
@@ -69,7 +69,7 @@ Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) 
 ### Option 2: Install Over ADB
 ```bash
 adb connect <TV_IP_ADDRESS>:5555
-adb install -r RNA-v4.1.6-github.apk
+adb install -r RNA-v4.1.7-github.apk
 ```
 To verify your download before installing, compare it against `SHA256SUMS.txt` on the release page:
 ```bash
@@ -738,7 +738,7 @@ sha256sum -c SHA256SUMS.txt
 ```
 On Windows PowerShell:
 ```powershell
-Get-FileHash .\RNA-v4.1.6-github.apk -Algorithm SHA256
+Get-FileHash .\RNA-v4.1.7-github.apk -Algorithm SHA256
 ```
 
 ---
@@ -798,7 +798,7 @@ While RNA. TV does **not** include a separate music-synced "Light Show" mode, it
 Install the exact same RNA. TV APK on your Android phone for an adaptive touch-first companion app.
 
 ### One APK, Two Adaptive Interfaces
-Install **`RNA-v4.1.6-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
+Install **`RNA-v4.1.7-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
 
 ### Pairing with Your TV
 1. Ensure both devices share the same local Wi-Fi network.
@@ -848,7 +848,7 @@ Quick fixes for common Android TV setup, performance, ADB, pairing, and recovery
 - Tap **Restore RNA**, **Clear RNA Storage**, or open the **Emergency TCP ADB Console** to re-enable your stock launcher.
 
 ### Still Stuck?
-Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.1.6`)**, and reproduction steps.
+Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.1.7`)**, and reproduction steps.
 
 ---
 
@@ -864,7 +864,7 @@ Use the buttons below to copy or download the entire RNA. TV Help Center compile
 
 ### Recommended Prompt Template
 ```text
-You are helping me use and troubleshoot RNA. TV (v4.1.6) on Android TV.
+You are helping me use and troubleshoot RNA. TV (v4.1.7) on Android TV.
 Use the attached documentation.md as your single source of truth.
 My TV model: <MODEL>
 Android TV version: <VERSION>
@@ -875,3 +875,13 @@ My question: <YOUR QUESTION>
 Found something outdated or missing in these docs?
 - Open an issue on [GitHub Issues](https://github.com/frosty-sys/rnatv/issues/new/choose).
 - Browse the source repository at [github.com/frosty-sys/rnatv](https://github.com/frosty-sys/rnatv).
+
+---
+
+## Security Hardening Summary (v4.1.7 / Plugin v0.02)
+
+- **Pairing & LAN Transport (`RNA-01`, `RNA-05`, `RNA-07`)**: Removed unauthenticated loopback bypasses; added RAM-only ephemeral process token, per-IP persisted pairing lockout (max 64 IPs), native P-256 ECDH+PIN key agreement, `ENC2:` AES-256-GCM TCP/UDP frames with a 64-packet sliding bitmap replay window, strict Web Companion `Host`/`Origin` matching, WebSocket first-frame `AUTH` (no `?token=` in URLs), and HTTP LAN caution banners on API key forms.
+- **WebView & Sandbox Isolation (`RNA-02`, `RNA-04`, `RNA-06`, `RNA-09`)**: Set `WebContainerActivity` to `android:exported="false"` with internal launch nonce verification; isolated virtual-origin serving to `filesDir/rna_bundles/<id>/`; returned `403` outside sandboxed apps; validated `intent://` fallbacks strictly as non-virtual `http://`/`https://`; migrated supported WebViews to `WebViewCompat.addWebMessageListener` + document-start frozen `window.rna` shim.
+- **AI Agent, Storage, Backup & IME (`RNA-08`, `RNA-10`–`RNA-14`)**: Replaced blocklist-only ADB AI execution with a zero-metacharacter read-only allowlist, interactive confirmation (`/api/bridge/agent/confirm`), and `<untrusted_device_output>` prompt-injection delimiters; encrypted SMB/WebDAV passwords via Android Keystore with backup exclusion; clarified backup `integrityChecksum` and added PBKDF2-HMAC-SHA256 helper; expanded screen-capture blocking with bounded multi-window password BFS; required `https://` for public Custom OpenAI endpoints; removed unprotected `QUICKBOOT_*` receivers.
+- **RNA Plugin v0.02 (`RNA-03`)**: Disabled cleartext traffic, enforced a trusted HTTPS host allowlist across redirects, capped metadata fetches at 2 MB, and verified package name, signing certificate SHA-256, anti-downgrade, and `SHA256SUMS.txt`. Dedicated plugin changelog: `plugin/CHANGELOG.md`.
+- **CI & Dependencies**: Lowered GitHub Actions top-level `permissions:` to `contents: read` (job-level `contents: write` only where releasing/bumping) and upgraded `okhttp`/`logging-interceptor` to `4.12.0`.

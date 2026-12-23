@@ -76,7 +76,7 @@
           <section id="tab-install" class="tab-panel" aria-label="Install">
             <div class="page-header-row">
               <h1 class="page-title">Install</h1>
-              <span id="install-version-badge" class="mono-pill accent">v4.1.6</span>
+              <span id="install-version-badge" class="mono-pill accent">v4.1.7</span>
             </div>
 
             <!-- F-Droid Card (shown only for F-Droid flavor) -->
@@ -85,7 +85,7 @@
                 <div class="install-icon-box" id="fdroid-icon-box"></div>
                 <div>
                   <div class="install-app-title">F-Droid</div>
-                  <div id="fdroid-version-sub" class="install-app-sub">v4.1.6</div>
+                  <div id="fdroid-version-sub" class="install-app-sub">v4.1.7</div>
                 </div>
               </div>
               <a id="btn-open-fdroid" class="primary-btn full" target="_blank" rel="noopener">
@@ -100,7 +100,7 @@
                 <div class="install-icon-box" id="install-status-icon-box"></div>
                 <div>
                   <div class="install-app-title">RNA. TV</div>
-                  <div id="install-status-sub" class="install-app-sub">Installed v4.1.6</div>
+                  <div id="install-status-sub" class="install-app-sub">Installed v4.1.7</div>
                 </div>
               </div>
 
@@ -282,7 +282,7 @@
                     <span class="row-icon muted" id="set-icon-version"></span>
                     <span class="row-title">Version</span>
                   </div>
-                  <span id="setting-version-val" class="row-val mono">v4.1.6</span>
+                  <span id="setting-version-val" class="row-val mono">v4.1.7</span>
                 </div>
               </div>
             </div>
@@ -1227,6 +1227,7 @@
             <div>3. Create an API key, copy it, and paste it below.</div>
             <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="outlined-btn ai-link-btn">Open Google AI Studio</a>
           </div>
+          <div style="font-size:11px;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.28);border-radius:8px;padding:6px 8px;margin-bottom:8px;">Sent over unencrypted LAN HTTP. Use only on your trusted home Wi-Fi.</div>
           <input type="password" id="input-google-api-key" class="m3-input" placeholder="Google API Key" autocomplete="off" />
           <div class="ai-fetch-row">
             <button type="button" id="btn-fetch-google-models" class="outlined-btn compact">Fetch Models</button>
@@ -1249,6 +1250,7 @@
             <div>3. Come back here and paste it below.</div>
             <a href="https://sandbase.ai" target="_blank" rel="noopener noreferrer" class="outlined-btn ai-link-btn rec">Open SandBase</a>
           </div>
+          <div style="font-size:11px;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.28);border-radius:8px;padding:6px 8px;margin-bottom:8px;">Sent over unencrypted LAN HTTP. Use only on your trusted home Wi-Fi.</div>
           <input type="password" id="input-sandbase-api-key" class="m3-input" placeholder="SandBase API Key" autocomplete="off" />
           <div class="ai-fetch-row">
             <button type="button" id="btn-fetch-sandbase-models" class="outlined-btn compact">Fetch Models</button>
@@ -1266,6 +1268,7 @@
         <!-- Step 3: Custom OpenAI Endpoint -->
         <div id="ai-step-custom" class="ai-step-body hidden">
           <input type="url" id="input-custom-openai-url" class="m3-input" placeholder="https://api.example.com/v1" autocomplete="off" />
+          <div style="font-size:11px;color:#fbbf24;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.28);border-radius:8px;padding:6px 8px;margin-bottom:8px;">Sent over unencrypted LAN HTTP. Use only on your trusted home Wi-Fi.</div>
           <input type="password" id="input-custom-openai-key" class="m3-input" placeholder="API Key (Optional)" autocomplete="off" />
           <div class="ai-fetch-row">
             <button type="button" id="btn-fetch-custom-models" class="outlined-btn compact">Fetch Models</button>

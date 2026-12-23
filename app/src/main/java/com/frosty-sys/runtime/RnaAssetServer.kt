@@ -58,7 +58,16 @@ object RnaAssetServer {
         "txt" to "text/plain"
     )
 
-    private val ALLOWED_BUNDLE_EXTENSIONS = MIME_TYPES.keys + setOf("map", "data", "bin")
+    private val ALLOWED_BUNDLE_EXTENSIONS = setOf(
+        "html", "htm", "js", "mjs", "cjs", "css", "wasm", "json", "svg",
+        "png", "jpg", "jpeg", "webp", "gif", "ico", "woff", "woff2", "ttf", "otf",
+        "mp3", "ogg", "wav", "mp4", "webm", "txt", "map"
+    )
+
+    private val BLOCKED_BUNDLE_EXTENSIONS = setOf(
+        "pk8", "x509", "key", "pem", "jks", "keystore", "p12", "pfx",
+        "xml", "db", "sqlite", "sqlite3", "apk", "data", "dex", "so"
+    )
 
     fun bundlesRootDir(context: Context): File =
         File(context.filesDir, "rna_bundles").apply { if (!exists()) mkdirs() }
@@ -84,7 +93,7 @@ object RnaAssetServer {
 
     /**
      * Converts a `file://` bundle path stored in legacy Room rows into a safe virtual HTTPS URL
-     * under `https://appassets.rnatv.local/bundles/...` when inside [context.filesDir].
+     * under `https://appassets.rnatv.local/bundles/...` strictly inside `filesDir/rna_bundles/`.
      */
     fun toVirtualBundleUrlIfLocal(context: Context, rawEntry: String): String? {
         val trimmed = rawEntry.trim()
@@ -99,21 +108,43 @@ object RnaAssetServer {
             else -> return null
         }
         val file = File(path)
-        val canonicalFiles = context.filesDir.canonicalPath.let {
+        val canonicalBundles = bundlesRootDir(context).canonicalPath.let {
             if (it.endsWith(File.separator)) it else it + File.separator
         }
         val canonicalTarget = runCatching { file.canonicalPath }.getOrNull() ?: return null
-        if (!canonicalTarget.startsWith(canonicalFiles)) return null
-        val rel = canonicalTarget.removePrefix(canonicalFiles).replace(File.separatorChar, '/')
+        if (!canonicalTarget.startsWith(canonicalBundles)) return null
+        val rel = canonicalTarget.removePrefix(canonicalBundles).replace(File.separatorChar, '/')
         return "$VIRTUAL_ORIGIN$BUNDLES_PREFIX$rel"
     }
 
     /**
-     * Builds a [WebViewAssetLoader] serving both APK `/assets/...` (with explicit
-     * `application/wasm` MIME type) and extracted app bundles under `/bundles/...`.
+     * Extracts the bundle directory segment from a virtual bundle entry URL (for scoping).
      */
-    fun createAssetLoader(context: Context): WebViewAssetLoader {
+    fun extractBundleFolderFromUrl(url: String?): String? {
+        if (url.isNullOrBlank() || !isVirtualOriginUrl(url)) return null
+        val path = runCatching { Uri.parse(url).path.orEmpty() }.getOrDefault("")
+        if (!path.startsWith(BUNDLES_PREFIX, ignoreCase = true)) return null
+        var rel = path.substring(BUNDLES_PREFIX.length).trimStart('/')
+        if (rel.startsWith("rna_bundles/", ignoreCase = true)) {
+            rel = rel.removePrefix("rna_bundles/").trimStart('/')
+        }
+        val firstSegment = rel.substringBefore('/').trim()
+        if (firstSegment.isEmpty() || firstSegment == "." || firstSegment == ".." || firstSegment.contains('\\')) {
+            return null
+        }
+        return firstSegment.takeIf { it.matches(Regex("[a-zA-Z0-9._-]+")) }
+    }
+
+    /**
+     * Builds a [WebViewAssetLoader] serving both APK `/assets/...` (with explicit
+     * `application/wasm` MIME type) and extracted app bundles strictly scoped under
+     * `filesDir/rna_bundles/<activeBundleFolder>/`.
+     */
+    fun createAssetLoader(context: Context, activeBundleFolder: String? = null): WebViewAssetLoader {
         val appContext = context.applicationContext
+        val safeBundleFolder = activeBundleFolder
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && it != "." && it != ".." && it.matches(Regex("[a-zA-Z0-9._-]+")) }
         return WebViewAssetLoader.Builder()
             .setDomain(VIRTUAL_HOST)
             .setHttpAllowed(false)
@@ -121,13 +152,17 @@ object RnaAssetServer {
                 serveApkAsset(appContext, rawPath)
             }
             .addPathHandler(BUNDLES_PREFIX) { rawPath ->
-                serveInternalFile(appContext, rawPath)
+                serveInternalFile(appContext, rawPath, safeBundleFolder)
             }
             .build()
     }
 
     private fun serveApkAsset(context: Context, rawPath: String): WebResourceResponse? {
         val normalized = normalizeRelativePath(rawPath) ?: return notFoundResponse()
+        val ext = normalized.substringAfterLast('.', "").lowercase(Locale.US)
+        if (ext.isEmpty() || ext in BLOCKED_BUNDLE_EXTENSIONS || ext !in ALLOWED_BUNDLE_EXTENSIONS) {
+            return forbiddenResponse()
+        }
         return try {
             val stream = context.assets.open(normalized)
             val mime = resolveMimeType(normalized)
@@ -137,12 +172,40 @@ object RnaAssetServer {
         }
     }
 
-    private fun serveInternalFile(context: Context, rawPath: String): WebResourceResponse? {
-        val normalized = normalizeRelativePath(rawPath) ?: return forbiddenResponse()
+    private fun serveInternalFile(
+        context: Context,
+        rawPath: String,
+        activeBundleFolder: String?
+    ): WebResourceResponse? {
+        var normalized = normalizeRelativePath(rawPath) ?: return forbiddenResponse()
+        // Backwards compatibility for legacy stored URLs containing `/bundles/rna_bundles/<id>/...`
+        if (normalized.startsWith("rna_bundles/", ignoreCase = true)) {
+            normalized = normalized.removePrefix("rna_bundles/").trimStart('/')
+        }
+        val ext = normalized.substringAfterLast('.', "").lowercase(Locale.US)
+        if (ext.isEmpty() || ext in BLOCKED_BUNDLE_EXTENSIONS || ext !in ALLOWED_BUNDLE_EXTENSIONS) {
+            return forbiddenResponse()
+        }
         return try {
-            val root = context.filesDir.canonicalFile
+            val bundlesRoot = bundlesRootDir(context).canonicalFile
+            val root = if (activeBundleFolder != null) {
+                File(bundlesRoot, activeBundleFolder).canonicalFile
+            } else {
+                bundlesRoot
+            }
+            val bundlesPrefix = bundlesRoot.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
+            if (activeBundleFolder != null && !root.path.startsWith(bundlesPrefix)) {
+                return forbiddenResponse()
+            }
             val rootPrefix = root.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
-            val candidate = File(root, normalized).canonicalFile
+            // Strip matching bundle folder prefix when URL is `/bundles/<bundleId>/index.html`
+            val effectiveRel = if (activeBundleFolder != null && normalized.startsWith("$activeBundleFolder/")) {
+                normalized.removePrefix("$activeBundleFolder/")
+            } else {
+                normalized
+            }
+            if (effectiveRel.isEmpty()) return forbiddenResponse()
+            val candidate = File(root, effectiveRel).canonicalFile
             if (!candidate.path.startsWith(rootPrefix) || !candidate.isFile || !candidate.canRead()) {
                 return forbiddenResponse()
             }
@@ -284,11 +347,11 @@ object RnaAssetServer {
                     val indexFile = locateEntryFile(targetDir, parsedManifest?.entry)
                         ?: throw IllegalStateException("No valid index.html entry found in .rna bundle.")
 
-                    val filesPrefix = context.filesDir.canonicalFile.path.let {
+                    val bundlesPrefix = bundlesRootDir(context).canonicalFile.path.let {
                         if (it.endsWith(File.separator)) it else it + File.separator
                     }
                     val relEntryPath = indexFile.canonicalFile.path
-                        .removePrefix(filesPrefix)
+                        .removePrefix(bundlesPrefix)
                         .replace(File.separatorChar, '/')
                     val virtualUrl = "$VIRTUAL_ORIGIN$BUNDLES_PREFIX$relEntryPath"
 

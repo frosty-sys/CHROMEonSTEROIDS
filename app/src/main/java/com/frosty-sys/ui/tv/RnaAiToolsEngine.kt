@@ -973,6 +973,7 @@ fun RnaAppCreationHoverCardOverlay(
                     onClick = {
                         val app = item.createdApp
                         val intent = Intent(context, WebContainerActivity::class.java).apply {
+                            WebContainerActivity.markInternalIntent(this)
                             putExtra(WebContainerActivity.EXTRA_APP_ID, app.id)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }

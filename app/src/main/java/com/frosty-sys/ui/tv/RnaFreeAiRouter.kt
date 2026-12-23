@@ -1565,6 +1565,9 @@ object RnaFreeAiRouter {
                 editor.putString(KEY_SINGLE_MODEL_OVERRIDE_ID, "")
             }
         } else {
+            require(com.frostysys.util.RnaNetworkPolicy.isHttpsOrPrivateLanUrl(cleanUrl)) {
+                "Use https:// for public endpoints (http:// is allowed only on private LAN hosts)."
+            }
             val specs = cleanModels.map { mid ->
                 FreeAiModelSpec(
                     id = "custom_openai:$mid",
@@ -1877,7 +1880,9 @@ object RnaFreeAiRouter {
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             val base = normalizeOpenAiBaseUrl(endpointUrl)
-            require(base.isNotBlank()) { "Enter a valid HTTP/HTTPS endpoint URL." }
+            require(com.frostysys.util.RnaNetworkPolicy.isHttpsOrPrivateLanUrl(base)) {
+                "Use https:// for public endpoints (http:// is allowed only on private LAN hosts)."
+            }
             val url = "$base/models"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"

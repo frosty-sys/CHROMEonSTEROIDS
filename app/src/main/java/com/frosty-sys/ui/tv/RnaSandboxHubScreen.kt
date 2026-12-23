@@ -424,6 +424,7 @@ fun RnaSandboxHubOverlay(
 
 private fun launchManifest(context: Context, manifest: RnaAppManifest) {
     val intent = Intent(context, WebContainerActivity::class.java).apply {
+        WebContainerActivity.markInternalIntent(this)
         putExtra(WebContainerActivity.EXTRA_MANIFEST_JSON, manifest.toJsonString())
         putExtra(WebContainerActivity.EXTRA_DIRECT_URL, manifest.entry)
         putExtra(WebContainerActivity.EXTRA_DIRECT_TITLE, manifest.name)

@@ -607,6 +607,7 @@ object RnaFloatingWebPipController {
             } else {
                 context.startActivity(
                     Intent(context, WebContainerActivity::class.java).apply {
+                        WebContainerActivity.markInternalIntent(this)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         putExtra(WebContainerActivity.EXTRA_DIRECT_URL, targetUrl)
                         putExtra(WebContainerActivity.EXTRA_DIRECT_TITLE, targetTitle)

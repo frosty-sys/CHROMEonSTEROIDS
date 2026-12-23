@@ -15,7 +15,7 @@ env:
   AUTO_RUN_ON_RELEASE: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   check-auto-run:
@@ -64,6 +64,8 @@ jobs:
     needs: check-auto-run
     if: ${{ needs.check-auto-run.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Code

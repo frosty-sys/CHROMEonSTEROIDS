@@ -1172,6 +1172,7 @@ class UltraLiteLauncherActivity : Activity() {
         recordAppLaunched(item.packageName)
         if (item.isRnaApp && item.rnaApp != null) {
             val intent = Intent(this, WebContainerActivity::class.java).apply {
+                WebContainerActivity.markInternalIntent(this)
                 putExtra(WebContainerActivity.EXTRA_APP_ID, item.rnaApp.id)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
             }

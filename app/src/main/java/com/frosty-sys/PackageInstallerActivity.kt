@@ -129,6 +129,7 @@ class PackageInstallerActivity : ComponentActivity() {
                                 },
                                 onOpen = {
                                     val intent = Intent(this@PackageInstallerActivity, WebContainerActivity::class.java).apply {
+                                        WebContainerActivity.markInternalIntent(this)
                                         putExtra(WebContainerActivity.EXTRA_APP_ID, app.id)
                                     }
                                     startActivity(intent)

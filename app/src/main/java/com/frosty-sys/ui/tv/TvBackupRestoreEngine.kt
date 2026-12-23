@@ -103,7 +103,8 @@ data class TvBackupFileInfo(
 
 object TvBackupRestoreEngine {
     private const val BACKUP_FORMAT_VERSION = 1
-    private const val SIGNATURE_SALT = "RNA_TV_SIGNED_DATA_ARCHIVE_V1"
+    // NOTE: Static-salt checksum detects accidental corruption only; not cryptographic authenticity.
+    private const val INTEGRITY_CHECKSUM_DOMAIN = "RNA_TV_INTEGRITY_CHECKSUM_V1"
     private const val MAX_MEDIA_FILE_BYTES = 25L * 1024L * 1024L // 25 MB safety cap per asset
 
     private val PREF_NAMES_TO_BACKUP = listOf(
@@ -124,6 +125,7 @@ object TvBackupRestoreEngine {
         "trusted_controllers_json",
         "trusted_controller_tokens_v2",
         "paired_companion_token_hash",
+        "rna_tv_pairing_lockout_v1",
         "adb_private_key",
         "adb_pairing_code"
     )
@@ -149,11 +151,30 @@ object TvBackupRestoreEngine {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    private fun computeManifestSignature(entryHashes: Map<String, String>): String {
-        val canonical = entryHashes.entries
+    private fun canonicalizeHashes(entryHashes: Map<String, String>): String {
+        return entryHashes.entries
             .sortedBy { it.key }
             .joinToString("\n") { "${it.key}=${it.value}" }
-        return sha256Hex("$SIGNATURE_SALT\n$canonical".toByteArray(Charsets.UTF_8))
+    }
+
+    private fun computeIntegrityChecksum(entryHashes: Map<String, String>): String {
+        return sha256Hex("$INTEGRITY_CHECKSUM_DOMAIN\n${canonicalizeHashes(entryHashes)}".toByteArray(Charsets.UTF_8))
+    }
+
+    /**
+     * Optional passphrase-backed HMAC-SHA256 using PBKDF2WithHmacSHA256 (100,000 iterations).
+     */
+    fun computePassphraseHmacHex(
+        entryHashes: Map<String, String>,
+        passphrase: String,
+        saltBytes: ByteArray
+    ): String {
+        val spec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), saltBytes, 100_000, 256)
+        val keyBytes = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(keyBytes, "HmacSHA256"))
+        val digest = mac.doFinal(canonicalizeHashes(entryHashes).toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     fun getLocalBackupDir(context: Context): File {
@@ -323,7 +344,7 @@ object TvBackupRestoreEngine {
                     put("rnaAppsCount", apps.size)
                     put("customAppsCount", customs.size)
                     put("entryHashes", hashesJson)
-                    put("signature", computeManifestSignature(entryHashes))
+                    put("integrityChecksum", computeIntegrityChecksum(entryHashes))
                 }
                 zos.putNextEntry(ZipEntry("manifest.json"))
                 zos.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
@@ -398,13 +419,16 @@ object TvBackupRestoreEngine {
                 }
             }
 
-            // 1. Verify manifest signature and SHA-256 checksum of every entry
+            // 1. Verify manifest integrity checksum (constant-time) and SHA-256 checksum of every entry
+            // NOTE: Legacy .data archives use a public-salt checksum (corruption detection only, not signer auth).
             val manifestBytes = entries["manifest.json"]
                 ?: return@withContext TvBackupResult(false, "Invalid .data file (missing manifest)")
             val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
             val hashesObj = manifest.optJSONObject("entryHashes")
                 ?: return@withContext TvBackupResult(false, "Invalid manifest checksums")
-            val storedSig = manifest.optString("signature", "")
+            val storedChecksum = manifest.optString("integrityChecksum", "").ifBlank {
+                manifest.optString("signature", "")
+            }
 
             val expectedHashes = linkedMapOf<String, String>()
             val hashKeys = hashesObj.keys()
@@ -413,9 +437,13 @@ object TvBackupRestoreEngine {
                 expectedHashes[k] = hashesObj.optString(k, "")
             }
 
-            val computedSig = computeManifestSignature(expectedHashes)
-            if (!computedSig.equals(storedSig, ignoreCase = true)) {
-                return@withContext TvBackupResult(false, "Backup signature verification failed")
+            val computedChecksum = computeIntegrityChecksum(expectedHashes)
+            if (!com.frostysys.util.RnaKeystoreCrypto.constantTimeEquals(
+                    computedChecksum.lowercase(java.util.Locale.US),
+                    storedChecksum.lowercase(java.util.Locale.US)
+                )
+            ) {
+                return@withContext TvBackupResult(false, "Backup integrity checksum failed")
             }
 
             for ((entryName, expectedHash) in expectedHashes) {

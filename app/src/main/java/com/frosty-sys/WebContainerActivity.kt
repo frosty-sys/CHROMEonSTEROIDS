@@ -134,6 +134,19 @@ class WebContainerActivity : ComponentActivity() {
         const val EXTRA_DEFAULT_NAV_MODE = "extra_default_nav_mode"
         const val EXTRA_ENABLE_ADBLOCK = "extra_enable_adblock"
         const val EXTRA_MANIFEST_JSON = "extra_manifest_json"
+        private const val EXTRA_INTERNAL_LAUNCH_NONCE = "extra_internal_launch_nonce"
+
+        // Process-ephemeral nonce authenticating internal launches that pass arbitrary URLs/manifests/flags
+        private val INTERNAL_LAUNCH_NONCE: String = java.util.UUID.randomUUID().toString()
+
+        fun markInternalIntent(intent: Intent): Intent {
+            return intent.putExtra(EXTRA_INTERNAL_LAUNCH_NONCE, INTERNAL_LAUNCH_NONCE)
+        }
+
+        private fun isTrustedInternalIntent(intent: Intent?): Boolean {
+            val supplied = intent?.getStringExtra(EXTRA_INTERNAL_LAUNCH_NONCE) ?: return false
+            return com.frostysys.util.RnaKeystoreCrypto.constantTimeEquals(supplied, INTERNAL_LAUNCH_NONCE)
+        }
 
         const val MODE_DPAD = 0
         const val MODE_MOUSE = 1
@@ -259,7 +272,8 @@ class WebContainerActivity : ComponentActivity() {
     private var activeManifest by mutableStateOf<RnaAppManifest?>(null)
     private var activeUserAgentMode by mutableStateOf(RnaAppManifest.UA_TV)
     private var showRuntimeQuickMenu by mutableStateOf(false)
-    private val assetLoader by lazy { RnaAssetServer.createAssetLoader(applicationContext) }
+    private var activeBundleFolder: String? = null
+    private var assetLoader: androidx.webkit.WebViewAssetLoader? = null
     private var activeProfileKey: String = "default"
     private var activeAppProfile: RnaPerAppProfile? = null
     private val runtimeInputController by lazy {
@@ -361,13 +375,22 @@ class WebContainerActivity : ComponentActivity() {
         val controlPrefs = getSharedPreferences(PREFS_WEB_CONTROLS, Context.MODE_PRIVATE)
         val savedBrowserDefault = controlPrefs.getString(KEY_BROWSER_DEFAULT_MODE, "DPAD") ?: "DPAD"
 
-        val directUrl = targetIntent.getStringExtra(EXTRA_DIRECT_URL)
-        val directTitle = targetIntent.getStringExtra(EXTRA_DIRECT_TITLE) ?: "RNA. TV Browser"
-        val browserModeExtra = targetIntent.getBooleanExtra(EXTRA_BROWSER_MODE, directUrl != null)
-        val manifestJsonExtra = targetIntent.getStringExtra(EXTRA_MANIFEST_JSON)
-        val uaModeExtra = targetIntent.getStringExtra(EXTRA_USER_AGENT_MODE)
-        val navModeExtra = targetIntent.getStringExtra(EXTRA_DEFAULT_NAV_MODE)
-        val adBlockExtra = if (targetIntent.hasExtra(EXTRA_ENABLE_ADBLOCK)) {
+        val trustedInternal = isTrustedInternalIntent(targetIntent)
+        val directUrl = if (trustedInternal) targetIntent.getStringExtra(EXTRA_DIRECT_URL) else null
+        val directTitle = if (trustedInternal) {
+            targetIntent.getStringExtra(EXTRA_DIRECT_TITLE) ?: "RNA. TV Browser"
+        } else {
+            "RNA. TV Browser"
+        }
+        val browserModeExtra = if (trustedInternal) {
+            targetIntent.getBooleanExtra(EXTRA_BROWSER_MODE, directUrl != null)
+        } else {
+            false
+        }
+        val manifestJsonExtra = if (trustedInternal) targetIntent.getStringExtra(EXTRA_MANIFEST_JSON) else null
+        val uaModeExtra = if (trustedInternal) targetIntent.getStringExtra(EXTRA_USER_AGENT_MODE) else null
+        val navModeExtra = if (trustedInternal) targetIntent.getStringExtra(EXTRA_DEFAULT_NAV_MODE) else null
+        val adBlockExtra = if (trustedInternal && targetIntent.hasExtra(EXTRA_ENABLE_ADBLOCK)) {
             targetIntent.getBooleanExtra(EXTRA_ENABLE_ADBLOCK, true)
         } else {
             null
@@ -460,6 +483,13 @@ class WebContainerActivity : ComponentActivity() {
                 )
                 activeManifest = finalManifest
                 activeUserAgentMode = finalManifest.userAgentMode
+                val bundleFolder = RnaAssetServer.extractBundleFolderFromUrl(finalManifest.entry)
+                activeBundleFolder = bundleFolder
+                assetLoader = if (finalManifest.isWasmBundle || RnaAssetServer.isVirtualOriginUrl(finalManifest.entry)) {
+                    RnaAssetServer.createAssetLoader(applicationContext, bundleFolder)
+                } else {
+                    null
+                }
                 savedProfile?.zoomPercent?.let { zp -> webView?.settings?.textZoom = zp }
 
                 val previousId = currentApp?.id
@@ -787,31 +817,55 @@ class WebContainerActivity : ComponentActivity() {
                                             activeManifest?.takeIf {
                                                 it.isWasmBundle || RnaAssetServer.isVirtualOriginUrl(it.entry)
                                             }?.let { manifest ->
-                                                addJavascriptInterface(
-                                                    RnaCapabilityBridge(
-                                                        context = ctx,
-                                                        manifest = manifest,
-                                                        currentOriginProvider = { currentUrlState },
-                                                        navModeProvider = {
-                                                            when (inputMode) {
-                                                                MODE_MOUSE -> RnaAppManifest.NAV_CURSOR
-                                                                MODE_PASSTHROUGH -> RnaAppManifest.NAV_PASSTHROUGH
-                                                                else -> RnaAppManifest.NAV_DPAD
-                                                            }
-                                                        },
-                                                        onRequestNavMode = { req ->
-                                                            val modeInt = when (req) {
-                                                                RnaAppManifest.NAV_CURSOR -> MODE_MOUSE
-                                                                RnaAppManifest.NAV_PASSTHROUGH -> MODE_PASSTHROUGH
-                                                                else -> MODE_DPAD
-                                                            }
-                                                            runtimeInputController.applyInputMode(modeInt)
-                                                            true
-                                                        },
-                                                        onExitRequested = { finish() }
-                                                    ),
-                                                    RnaCapabilityBridge.JS_OBJECT_NAME
+                                                val bridge = RnaCapabilityBridge(
+                                                    context = ctx,
+                                                    manifest = manifest,
+                                                    currentOriginProvider = { currentUrlState },
+                                                    navModeProvider = {
+                                                        when (inputMode) {
+                                                            MODE_MOUSE -> RnaAppManifest.NAV_CURSOR
+                                                            MODE_PASSTHROUGH -> RnaAppManifest.NAV_PASSTHROUGH
+                                                            else -> RnaAppManifest.NAV_DPAD
+                                                        }
+                                                    },
+                                                    onRequestNavMode = { req ->
+                                                        val modeInt = when (req) {
+                                                            RnaAppManifest.NAV_CURSOR -> MODE_MOUSE
+                                                            RnaAppManifest.NAV_PASSTHROUGH -> MODE_PASSTHROUGH
+                                                            else -> MODE_DPAD
+                                                        }
+                                                        runtimeInputController.applyInputMode(modeInt)
+                                                        true
+                                                    },
+                                                    onExitRequested = { finish() }
                                                 )
+                                                val useSecurePort = androidx.webkit.WebViewFeature.isFeatureSupported(
+                                                    androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER
+                                                ) && androidx.webkit.WebViewFeature.isFeatureSupported(
+                                                    androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT
+                                                )
+                                                if (useSecurePort) {
+                                                    val allowedOrigins = setOf(RnaAssetServer.VIRTUAL_ORIGIN)
+                                                    androidx.webkit.WebViewCompat.addWebMessageListener(
+                                                        this,
+                                                        RnaCapabilityBridge.PORT_NAME,
+                                                        allowedOrigins
+                                                    ) { _, message, sourceOrigin, isMainFrame, _ ->
+                                                        bridge.handleWebMessage(
+                                                            rawJson = message.data,
+                                                            isMainFrame = isMainFrame,
+                                                            sourceOrigin = sourceOrigin.toString()
+                                                        )
+                                                    }
+                                                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                                                        this,
+                                                        bridge.buildDocumentStartShimJs(),
+                                                        allowedOrigins
+                                                    )
+                                                } else {
+                                                    // Legacy WebView fallback (older Android TV ROMs without WebMessageListener)
+                                                    addJavascriptInterface(bridge, RnaCapabilityBridge.JS_OBJECT_NAME)
+                                                }
                                             }
 
                                             webViewClient = object : WebViewClient() {
@@ -831,7 +885,22 @@ class WebContainerActivity : ComponentActivity() {
                                                         ?: return super.shouldInterceptRequest(view, request)
                                                     val reqUrl = reqUri.toString()
                                                     if (RnaAssetServer.isVirtualOriginUrl(reqUrl)) {
-                                                        return assetLoader.shouldInterceptRequest(reqUri)
+                                                        val isSandboxed = activeManifest?.let {
+                                                            it.isWasmBundle || RnaAssetServer.isVirtualOriginUrl(it.entry)
+                                                        } == true
+                                                        val loader = assetLoader
+                                                        return if (isSandboxed && loader != null) {
+                                                            loader.shouldInterceptRequest(reqUri)
+                                                        } else {
+                                                            android.webkit.WebResourceResponse(
+                                                                "text/plain",
+                                                                "UTF-8",
+                                                                403,
+                                                                "Forbidden",
+                                                                emptyMap(),
+                                                                java.io.ByteArrayInputStream(ByteArray(0))
+                                                            )
+                                                        }
                                                     }
                                                     val adBlockAllowed = activeManifest?.enableAdBlock ?: true
                                                     if (adBlockAllowed &&
@@ -890,14 +959,20 @@ class WebContainerActivity : ComponentActivity() {
                                                     if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("file:")) {
                                                         return true
                                                     }
-                                                    // Handle intent:// fallback URLs cleanly instead of showing ERR_UNKNOWN_URL_SCHEME
+                                                    // Handle intent:// fallback URLs cleanly with strict http/https non-virtual validation
                                                     if (lower.startsWith("intent://")) {
                                                         runCatching {
                                                             val parsed = Intent.parseUri(target, Intent.URI_INTENT_SCHEME)
-                                                            val fallback = parsed.getStringExtra("browser_fallback_url")
+                                                            val fallback = parsed.getStringExtra("browser_fallback_url")?.trim()
                                                             if (!fallback.isNullOrBlank()) {
-                                                                currentUrlState = fallback
-                                                                view?.loadUrl(fallback)
+                                                                val fbUri = Uri.parse(fallback)
+                                                                val fbScheme = fbUri.scheme?.lowercase()
+                                                                if ((fbScheme == "http" || fbScheme == "https") &&
+                                                                    !RnaAssetServer.isVirtualOriginUrl(fallback)
+                                                                ) {
+                                                                    currentUrlState = fallback
+                                                                    view?.loadUrl(fallback)
+                                                                }
                                                                 return true
                                                             }
                                                         }

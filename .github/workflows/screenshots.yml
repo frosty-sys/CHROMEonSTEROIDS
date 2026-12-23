@@ -3,6 +3,9 @@ name: Capture TV Screenshots
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   screenshots:
     runs-on: ubuntu-latest

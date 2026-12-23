@@ -141,7 +141,7 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.1.6",
+    versionName: "4.1.7",
     versionCode: 416,
     isFdroid: false,
     tvModel: "",
@@ -194,7 +194,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.1.6.apk",
+    dlFileName: "RNA-v4.1.7.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -1007,15 +1007,18 @@
       return;
     }
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${proto}//${location.host}/ws?token=${encodeURIComponent(state.authToken)}`;
+    const wsUrl = `${proto}//${location.host}/ws`;
     try {
       const ws = new WebSocket(wsUrl);
       state.ws = ws;
       ws.onopen = () => {
+        ws.send(JSON.stringify({
+          type: "AUTH",
+          token: state.authToken,
+          deviceId: state.deviceId,
+          slot: state.assignedSlot || 1
+        }));
         state.wsAuthenticated = true;
-        if (state.isConnected) {
-          ws.send(`AUTH|${state.deviceId}|${state.assignedSlot || 1}`);
-        }
       };
       ws.onmessage = (ev) => {
         if (typeof ev.data !== "string") return;
@@ -2608,6 +2611,25 @@
       });
       if (res.needsAdb) {
         showAdbRequiredPrompt(res.error);
+      } else if (res.status === "PENDING_CONFIRMATION" && res.confirmToken && res.command) {
+        if (Array.isArray(res.messages)) {
+          res.messages.forEach((m) => {
+            if (m.role !== "USER") state.agentMessages.push(m);
+          });
+        }
+        const ok = window.confirm(`Allow RNA TV to run this ADB command?\n\n${res.command}`);
+        const cRes = await apiPost("/api/bridge/agent/confirm", {
+          confirmToken: res.confirmToken,
+          approved: !!ok
+        });
+        state.agentMessages.push({
+          id: Date.now() + 2,
+          role: "TOOL_EXEC",
+          text: ok ? "User approved command" : "Cancelled by user",
+          command: res.command,
+          commandOutput: ok ? (cRes.output || cRes.error || "(OK)") : "Command cancelled.",
+          isError: !ok || cRes.status !== "OK"
+        });
       } else if (Array.isArray(res.messages)) {
         res.messages.forEach((m) => {
           if (m.role !== "USER") state.agentMessages.push(m);

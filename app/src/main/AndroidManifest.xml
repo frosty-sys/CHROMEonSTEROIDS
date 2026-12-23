@@ -313,7 +313,7 @@
         <!-- Independent Container Activity for Packaged Web Apps -->
         <activity
             android:name=".WebContainerActivity"
-            android:exported="true"
+            android:exported="false"
             android:documentLaunchMode="always"
             android:taskAffinity=""
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|navigation"
@@ -651,9 +651,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.ACTION_SHUTDOWN" />
-                <action android:name="android.intent.action.QUICKBOOT_POWEROFF" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>

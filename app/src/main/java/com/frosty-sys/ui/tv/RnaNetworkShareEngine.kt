@@ -141,9 +141,10 @@ object RnaNetworkShareEngine {
     }
 
     fun loadSavedShares(context: Context): List<SavedNetworkShare> {
-        val raw = context.getSharedPreferences(PREFS_SHARES, Context.MODE_PRIVATE)
-            .getString(KEY_SHARES_JSON, "[]") ?: "[]"
+        val prefs = context.getSharedPreferences(PREFS_SHARES, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_SHARES_JSON, "[]") ?: "[]"
         val list = mutableListOf<SavedNetworkShare>()
+        var migratedPlaintext = false
         runCatching {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
@@ -154,6 +155,17 @@ object RnaNetworkShareEngine {
                 val id = obj.optString("id", "").ifBlank { UUID.randomUUID().toString() }
                 val host = obj.optString("host", "").trim()
                 if (host.isBlank()) continue
+                val rawPass = obj.optString("password", "")
+                val plainPass = when {
+                    rawPass.isEmpty() -> ""
+                    rawPass.startsWith(com.frostysys.util.RnaKeystoreCrypto.VERSION_PREFIX) -> {
+                        com.frostysys.util.RnaKeystoreCrypto.decrypt(rawPass, context)
+                    }
+                    else -> {
+                        migratedPlaintext = true
+                        rawPass
+                    }
+                }
                 list.add(
                     SavedNetworkShare(
                         id = id,
@@ -163,11 +175,14 @@ object RnaNetworkShareEngine {
                         port = obj.optInt("port", if (proto == NetworkShareProtocol.SMB) 445 else 80),
                         shareOrBasePath = obj.optString("shareOrBasePath", ""),
                         username = obj.optString("username", ""),
-                        password = obj.optString("password", ""),
+                        password = plainPass,
                         anonymous = obj.optBoolean("anonymous", false)
                     )
                 )
             }
+        }
+        if (migratedPlaintext && list.isNotEmpty()) {
+            runCatching { persistShares(context, list) }
         }
         return list
     }
@@ -191,6 +206,12 @@ object RnaNetworkShareEngine {
     private fun persistShares(context: Context, shares: List<SavedNetworkShare>) {
         val arr = JSONArray()
         shares.forEach { s ->
+            val encPass = if (s.password.isNotEmpty()) {
+                val enc = com.frostysys.util.RnaKeystoreCrypto.encrypt(s.password, context)
+                if (enc.startsWith(com.frostysys.util.RnaKeystoreCrypto.VERSION_PREFIX)) enc else ""
+            } else {
+                ""
+            }
             arr.put(
                 JSONObject().apply {
                     put("id", s.id)
@@ -200,7 +221,7 @@ object RnaNetworkShareEngine {
                     put("port", s.port)
                     put("shareOrBasePath", s.shareOrBasePath)
                     put("username", s.username)
-                    put("password", s.password)
+                    put("password", encPass)
                     put("anonymous", s.anonymous)
                 }
             )

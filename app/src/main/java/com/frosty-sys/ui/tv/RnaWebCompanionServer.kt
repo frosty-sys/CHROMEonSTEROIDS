@@ -52,10 +52,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.6 "RNA Plugin Redesign, About Screens & Help Center" Release
+# 🚀✨ RNA. TV — v4.1.7 "Hardened Core & Plugin v0.02" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.6 redesigns the pure-Java RNA Plugin failsafe launcher to match RNA. TV's dark glass UI (Home & Apps tabs, bundled wallpaper, circular Favorites dock, Setup Wizard, live clock, Android Settings, and About popup), adds a full-screen About page at the end of Functions in both Standard and Ultra Lite modes, fixes Favorites app-moving focus by anchoring the moving tile near the third slot with faster saves, and ships a new 33-page searchable Help Center with `documentation.md` and dedicated Plugin APK download buttons.**
+> **RNA. TV v4.1.7 remediates all 14 security findings (`RNA-01`–`RNA-14`) with P-256 ECDH+PIN pairing, `ENC2:` replay-protected LAN encryption, hardened WebView sandbox isolation, WebSocket first-frame auth, default-deny AI ADB confirmation, encrypted SMB/WebDAV passwords, and expanded screen-capture protection—while shipping RNA Plugin v0.02 (`versionCode 2`) with strict HTTPS/certificate-pinned self-recovery, least-privilege CI workflows, and OkHttp 4.12.0.**
 <!-- SUMMARY_END -->
 
 ---
@@ -64,12 +64,12 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.6-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6-github.apk) | Main launcher with verified in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
-| 📂 **Source Code Archive** | [`RNA-v4.1.6.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6.source-code.zip) | Full repository snapshot |
-| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/SHA256SUMS.txt) | Verify APK & archive integrity |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.7-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7-github.apk) | Main launcher with verified in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.02-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-Plugin-v0.02-github.apk) | Optional pure-Java failsafe HOME launcher (v0.02) |
+| 📂 **Source Code Archive** | [`RNA-v4.1.7.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/SHA256SUMS.txt)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-Plugin-v0.02-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/SHA256SUMS.txt)**
 
 ---
 
@@ -77,18 +77,18 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🛡️ **RNA Plugin Redesign** | Pure-Java failsafe launcher matching RNA. TV's dark glass UI with Home & Apps tabs, bundled wallpaper, circular Favorites dock, live clock, Settings, and About popup | Plugin (`v0.01`) |
-| ℹ️ **Full-Screen About** | New About screen at the end of Functions with creator info, links, architecture, open-source libraries, and GPL-3.0 license | Standard / Ultra Lite |
-| ⭐ **Favorites Move Fix** | Anchors the moving app near the 3rd visible slot so neighbors scroll past smoothly; saves only the swapped index range | Standard / Ultra Lite |
-| 📚 **Help Center & Website** | 33-page searchable Help site, unified `documentation.md` for AI agents, and dedicated Plugin icon download button on the main site | Website / Docs |
+| 🔐 **LAN Crypto & Pairing** | P-256 ECDH+PIN key agreement, `ENC2:` AAD frames & 64-packet UDP replay window | TV / Mobile / Web |
+| 🧱 **WebView Sandbox** | Non-exported container, per-bundle asset isolation & `WebMessageListener` bridge | Standard / Ultra / Web Apps |
+| 🤖 **ADB AI Agent** | Read-only allowlist, interactive confirmation gate & prompt-injection delimiters | TV / Mobile / Web |
+| 🛡️ **RNA Plugin v0.02** | Strict HTTPS host allowlist, redirect validation & signing-cert APK pinning | Plugin (`v0.02`) |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
-- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. All saved chats, paired remotes, profiles, triggers, bookmarks, and layouts are preserved.
-- **📱 Version Info**: `RNA. TV v4.1.6` (`versionCode 416`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
-- **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
+- **✅ Direct Upgrade**: Install over your existing RNA. TV installation. Previously paired phones will re-pair once using the 6-character TV code for ECDH+PIN `ENC2:` keys.
+- **📱 Version Info**: `RNA. TV v4.1.7` (`versionCode 417`) • `RNA Plugin v0.02` (`versionCode 2`) • Android 6.0+ (API 23+).
+- **💬 Feedback & Security**: Report issues privately via [GitHub Security Advisories](https://github.com/frosty-sys/rnatv/security/advisories).
     """
 
     @Volatile
@@ -137,25 +137,68 @@ object RnaWebCompanionServer {
         val contentLength: Long
     )
 
+    private data class PendingAgentCmd(
+        val command: String,
+        val createdAtMs: Long = System.currentTimeMillis()
+    )
+    private val pendingAgentConfirmations = java.util.concurrent.ConcurrentHashMap<String, PendingAgentCmd>()
+
     private fun extractBearerToken(req: HttpRequest): String {
         val auth = req.headers["authorization"].orEmpty().trim()
         if (auth.startsWith("Bearer ", ignoreCase = true)) {
             return auth.substring(7).trim()
         }
-        return req.query["token"].orEmpty().trim()
+        // RNA-05: Never accept bearer tokens in URL query parameters
+        return ""
+    }
+
+    private fun getBoundLocalHosts(): Set<String> {
+        val out = mutableSetOf("127.0.0.1", "localhost", "::1")
+        runCatching {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                val nif = ifaces.nextElement()
+                if (!nif.isUp) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val host = addrs.nextElement().hostAddress?.substringBefore('%')?.lowercase(Locale.US)
+                    if (!host.isNullOrBlank()) out.add(host)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun isHostHeaderAllowed(req: HttpRequest): Boolean {
+        val rawHost = req.headers["host"].orEmpty().trim().lowercase(Locale.US)
+        if (rawHost.isEmpty()) return false
+        val hostOnly = if (rawHost.startsWith("[")) {
+            rawHost.substringAfter("[").substringBefore("]")
+        } else {
+            rawHost.substringBefore(":")
+        }
+        val portPart = if (rawHost.startsWith("[")) {
+            rawHost.substringAfter("]:", "")
+        } else if (rawHost.contains(":")) {
+            rawHost.substringAfter(":")
+        } else ""
+        if (portPart.isNotEmpty() && portPart != RnaControllerNetworkBridge.WEB_COMPANION_PORT.toString()) return false
+        return hostOnly in getBoundLocalHosts()
     }
 
     private fun isSameOriginAllowed(req: HttpRequest): Boolean {
+        if (!isHostHeaderAllowed(req)) return false
         val origin = req.headers["origin"].orEmpty().trim()
         if (origin.isEmpty()) return true
         val host = req.headers["host"].orEmpty().trim()
         val originHostPort = runCatching {
             val u = java.net.URI(origin)
-            if (u.port > 0) "${u.host}:${u.port}" else u.host.orEmpty()
+            val h = u.host?.lowercase(Locale.US).orEmpty()
+            if (u.port > 0) "$h:${u.port}" else h
         }.getOrDefault("")
         if (originHostPort.isEmpty()) return false
-        return originHostPort.equals(host, ignoreCase = true) ||
-            RnaNetworkPolicy.isPrivateLanHost(originHostPort.substringBefore(':'))
+        // RNA-05: Strict Origin == Host match (no wildcard RFC1918 cross-origin bypass)
+        return originHostPort.equals(host, ignoreCase = true)
     }
 
     private fun handleHttpClient(context: Context, socket: Socket) {
@@ -170,14 +213,20 @@ object RnaWebCompanionServer {
             val output = socket.getOutputStream()
 
             val req = parseHttpHeader(input) ?: return
+            if (!isHostHeaderAllowed(req)) {
+                writeJsonResponse(output, 403, JSONObject().put("status", "FORBIDDEN").put("error", "Invalid Host header."))
+                return
+            }
             val upgradeHeader = req.headers["upgrade"].orEmpty()
             if (req.path == "/ws" && upgradeHeader.equals("websocket", ignoreCase = true)) {
-                val wsToken = extractBearerToken(req)
-                if (!isSameOriginAllowed(req) || !RnaControllerNetworkBridge.verifyBearerToken(wsToken)) {
-                    writeJsonResponse(output, 401, JSONObject().put("status", "UNAUTHORIZED"))
+                if (!isSameOriginAllowed(req)) {
+                    writeJsonResponse(output, 403, JSONObject().put("status", "FORBIDDEN"))
                     return
                 }
-                handleWebSocketSession(socket, input, output, req.headers)
+                // RNA-05: Authenticate via first WebSocket frame (`{"type":"AUTH","token":"..."}`) within 5s
+                val headerToken = extractBearerToken(req)
+                val preAuthed = headerToken.isNotBlank() && RnaControllerNetworkBridge.verifyBearerToken(headerToken)
+                handleWebSocketSession(socket, input, output, req.headers, preAuthed)
                 return
             }
 
@@ -248,19 +297,19 @@ object RnaWebCompanionServer {
                     handleBootstrap(context, output, isAuthed)
                 }
                 req.method == "POST" && req.path == "/api/pair" -> {
-                    if (RnaControllerNetworkBridge.isPairingLockedOut()) {
+                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
+                    if (RnaControllerNetworkBridge.isPairingLockedOut(senderIp)) {
                         writeJsonResponse(
                             output,
                             429,
                             JSONObject()
                                 .put("status", "LOCKED_OUT")
-                                .put("retryAfterSeconds", RnaControllerNetworkBridge.remainingLockoutSeconds())
-                                .put("error", "Too many failed attempts. Wait ${RnaControllerNetworkBridge.remainingLockoutSeconds()}s.")
+                                .put("retryAfterSeconds", RnaControllerNetworkBridge.remainingLockoutSeconds(senderIp))
+                                .put("error", "Too many failed attempts. Wait ${RnaControllerNetworkBridge.remainingLockoutSeconds(senderIp)}s.")
                         )
                         return
                     }
                     val body = readBodyJson(input, req.contentLength)
-                    val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
                     val pin = body.optString("pin").trim().uppercase(Locale.US)
                     val deviceId = body.optString("deviceId").trim().ifBlank { java.util.UUID.randomUUID().toString() }
                     val deviceName = body.optString("deviceName", "Web Remote").ifBlank { "Web Remote" }.take(24)
@@ -278,12 +327,12 @@ object RnaWebCompanionServer {
                         val token = RnaControllerNetworkBridge.issueAndStoreBearerToken(deviceId)
                         RnaControllerNetworkBridge.saveTrustedController(deviceId, deviceName)
                         RnaControllerNetworkBridge.buildSuccessHandshakeJson(assignedSlot, token)
-                    } else if (RnaControllerNetworkBridge.isPairingLockedOut()) {
+                    } else if (RnaControllerNetworkBridge.isPairingLockedOut(senderIp)) {
                         statusCode = 429
                         JSONObject()
                             .put("status", "LOCKED_OUT")
-                            .put("retryAfterSeconds", RnaControllerNetworkBridge.remainingLockoutSeconds())
-                            .put("error", "Too many failed attempts. Wait ${RnaControllerNetworkBridge.remainingLockoutSeconds()}s.")
+                            .put("retryAfterSeconds", RnaControllerNetworkBridge.remainingLockoutSeconds(senderIp))
+                            .put("error", "Too many failed attempts. Wait ${RnaControllerNetworkBridge.remainingLockoutSeconds(senderIp)}s.")
                     } else if (RnaControllerNetworkBridge.connectedControllers.value.size >= RnaControllerNetworkBridge.MAX_CONTROLLERS) {
                         statusCode = 200
                         JSONObject().put("status", "FULL")
@@ -513,8 +562,8 @@ object RnaWebCompanionServer {
                         }
                         "custom_openai", "custom" -> {
                             val normalized = RnaFreeAiRouter.normalizeOpenAiBaseUrl(endpointUrl)
-                            if (!normalized.startsWith("http://", true) && !normalized.startsWith("https://", true)) {
-                                JSONObject().put("status", "ERROR").put("message", "Enter a valid HTTP/HTTPS URL")
+                            if (!RnaNetworkPolicy.isHttpsOrPrivateLanUrl(normalized)) {
+                                JSONObject().put("status", "ERROR").put("message", "Use https:// for public endpoints (http:// is allowed only on local LAN).")
                             } else {
                                 val fetched = runBlocking { RnaFreeAiRouter.fetchCustomOpenAiModels(normalized, apiKey) }
                                 fetched.fold(
@@ -597,6 +646,10 @@ object RnaWebCompanionServer {
                 req.method == "POST" && req.path == "/api/bridge/agent" -> {
                     val body = readBodyJson(input, req.contentLength)
                     handleBridgeAgent(context, output, body)
+                }
+                req.method == "POST" && req.path == "/api/bridge/agent/confirm" -> {
+                    val body = readBodyJson(input, req.contentLength)
+                    handleBridgeAgentConfirm(body, output)
                 }
                 req.method == "POST" && req.path == "/api/bridge/push-file" -> {
                     handleBridgePushFile(context, req, input, output)
@@ -732,6 +785,7 @@ object RnaWebCompanionServer {
                             prefs.edit().putString(key, arr.toString()).apply()
                             runCatching {
                                 val intent = Intent(context, com.frostysys.WebContainerActivity::class.java).apply {
+                                    com.frostysys.WebContainerActivity.markInternalIntent(this)
                                     putExtra(com.frostysys.WebContainerActivity.EXTRA_DIRECT_URL, url)
                                     putExtra(com.frostysys.WebContainerActivity.EXTRA_DIRECT_TITLE, title)
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1027,6 +1081,8 @@ object RnaWebCompanionServer {
         }
 
         val addedMessages = mutableListOf<AdbAgentMessage>()
+        var pendingConfirmToken: String? = null
+        var pendingConfirmCmd: String? = null
         runBlocking {
             RnaAdbAiAssistant.runAgentTurn(
                 context = context,
@@ -1034,7 +1090,22 @@ object RnaWebCompanionServer {
                 userPrompt = prompt,
                 shellExecutor = { cmd -> RnaAdbEngine.executeShell(cmd) },
                 onMessageAppended = { msg -> addedMessages.add(msg) },
-                onStatusChanged = { }
+                onStatusChanged = { },
+                onConfirmCommand = { cmd ->
+                    if (pendingConfirmToken == null) {
+                        val now = System.currentTimeMillis()
+                        pendingAgentConfirmations.entries.removeIf { now - it.value.createdAtMs > 120_000L }
+                        while (pendingAgentConfirmations.size >= 32) {
+                            val first = pendingAgentConfirmations.keys.firstOrNull() ?: break
+                            pendingAgentConfirmations.remove(first)
+                        }
+                        val tok = com.frostysys.util.RnaKeystoreCrypto.generateBearerToken().take(24)
+                        pendingAgentConfirmations[tok] = PendingAgentCmd(cmd, now)
+                        pendingConfirmToken = tok
+                        pendingConfirmCmd = cmd
+                    }
+                    false
+                }
             )
         }
         val outArr = JSONArray()
@@ -1049,7 +1120,38 @@ object RnaWebCompanionServer {
                 put("modelUsed", m.modelUsed)
             })
         }
-        writeJsonResponse(output, 200, JSONObject().put("status", "OK").put("messages", outArr))
+        val resp = JSONObject().put("status", if (pendingConfirmToken != null) "PENDING_CONFIRMATION" else "OK")
+            .put("messages", outArr)
+        if (pendingConfirmToken != null && pendingConfirmCmd != null) {
+            resp.put("confirmToken", pendingConfirmToken)
+            resp.put("command", pendingConfirmCmd)
+        }
+        writeJsonResponse(output, 200, resp)
+    }
+
+    private fun handleBridgeAgentConfirm(body: JSONObject, output: OutputStream) {
+        val tok = body.optString("confirmToken").trim()
+        val approved = body.optBoolean("approved", false)
+        val entry = if (tok.isNotEmpty()) pendingAgentConfirmations.remove(tok) else null
+        if (entry == null || System.currentTimeMillis() - entry.createdAtMs > 120_000L) {
+            writeJsonResponse(output, 404, JSONObject().put("status", "ERROR").put("error", "Confirmation token expired or invalid."))
+            return
+        }
+        if (!approved) {
+            writeJsonResponse(output, 200, JSONObject().put("status", "CANCELLED").put("command", entry.command))
+            return
+        }
+        if (RnaAdbAiAssistant.isBlockedDestructive(entry.command)) {
+            writeJsonResponse(output, 403, JSONObject().put("status", "ERROR").put("error", "Destructive command blocked."))
+            return
+        }
+        val res = runBlocking { RnaAdbEngine.executeShell(entry.command, timeoutMs = 25_000L) }
+        writeJsonResponse(output, 200, JSONObject().apply {
+            put("status", if (res.success) "OK" else "ERROR")
+            put("command", entry.command)
+            put("output", res.output)
+            put("error", res.error)
+        })
     }
 
     private fun handleBridgePushFile(
@@ -1159,7 +1261,8 @@ object RnaWebCompanionServer {
         socket: Socket,
         input: BufferedInputStream,
         output: OutputStream,
-        headers: Map<String, String>
+        headers: Map<String, String>,
+        preAuthenticated: Boolean = false
     ) {
         val key = headers["sec-websocket-key"] ?: run {
             writeEmptyResponse(output, 400, "Bad Request")
@@ -1177,10 +1280,11 @@ object RnaWebCompanionServer {
         }
         output.write(handshake.toByteArray(StandardCharsets.US_ASCII))
         output.flush()
-        socket.soTimeout = 0
+        socket.soTimeout = if (preAuthenticated) 0 else 5_000
 
         val writeLock = Any()
         val wsOpen = java.util.concurrent.atomic.AtomicBoolean(true)
+        val wsAuthenticated = java.util.concurrent.atomic.AtomicBoolean(preAuthenticated)
         val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
 
         fun sendTextFrame(text: String) {
@@ -1213,6 +1317,7 @@ object RnaWebCompanionServer {
         }
 
         fun sendStatusFrame() {
+            if (!wsAuthenticated.get()) return
             val now = System.currentTimeMillis()
             val ageMs = if (RnaControllerNetworkBridge.pendingFindPhoneTriggeredAtMs > 0L) {
                 (now - RnaControllerNetworkBridge.pendingFindPhoneTriggeredAtMs).coerceAtLeast(0L)
@@ -1222,11 +1327,11 @@ object RnaWebCompanionServer {
             sendTextFrame("STATUS|$vol|$pingId|$ageMs")
         }
 
-        // Background push loop for volume & Find My Phone pings
+        // Background push loop for volume & Find My Phone pings (only emits after WS AUTH succeeds)
         clientPool.execute {
             while (wsOpen.get() && !socket.isClosed) {
                 try {
-                    sendStatusFrame()
+                    if (wsAuthenticated.get()) sendStatusFrame()
                     Thread.sleep(2000L)
                 } catch (_: Exception) {
                     break
@@ -1298,6 +1403,31 @@ object RnaWebCompanionServer {
                     }
                     0x1 -> { // Text
                         val msg = String(payload, StandardCharsets.UTF_8).trim()
+                        if (!wsAuthenticated.get()) {
+                            val authJson = runCatching { JSONObject(msg) }.getOrNull()
+                            val tok = if (authJson?.optString("type") == "AUTH") {
+                                authJson.optString("token").trim()
+                            } else if (msg.startsWith("AUTH|")) {
+                                msg.split('|').getOrNull(1).orEmpty().trim()
+                            } else ""
+                            if (tok.isNotBlank() && RnaControllerNetworkBridge.verifyBearerToken(tok)) {
+                                wsAuthenticated.set(true)
+                                runCatching { socket.soTimeout = 0 }
+                                sendStatusFrame()
+                            } else {
+                                sendTextFrame("AUTH_ERR|Unauthorized")
+                                wsOpen.set(false)
+                                break
+                            }
+                            continue
+                        }
+                        if (msg.startsWith("{")) {
+                            val j = runCatching { JSONObject(msg) }.getOrNull()
+                            if (j?.optString("type") == "AUTH") {
+                                sendStatusFrame()
+                                continue
+                            }
+                        }
                         val parts = msg.split('|')
                         when (parts.firstOrNull()) {
                             "AUTH" -> {

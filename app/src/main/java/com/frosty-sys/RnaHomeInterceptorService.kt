@@ -1097,6 +1097,7 @@ class RnaHomeInterceptorService : AccessibilityService() {
 
     private fun isSensitiveForegroundPackage(pkg: String): Boolean {
         val lower = pkg.lowercase(Locale.US)
+        if (lower.isEmpty()) return false
         return lower.contains("bitwarden") ||
             lower.contains("1password") ||
             lower.contains("keepass") ||
@@ -1104,16 +1105,68 @@ class RnaHomeInterceptorService : AccessibilityService() {
             lower.contains("dashlane") ||
             lower.contains("proton.android.pass") ||
             lower.contains("authenticator") ||
-            lower.contains("authy")
+            lower.contains("authy") ||
+            lower.contains("android.settings") ||
+            lower.contains("tv.settings") ||
+            lower.contains("packageinstaller") ||
+            lower.contains("permissioncontroller") ||
+            lower.contains("android.vending") ||
+            lower.contains("bank") ||
+            lower.contains("wallet") ||
+            lower.contains("paypal") ||
+            lower.contains("otp") ||
+            lower.contains("signin") ||
+            lower.contains("login") ||
+            lower.contains("keystore")
     }
 
-    private fun hasFocusedPasswordNode(): Boolean {
+    private fun hasVisiblePasswordNode(): Boolean {
         return try {
-            val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            focused?.isPassword == true
+            val roots = mutableListOf<AccessibilityNodeInfo>()
+            rootInActiveWindow?.let { roots.add(it) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                runCatching {
+                    windows?.forEach { win ->
+                        win.root?.let { r -> if (r !in roots) roots.add(r) }
+                    }
+                }
+            }
+            if (roots.isEmpty()) return false
+            val maxDepth = 14
+            val maxNodes = 200
+            var visited = 0
+            val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+            roots.forEach { queue.addLast(it to 0) }
+            while (queue.isNotEmpty() && visited < maxNodes) {
+                val (node, depth) = queue.removeFirst()
+                visited++
+                if (node.isPassword && node.isVisibleToUser) return true
+                if (depth >= maxDepth) continue
+                val count = node.childCount
+                for (i in 0 until count) {
+                    if (visited + queue.size >= maxNodes) break
+                    node.getChild(i)?.let { queue.addLast(it to (depth + 1)) }
+                }
+            }
+            false
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun isScreenCaptureBlocked(): Boolean {
+        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
+        if (isSensitiveForegroundPackage(activePkg)) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            val anySensitiveWindow = runCatching {
+                windows?.any { win ->
+                    val pkg = win.root?.packageName?.toString().orEmpty()
+                    isSensitiveForegroundPackage(pkg)
+                } == true
+            }.getOrDefault(false)
+            if (anySensitiveWindow) return true
+        }
+        return hasVisiblePasswordNode()
     }
 
     private fun collectEditableNodes(
@@ -1137,8 +1190,7 @@ class RnaHomeInterceptorService : AccessibilityService() {
     }
 
     suspend fun captureScreenshotPngBytes(): ByteArray? {
-        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
-        if (isSensitiveForegroundPackage(activePkg) || hasFocusedPasswordNode()) {
+        if (isScreenCaptureBlocked()) {
             return null
         }
         val bmp = captureAccessibilityScreenshot() ?: return null
@@ -1154,9 +1206,17 @@ class RnaHomeInterceptorService : AccessibilityService() {
 
     private suspend fun captureAccessibilityScreenshot(): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
-        if (isSensitiveForegroundPackage(activePkg) || hasFocusedPasswordNode()) {
+        if (isScreenCaptureBlocked()) {
             return null
+        }
+        runCatching {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(
+                    applicationContext,
+                    "Capturing screen for AI...",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
         }
         return suspendCancellableCoroutine { cont ->
             try {

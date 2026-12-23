@@ -1,28 +1,56 @@
 package com.frostysys.rnaplugin;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
+import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 
 /**
- * Pure-Java updater that resolves the latest RNA TV APK (ignoring RNA Plugin APKs)
- * from update.json or GitHub Releases API and performs an atomic .tmp -> .apk download.
+ * Pure-Java hardened updater that resolves the latest RNA TV APK (ignoring RNA Plugin APKs)
+ * from update.json or GitHub Releases API, enforces HTTPS + trusted hosts on every redirect hop,
+ * and cryptographically verifies package name, signing certificate, anti-downgrade, and
+ * SHA256SUMS.txt before staging the APK for installation.
  */
 public final class RnaRecoveryUpdater {
 
     public static final String RNA_TV_PACKAGE = "com.frostysys.rnatv";
     private static final String UPDATE_JSON_URL = "https://frosty-sys.github.io/rnatv/update.json";
     private static final String GITHUB_LATEST_URL = "https://api.github.com/repos/frosty-sys/rnatv/releases/latest";
+    private static final String USER_AGENT = "RNA-Plugin/0.02";
+
+    private static final Set<String> TRUSTED_HOSTS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "frosty-sys.github.io",
+                    "github.com",
+                    "api.github.com",
+                    "objects.githubusercontent.com",
+                    "release-assets.githubusercontent.com",
+                    "raw.githubusercontent.com"
+            ))
+    );
 
     private RnaRecoveryUpdater() {
     }
@@ -31,16 +59,36 @@ public final class RnaRecoveryUpdater {
         public final String version;
         public final String apkUrl;
         public final String apkName;
+        public final String checksumsUrl;
 
         public ReleaseInfo(String version, String apkUrl, String apkName) {
+            this(version, apkUrl, apkName, null);
+        }
+
+        public ReleaseInfo(String version, String apkUrl, String apkName, String checksumsUrl) {
             this.version = version;
             this.apkUrl = apkUrl;
             this.apkName = apkName;
+            this.checksumsUrl = checksumsUrl;
         }
     }
 
     public interface DownloadProgressListener {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
+    }
+
+    private static void requireTrustedHttpsUrl(String rawUrl) throws Exception {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            throw new SecurityException("Empty download URL.");
+        }
+        URL url = new URL(rawUrl.trim());
+        if (!"https".equalsIgnoreCase(url.getProtocol())) {
+            throw new SecurityException("Blocked non-HTTPS URL: " + url.getProtocol());
+        }
+        String host = url.getHost();
+        if (host == null || !TRUSTED_HOSTS.contains(host.toLowerCase(Locale.US))) {
+            throw new SecurityException("Blocked untrusted release host: " + host);
+        }
     }
 
     public static ReleaseInfo fetchLatestRnaRelease() throws Exception {
@@ -51,9 +99,14 @@ public final class RnaRecoveryUpdater {
             String ver = obj.optString("version", obj.optString("latestVersion", "")).trim();
             String url = obj.optString("apk_url", obj.optString("apkUrl", obj.optString("downloadUrl", ""))).trim();
             String assetName = obj.optString("apk_name", "").trim();
-            if (!url.isEmpty() && !url.toLowerCase().contains("plugin") && !assetName.toLowerCase().contains("plugin")) {
+            String checksumsUrl = obj.optString("sha256sums_url", obj.optString("checksumsUrl", "")).trim();
+            if (!url.isEmpty()
+                    && !url.toLowerCase(Locale.US).contains("plugin")
+                    && !assetName.toLowerCase(Locale.US).contains("plugin")) {
+                requireTrustedHttpsUrl(url);
                 String name = assetName.isEmpty() ? extractFileName(url, ver) : sanitizeFileName(assetName);
-                return new ReleaseInfo(ver.isEmpty() ? "latest" : ver, url, name);
+                String derivedSums = !checksumsUrl.isEmpty() ? checksumsUrl : deriveChecksumsUrl(url);
+                return new ReleaseInfo(ver.isEmpty() ? "latest" : ver, url, name, derivedSums);
             }
         } catch (Throwable ignored) {
             // Fall through to GitHub Releases API
@@ -67,6 +120,7 @@ public final class RnaRecoveryUpdater {
         JSONArray assets = root.optJSONArray("assets");
         String bestUrl = null;
         String bestName = null;
+        String checksumsUrl = null;
         int bestScore = -1;
 
         if (assets != null) {
@@ -74,12 +128,21 @@ public final class RnaRecoveryUpdater {
                 JSONObject asset = assets.optJSONObject(i);
                 if (asset == null) continue;
                 String name = asset.optString("name", "").trim();
-                String lower = name.toLowerCase();
+                String lower = name.toLowerCase(Locale.US);
+                String dlUrl = asset.optString("browser_download_url", "").trim();
+                if (dlUrl.isEmpty()) continue;
+
+                if (lower.equals("sha256sums.txt")) {
+                    try {
+                        requireTrustedHttpsUrl(dlUrl);
+                        checksumsUrl = dlUrl;
+                    } catch (Throwable ignored) {
+                    }
+                    continue;
+                }
                 if (!lower.endsWith(".apk")) continue;
                 // Strictly ignore RNA Plugin APKs when recovering RNA TV
                 if (lower.contains("plugin")) continue;
-                String dlUrl = asset.optString("browser_download_url", "").trim();
-                if (dlUrl.isEmpty()) continue;
 
                 int score = 0;
                 if (lower.contains("-github.apk")) score = 3;
@@ -87,17 +150,22 @@ public final class RnaRecoveryUpdater {
                 else score = 1;
 
                 if (score > bestScore) {
-                    bestScore = score;
-                    bestUrl = dlUrl;
-                    bestName = name;
+                    try {
+                        requireTrustedHttpsUrl(dlUrl);
+                        bestScore = score;
+                        bestUrl = dlUrl;
+                        bestName = name;
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
         }
 
         if (bestUrl == null) {
-            throw new IllegalStateException("No RNA TV APK found in latest GitHub release.");
+            throw new IllegalStateException("No trusted RNA TV APK found in latest GitHub release.");
         }
-        return new ReleaseInfo(version.isEmpty() ? "latest" : version, bestUrl, bestName);
+        String finalSums = checksumsUrl != null ? checksumsUrl : deriveChecksumsUrl(bestUrl);
+        return new ReleaseInfo(version.isEmpty() ? "latest" : version, bestUrl, bestName, finalSums);
     }
 
     public static File downloadApkAtomic(
@@ -105,11 +173,12 @@ public final class RnaRecoveryUpdater {
             ReleaseInfo info,
             DownloadProgressListener listener
     ) throws Exception {
+        requireTrustedHttpsUrl(info.apkUrl);
         File dir = PluginApkFileProvider.getUpdatesDir(context);
         String safeName = sanitizeFileName(info.apkName != null && !info.apkName.isEmpty()
                 ? info.apkName
                 : ("RNA-v" + info.version + "-github.apk"));
-        if (!safeName.toLowerCase().endsWith(".apk")) {
+        if (!safeName.toLowerCase(Locale.US).endsWith(".apk")) {
             safeName = safeName + ".apk";
         }
         File finalFile = new File(dir, safeName);
@@ -155,6 +224,9 @@ public final class RnaRecoveryUpdater {
                 throw new IllegalStateException("Downloaded APK is unexpectedly small (" + downloaded + " bytes).");
             }
 
+            // Verify package name, signing certificate match with :plugin, anti-downgrade, and SHA256SUMS.txt
+            verifyDownloadedApk(context, tmpFile, safeName, info.checksumsUrl);
+
             if (finalFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
                 finalFile.delete();
@@ -183,6 +255,180 @@ public final class RnaRecoveryUpdater {
         }
     }
 
+    private static void verifyDownloadedApk(
+            Context context,
+            File apkFile,
+            String expectedAssetName,
+            String checksumsUrl
+    ) throws Exception {
+        PackageManager pm = context.getPackageManager();
+        int archiveFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+
+        PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), archiveFlags);
+        if (archiveInfo == null) {
+            throw new SecurityException("Downloaded file is not a valid Android APK.");
+        }
+        if (!RNA_TV_PACKAGE.equals(archiveInfo.packageName)) {
+            throw new SecurityException("Unexpected package name: " + archiveInfo.packageName);
+        }
+
+        // Verify signing certificate matches this running :plugin APK's own signing certificate
+        Set<String> selfCerts = getPackageCertSha256Set(pm, context.getPackageName(), archiveFlags);
+        Set<String> archiveCerts = extractCertSha256Set(archiveInfo);
+        if (selfCerts.isEmpty() || archiveCerts.isEmpty()) {
+            throw new SecurityException("Could not read APK signing certificate.");
+        }
+        boolean matchedCert = false;
+        for (String cert : archiveCerts) {
+            if (selfCerts.contains(cert)) {
+                matchedCert = true;
+                break;
+            }
+        }
+        if (!matchedCert) {
+            throw new SecurityException("APK signing certificate does not match RNA Plugin.");
+        }
+
+        // Prevent downgrade if RNA TV is currently installed
+        try {
+            PackageInfo installed = pm.getPackageInfo(RNA_TV_PACKAGE, 0);
+            if (installed != null) {
+                long installedCode = getVersionCodeCompat(installed);
+                long archiveCode = getVersionCodeCompat(archiveInfo);
+                if (archiveCode < installedCode) {
+                    throw new SecurityException("Refusing downgrade (vCode " + archiveCode + " < " + installedCode + ").");
+                }
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // Normal during full recovery when RNA TV is uninstalled
+        }
+
+        // Verify SHA256SUMS.txt if published for this release
+        String expectedSha = fetchExpectedSha256(checksumsUrl, expectedAssetName);
+        if (expectedSha != null && !expectedSha.isEmpty()) {
+            String actualSha = computeFileSha256Hex(apkFile);
+            if (!expectedSha.equalsIgnoreCase(actualSha)) {
+                throw new SecurityException("APK SHA-256 checksum mismatch.");
+            }
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long getVersionCodeCompat(PackageInfo info) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return info.getLongVersionCode();
+        }
+        return info.versionCode;
+    }
+
+    private static Set<String> getPackageCertSha256Set(PackageManager pm, String pkg, int flags) {
+        try {
+            PackageInfo info = pm.getPackageInfo(pkg, flags);
+            return extractCertSha256Set(info);
+        } catch (Throwable ignored) {
+            return Collections.emptySet();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Set<String> extractCertSha256Set(PackageInfo info) {
+        Set<String> hashes = new HashSet<>();
+        if (info == null) return hashes;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.signingInfo != null) {
+                SigningInfo si = info.signingInfo;
+                Signature[] sigs = si.hasMultipleSigners()
+                        ? si.getApkContentsSigners()
+                        : si.getSigningCertificateHistory();
+                if (sigs != null) {
+                    for (Signature s : sigs) {
+                        if (s != null) hashes.add(sha256Hex(s.toByteArray()));
+                    }
+                }
+            } else if (info.signatures != null) {
+                for (Signature s : info.signatures) {
+                    if (s != null) hashes.add(sha256Hex(s.toByteArray()));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return hashes;
+    }
+
+    private static String fetchExpectedSha256(String checksumsUrl, String assetName) {
+        if (checksumsUrl == null || checksumsUrl.trim().isEmpty()) return null;
+        try {
+            requireTrustedHttpsUrl(checksumsUrl);
+            String body = httpGetString(checksumsUrl, 8000);
+            BufferedReader br = new BufferedReader(new StringReader(body));
+            String line;
+            String lowerTarget = assetName.toLowerCase(Locale.US);
+            while ((line = br.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                String[] parts = trimmed.split("\\s+");
+                if (parts.length < 2) continue;
+                String hash = parts[0].trim();
+                String filePart = parts[parts.length - 1].replace("*", "").trim();
+                int slash = filePart.lastIndexOf('/');
+                if (slash >= 0) filePart = filePart.substring(slash + 1);
+                if (filePart.toLowerCase(Locale.US).equals(lowerTarget) && hash.matches("^[0-9a-fA-F]{64}$")) {
+                    return hash.toLowerCase(Locale.US);
+                }
+            }
+        } catch (Throwable ignored) {
+            // If SHA256SUMS.txt isn't published for an older release, cert + package checks still enforce integrity
+        }
+        return null;
+    }
+
+    private static String deriveChecksumsUrl(String apkUrl) {
+        try {
+            int q = apkUrl.indexOf('?');
+            String clean = q >= 0 ? apkUrl.substring(0, q) : apkUrl;
+            int slash = clean.lastIndexOf('/');
+            if (slash > 0) {
+                String candidate = clean.substring(0, slash + 1) + "SHA256SUMS.txt";
+                requireTrustedHttpsUrl(candidate);
+                return candidate;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String computeFileSha256Hex(File file) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        FileInputStream fis = null;
+        try {
+            fis = new FileInputStream(file);
+            byte[] buf = new byte[16384];
+            int r;
+            while ((r = fis.read(buf)) != -1) {
+                md.update(buf, 0, r);
+            }
+        } finally {
+            if (fis != null) {
+                try { fis.close(); } catch (Throwable ignored) {}
+            }
+        }
+        return bytesToHex(md.digest());
+    }
+
+    private static String sha256Hex(byte[] data) throws Exception {
+        return bytesToHex(MessageDigest.getInstance("SHA-256").digest(data));
+    }
+
+    private static String bytesToHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            sb.append(String.format(Locale.US, "%02x", b & 0xFF));
+        }
+        return sb.toString();
+    }
+
     public static File getCachedDownloadedApk(Context context) {
         String name = PluginPrefs.getDownloadedApkName(context);
         if (name == null || name.isEmpty()) return null;
@@ -203,7 +449,12 @@ public final class RnaRecoveryUpdater {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
             int r;
+            int total = 0;
             while ((r = in.read(buf)) != -1) {
+                total += r;
+                if (total > 2 * 1024 * 1024) {
+                    throw new SecurityException("Response exceeded maximum size limit.");
+                }
                 baos.write(buf, 0, r);
             }
             return new String(baos.toByteArray(), StandardCharsets.UTF_8);
@@ -220,12 +471,13 @@ public final class RnaRecoveryUpdater {
     private static HttpURLConnection openFollowRedirects(String urlStr, int timeoutMs) throws Exception {
         String current = urlStr;
         for (int hops = 0; hops < 6; hops++) {
+            requireTrustedHttpsUrl(current);
             URL url = new URL(current);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setInstanceFollowRedirects(true);
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs * 2);
-            conn.setRequestProperty("User-Agent", "RNA-Plugin/0.01");
+            conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setRequestProperty("Accept", "application/json, application/vnd.github+json, */*");
             int code = conn.getResponseCode();
             if (code == HttpURLConnection.HTTP_MOVED_PERM
@@ -237,7 +489,9 @@ public final class RnaRecoveryUpdater {
                 if (loc == null || loc.isEmpty()) {
                     throw new IllegalStateException("Redirect missing Location header");
                 }
-                current = new URL(url, loc).toString();
+                String resolved = new URL(url, loc).toString();
+                requireTrustedHttpsUrl(resolved);
+                current = resolved;
                 continue;
             }
             return conn;
