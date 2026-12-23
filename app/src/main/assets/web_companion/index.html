@@ -76,7 +76,7 @@
           <section id="tab-install" class="tab-panel" aria-label="Install">
             <div class="page-header-row">
               <h1 class="page-title">Install</h1>
-              <span id="install-version-badge" class="mono-pill accent">v4.1.8</span>
+              <span id="install-version-badge" class="mono-pill accent">v4.1.7</span>
             </div>
 
             <!-- F-Droid Card (shown only for F-Droid flavor) -->
@@ -85,7 +85,7 @@
                 <div class="install-icon-box" id="fdroid-icon-box"></div>
                 <div>
                   <div class="install-app-title">F-Droid</div>
-                  <div id="fdroid-version-sub" class="install-app-sub">v4.1.8</div>
+                  <div id="fdroid-version-sub" class="install-app-sub">v4.1.7</div>
                 </div>
               </div>
               <a id="btn-open-fdroid" class="primary-btn full" target="_blank" rel="noopener">
@@ -100,7 +100,7 @@
                 <div class="install-icon-box" id="install-status-icon-box"></div>
                 <div>
                   <div class="install-app-title">RNA. TV</div>
-                  <div id="install-status-sub" class="install-app-sub">Installed v4.1.8</div>
+                  <div id="install-status-sub" class="install-app-sub">Installed v4.1.7</div>
                 </div>
               </div>
 
@@ -282,8 +282,20 @@
                     <span class="row-icon muted" id="set-icon-version"></span>
                     <span class="row-title">Version</span>
                   </div>
-                  <span id="setting-version-val" class="row-val mono">v4.1.8</span>
+                  <span id="setting-version-val" class="row-val mono">v4.1.9</span>
                 </div>
+                <div class="divider"></div>
+
+                <button type="button" id="row-setting-about" class="list-action-row">
+                  <div class="row-left">
+                    <span class="row-icon accent" id="set-icon-about"></span>
+                    <span class="row-title">About RNA. TV</span>
+                  </div>
+                  <div class="row-right">
+                    <span class="row-val mono">GPL-3.0</span>
+                    <span class="row-chev-text" aria-hidden="true">›</span>
+                  </div>
+                </button>
               </div>
             </div>
             <div class="spacer-12"></div>
@@ -1364,6 +1376,66 @@
         <div class="coral-icon large" id="dlg-find-icon"></div>
         <div class="dlg-title white center">TV is Pinging This Phone</div>
         <button type="button" id="btn-stop-find-alarm" class="coral-btn full h48">Stop Alarm</button>
+      </div>
+
+      <!-- About RNA. TV Modal -->
+      <div id="dlg-about" class="m3-dialog dark-card tall hidden" role="dialog" aria-labelledby="dlg-about-title">
+        <div class="dlg-head-row">
+          <div class="about-head-brand">
+            <img src="/logo.png" alt="RNA. TV" class="about-logo" />
+            <div>
+              <div id="dlg-about-title" class="dlg-title white">RNA. TV</div>
+              <div id="about-version-meta" class="dlg-sub">v4.1.9 • Created by frosty-sys (FrostySYS)</div>
+            </div>
+          </div>
+          <button type="button" class="ai-icon-btn" data-close-modal aria-label="Close">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div class="about-scroll">
+          <div class="about-links-grid">
+            <a href="https://frosty-sys.github.io/rnatv/" target="_blank" rel="noopener noreferrer" class="about-link-card">
+              <span class="about-link-title">Website</span>
+              <span class="about-link-sub">frosty-sys.github.io/rnatv</span>
+            </a>
+            <a href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer" class="about-link-card">
+              <span class="about-link-title">GitHub Repo</span>
+              <span class="about-link-sub">frosty-sys/rnatv</span>
+            </a>
+            <a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer" class="about-link-card">
+              <span class="about-link-title">Releases &amp; APKs</span>
+              <span class="about-link-sub">SHA-256 verified downloads</span>
+            </a>
+            <a href="https://frosty-sys.github.io/rnatv/help/" target="_blank" rel="noopener noreferrer" class="about-link-card">
+              <span class="about-link-title">Help Center</span>
+              <span class="about-link-sub">Guides &amp; docs</span>
+            </a>
+            <a href="https://github.com/frosty-sys/rnatv/issues/new/choose" target="_blank" rel="noopener noreferrer" class="about-link-card">
+              <span class="about-link-title">Report an Issue</span>
+              <span class="about-link-sub">Bug &amp; feature tracker</span>
+            </a>
+            <a href="https://github.com/frosty-sys/rnatv/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="about-link-card">
+              <span class="about-link-title">Security Policy</span>
+              <span class="about-link-sub">SECURITY.md</span>
+            </a>
+          </div>
+          <div class="about-info-card">
+            <div class="about-info-title">Project &amp; Ecosystem</div>
+            <div class="about-info-body">
+              <p>• App: RNA. TV (<code>com.frostysys.rnatv</code>)</p>
+              <p>• Creator: FrostySYS / <code>frosty-sys</code></p>
+              <p>• Failsafe Plugin: RNA Plugin (<code>com.frostysys.rnaplugin</code>) — pure Java, zero dependencies</p>
+              <p>• Suite: Launcher, Ultra Lite Mode, Browser, RNA. AI, Agent, SMB/LAN Files, Wireless ADB, Web Companion (:49215), Gamepad Bridge</p>
+            </div>
+          </div>
+          <div class="about-info-card">
+            <div class="about-info-title">License — GNU GPL v3.0</div>
+            <div class="about-info-body">
+              <p>Copyright (C) frosty-sys (FrostySYS) &amp; RNA. TV Contributors.</p>
+              <p>Free software licensed under the GNU General Public License v3.0 or later. Complete source code archives and <code>SHA256SUMS.txt</code> are published on GitHub Releases.</p>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

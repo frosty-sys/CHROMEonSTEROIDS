@@ -6,7 +6,7 @@ This document explains how **RNA. TV** delivers zero-configuration, keyless AI a
 
 ## 1. High-Level Architecture
 
-RNA. TV's AI stack is divided into **four decoupled layers** inside `app/src/main/java/com/frosty-sys/ui/tv/`:
+RNA. TV's AI stack is divided into **four decoupled layers** inside `app/src/main/java/com/frostysys/ui/tv/`:
 
 | Layer | Source File(s) | Responsibility |
 | --- | --- | --- |
@@ -429,9 +429,9 @@ fun parseInlineDirectives(rawOutput: String): ParsedBotReply {
 
 ## 7. Related Source Files
 
-- `app/src/main/java/com/frosty-sys/ui/tv/RnaFreeAiRouter.kt` — Provider catalog, adaptive scorer, hedged router, OVH Whisper STT, usage telemetry.
-- `app/src/main/java/com/frosty-sys/ui/tv/RnaAiToolsEngine.kt` — `$start ... rna-tools;` & `$start ... app-tools;` system prompt & executor.
-- `app/src/main/java/com/frosty-sys/ui/tv/RnaAutonomousAgent.kt` — Autonomous multi-step vision/DOM loop & `BrowserAgentBridge`.
-- `app/src/main/java/com/frosty-sys/ui/tv/RnaAiTvAppScreen.kt` — Full-screen TV chat UI, conversation history, `[OPEN_BROWSER:]` / `[AGENT_GOAL:]` parser.
-- `app/src/main/java/com/frosty-sys/ui/tv/TvVoiceAssistantOverlay.kt` — Global overlay voice assistant with TTS & inline `$start` execution.
-- `app/src/main/java/com/frosty-sys/ui/tv/RnaAdbAiAssistant.kt` — Memory-backed ADB shell AI agent.
+- `app/src/main/java/com/frostysys/ui/tv/RnaFreeAiRouter.kt` — Provider catalog, adaptive scorer, hedged router, OVH Whisper STT, usage telemetry.
+- `app/src/main/java/com/frostysys/ui/tv/RnaAiToolsEngine.kt` — `$start ... rna-tools;` & `$start ... app-tools;` system prompt & executor.
+- `app/src/main/java/com/frostysys/ui/tv/RnaAutonomousAgent.kt` — Autonomous multi-step vision/DOM loop & `BrowserAgentBridge`.
+- `app/src/main/java/com/frostysys/ui/tv/RnaAiTvAppScreen.kt` — Full-screen TV chat UI, conversation history, `[OPEN_BROWSER:]` / `[AGENT_GOAL:]` parser.
+- `app/src/main/java/com/frostysys/ui/tv/TvVoiceAssistantOverlay.kt` — Global overlay voice assistant with TTS & inline `$start` execution.
+- `app/src/main/java/com/frostysys/ui/tv/RnaAdbAiAssistant.kt` — Memory-backed ADB shell AI agent.

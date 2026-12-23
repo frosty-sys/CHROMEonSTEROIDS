@@ -52,6 +52,7 @@ import java.util.concurrent.Executors;
 public class PluginHomeActivity extends Activity {
 
     public static final String EXTRA_STAY_IN_FALLBACK = "stay_in_fallback";
+    public static final String EXTRA_OPEN_PLUGIN_UI = "com.frostysys.rnaplugin.EXTRA_OPEN_PLUGIN_UI";
 
     private static final String URL_WEBSITE = "https://frosty-sys.github.io/rnatv/";
     private static final String URL_GITHUB = "https://github.com/frosty-sys/rnatv";
@@ -106,8 +107,7 @@ public class PluginHomeActivity extends Activity {
             downloadedApkFile = RnaRecoveryUpdater.getCachedDownloadedApk(this);
             updateInstallButtonState();
 
-            boolean stayInFallback = getIntent() != null && getIntent().getBooleanExtra(EXTRA_STAY_IN_FALLBACK, false);
-            handleLaunchOrCircuitBreaker(stayInFallback);
+            handleLaunchIntent(getIntent());
 
             loadInstalledAppsAsync();
         } catch (Throwable t) {
@@ -127,8 +127,7 @@ public class PluginHomeActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        boolean stay = intent != null && intent.getBooleanExtra(EXTRA_STAY_IN_FALLBACK, false);
-        handleLaunchOrCircuitBreaker(stay);
+        handleLaunchIntent(intent);
     }
 
     @Override
@@ -538,7 +537,32 @@ public class PluginHomeActivity extends Activity {
         }
     }
 
-    private void handleLaunchOrCircuitBreaker(boolean stayInFallback) {
+    private boolean isIntentionalManualOpen(Intent intent) {
+        if (intent == null) return false;
+        if (intent.getBooleanExtra(EXTRA_OPEN_PLUGIN_UI, false)) return true;
+        if (intent.getBooleanExtra(EXTRA_STAY_IN_FALLBACK, false)) return true;
+        return Intent.ACTION_MAIN.equals(intent.getAction()) && !intent.hasCategory(Intent.CATEGORY_HOME);
+    }
+
+    private void handleLaunchIntent(Intent intent) {
+        if (isIntentionalManualOpen(intent)) {
+            // Intentional manual open from RNA TV or app drawer:
+            // never auto-redirect back to RNA TV, never record auto-launch timestamp,
+            // and never increment rapid_fail_count or show a false crash banner.
+            PluginPrefs.clearAutoLaunchTimestampSync(this);
+            if (PluginPrefs.isRecoveryLock(this)) {
+                showFallbackMode(getString(R.string.fallback_banner_crash));
+            } else if (getRnaLaunchIntent() == null) {
+                showFallbackMode(getString(R.string.fallback_banner_missing));
+            } else {
+                showNormalPluginUi();
+            }
+            return;
+        }
+        handleHomeLaunchOrCircuitBreaker();
+    }
+
+    private void handleHomeLaunchOrCircuitBreaker() {
         Intent rnaIntent = getRnaLaunchIntent();
         if (rnaIntent == null) {
             PluginPrefs.setRecoveryLockSync(this, true);
@@ -546,16 +570,16 @@ public class PluginHomeActivity extends Activity {
             return;
         }
 
-        if (stayInFallback || PluginPrefs.isRecoveryLock(this)) {
+        if (PluginPrefs.isRecoveryLock(this)) {
             showFallbackMode(getString(R.string.fallback_banner_crash));
             return;
         }
 
         long now = System.currentTimeMillis();
-        long lastLaunch = PluginPrefs.getLastLaunchMs(this);
-        long elapsed = now - lastLaunch;
+        long lastAutoLaunch = PluginPrefs.getLastAutoLaunchMs(this);
+        long elapsed = now - lastAutoLaunch;
 
-        if (lastLaunch > 0L && elapsed >= 0L && elapsed < PluginPrefs.CRASH_BOUNCE_WINDOW_MS) {
+        if (lastAutoLaunch > 0L && elapsed >= 0L && elapsed < PluginPrefs.CRASH_BOUNCE_WINDOW_MS) {
             int fails = PluginPrefs.getRapidFailCount(this) + 1;
             PluginPrefs.setRapidFailCountSync(this, fails);
             PluginPrefs.setRecoveryLockSync(this, true);
@@ -563,14 +587,26 @@ public class PluginHomeActivity extends Activity {
             return;
         }
 
-        if (lastLaunch > 0L && elapsed > PluginPrefs.HEALTHY_RESET_WINDOW_MS) {
+        if (lastAutoLaunch > 0L && elapsed > PluginPrefs.HEALTHY_RESET_WINDOW_MS) {
             PluginPrefs.setRapidFailCountSync(this, 0);
         }
 
-        PluginPrefs.recordLaunchTimestampSync(this, now);
+        PluginPrefs.recordAutoLaunchTimestampSync(this, now);
         if (!safeStartActivity(rnaIntent)) {
             PluginPrefs.setRecoveryLockSync(this, true);
             showFallbackMode(getString(R.string.fallback_banner_crash));
+        }
+    }
+
+    private void showNormalPluginUi() {
+        if (txtFallbackBanner != null) {
+            txtFallbackBanner.setVisibility(View.GONE);
+        }
+        if (panelRecovery != null) {
+            panelRecovery.setVisibility(View.GONE);
+        }
+        if (firstRestoreTile != null) {
+            firstRestoreTile.requestFocus();
         }
     }
 

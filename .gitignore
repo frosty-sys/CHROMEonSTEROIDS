@@ -22,3 +22,4 @@ debug.keystore
 *.keystore
 *.apk
 release-apks/
+website/help/documentation.md

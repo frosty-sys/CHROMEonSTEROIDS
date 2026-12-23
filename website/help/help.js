@@ -151,10 +151,18 @@
     var dlBtns = document.querySelectorAll("[data-download-docs-md]");
 
     function fetchDocs() {
-      return fetch("./documentation.md", { cache: "no-store" }).then(function (r) {
-        if (!r.ok) throw new Error("fetch failed");
-        return r.text();
-      });
+      return fetch("./documentation.md", { cache: "no-store" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("local fetch failed");
+          return r.text();
+        })
+        .catch(function () {
+          return fetch("https://raw.githubusercontent.com/frosty-sys/rnatv/main/documentation.md", { cache: "no-store" })
+            .then(function (r) {
+              if (!r.ok) throw new Error("raw fetch failed");
+              return r.text();
+            });
+        });
     }
 
     copyBtns.forEach(function (btn) {

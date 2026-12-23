@@ -12,6 +12,7 @@ public final class PluginPrefs {
     private static final String PREF_NAME = "rna_plugin_state";
     private static final String KEY_SETUP_COMPLETE = "setup_complete";
     private static final String KEY_LAST_LAUNCH_MS = "last_launch_ms";
+    private static final String KEY_LAST_AUTO_LAUNCH_MS = "last_auto_launch_ms";
     private static final String KEY_RAPID_FAIL_COUNT = "rapid_fail_count";
     private static final String KEY_RECOVERY_LOCK = "recovery_lock";
     private static final String KEY_LAST_APK_VERSION = "last_apk_version";
@@ -19,7 +20,7 @@ public final class PluginPrefs {
     private static final String KEY_ADB_HOST = "last_adb_host";
     private static final String KEY_ADB_PORT = "last_adb_port";
 
-    public static final long CRASH_BOUNCE_WINDOW_MS = 6000L;
+    public static final long CRASH_BOUNCE_WINDOW_MS = 5000L;
     public static final long HEALTHY_RESET_WINDOW_MS = 15000L;
 
     private PluginPrefs() {
@@ -44,22 +45,42 @@ public final class PluginPrefs {
         }
     }
 
-    public static long getLastLaunchMs(Context context) {
+    public static long getLastAutoLaunchMs(Context context) {
         try {
-            return prefs(context).getLong(KEY_LAST_LAUNCH_MS, 0L);
+            return prefs(context).getLong(KEY_LAST_AUTO_LAUNCH_MS, 0L);
         } catch (Throwable t) {
             return 0L;
         }
     }
 
-    public static boolean recordLaunchTimestampSync(Context context, long timestampMs) {
+    public static boolean recordAutoLaunchTimestampSync(Context context, long timestampMs) {
         try {
             return prefs(context).edit()
-                    .putLong(KEY_LAST_LAUNCH_MS, timestampMs)
+                    .putLong(KEY_LAST_AUTO_LAUNCH_MS, timestampMs)
+                    .remove(KEY_LAST_LAUNCH_MS)
                     .commit();
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    public static boolean clearAutoLaunchTimestampSync(Context context) {
+        try {
+            return prefs(context).edit()
+                    .putLong(KEY_LAST_AUTO_LAUNCH_MS, 0L)
+                    .remove(KEY_LAST_LAUNCH_MS)
+                    .commit();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static long getLastLaunchMs(Context context) {
+        return getLastAutoLaunchMs(context);
+    }
+
+    public static boolean recordLaunchTimestampSync(Context context, long timestampMs) {
+        return recordAutoLaunchTimestampSync(context, timestampMs);
     }
 
     public static int getRapidFailCount(Context context) {
@@ -97,7 +118,8 @@ public final class PluginPrefs {
             prefs(context).edit()
                     .putBoolean(KEY_RECOVERY_LOCK, false)
                     .putInt(KEY_RAPID_FAIL_COUNT, 0)
-                    .putLong(KEY_LAST_LAUNCH_MS, nowMs)
+                    .putLong(KEY_LAST_AUTO_LAUNCH_MS, nowMs)
+                    .remove(KEY_LAST_LAUNCH_MS)
                     .commit();
         } catch (Throwable ignored) {
         }

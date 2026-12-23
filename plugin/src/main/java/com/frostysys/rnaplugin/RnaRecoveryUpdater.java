@@ -39,7 +39,7 @@ public final class RnaRecoveryUpdater {
     public static final String RNA_TV_PACKAGE = "com.frostysys.rnatv";
     private static final String UPDATE_JSON_URL = "https://frosty-sys.github.io/rnatv/update.json";
     private static final String GITHUB_LATEST_URL = "https://api.github.com/repos/frosty-sys/rnatv/releases/latest";
-    private static final String USER_AGENT = "RNA-Plugin/0.03";
+    private static final String USER_AGENT = "RNA-Plugin/0.04";
 
     /**
      * Optional pinned release signing cert SHA-256 hex allowlist (lowercase, no colons).

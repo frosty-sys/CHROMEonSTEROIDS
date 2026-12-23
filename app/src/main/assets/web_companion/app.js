@@ -141,8 +141,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.1.8",
-    versionCode: 418,
+    versionName: "4.1.9",
+    versionCode: 419,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -194,7 +194,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.1.8.apk",
+    dlFileName: "RNA-v4.1.7.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -585,6 +585,7 @@
       "set-icon-reminders": ICONS.bell(18),
       "set-icon-theme": ICONS.moon(18),
       "set-icon-version": ICONS.info(18),
+      "set-icon-about": ICONS.info(18),
 
       // Pairing & Portrait Remote
       "pairing-head-icon": ICONS.gamepad(22),
@@ -792,6 +793,10 @@
 
     if ($("setting-version-val")) $("setting-version-val").textContent = `v${state.versionName}`;
     if ($("install-version-badge")) $("install-version-badge").textContent = `v${state.versionName}`;
+    if ($("about-version-meta")) {
+      const codePart = state.versionCode ? ` (${state.versionCode})` : "";
+      $("about-version-meta").textContent = `v${state.versionName}${codePart} • Created by frosty-sys (FrostySYS)`;
+    }
 
     // Forget TV row
     const forgetWrap = $("row-forget-tv-wrap");
@@ -2936,6 +2941,13 @@
     $("row-setting-theme").addEventListener("click", () => {
       applyTheme(!state.isDarkTheme);
     });
+
+    const aboutRow = $("row-setting-about");
+    if (aboutRow) {
+      aboutRow.addEventListener("click", () => {
+        openDialog("dlg-about");
+      });
+    }
 
     // Pairing Screen
     $("btn-close-pairing").addEventListener("click", closeRemoteModal);

@@ -148,6 +148,13 @@ button { cursor: pointer; }
   min-width: 0;
 }
 
+.brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -158,6 +165,8 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+.brand:hover { color: var(--accent); }
+
 .brand img {
   width: 30px;
   height: 30px;
@@ -166,6 +175,8 @@ button { cursor: pointer; }
 }
 
 .brand-badge {
+  display: inline-flex;
+  align-items: center;
   font-size: 0.72rem;
   font-weight: 700;
   padding: 2px 8px;
@@ -173,7 +184,11 @@ button { cursor: pointer; }
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
   color: var(--accent);
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
 }
+
+.brand-badge:hover { opacity: 0.85; }
 
 .topbar-search-wrap {
   position: relative;
@@ -366,9 +381,15 @@ button { cursor: pointer; }
 /* ── Main Content ── */
 .help-main {
   width: 100%;
+  min-width: 0;
   max-width: 900px;
   margin: 0 auto;
   padding: 28px 18px 64px;
+}
+
+.doc-article {
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 640px) {
@@ -454,6 +475,9 @@ button { cursor: pointer; }
   border-radius: 6px;
   background: var(--inline-code-bg);
   color: var(--inline-code-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .doc-article pre {
@@ -462,7 +486,11 @@ button { cursor: pointer; }
   border-radius: var(--radius-md);
   background: var(--code-bg);
   color: var(--code-text);
+  max-width: 100%;
+  width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
   font-size: 0.84rem;
   line-height: 1.55;
   border: 1px solid var(--border);
@@ -473,9 +501,17 @@ button { cursor: pointer; }
   background: transparent;
   color: inherit;
   font-size: inherit;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
-.doc-table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+.doc-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 12px 0 18px;
+}
 .doc-article table {
   width: 100%;
   border-collapse: collapse;

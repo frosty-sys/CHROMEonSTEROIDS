@@ -116,8 +116,8 @@ def main() -> int:
         t = replace_sub(t, r"(RNA-TV:)\d+\.\d+\.\d+(:android)", rf"\g<1>{ver}\g<2>", "Client-Agent header", required=False)
         return t
 
-    changed_any |= update_file("app/src/main/java/com/frosty-sys/ui/tv/RnaFreeAiRouter.kt", bump_headers)
-    changed_any |= update_file("app/src/main/java/com/frosty-sys/ui/tv/TvSearchDialog.kt", bump_headers)
+    changed_any |= update_file("app/src/main/java/com/frostysys/ui/tv/RnaFreeAiRouter.kt", bump_headers)
+    changed_any |= update_file("app/src/main/java/com/frostysys/ui/tv/TvSearchDialog.kt", bump_headers)
 
     # 5. Website fallback version strings
     def bump_website_html(t: str) -> str:

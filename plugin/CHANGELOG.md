@@ -2,6 +2,12 @@
 
 All notable changes to the **RNA Plugin** (`com.frostysys.rnaplugin`) failsafe launcher are documented in this file.
 
+## v0.04 (`versionCode = 4`) — Manual Launch Fix & Circuit Breaker Cleanup
+- **Intentional Manual Open Detection**: Added `EXTRA_OPEN_PLUGIN_UI` (`com.frostysys.rnaplugin.EXTRA_OPEN_PLUGIN_UI`) and distinguished manual `ACTION_MAIN` launches (without `CATEGORY_HOME`) from OS `CATEGORY_HOME` launches in both `onCreate()` and `onNewIntent()`.
+- **No Bounce-Back or False Crash Banner**: Opening RNA Plugin manually from RNA. TV or the app drawer now stays cleanly inside the Plugin UI, clears stale `last_auto_launch_ms = 0L`, never auto-redirects back to RNA. TV, and never increments `rapid_fail_count`.
+- **Separated Auto-Launch Timestamp**: Replaced `last_launch_ms` tracking with `last_auto_launch_ms` and standardized the real `CATEGORY_HOME` crash bounce window to `< 5000 ms`.
+- **Updated Client Metadata**: Bumped `versionCode = 4`, `versionName = "0.04"`, and `User-Agent` to `RNA-Plugin/0.04`.
+
 ## v0.03 (`versionCode = 3`) — Fail-Closed Recovery Checksums & Hardening
 - **Fail-Closed `SHA256SUMS.txt` (`>= 4.1.5`)**: Rejects missing, unparseable, or mismatched `SHA256SUMS.txt` entries for RNA. TV release versions `>= 4.1.5` (with normalized filename matching).
 - **Certificate Allowlist Support**: Supports matching either the running RNA Plugin signing certificate or an explicit pinned official release certificate allowlist.

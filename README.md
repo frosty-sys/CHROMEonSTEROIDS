@@ -387,7 +387,7 @@ rnatv/
 │   │   │   ├── assets/
 │   │   │   │   ├── web_companion/      # Pure HTML/CSS/JS QR-scannable Local Web Companion
 │   │   │   │   └── ...                 # 5 bundled core wallpapers, live wallpapers, avatars & fonts
-│   │   │   ├── java/com/frosty-sys/
+│   │   │   ├── java/com/frostysys/
 │   │   │   │   ├── data/               # Room database, DAOs, entities & repositories
 │   │   │   │   ├── runtime/            # Sandboxed .rna/.wasm runtime, WebViewAssetLoader & D-pad/cursor engine
 │   │   │   │   ├── ui/
@@ -420,7 +420,7 @@ rnatv/
 └── README.md
 ```
 
-Main source areas (`app/src/main/java/com/frosty-sys/`):
+Main source areas (`app/src/main/java/com/frostysys/`):
 
 * **Activities & Services (root):** `MainActivity.kt` (zero-Compose routing into Ultra Lite when enabled), `RnaAiActivity.kt`, `RnaAssistantOverlayActivity.kt`, `RnaQuickOverlayActivity.kt`, `WebContainerActivity.kt`, `RnaHomeInterceptorService.kt`, `RnaMediaNotificationListenerService.kt`, `RnaTvInputMethodService.kt`, `RnaTvKeyboardActivity.kt`, `RnaAdbToolsActivity.kt`, `RnaFileExplorerActivity.kt`, `RnaScreenRecorderManager.kt`, `PackageInstallerActivity.kt`, `RnaBootAndUpdateReceiver.kt`.
 * **`runtime/` (Sandboxed Web & Wasm Engine):** `RnaAppManifest.kt`, `RnaAssetServer.kt` (`WebViewAssetLoader` + `application/wasm`), `RnaCapabilityBridge.kt`, `RnaAppProfilesAndKeys.kt`, `RnaRuntimeInputController.kt`, `RnaWebViewDpadHelper.kt`, `RnaSpatialNavScript.kt`, `RnaSandboxRuntimeUi.kt`.
