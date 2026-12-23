@@ -241,7 +241,7 @@ jobs:
 
       - name: Attach GitHub APK & Source Code to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           generate_release_notes: ${{ steps.check_notes.outputs.should_generate_notes == 'true' }}
