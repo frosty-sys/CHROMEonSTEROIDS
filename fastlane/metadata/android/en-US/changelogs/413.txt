@@ -1,0 +1,6 @@
+RNA. TV v4.1.3:
+- Fixed update feeds and Download APK buttons on the website, mobile, web companion, and TV so they always download RNA. TV (never RNA Plugin).
+- Added automatic latest-plugin feed generation (update/plugin.json and update/plugin.txt) synced with GitHub Releases.
+- Kept RNA Plugin downloads cleanly inside TV More Apps and RNA ADB using the new auto-synced plugin feed.
+- Updated release template and notes with direct RNA Plugin download links.
+- Fixed RNA Plugin recovery updater to read apk_url from update.json while excluding plugin APKs.

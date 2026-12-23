@@ -1032,9 +1032,13 @@ fun TvUpdatesSideDrawer(
             hasCheckedUpdate = true
             isCheckingUpdate = false
 
-            val primaryApkUrl = latestInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: RNA_UPDATE_APK_URL
+            val safeInfoUrl = latestInfo?.apkDownloadUrl
+                ?.takeIf { it.isNotBlank() && !RnaUpdateManager.isPluginAsset(latestInfo.apkAssetName, it) }
+            val primaryApkUrl = safeInfoUrl ?: RNA_UPDATE_APK_URL
             val fallbackApkUrl = if (primaryApkUrl != RNA_UPDATE_APK_URL) RNA_UPDATE_APK_URL else null
-            val targetApkName = latestInfo?.apkAssetName?.takeIf { it.isNotBlank() } ?: "rna.apk"
+            val targetApkName = latestInfo?.apkAssetName
+                ?.takeIf { it.isNotBlank() && !RnaUpdateManager.isPluginAsset(it) }
+                ?: "rna.apk"
 
             rnaDownloadJob?.cancel()
             rnaDownloadJob = startApkDownload(

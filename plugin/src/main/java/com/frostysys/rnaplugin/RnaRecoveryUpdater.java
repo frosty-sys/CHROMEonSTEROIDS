@@ -49,9 +49,10 @@ public final class RnaRecoveryUpdater {
             String body = httpGetString(UPDATE_JSON_URL, 10000);
             JSONObject obj = new JSONObject(body);
             String ver = obj.optString("version", obj.optString("latestVersion", "")).trim();
-            String url = obj.optString("apkUrl", obj.optString("downloadUrl", "")).trim();
-            if (!url.isEmpty() && !url.toLowerCase().contains("plugin")) {
-                String name = extractFileName(url, ver);
+            String url = obj.optString("apk_url", obj.optString("apkUrl", obj.optString("downloadUrl", ""))).trim();
+            String assetName = obj.optString("apk_name", "").trim();
+            if (!url.isEmpty() && !url.toLowerCase().contains("plugin") && !assetName.toLowerCase().contains("plugin")) {
+                String name = assetName.isEmpty() ? extractFileName(url, ver) : sanitizeFileName(assetName);
                 return new ReleaseInfo(ver.isEmpty() ? "latest" : ver, url, name);
             }
         } catch (Throwable ignored) {

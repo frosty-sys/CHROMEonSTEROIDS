@@ -51,10 +51,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.2 "Failsafe RNA Plugin & Fixed WebView D-Pad" Release
+# 🚀✨ RNA. TV — v4.1.3 "Clean APK Update Feeds & Auto Plugin Sync" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.2 introduces the standalone pure-Java RNA Plugin v0.01 failsafe launcher to protect TVs from boot loops, restores reliable native-first spatial D-pad navigation across the Browser and .rna apps, removes the redundant Browser Home button, and automatically extracts and saves real website logos for AI-created apps.**
+> **RNA. TV v4.1.3 fixes the update download bug where website, mobile, web companion, and TV updates could pick the RNA Plugin APK instead of RNA. TV, adds automatic latest-plugin feed generation (`update/plugin.json` and `update/plugin.txt`), and ensures release templates and notes always include direct plugin download links.**
 <!-- SUMMARY_END -->
 
 ---
@@ -63,9 +63,11 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.2-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.2/RNA-v4.1.2-github.apk) | Main launcher with in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.2/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
-| 📂 **Source Code Archive** | [`RNA-v4.1.2.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.2/RNA-v4.1.2.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.3-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3-github.apk) | Main launcher with in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
+| 📂 **Source Code Archive** | [`RNA-v4.1.3.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3.source-code.zip) | Full repository snapshot |
+
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3.source-code.zip)**
 
 ---
 
@@ -73,18 +75,17 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🛡️ **RNA Plugin v0.01** | Standalone pure-Java + legacy XML failsafe HOME launcher with crash-loop circuit breaker, recovery ladder, and built-in ADB console | TV / Separate APK |
-| 🎮 **WebView D-Pad Engine** | Unified `RnaWebViewDpadHelper` with `Auto` / `Native` / `Spatial` modes, open Shadow DOM + iframe scanning, and `evaluateJavascript` injection | Browser & `.rna` Apps |
-| 🧹 **Browser Toolbar Cleanup** | Removed redundant **Home** button from both the embedded Browser and `.rna` container top bars | Standard / Ultra |
-| 🖼️ **AI Auto-Logo Extraction** | Automatically parses `apple-touch-icon`, `manifest.json`, favicons, and `og:image`, saving real downsampled PNG icons locally | AI App Creator |
-| ⚙️ **Safe ADB Controls** | Gates **Kill Stock Launcher** behind RNA Plugin with **Disable** vs **Uninstall** options and adds **Set Plugin as Default Launcher** | RNA ADB |
+| 🐛 **Update APK Routing Fix** | Website, Mobile, Web Companion, and TV main updater now strictly download `RNA-v*.apk` only — never `RNA-Plugin-*.apk` | Web / Mobile / TV |
+| 🔄 **Auto Plugin Update Feed** | `generate_update_feed.py` now publishes `update/plugin.json` and `update/plugin.txt` from the latest available GitHub release with a plugin asset | GitHub Pages / TV |
+| 🛡️ **More Apps & ADB Downloads** | RNA Plugin stays available cleanly in **Updates → More Apps** and **RNA ADB** using the auto-synced plugin feed | TV |
+| 📝 **Template & Docs Polish** | Release template and notes include direct RNA Plugin download links and updated README documentation | Releases / Docs |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `RNA. TV v4.1.2` (`versionCode 412`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
+- **📱 Version Info**: `RNA. TV v4.1.3` (`versionCode 413`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 
@@ -1029,7 +1030,8 @@ object RnaWebCompanionServer {
         val summaryMd = remoteInfo?.firstSentence?.takeIf { it.isNotBlank() }
             ?: RnaUpdateManager.extractReleaseSummary(BUNDLED_LATEST_RELEASE_NOTES)
                 .ifBlank { "RNA. TV v${BuildConfig.VERSION_NAME} is available." }
-        val resolvedApkUrl = remoteInfo?.apkDownloadUrl?.takeIf { it.isNotBlank() }
+        val resolvedApkUrl = remoteInfo?.apkDownloadUrl
+            ?.takeIf { it.isNotBlank() && !RnaUpdateManager.isPluginAsset(remoteInfo.apkAssetName, it) }
             ?: RnaUpdateManager.GITHUB_RELEASES_PAGE_URL
         val json = JSONObject().apply {
             put("versionName", BuildConfig.VERSION_NAME)

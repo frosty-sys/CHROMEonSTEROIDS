@@ -7,6 +7,7 @@ on:
       - "website/**"
       - "app/releases/**"
       - "app/build.gradle.kts"
+      - "plugin/build.gradle.kts"
       - ".github/scripts/generate_update_feed.py"
       - ".github/workflows/deploy-website.yml"
   release:

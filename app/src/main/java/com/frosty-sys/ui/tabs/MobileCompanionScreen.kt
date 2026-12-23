@@ -316,9 +316,13 @@ fun MobileCompanionScreen(
                 }
             }
             isFetchingNotes = false
-            val primaryApkUrl = info?.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: RNA_UPDATE_APK_URL
+            val safeInfoUrl = info?.apkDownloadUrl
+                ?.takeIf { it.isNotBlank() && !RnaUpdateManager.isPluginAsset(info.apkAssetName, it) }
+            val primaryApkUrl = safeInfoUrl ?: RNA_UPDATE_APK_URL
             val fallbackApkUrl = if (primaryApkUrl != RNA_UPDATE_APK_URL) RNA_UPDATE_APK_URL else null
-            val targetApkName = info?.apkAssetName?.takeIf { it.isNotBlank() } ?: "rna.apk"
+            val targetApkName = info?.apkAssetName
+                ?.takeIf { it.isNotBlank() && !RnaUpdateManager.isPluginAsset(it) }
+                ?: "rna.apk"
             downloadRnaApkUpdate(
                 context = context,
                 primaryUrl = primaryApkUrl,

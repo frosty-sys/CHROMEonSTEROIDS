@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Generate static GitHub Pages update feeds (update.json, description.txt, description.html)
-from the latest GitHub Release, falling back gracefully to app/releases/RELEASE_NOTES_v*.md.
+"""Generate static GitHub Pages update feeds:
+  - update.json, description.txt, description.html (RNA. TV APK only — NEVER plugin)
+  - update/plugin.json, update/plugin.txt (latest available RNA Plugin APK from GitHub Releases)
+
+Falls back gracefully to local Gradle versions & release notes when offline / API unavailable.
 """
 from __future__ import annotations
 
@@ -128,23 +131,40 @@ def extract_first_sentence(body: str) -> str:
     return to_plain_summary(extract_release_summary(body))
 
 
-def read_gradle_version() -> tuple[str, int]:
-    gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+def read_gradle_version(rel_path: str = "app/build.gradle.kts", default_ver: str = "4.1.3", default_code: int = 413) -> tuple[str, int]:
+    path = ROOT / rel_path
+    if not path.exists():
+        return (default_ver, default_code)
+    gradle = path.read_text(encoding="utf-8")
     vn = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
     vc = re.search(r"versionCode\s*=\s*(\d+)", gradle)
-    return (vn.group(1) if vn else "4.0.5", int(vc.group(1)) if vc else 405)
+    return (vn.group(1) if vn else default_ver, int(vc.group(1)) if vc else default_code)
+
+
+def read_plugin_gradle_version() -> tuple[str, int]:
+    return read_gradle_version("plugin/build.gradle.kts", default_ver="0.01", default_code=1)
+
+
+def is_plugin_asset(name: str, url: str = "") -> bool:
+    return "plugin" in name.lower() or "plugin" in url.lower()
 
 
 def pick_best_apk(assets: list[dict]) -> dict | None:
+    """Pick the best main RNA. TV APK asset. Strictly EXCLUDES any RNA Plugin APK."""
     best = None
     best_score = -1
     for a in assets:
-        name = str(a.get("name", ""))
-        url = str(a.get("browser_download_url", ""))
-        if not name.lower().endswith(".apk") or not url:
-            continue
+        name = str(a.get("name", "")).strip()
+        url = str(a.get("browser_download_url", "")).strip()
         lower = name.lower()
-        if "-github.apk" in lower or "_github.apk" in lower:
+        if not lower.endswith(".apk") or not url:
+            continue
+        # CRITICAL: Never pick RNA Plugin APK as the main RNA. TV update!
+        if is_plugin_asset(name, url):
+            continue
+        if lower.startswith("rna-v") and ("-github.apk" in lower or "_github.apk" in lower):
+            score = 4
+        elif "-github.apk" in lower or "_github.apk" in lower:
             score = 3
         elif "fdroid" not in lower and "f-droid" not in lower:
             score = 2
@@ -156,7 +176,40 @@ def pick_best_apk(assets: list[dict]) -> dict | None:
     return best
 
 
-def fetch_latest_release() -> dict | None:
+def pick_best_plugin_apk(assets: list[dict]) -> dict | None:
+    """Pick the best RNA Plugin APK asset. Strictly REQUIRES 'plugin' in filename/url."""
+    best = None
+    best_score = -1
+    for a in assets:
+        name = str(a.get("name", "")).strip()
+        url = str(a.get("browser_download_url", "")).strip()
+        lower = name.lower()
+        if not lower.endswith(".apk") or not url:
+            continue
+        if not is_plugin_asset(name, url):
+            continue
+        if "rna-plugin" in lower and ("-github.apk" in lower or "_github.apk" in lower):
+            score = 4
+        elif "rna-plugin" in lower:
+            score = 3
+        elif "fdroid" not in lower and "f-droid" not in lower:
+            score = 2
+        else:
+            score = 1
+        if score > best_score:
+            best_score = score
+            best = a
+    return best
+
+
+def extract_plugin_version_from_name(name: str, fallback: str) -> str:
+    m = re.search(r"[vV]?(\d+(?:\.\d+)+)", name)
+    if m:
+        return m.group(1).strip()
+    return fallback.strip().lstrip("vV")
+
+
+def _github_get_json(url: str) -> object | None:
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     headers = {
         "Accept": "application/vnd.github+json",
@@ -165,14 +218,90 @@ def fetch_latest_release() -> dict | None:
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest", headers=headers)
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             if resp.status == 200:
                 return json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
-        print(f"WARN: GitHub API fetch failed ({exc}); using local release notes fallback.", file=sys.stderr)
+        print(f"WARN: GitHub API fetch failed for {url} ({exc}).", file=sys.stderr)
     return None
+
+
+def fetch_latest_release() -> dict | None:
+    data = _github_get_json(f"https://api.github.com/repos/{REPO}/releases/latest")
+    return data if isinstance(data, dict) else None
+
+
+def fetch_recent_releases(limit: int = 30) -> list[dict]:
+    data = _github_get_json(f"https://api.github.com/repos/{REPO}/releases?per_page={limit}")
+    if isinstance(data, list):
+        return [r for r in data if isinstance(r, dict) and not r.get("draft")]
+    return []
+
+
+def find_latest_plugin_release(latest_release: dict | None) -> tuple[dict, dict] | None:
+    """Return (release, plugin_asset) for the newest non-draft release containing a plugin APK."""
+    if latest_release and not latest_release.get("draft"):
+        asset = pick_best_plugin_apk(latest_release.get("assets") or [])
+        if asset:
+            return (latest_release, asset)
+
+    for rel in fetch_recent_releases(limit=30):
+        asset = pick_best_plugin_apk(rel.get("assets") or [])
+        if asset:
+            return (rel, asset)
+    return None
+
+
+def generate_plugin_feed(out_dir: Path, latest_release: dict | None, main_tag_name: str) -> dict:
+    plugin_ver_default, plugin_code_default = read_plugin_gradle_version()
+    update_dir = out_dir / "update"
+    update_dir.mkdir(parents=True, exist_ok=True)
+
+    found = find_latest_plugin_release(latest_release)
+    if found:
+        rel, asset = found
+        rel_tag = str(rel.get("tag_name") or main_tag_name).strip()
+        apk_name = str(asset.get("name") or f"RNA-Plugin-v{plugin_ver_default}-github.apk").strip()
+        apk_url = str(asset.get("browser_download_url") or "").strip()
+        apk_size = int(asset.get("size") or 0)
+        plugin_ver = extract_plugin_version_from_name(apk_name, plugin_ver_default)
+        html_url = str(rel.get("html_url") or f"https://github.com/{REPO}/releases/tag/{rel_tag}")
+        published_at = str(rel.get("published_at") or "")
+        source = "GitHub Releases"
+    else:
+        rel_tag = main_tag_name
+        plugin_ver = plugin_ver_default
+        apk_name = f"RNA-Plugin-v{plugin_ver}-github.apk"
+        apk_url = f"https://github.com/{REPO}/releases/download/{rel_tag}/{apk_name}"
+        apk_size = 0
+        html_url = f"https://github.com/{REPO}/releases/tag/{rel_tag}"
+        published_at = ""
+        source = "GitHub Pages"
+
+    plugin_payload = {
+        "name": "RNA Plugin",
+        "package_name": "com.frostysys.rnaplugin",
+        "version": plugin_ver,
+        "version_code": plugin_code_default,
+        "tag_name": f"v{plugin_ver}",
+        "release_tag": rel_tag,
+        "apk_name": apk_name,
+        "apk_url": apk_url,
+        "apk_size": apk_size,
+        "html_url": html_url,
+        "published_at": published_at,
+        "source": source,
+    }
+
+    (update_dir / "plugin.json").write_text(
+        json.dumps(plugin_payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    (update_dir / "plugin.txt").write_text(f"{plugin_ver}\n", encoding="utf-8")
+    print(f"OK: Generated update/plugin.json and update/plugin.txt for RNA Plugin v{plugin_ver} ({apk_name})")
+    return plugin_payload
 
 
 def main() -> int:
@@ -210,6 +339,12 @@ def main() -> int:
         apk_size = 0
         source = "GitHub Pages"
 
+    # Extra safety invariant: update.json must NEVER point to a plugin APK.
+    if is_plugin_asset(apk_name, apk_url):
+        apk_name = f"RNA-{tag_name}-github.apk"
+        apk_url = f"https://github.com/{REPO}/releases/download/{tag_name}/{apk_name}"
+        apk_size = 0
+
     summary_md = extract_release_summary(raw_body) or f"RNA. TV {tag_name} is available."
     summary_plain = to_plain_summary(summary_md) or f"RNA. TV {tag_name} is available."
     payload = {
@@ -232,7 +367,9 @@ def main() -> int:
     legacy_text = f"{tag_name}- {summary_plain}\n\n{body}\n"
     (OUT_DIR / "description.txt").write_text(legacy_text, encoding="utf-8")
     (OUT_DIR / "description.html").write_text(legacy_text, encoding="utf-8")
-    print(f"OK: Generated update.json, description.txt, description.html for {tag_name} in {OUT_DIR}")
+    print(f"OK: Generated update.json, description.txt, description.html for {tag_name} ({apk_name}) in {OUT_DIR}")
+
+    generate_plugin_feed(OUT_DIR, release, tag_name)
     return 0
 
 

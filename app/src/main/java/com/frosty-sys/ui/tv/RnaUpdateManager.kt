@@ -109,8 +109,10 @@ object RnaUpdateManager {
     const val GITHUB_REPO = "frosty-sys/rnatv"
     const val GITHUB_PAGES_UPDATE_JSON_URL = "https://frosty-sys.github.io/rnatv/update.json"
     const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+    const val GITHUB_RELEASES_LIST_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=20"
     const val GITHUB_RELEASES_PAGE_URL = "https://github.com/$GITHUB_REPO/releases/latest"
     const val RNA_PLUGIN_PACKAGE = "com.frostysys.rnaplugin"
+    const val PLUGIN_JSON_URL = "https://frosty-sys.github.io/rnatv/update/plugin.json"
     const val PLUGIN_VERSION_TXT_URL = "https://frosty-sys.github.io/rnatv/update/plugin.txt"
     const val RNA_PLUGIN_DESCRIPTION = "Rock-solid failsafe launcher written in pure Java and legacy XML Views. Protects your TV from boot loops with an automatic crash-loop circuit breaker, escalating recovery tools, and an emergency ADB console."
     const val KEY_UPDATE_REMINDERS_ENABLED = "rna_update_reminders_enabled"
@@ -227,8 +229,9 @@ object RnaUpdateManager {
                     if (!name.endsWith(".apk", ignoreCase = true) || dlUrl.isBlank()) continue
                     val lower = name.lowercase()
                     // Never select RNA Plugin APKs as an RNA TV update
-                    if (lower.contains("plugin")) continue
+                    if (isPluginAsset(name, dlUrl)) continue
                     val score = when {
+                        lower.startsWith("rna-v") && (lower.contains("-github.apk") || lower.contains("_github.apk")) -> 4
                         lower.contains("-github.apk") || lower.contains("_github.apk") -> 3
                         !lower.contains("fdroid") && !lower.contains("f-droid") -> 2
                         else -> 0
@@ -286,14 +289,28 @@ object RnaUpdateManager {
             val title = obj.optString("name").trim()
             val rawBody = obj.optString("body").replace("\r\n", "\n").replace("\r", "\n")
             val body = stripHtmlComments(rawBody).trim()
-            val apkUrl = obj.optString("apk_url").trim()
-            val apkName = obj.optString("apk_name").trim()
+            val rawApkUrl = obj.optString("apk_url").trim()
+            val rawApkName = obj.optString("apk_name").trim()
             val apkSize = obj.optLong("apk_size", 0L)
             val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
             val source = obj.optString("source").trim().ifBlank { "GitHub Pages" }
             val normalizedRemote = normalizeVersionString(version.ifBlank { tagName.ifBlank { title } })
             if (normalizedRemote.isBlank() && body.isBlank()) return@runCatching null
             val displayTag = tagName.ifBlank { "v$normalizedRemote" }
+
+            // Safety guard: never allow a poisoned update.json to serve the plugin APK as RNA TV
+            val isPoisonedPlugin = isPluginAsset(rawApkName, rawApkUrl)
+            val apkUrl = if (isPoisonedPlugin || rawApkUrl.isBlank()) {
+                "https://github.com/$GITHUB_REPO/releases/download/$displayTag/RNA-$displayTag-github.apk"
+            } else {
+                rawApkUrl
+            }
+            val apkName = if (isPoisonedPlugin || rawApkName.isBlank()) {
+                "RNA-$displayTag-github.apk"
+            } else {
+                rawApkName
+            }
+            val safeApkSize = if (isPoisonedPlugin) 0L else apkSize
 
             // Prefer explicit "summary" field, then extract from raw body BEFORE falling back to legacy "first_sentence"
             val explicitSummary = obj.optString("summary").trim()
@@ -316,7 +333,7 @@ object RnaUpdateManager {
                 fullChangelog = body.ifBlank { "# $title" },
                 apkDownloadUrl = apkUrl,
                 apkAssetName = apkName,
-                apkSizeBytes = apkSize,
+                apkSizeBytes = safeApkSize,
                 releasePageUrl = htmlUrl,
                 sourceLabel = source
             )
@@ -610,57 +627,127 @@ object RnaUpdateManager {
 
     fun isPluginInstalled(context: Context): Boolean = getInstalledPluginVersion(context) != null
 
+    fun isPluginAsset(name: String, url: String = ""): Boolean {
+        return name.contains("plugin", ignoreCase = true) || url.contains("plugin", ignoreCase = true)
+    }
+
+    data class PluginFeedInfo(
+        val version: String,
+        val apkUrl: String,
+        val apkName: String,
+        val releasePageUrl: String
+    )
+
+    fun parsePluginFeedJson(rawJson: String): PluginFeedInfo? {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            val version = obj.optString("version").trim().ifBlank {
+                obj.optString("tag_name").trim().removePrefix("v").removePrefix("V")
+            }
+            val apkUrl = obj.optString("apk_url").trim()
+            val apkName = obj.optString("apk_name").trim()
+                .ifBlank { "RNA-Plugin-v${version.ifBlank { "0.01" }}-github.apk" }
+            val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
+            if (version.isBlank() && apkUrl.isBlank()) return@runCatching null
+            if (apkUrl.isNotBlank() && !isPluginAsset(apkName, apkUrl)) return@runCatching null
+            PluginFeedInfo(
+                version = version.ifBlank { "0.01" },
+                apkUrl = apkUrl,
+                apkName = apkName,
+                releasePageUrl = htmlUrl
+            )
+        }.getOrNull()
+    }
+
+    suspend fun fetchLatestPluginFeed(): PluginFeedInfo? = withContext(Dispatchers.IO) {
+        val raw = fetchJsonFromUrl(PLUGIN_JSON_URL, "application/json") ?: return@withContext null
+        parsePluginFeedJson(raw)
+    }
+
     suspend fun fetchLatestPluginVersion(): String? = withContext(Dispatchers.IO) {
+        fetchLatestPluginFeed()?.version?.takeIf { it.isNotBlank() }?.let { return@withContext it }
         val raw = fetchJsonFromUrl(PLUGIN_VERSION_TXT_URL, "text/plain") ?: return@withContext null
         raw.trim().lines().firstOrNull { it.isNotBlank() }?.trim()
     }
 
-    suspend fun findPluginApkAssetFromGitHub(): Triple<String, String, String>? = withContext(Dispatchers.IO) {
-        val ghJson = fetchGitHubLatestReleaseJson() ?: return@withContext null
-        runCatching {
-            val obj = JSONObject(ghJson)
-            val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
-            val assets = obj.optJSONArray("assets") ?: return@runCatching null
-            var bestUrl = ""
-            var bestName = ""
-            var bestScore = -1
-            for (i in 0 until assets.length()) {
-                val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name").trim()
-                val dlUrl = asset.optString("browser_download_url").trim()
-                if (!name.endsWith(".apk", ignoreCase = true) || dlUrl.isBlank()) continue
-                val lower = name.lowercase()
-                if (!lower.contains("plugin")) continue
-                val score = when {
-                    lower.contains("rna-plugin") && lower.contains("-github.apk") -> 3
-                    lower.contains("rna-plugin") -> 2
-                    else -> 1
-                }
-                if (score > bestScore) {
-                    bestScore = score
-                    bestUrl = dlUrl
-                    bestName = name
-                }
+    private fun extractPluginAssetFromReleaseObj(obj: JSONObject): Triple<String, String, String>? {
+        val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
+        val assets = obj.optJSONArray("assets") ?: return null
+        var bestUrl = ""
+        var bestName = ""
+        var bestScore = -1
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val name = asset.optString("name").trim()
+            val dlUrl = asset.optString("browser_download_url").trim()
+            if (!name.endsWith(".apk", ignoreCase = true) || dlUrl.isBlank()) continue
+            if (!isPluginAsset(name, dlUrl)) continue
+            val lower = name.lowercase()
+            val score = when {
+                lower.contains("rna-plugin") && (lower.contains("-github.apk") || lower.contains("_github.apk")) -> 3
+                lower.contains("rna-plugin") -> 2
+                else -> 1
             }
-            if (bestUrl.isNotBlank()) Triple(bestUrl, bestName, htmlUrl) else null
-        }.getOrNull()
+            if (score > bestScore) {
+                bestScore = score
+                bestUrl = dlUrl
+                bestName = name
+            }
+        }
+        return if (bestUrl.isNotBlank()) Triple(bestUrl, bestName, htmlUrl) else null
+    }
+
+    suspend fun findPluginApkAssetFromGitHub(): Triple<String, String, String>? = withContext(Dispatchers.IO) {
+        // 1. Primary: auto-generated static update/plugin.json (zero GitHub API rate limits)
+        val feed = fetchLatestPluginFeed()
+        if (feed != null && feed.apkUrl.isNotBlank()) {
+            return@withContext Triple(feed.apkUrl, feed.apkName, feed.releasePageUrl)
+        }
+
+        // 2. Fallback: latest GitHub release
+        val ghJson = fetchGitHubLatestReleaseJson()
+        if (!ghJson.isNullOrBlank()) {
+            runCatching { extractPluginAssetFromReleaseObj(JSONObject(ghJson)) }.getOrNull()?.let {
+                return@withContext it
+            }
+        }
+
+        // 3. Fallback: scan recent GitHub releases in case the latest release didn't bundle a plugin APK
+        val listJson = fetchJsonFromUrl(GITHUB_RELEASES_LIST_API_URL, "application/vnd.github+json")
+        if (!listJson.isNullOrBlank()) {
+            runCatching {
+                val arr = org.json.JSONArray(listJson)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optBoolean("draft", false)) continue
+                    extractPluginAssetFromReleaseObj(obj)?.let { return@runCatching it }
+                }
+                null
+            }.getOrNull()?.let { return@withContext it }
+        }
+        null
     }
 
     /**
-     * Checks plugin.txt only when RNA Plugin is installed.
+     * Checks plugin.json (with plugin.txt fallback) only when RNA Plugin is installed.
      * Suppresses notification when remote trimmed version matches installed versionName.
      */
     suspend fun checkPluginUpdateIfInstalled(context: Context): RnaPluginUpdateInfo? = withContext(Dispatchers.IO) {
         if (BuildConfig.IS_FDROID) return@withContext null
         val installed = getInstalledPluginVersion(context) ?: return@withContext null
         if (!hasActiveInternetConnection(context)) return@withContext null
-        val remote = fetchLatestPluginVersion() ?: return@withContext null
+        val feed = fetchLatestPluginFeed()
+        val remote = feed?.version?.takeIf { it.isNotBlank() } ?: fetchLatestPluginVersion() ?: return@withContext null
         val cleanRemote = remote.trim().removePrefix("v").removePrefix("V")
         val cleanInstalled = installed.trim().removePrefix("v").removePrefix("V")
         if (cleanRemote.isBlank() || cleanRemote.equals(cleanInstalled, ignoreCase = true)) {
             return@withContext null
         }
-        val asset = findPluginApkAssetFromGitHub()
+        val asset = if (feed != null && feed.apkUrl.isNotBlank()) {
+            Triple(feed.apkUrl, feed.apkName, feed.releasePageUrl)
+        } else {
+            findPluginApkAssetFromGitHub()
+        }
         RnaPluginUpdateInfo(
             installedVersion = installed,
             remoteVersion = remote,
@@ -673,12 +760,19 @@ object RnaUpdateManager {
 
     suspend fun fetchPluginStoreStatus(context: Context): RnaPluginUpdateInfo = withContext(Dispatchers.IO) {
         val installed = getInstalledPluginVersion(context)
-        val remote = if (hasActiveInternetConnection(context)) fetchLatestPluginVersion().orEmpty() else ""
+        val online = hasActiveInternetConnection(context)
+        val feed = if (online) fetchLatestPluginFeed() else null
+        val remote = feed?.version?.takeIf { it.isNotBlank() }
+            ?: (if (online) fetchLatestPluginVersion().orEmpty() else "")
         val cleanRemote = remote.trim().removePrefix("v").removePrefix("V")
         val cleanInstalled = installed?.trim()?.removePrefix("v")?.removePrefix("V").orEmpty()
         val updateAvailable = installed != null && cleanRemote.isNotBlank() &&
             !cleanRemote.equals(cleanInstalled, ignoreCase = true)
-        val asset = if (hasActiveInternetConnection(context)) findPluginApkAssetFromGitHub() else null
+        val asset = when {
+            feed != null && feed.apkUrl.isNotBlank() -> Triple(feed.apkUrl, feed.apkName, feed.releasePageUrl)
+            online -> findPluginApkAssetFromGitHub()
+            else -> null
+        }
         RnaPluginUpdateInfo(
             installedVersion = installed,
             remoteVersion = remote.ifBlank { "0.01" },
