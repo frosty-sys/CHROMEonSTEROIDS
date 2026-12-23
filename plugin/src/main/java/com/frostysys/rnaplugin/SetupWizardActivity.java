@@ -116,7 +116,7 @@ public class SetupWizardActivity extends Activity {
     }
 
     private void renderStep() {
-        txtStepBadge.setText("STEP " + currentStep + " OF 3");
+        txtStepBadge.setText(currentStep + " / 3");
         step1.setVisibility(currentStep == 1 ? View.VISIBLE : View.GONE);
         step2.setVisibility(currentStep == 2 ? View.VISIBLE : View.GONE);
         step3.setVisibility(currentStep == 3 ? View.VISIBLE : View.GONE);

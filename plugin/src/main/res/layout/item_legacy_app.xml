@@ -4,14 +4,14 @@
     android:layout_height="wrap_content"
     android:background="@drawable/tile_legacy_app"
     android:gravity="center"
-    android:minHeight="106dp"
+    android:minHeight="116dp"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="12dp">
 
     <ImageView
         android:id="@+id/img_app_icon"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
         android:contentDescription="App icon"
         android:scaleType="fitCenter" />
 
@@ -22,8 +22,9 @@
         android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:gravity="center"
-        android:maxLines="2"
+        android:maxLines="1"
         android:textColor="@color/legacy_text"
-        android:textSize="13sp" />
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
 </LinearLayout>

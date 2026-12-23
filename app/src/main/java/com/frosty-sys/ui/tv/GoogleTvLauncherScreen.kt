@@ -853,6 +853,7 @@ fun GoogleTvLauncherScreen(
     var showStartupBlockerDialog by remember { mutableStateOf(false) }
     var showCustomDisplayDialog by remember { mutableStateOf(false) }
     var showSlideshowManagerDialog by remember { mutableStateOf(false) }
+    var showAboutScreenDialog by remember { mutableStateOf(false) }
     var pendingParentalPinTitle by remember { mutableStateOf("") }
     var pendingParentalPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -1873,7 +1874,10 @@ fun GoogleTvLauncherScreen(
         val movedItem = reordered.removeAt(currentIndex)
         reordered.add(targetIndex, movedItem)
 
-        reordered.forEachIndexed { index, item ->
+        val rangeStart = minOf(currentIndex, targetIndex)
+        val rangeEnd = maxOf(currentIndex, targetIndex)
+        for (index in rangeStart..rangeEnd) {
+            val item = reordered[index]
             saveAppOrdering(
                 item = item,
                 newFavOrder = if (inFavoritesList) index else item.favoriteOrder,
@@ -2089,6 +2093,7 @@ fun GoogleTvLauncherScreen(
             showStartupBlockerDialog = false
             showCustomDisplayDialog = false
             showSlideshowManagerDialog = false
+            showAboutScreenDialog = false
             pendingParentalPinAction = null
             pendingUpdateReminder = null
             showRecentAppsOverlayInLauncher = false
@@ -3554,9 +3559,24 @@ fun GoogleTvLauncherScreen(
                     showTvPowerHubDialog = false
                     showSlideshowManagerDialog = true
                 },
+                onOpenAbout = {
+                    returnToControlPanelTabOnClose = controlPanelLastTab
+                    showTvPowerHubDialog = false
+                    showAboutScreenDialog = true
+                },
                 onDismiss = {
                     returnToControlPanelTabOnClose = null
                     showTvPowerHubDialog = false
+                }
+            )
+        }
+
+        if (showAboutScreenDialog) {
+            RnaTvAboutFullScreenDialog(
+                context = context,
+                onDismiss = {
+                    showAboutScreenDialog = false
+                    reopenControlPanelIfNeeded()
                 }
             )
         }
@@ -4900,6 +4920,7 @@ private fun LauncherControlPanelSwitch(
     onOpenScreenTime: () -> Unit = {},
     onOpenCustomDisplay: () -> Unit = {},
     onOpenSlideshowManager: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (ultraModeEnabled) {
@@ -4983,6 +5004,7 @@ private fun LauncherControlPanelSwitch(
             onOpenScreenTime = onOpenScreenTime,
             onOpenCustomDisplay = onOpenCustomDisplay,
             onOpenSlideshowManager = onOpenSlideshowManager,
+            onOpenAbout = onOpenAbout,
             isParentProfile = isParentProfile,
             onOpenParentsApp = onOpenParentsApp,
             onDismiss = onDismiss
@@ -5070,6 +5092,7 @@ private fun LauncherControlPanelSwitch(
             onOpenScreenTime = onOpenScreenTime,
             onOpenCustomDisplay = onOpenCustomDisplay,
             onOpenSlideshowManager = onOpenSlideshowManager,
+            onOpenAbout = onOpenAbout,
             onDismiss = onDismiss
         )
     }
@@ -5665,6 +5688,25 @@ private fun GoogleTvHomeTab(
             hadInitialScrollAnchor = true
             runCatching { singleRowListState.scrollToItem(0) }
             runCatching { twoRowGridState.scrollToItem(0) }
+        }
+    }
+
+    // Keep the moving app anchored visibly at ~3rd slot so neighboring apps scroll past it
+    // instead of the moved tile sliding off-screen and losing D-pad focus.
+    val movingFavIndex = if (movingAppKey != null) favoriteApps.indexOfFirst { it.uniqueKey == movingAppKey } else -1
+    LaunchedEffect(movingAppKey, movingFavIndex, singleRowHomeApps) {
+        if (movingAppKey == null || movingFavIndex < 0) return@LaunchedEffect
+        if (singleRowHomeApps) {
+            val visibleCount = singleRowListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(4)
+            val anchorSlot = 2.coerceAtMost((visibleCount - 2).coerceAtLeast(1))
+            val targetFirst = (movingFavIndex - anchorSlot).coerceAtLeast(0)
+            runCatching { singleRowListState.scrollToItem(targetFirst) }
+        } else {
+            val movedCol = movingFavIndex / 2
+            val visibleCols = (twoRowGridState.layoutInfo.visibleItemsInfo.size / 2).coerceAtLeast(4)
+            val anchorCol = 2.coerceAtMost((visibleCols - 2).coerceAtLeast(1))
+            val targetCol = (movedCol - anchorCol).coerceAtLeast(0)
+            runCatching { twoRowGridState.scrollToItem(targetCol * 2) }
         }
     }
 
@@ -8528,6 +8570,7 @@ private fun TvPowerHubDialog(
     onOpenScreenTime: () -> Unit = {},
     onOpenCustomDisplay: () -> Unit = {},
     onOpenSlideshowManager: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -10594,6 +10637,16 @@ private fun TvPowerHubDialog(
                                                 accentColor = CoralAccent,
                                                 onClick = onClearRecentApps,
                                                 modifier = Modifier.testTag("btn_clear_recent_apps")
+                                            )
+                                        }
+                                        item {
+                                            ExpressiveFunctionCard(
+                                                title = "About",
+                                                badge = "",
+                                                icon = Icons.Default.Info,
+                                                accentColor = CyanPrimary,
+                                                onClick = onOpenAbout,
+                                                modifier = Modifier.testTag("power_hub_about_button")
                                             )
                                         }
                                     }

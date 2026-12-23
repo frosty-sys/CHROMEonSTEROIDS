@@ -52,10 +52,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.5 "Security Hardening & Direct Keystore Encryption" Release
+# 🚀✨ RNA. TV — v4.1.6 "RNA Plugin Redesign, About Screens & Help Center" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.5 completes a comprehensive security hardening pass across all privileged boundaries: direct Android Keystore AES-256-GCM encryption for API keys and pairing tokens, 6-character rotating pairing codes with on-TV approval and bearer-token Web Companion authentication, strict HTTPS & SHA-256/certificate APK update verification, hardened WebViews, password-safe IME/Accessibility handling, and automated `SHA256SUMS.txt` release checksums.**
+> **RNA. TV v4.1.6 redesigns the pure-Java RNA Plugin failsafe launcher to match RNA. TV's dark glass UI (Home & Apps tabs, bundled wallpaper, circular Favorites dock, Setup Wizard, live clock, Android Settings, and About popup), adds a full-screen About page at the end of Functions in both Standard and Ultra Lite modes, fixes Favorites app-moving focus by anchoring the moving tile near the third slot with faster saves, and ships a new 33-page searchable Help Center with `documentation.md` and dedicated Plugin APK download buttons.**
 <!-- SUMMARY_END -->
 
 ---
@@ -64,30 +64,30 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.5-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5-github.apk) | Main launcher with verified in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
-| 📂 **Source Code Archive** | [`RNA-v4.1.5.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5.source-code.zip) | Full repository snapshot |
-| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/SHA256SUMS.txt) | Verify APK & archive integrity |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.6-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6-github.apk) | Main launcher with verified in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
+| 📂 **Source Code Archive** | [`RNA-v4.1.6.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/SHA256SUMS.txt)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/RNA-v4.1.6.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.6/SHA256SUMS.txt)**
 
 ---
 
 ## 🌟 At a Glance
 
-| Area | Headline Improvement | Modes |
+| Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🔐 **Direct Keystore Crypto** | Hardware-backed AES-256-GCM encryption for API keys & pairing tokens; sensitive creds excluded from backups | TV / Mobile |
-| 🤝 **Hardened Pairing & Web Companion** | 6-char rotating code, lockout, on-TV approval, 256-bit bearer tokens, CSRF checks & encrypted UDP controls | TV / Phone / Web |
-| 📦 **Verified APK Updates & ADB** | Strict HTTPS, SHA-256 & cert checks, anti-downgrade, AI ADB command confirmation & owner-only keys | TV / CI |
-| 🌐 **WebView, AI, IME & Accessibility** | Fail-closed SSL, no file/mixed-content access, password masking & tapjacking protection | TV / Browser / AI |
+| 🛡️ **RNA Plugin Redesign** | Pure-Java failsafe launcher matching RNA. TV's dark glass UI with Home & Apps tabs, bundled wallpaper, circular Favorites dock, live clock, Settings, and About popup | Plugin (`v0.01`) |
+| ℹ️ **Full-Screen About** | New About screen at the end of Functions with creator info, links, architecture, open-source libraries, and GPL-3.0 license | Standard / Ultra Lite |
+| ⭐ **Favorites Move Fix** | Anchors the moving app near the 3rd visible slot so neighbors scroll past smoothly; saves only the swapped index range | Standard / Ultra Lite |
+| 📚 **Help Center & Website** | 33-page searchable Help site, unified `documentation.md` for AI agents, and dedicated Plugin icon download button on the main site | Website / Docs |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
-- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. Existing paired phones will need to pair once with the new 6-character code and on-TV approval.
-- **📱 Version Info**: `RNA. TV v4.1.5` (`versionCode 415`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
+- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. All saved chats, paired remotes, profiles, triggers, bookmarks, and layouts are preserved.
+- **📱 Version Info**: `RNA. TV v4.1.6` (`versionCode 416`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 

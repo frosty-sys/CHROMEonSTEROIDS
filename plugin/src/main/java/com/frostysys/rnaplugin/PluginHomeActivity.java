@@ -6,6 +6,8 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -16,10 +18,13 @@ import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.GridView;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -40,25 +45,39 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Bulletproof failsafe HOME launcher for RNA TV.
- * Pure Java + legacy XML Views with synchronous commit() crash-loop circuit breaker.
+ * Pure-Java failsafe HOME launcher styled to match RNA. TV's dark glass UI.
+ * Only Home (Favorites dock + recovery actions) and Apps tabs, live clock, About popup,
+ * and Android Settings. Zero external dependencies + synchronous commit() circuit breaker.
  */
 public class PluginHomeActivity extends Activity {
 
     public static final String EXTRA_STAY_IN_FALLBACK = "stay_in_fallback";
 
+    private static final String URL_WEBSITE = "https://frosty-sys.github.io/rnatv/";
+    private static final String URL_GITHUB = "https://github.com/frosty-sys/rnatv";
+    private static final String URL_RELEASES = "https://github.com/frosty-sys/rnatv/releases";
+    private static final String URL_HELP = "https://frosty-sys.github.io/rnatv/help/";
+
     private final ExecutorService bgExecutor = Executors.newFixedThreadPool(2);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final List<AppEntry> appEntries = new ArrayList<>();
+    private final Map<String, AppEntry> entryByPackage = new LinkedHashMap<>();
     private AppGridAdapter gridAdapter;
+
+    private int activeTab = 0; // 0 = Home, 1 = Apps
+    private Button btnTabHome;
+    private Button btnTabApps;
+    private LinearLayout tabHomeContainer;
+    private LinearLayout tabAppsContainer;
+    private LinearLayout rowFavorites;
 
     private TextView txtClock;
     private TextView txtFallbackBanner;
     private TextView txtRecoveryStatus;
     private LinearLayout panelRecovery;
     private ProgressBar progressDownload;
-    private Button btnRestoreRna;
     private Button btnInstallDownloaded;
+    private View firstRestoreTile;
     private File downloadedApkFile;
 
     private final Runnable clockTicker = new Runnable() {
@@ -81,6 +100,8 @@ public class PluginHomeActivity extends Activity {
 
             setContentView(R.layout.activity_plugin_home);
             bindViews();
+            selectTab(0);
+            rebuildFavoritesDock();
 
             downloadedApkFile = RnaRecoveryUpdater.getCachedDownloadedApk(this);
             updateInstallButtonState();
@@ -90,11 +111,12 @@ public class PluginHomeActivity extends Activity {
 
             loadInstalledAppsAsync();
         } catch (Throwable t) {
-            // Last-resort safety: keep fallback UI alive even if anything unexpected occurs.
             try {
                 setContentView(R.layout.activity_plugin_home);
                 bindViews();
-                showFallbackMode("Safe Fallback Mode active (recovered from error).");
+                selectTab(0);
+                rebuildFavoritesDock();
+                showFallbackMode("Safe Fallback active.");
                 loadInstalledAppsAsync();
             } catch (Throwable ignored) {
             }
@@ -115,8 +137,8 @@ public class PluginHomeActivity extends Activity {
         updateClock();
         mainHandler.removeCallbacks(clockTicker);
         mainHandler.postDelayed(clockTicker, 30000L);
-        if (btnRestoreRna != null) {
-            btnRestoreRna.requestFocus();
+        if (activeTab == 0 && firstRestoreTile != null) {
+            firstRestoreTile.requestFocus();
         }
     }
 
@@ -135,39 +157,66 @@ public class PluginHomeActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // HOME launcher: swallow Back so the user is never dropped to a black screen.
+        // HOME launcher: if on Apps tab or Recovery panel open, go back to Home; never exit to black screen.
+        if (activeTab == 1) {
+            selectTab(0);
+            return;
+        }
+        if (panelRecovery != null && panelRecovery.getVisibility() == View.VISIBLE
+                && !PluginPrefs.isRecoveryLock(this)) {
+            panelRecovery.setVisibility(View.GONE);
+            if (firstRestoreTile != null) firstRestoreTile.requestFocus();
+        }
     }
 
     private void bindViews() {
+        btnTabHome = findViewById(R.id.btn_tab_home);
+        btnTabApps = findViewById(R.id.btn_tab_apps);
+        tabHomeContainer = findViewById(R.id.tab_home_container);
+        tabAppsContainer = findViewById(R.id.tab_apps_container);
+        rowFavorites = findViewById(R.id.row_favorites);
+
         txtClock = findViewById(R.id.txt_clock);
         txtFallbackBanner = findViewById(R.id.txt_fallback_banner);
         txtRecoveryStatus = findViewById(R.id.txt_recovery_status);
         panelRecovery = findViewById(R.id.panel_recovery_ladder);
         progressDownload = findViewById(R.id.progress_recovery_download);
-        btnRestoreRna = findViewById(R.id.btn_restore_rna);
         btnInstallDownloaded = findViewById(R.id.btn_install_downloaded_rna);
 
-        Button btnToggleRecovery = findViewById(R.id.btn_toggle_recovery);
         Button btnClearStorage = findViewById(R.id.btn_clear_rna_storage);
         Button btnCheckLatest = findViewById(R.id.btn_check_latest_apk);
         Button btnUninstall = findViewById(R.id.btn_uninstall_rna);
-        Button btnSettings = findViewById(R.id.btn_system_settings);
         Button btnAdb = findViewById(R.id.btn_adb_tools);
         Button btnSetup = findViewById(R.id.btn_setup_wizard);
+        ImageButton btnAbout = findViewById(R.id.btn_about_plugin);
+        ImageButton btnSettings = findViewById(R.id.btn_system_settings);
         GridView gridApps = findViewById(R.id.grid_installed_apps);
 
-        btnRestoreRna.setOnClickListener(new View.OnClickListener() {
+        btnTabHome.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                attemptExplicitRestoreRna();
+                selectTab(0);
             }
         });
 
-        btnToggleRecovery.setOnClickListener(new View.OnClickListener() {
+        btnTabApps.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                boolean show = panelRecovery.getVisibility() != View.VISIBLE;
-                panelRecovery.setVisibility(show ? View.VISIBLE : View.GONE);
+                selectTab(1);
+            }
+        });
+
+        btnAbout.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showAboutDialog();
+            }
+        });
+
+        btnSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                safeStartActivity(new Intent(Settings.ACTION_SETTINGS));
             }
         });
 
@@ -199,13 +248,6 @@ public class PluginHomeActivity extends Activity {
             }
         });
 
-        btnSettings.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                safeStartActivity(new Intent(Settings.ACTION_SETTINGS));
-            }
-        });
-
         btnAdb.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -230,6 +272,270 @@ public class PluginHomeActivity extends Activity {
                 }
             }
         });
+        gridApps.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override
+            public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
+                if (position >= 0 && position < appEntries.size()) {
+                    showAppOptionsDialog(appEntries.get(position), false);
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void selectTab(int tab) {
+        activeTab = tab;
+        boolean isHome = (tab == 0);
+        if (tabHomeContainer != null) {
+            tabHomeContainer.setVisibility(isHome ? View.VISIBLE : View.GONE);
+        }
+        if (tabAppsContainer != null) {
+            tabAppsContainer.setVisibility(isHome ? View.GONE : View.VISIBLE);
+        }
+        if (btnTabHome != null) {
+            btnTabHome.setSelected(isHome);
+            btnTabHome.setTextColor(isHome ? Color.parseColor("#FF070A12") : Color.parseColor("#FF9AA3B5"));
+        }
+        if (btnTabApps != null) {
+            btnTabApps.setSelected(!isHome);
+            btnTabApps.setTextColor(!isHome ? Color.parseColor("#FF070A12") : Color.parseColor("#FF9AA3B5"));
+        }
+    }
+
+    private void rebuildFavoritesDock() {
+        if (rowFavorites == null) return;
+        rowFavorites.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(this);
+
+        // 1. Restore RNA — ALWAYS FIRST in Favorites dock (matches RNA TV failsafe rule)
+        View restoreView = createDockActionTile(inflater, R.drawable.bg_fav_restore_circle, "↻", "Restore RNA",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        attemptExplicitRestoreRna();
+                    }
+                });
+        firstRestoreTile = restoreView;
+        rowFavorites.addView(restoreView);
+
+        // 2. Pinned Favorite Apps (persisted in PluginPrefs)
+        List<String> favPkgs = PluginPrefs.getFavoritePackages(this);
+        for (final String pkg : favPkgs) {
+            final AppEntry entry = entryByPackage.get(pkg);
+            if (entry == null) continue;
+            View tile = inflater.inflate(R.layout.item_favorite_app, rowFavorites, false);
+            ImageView icon = tile.findViewById(R.id.img_fav_icon);
+            TextView label = tile.findViewById(R.id.txt_fav_label);
+            label.setText(entry.label);
+            if (entry.icon != null) {
+                icon.setImageDrawable(entry.icon);
+            } else {
+                icon.setImageResource(R.drawable.ic_plugin_launcher);
+            }
+            tile.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    launchAppEntry(entry);
+                }
+            });
+            tile.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    showAppOptionsDialog(entry, true);
+                    return true;
+                }
+            });
+            rowFavorites.addView(tile);
+        }
+
+        // 3. Add Apps (+), matching RNA TV's Favorites dock end tile
+        View addView = createDockActionTile(inflater, R.drawable.bg_fav_action_circle, "+", "Add Apps",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showAddFavoriteDialog();
+                    }
+                });
+        rowFavorites.addView(addView);
+
+        // 4. Recovery ladder toggle
+        View recView = createDockActionTile(inflater, R.drawable.bg_fav_action_circle, "⚙", "Recovery",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (panelRecovery != null) {
+                            boolean show = panelRecovery.getVisibility() != View.VISIBLE;
+                            panelRecovery.setVisibility(show ? View.VISIBLE : View.GONE);
+                        }
+                    }
+                });
+        rowFavorites.addView(recView);
+    }
+
+    private View createDockActionTile(LayoutInflater inflater, int bgRes, String glyph, String label, View.OnClickListener clickListener) {
+        View tile = inflater.inflate(R.layout.item_favorite_app, rowFavorites, false);
+        FrameLayout frame = tile.findViewById(R.id.fav_circle_frame);
+        ImageView icon = tile.findViewById(R.id.img_fav_icon);
+        TextView txtGlyph = tile.findViewById(R.id.txt_fav_glyph);
+        TextView txtLabel = tile.findViewById(R.id.txt_fav_label);
+        frame.setBackgroundResource(bgRes);
+        icon.setVisibility(View.GONE);
+        txtGlyph.setVisibility(View.VISIBLE);
+        txtGlyph.setText(glyph);
+        txtLabel.setText(label);
+        tile.setOnClickListener(clickListener);
+        return tile;
+    }
+
+    private void showAddFavoriteDialog() {
+        if (appEntries.isEmpty()) {
+            Toast.makeText(this, "Apps are still loading...", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final List<String> currentFavs = PluginPrefs.getFavoritePackages(this);
+        final List<AppEntry> candidates = new ArrayList<>();
+        for (AppEntry e : appEntries) {
+            if (!currentFavs.contains(e.packageName)) {
+                candidates.add(e);
+            }
+        }
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "All apps are already in Favorites", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] names = new String[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            names[i] = candidates.get(i).label;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Add to Favorites")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which >= 0 && which < candidates.size()) {
+                            currentFavs.add(candidates.get(which).packageName);
+                            PluginPrefs.saveFavoritePackages(PluginHomeActivity.this, currentFavs);
+                            rebuildFavoritesDock();
+                        }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showAppOptionsDialog(final AppEntry entry, final boolean fromFavorites) {
+        final List<String> favs = PluginPrefs.getFavoritePackages(this);
+        final boolean isFav = favs.contains(entry.packageName);
+        final int idx = favs.indexOf(entry.packageName);
+
+        final List<String> options = new ArrayList<>();
+        options.add("Open");
+        if (fromFavorites && idx > 0) options.add("Move Left");
+        if (fromFavorites && idx >= 0 && idx < favs.size() - 1) options.add("Move Right");
+        options.add(isFav ? "Remove from Favorites" : "Add to Favorites");
+        options.add("App Info");
+
+        new AlertDialog.Builder(this)
+                .setTitle(entry.label)
+                .setItems(options.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String choice = options.get(which);
+                        if ("Open".equals(choice)) {
+                            launchAppEntry(entry);
+                        } else if ("Move Left".equals(choice) && idx > 0) {
+                            Collections.swap(favs, idx, idx - 1);
+                            PluginPrefs.saveFavoritePackages(PluginHomeActivity.this, favs);
+                            rebuildFavoritesDock();
+                        } else if ("Move Right".equals(choice) && idx >= 0 && idx < favs.size() - 1) {
+                            Collections.swap(favs, idx, idx + 1);
+                            PluginPrefs.saveFavoritePackages(PluginHomeActivity.this, favs);
+                            rebuildFavoritesDock();
+                        } else if ("Remove from Favorites".equals(choice)) {
+                            favs.remove(entry.packageName);
+                            PluginPrefs.saveFavoritePackages(PluginHomeActivity.this, favs);
+                            rebuildFavoritesDock();
+                        } else if ("Add to Favorites".equals(choice)) {
+                            if (!favs.contains(entry.packageName)) {
+                                favs.add(entry.packageName);
+                                PluginPrefs.saveFavoritePackages(PluginHomeActivity.this, favs);
+                                rebuildFavoritesDock();
+                                Toast.makeText(PluginHomeActivity.this, "Added to Favorites", Toast.LENGTH_SHORT).show();
+                            }
+                        } else if ("App Info".equals(choice)) {
+                            Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                            info.setData(Uri.parse("package:" + entry.packageName));
+                            safeStartActivity(info);
+                        }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showAboutDialog() {
+        try {
+            View view = LayoutInflater.from(this).inflate(R.layout.dialog_plugin_about, null);
+            TextView ver = view.findViewById(R.id.txt_about_version);
+            if (ver != null) {
+                ver.setText("v" + BuildConfig.VERSION_NAME + " (code " + BuildConfig.VERSION_CODE + ") • Created by frosty-sys (FrostySYS)");
+            }
+            final AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setView(view)
+                    .create();
+            Window w = dialog.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+            view.findViewById(R.id.btn_about_website).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(URL_WEBSITE);
+                }
+            });
+            view.findViewById(R.id.btn_about_github).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(URL_GITHUB);
+                }
+            });
+            view.findViewById(R.id.btn_about_releases).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(URL_RELEASES);
+                }
+            });
+            view.findViewById(R.id.btn_about_help).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openUrl(URL_HELP);
+                }
+            });
+            View closeBtn = view.findViewById(R.id.btn_about_close);
+            closeBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                }
+            });
+            dialog.show();
+            closeBtn.requestFocus();
+        } catch (Throwable t) {
+            Toast.makeText(this, "RNA Plugin v" + BuildConfig.VERSION_NAME + " by frosty-sys (GPL-3.0)", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openUrl(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (!safeStartActivity(i)) {
+                Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+            }
+        } catch (Throwable t) {
+            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void handleLaunchOrCircuitBreaker(boolean stayInFallback) {
@@ -253,7 +559,7 @@ public class PluginHomeActivity extends Activity {
             int fails = PluginPrefs.getRapidFailCount(this) + 1;
             PluginPrefs.setRapidFailCountSync(this, fails);
             PluginPrefs.setRecoveryLockSync(this, true);
-            showFallbackMode(getString(R.string.fallback_banner_crash) + " (rapid bounce #" + fails + ")");
+            showFallbackMode(getString(R.string.fallback_banner_crash) + " (#" + fails + ")");
             return;
         }
 
@@ -261,7 +567,6 @@ public class PluginHomeActivity extends Activity {
             PluginPrefs.setRapidFailCountSync(this, 0);
         }
 
-        // Persist timestamp synchronously BEFORE starting RNA TV so a rapid crash trips next resume.
         PluginPrefs.recordLaunchTimestampSync(this, now);
         if (!safeStartActivity(rnaIntent)) {
             PluginPrefs.setRecoveryLockSync(this, true);
@@ -273,7 +578,7 @@ public class PluginHomeActivity extends Activity {
         Intent rnaIntent = getRnaLaunchIntent();
         if (rnaIntent == null) {
             showFallbackMode(getString(R.string.fallback_banner_missing));
-            setRecoveryStatus("RNA TV is not installed. Use 'Check Latest RNA TV APK' below.");
+            setRecoveryStatus("RNA. TV not installed");
             return;
         }
         long now = System.currentTimeMillis();
@@ -281,7 +586,7 @@ public class PluginHomeActivity extends Activity {
         if (!safeStartActivity(rnaIntent)) {
             PluginPrefs.setRecoveryLockSync(this, true);
             showFallbackMode(getString(R.string.fallback_banner_crash));
-            setRecoveryStatus("Launch failed. Try Clear RNA Storage or Reinstall Latest APK.");
+            setRecoveryStatus("Launch failed");
         }
     }
 
@@ -293,8 +598,8 @@ public class PluginHomeActivity extends Activity {
         if (panelRecovery != null) {
             panelRecovery.setVisibility(View.VISIBLE);
         }
-        if (btnRestoreRna != null) {
-            btnRestoreRna.requestFocus();
+        if (firstRestoreTile != null) {
+            firstRestoreTile.requestFocus();
         }
     }
 
@@ -303,7 +608,7 @@ public class PluginHomeActivity extends Activity {
             @Override
             public void run() {
                 if (txtRecoveryStatus != null) {
-                    txtRecoveryStatus.setText("Status: " + text);
+                    txtRecoveryStatus.setText(text);
                 }
             }
         });
@@ -313,7 +618,7 @@ public class PluginHomeActivity extends Activity {
         try {
             new AlertDialog.Builder(this)
                     .setTitle("Clear RNA Storage")
-                    .setMessage("Step 1 of recovery ladder: open RNA TV App Info to clear storage/cache, or use Emergency ADB to run pm clear.")
+                    .setMessage("Open RNA. TV App Info to clear storage/cache, or use Emergency ADB.")
                     .setPositiveButton("Open App Info", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
@@ -324,7 +629,7 @@ public class PluginHomeActivity extends Activity {
                             }
                         }
                     })
-                    .setNeutralButton("Open ADB Tools", new DialogInterface.OnClickListener() {
+                    .setNeutralButton("ADB Tools", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
                             safeStartActivity(new Intent(PluginHomeActivity.this, AdbRecoveryActivity.class));
@@ -338,7 +643,7 @@ public class PluginHomeActivity extends Activity {
     }
 
     private void checkAndDownloadLatestRna() {
-        setRecoveryStatus("Checking latest RNA TV release...");
+        setRecoveryStatus("Checking latest release...");
         progressDownload.setVisibility(View.VISIBLE);
         progressDownload.setProgress(0);
         bgExecutor.execute(new Runnable() {
@@ -346,7 +651,7 @@ public class PluginHomeActivity extends Activity {
             public void run() {
                 try {
                     final RnaRecoveryUpdater.ReleaseInfo info = RnaRecoveryUpdater.fetchLatestRnaRelease();
-                    setRecoveryStatus("Downloading RNA TV v" + info.version + "...");
+                    setRecoveryStatus("Downloading v" + info.version + "...");
                     final File apk = RnaRecoveryUpdater.downloadApkAtomic(
                             PluginHomeActivity.this,
                             info,
@@ -369,7 +674,7 @@ public class PluginHomeActivity extends Activity {
                             downloadedApkFile = apk;
                             progressDownload.setProgress(100);
                             updateInstallButtonState();
-                            setRecoveryStatus("Ready: " + apk.getName() + ". Uninstall old if signature differs, then Install.");
+                            setRecoveryStatus("Ready: " + apk.getName());
                         }
                     });
                 } catch (final Throwable t) {
@@ -377,7 +682,7 @@ public class PluginHomeActivity extends Activity {
                         @Override
                         public void run() {
                             progressDownload.setVisibility(View.GONE);
-                            setRecoveryStatus("Download failed: " + t.getMessage());
+                            setRecoveryStatus("Failed: " + t.getMessage());
                         }
                     });
                 }
@@ -391,7 +696,7 @@ public class PluginHomeActivity extends Activity {
             del.setData(Uri.parse("package:" + RnaRecoveryUpdater.RNA_TV_PACKAGE));
             del.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (!safeStartActivity(del)) {
-                Toast.makeText(this, "Uninstall dialog unavailable.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Uninstall unavailable.", Toast.LENGTH_SHORT).show();
             }
         } catch (Throwable t) {
             Toast.makeText(this, "Uninstall failed: " + t.getMessage(), Toast.LENGTH_SHORT).show();
@@ -403,7 +708,7 @@ public class PluginHomeActivity extends Activity {
             downloadedApkFile = RnaRecoveryUpdater.getCachedDownloadedApk(this);
         }
         if (downloadedApkFile == null || !downloadedApkFile.exists()) {
-            setRecoveryStatus("No downloaded APK yet. Click Check Latest RNA TV APK first.");
+            setRecoveryStatus("No downloaded APK yet");
             return;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -412,7 +717,7 @@ public class PluginHomeActivity extends Activity {
                     Intent allow = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
                     allow.setData(Uri.parse("package:" + getPackageName()));
                     safeStartActivity(allow);
-                    setRecoveryStatus("Allow Install Unknown Apps, then click Install again.");
+                    setRecoveryStatus("Allow Install Unknown Apps first");
                     return;
                 }
             } catch (Throwable ignored) {
@@ -424,10 +729,10 @@ public class PluginHomeActivity extends Activity {
             install.setDataAndType(uri, "application/vnd.android.package-archive");
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             if (!safeStartActivity(install)) {
-                setRecoveryStatus("No package installer available on this TV.");
+                setRecoveryStatus("No package installer available");
             }
         } catch (Throwable t) {
-            setRecoveryStatus("Install launch failed: " + t.getMessage());
+            setRecoveryStatus("Install failed: " + t.getMessage());
         }
     }
 
@@ -435,10 +740,10 @@ public class PluginHomeActivity extends Activity {
         if (btnInstallDownloaded == null) return;
         boolean ready = downloadedApkFile != null && downloadedApkFile.exists();
         btnInstallDownloaded.setEnabled(ready);
-        btnInstallDownloaded.setAlpha(ready ? 1.0f : 0.5f);
+        btnInstallDownloaded.setAlpha(ready ? 1.0f : 0.45f);
         if (ready) {
             String ver = PluginPrefs.getDownloadedApkVersion(this);
-            btnInstallDownloaded.setText(ver.isEmpty() ? getString(R.string.btn_reinstall_rna) : ("Install RNA TV v" + ver));
+            btnInstallDownloaded.setText(ver.isEmpty() ? getString(R.string.btn_reinstall_rna) : ("Install v" + ver));
         } else {
             btnInstallDownloaded.setText(R.string.btn_reinstall_rna);
         }
@@ -518,6 +823,25 @@ public class PluginHomeActivity extends Activity {
                     public void run() {
                         appEntries.clear();
                         appEntries.addAll(result);
+                        entryByPackage.clear();
+                        for (AppEntry e : result) {
+                            entryByPackage.put(e.packageName, e);
+                        }
+                        // Seed default favorites on first launch if none saved
+                        List<String> existingFavs = PluginPrefs.getFavoritePackages(PluginHomeActivity.this);
+                        if (existingFavs.isEmpty() && !result.isEmpty()) {
+                            List<String> defaults = new ArrayList<>();
+                            for (int i = 0; i < Math.min(5, result.size()); i++) {
+                                String p = result.get(i).packageName;
+                                if (!RnaRecoveryUpdater.RNA_TV_PACKAGE.equals(p)) {
+                                    defaults.add(p);
+                                }
+                            }
+                            if (!defaults.isEmpty()) {
+                                PluginPrefs.saveFavoritePackages(PluginHomeActivity.this, defaults);
+                            }
+                        }
+                        rebuildFavoritesDock();
                         if (gridAdapter != null) {
                             gridAdapter.notifyDataSetChanged();
                         }

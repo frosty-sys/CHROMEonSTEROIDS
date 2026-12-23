@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Launch
@@ -653,6 +654,23 @@ internal fun UltraLiteHomeTab(
     LaunchedEffect(youtubeKbActive) {
         if (youtubeKbActive) {
             runCatching { homeListState.scrollToItem(0) }
+        }
+    }
+
+    val movingFavIndex = if (movingAppKey != null) favoriteApps.indexOfFirst { it.uniqueKey == movingAppKey } else -1
+    LaunchedEffect(movingAppKey, movingFavIndex, singleRowHomeApps) {
+        if (movingAppKey == null || movingFavIndex < 0) return@LaunchedEffect
+        if (singleRowHomeApps) {
+            val visibleCount = singleRowState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(4)
+            val anchorSlot = 2.coerceAtMost((visibleCount - 2).coerceAtLeast(1))
+            val targetFirst = (movingFavIndex - anchorSlot).coerceAtLeast(0)
+            runCatching { singleRowState.scrollToItem(targetFirst) }
+        } else {
+            val movedCol = movingFavIndex / 2
+            val visibleCols = (twoRowState.layoutInfo.visibleItemsInfo.size / 2).coerceAtLeast(4)
+            val anchorCol = 2.coerceAtMost((visibleCols - 2).coerceAtLeast(1))
+            val targetCol = (movedCol - anchorCol).coerceAtLeast(0)
+            runCatching { twoRowState.scrollToItem(targetCol * 2) }
         }
     }
 
@@ -1899,6 +1917,7 @@ internal fun UltraLiteControlPanelDialog(
     onOpenScreenTime: () -> Unit = {},
     onOpenCustomDisplay: () -> Unit = {},
     onOpenSlideshowManager: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     isParentProfile: Boolean = false,
     onOpenParentsApp: () -> Unit = {},
     onDismiss: () -> Unit
@@ -2890,6 +2909,7 @@ internal fun UltraLiteControlPanelDialog(
                             item { LiteFnCard("Android Settings", Icons.Default.Settings, CyanPrimary, { launchNormalAndroidSettings(context) }, Modifier.testTag("power_hub_android_settings_button")) }
                             item { LiteFnCard("Setup Wizard", Icons.Default.RestartAlt, EmeraldSuccess, onOpenSetupWizard, Modifier.testTag("power_hub_setup_wizard_button")) }
                             item { LiteFnCard("Clear Recent Apps", Icons.Default.DeleteSweep, CoralAccent, onClearRecentApps, Modifier.testTag("btn_clear_recent_apps")) }
+                            item { LiteFnCard("About", Icons.Default.Info, CyanPrimary, onOpenAbout, Modifier.testTag("power_hub_about_button")) }
                         }
                     }
                 }

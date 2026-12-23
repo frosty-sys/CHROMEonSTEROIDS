@@ -129,6 +129,8 @@ public final class PluginPrefs {
         }
     }
 
+    private static final String KEY_FAVORITES = "favorite_packages";
+
     public static String getAdbHost(Context context) {
         try {
             return prefs(context).getString(KEY_ADB_HOST, "127.0.0.1");
@@ -151,6 +153,40 @@ public final class PluginPrefs {
                     .putString(KEY_ADB_HOST, host == null || host.trim().isEmpty() ? "127.0.0.1" : host.trim())
                     .putInt(KEY_ADB_PORT, port > 0 && port <= 65535 ? port : 5555)
                     .commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static java.util.List<String> getFavoritePackages(Context context) {
+        java.util.List<String> list = new java.util.ArrayList<>();
+        try {
+            String raw = prefs(context).getString(KEY_FAVORITES, "");
+            if (raw != null && !raw.trim().isEmpty()) {
+                String[] parts = raw.split(",");
+                for (String p : parts) {
+                    String trimmed = p.trim();
+                    if (!trimmed.isEmpty() && !list.contains(trimmed)) {
+                        list.add(trimmed);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return list;
+    }
+
+    public static void saveFavoritePackages(Context context, java.util.List<String> packages) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            if (packages != null) {
+                for (int i = 0; i < packages.size(); i++) {
+                    String pkg = packages.get(i);
+                    if (pkg == null || pkg.trim().isEmpty()) continue;
+                    if (sb.length() > 0) sb.append(',');
+                    sb.append(pkg.trim());
+                }
+            }
+            prefs(context).edit().putString(KEY_FAVORITES, sb.toString()).commit();
         } catch (Throwable ignored) {
         }
     }

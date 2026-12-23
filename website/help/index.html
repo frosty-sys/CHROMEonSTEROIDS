@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Help Center — RNA. TV Help Center</title>
+  <meta name="description" content="Official documentation for RNA. TV v4.1.6 and RNA Plugin v0.01." />
+  <link rel="icon" type="image/png" href="../assets/rna-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("rna_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=4.1.6" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle docs menu" aria-expanded="false" aria-controls="help-sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      </button>
+      <a class="brand" href="index.html">
+        <img src="../assets/rna-logo.png" alt="RNA. TV" width="30" height="30" />
+        <span>RNA. TV</span>
+        <span class="brand-badge">Help</span>
+      </a>
+    </div>
+
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 32+ guides… (press /)" autocomplete="off" aria-label="Search documentation" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Website</a>
+      <button class="icon-btn" type="button" data-copy-docs-md title="Copy full documentation.md for AI agents">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle color theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Documentation Navigation">
+      <div class="sidebar-group">
+<h4 class="sidebar-group-title">Start Here</h4>
+<a class="sidebar-link active" href="index.html">Help Center Home</a>
+<a class="sidebar-link" href="getting-started.html">Getting Started &amp; Installation</a>
+<a class="sidebar-link" href="setup-wizard.html">First-Run Setup Wizard</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Launcher &amp; UI</h4>
+<a class="sidebar-link" href="home-screen.html">Home Screen &amp; Docks</a>
+<a class="sidebar-link" href="favorites-and-moving.html">Favorites &amp; Moving Apps</a>
+<a class="sidebar-link" href="apps-and-uninstalling.html">Apps Drawer &amp; Uninstalling</a>
+<a class="sidebar-link" href="creating-apps.html">Creating Web &amp; .rna Apps</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Browser</h4>
+<a class="sidebar-link" href="browser-overview.html">RNA. Browser Overview</a>
+<a class="sidebar-link" href="browser-settings.html">Browser Settings &amp; Profiles</a>
+<a class="sidebar-link" href="browser-tabs-pip-adblock.html">Tabs, Sleeping Tabs, PiP &amp; Adblock</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Customization</h4>
+<a class="sidebar-link" href="widgets-and-clock.html">Home Widgets, Clock &amp; Search Bar</a>
+<a class="sidebar-link" href="wallpapers.html">Wallpapers &amp; Auto-Loader</a>
+<a class="sidebar-link" href="icon-shapes-and-themes.html">Icon Shapes, Fonts &amp; About</a>
+<a class="sidebar-link" href="ambient-and-slideshow.html">Ambient Mode &amp; Photo Slideshow</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Performance</h4>
+<a class="sidebar-link" href="ultra-lite-mode.html">Ultra Lite Mode (Zero-Compose)</a>
+<a class="sidebar-link" href="screen-time-and-display.html">Screen Time, Night Filter &amp; Display</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">AI &amp; Automation</h4>
+<a class="sidebar-link" href="rna-ai-assistant.html">RNA. AI Assistant</a>
+<a class="sidebar-link" href="ai-router-and-keys.html">AI Router, Free Tier &amp; API Keys</a>
+<a class="sidebar-link" href="autonomous-agent.html">Autonomous Agent &amp; Safety</a>
+<a class="sidebar-link" href="voice-and-keyboard.html">Voice AI &amp; Built-In Keyboard IME</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Controls &amp; Input</h4>
+<a class="sidebar-link" href="key-remapper.html">Remote Key Remapper &amp; Key Links</a>
+<a class="sidebar-link" href="triggers-and-macros.html">AI Visual Triggers &amp; Macros</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Files &amp; Media</h4>
+<a class="sidebar-link" href="file-explorer-and-smb.html">File Explorer, SMB/WebDAV &amp; APK Editor</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Phone &amp; Remote</h4>
+<a class="sidebar-link" href="web-companion-remote.html">Web Companion Remote (QR, Port 49215)</a>
+<a class="sidebar-link" href="gamepads-xbox-ppsspp.html">Virtual Gamepads (Xbox &amp; PPSSPP)</a>
+<a class="sidebar-link" href="mobile-companion.html">Native Mobile Companion App</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Accounts &amp; Safety</h4>
+<a class="sidebar-link" href="profiles-and-parental.html">Profiles &amp; Parental Controls</a>
+<a class="sidebar-link" href="backup-and-security.html">Backup, Restore &amp; Security</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Advanced &amp; Recovery</h4>
+<a class="sidebar-link" href="adb-wireless-tools.html">RNA ADB Wireless Tools</a>
+<a class="sidebar-link" href="rna-plugin.html">RNA Plugin Failsafe Launcher (v0.01)</a>
+<a class="sidebar-link" href="updates-and-checksums.html">Updates, More Apps &amp; SHA-256</a>
+</div>
+<div class="sidebar-group">
+<h4 class="sidebar-group-title">Support</h4>
+<a class="sidebar-link" href="troubleshooting.html">Troubleshooting &amp; FAQ</a>
+<a class="sidebar-link" href="ai-guide.html">AI Agent Guide &amp; documentation.md</a>
+</div>
+    </aside>
+
+    <main class="help-main">
+      <div class="mobile-search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search documentation…" autocomplete="off" aria-label="Search documentation" />
+        <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
+      </div>
+
+      <nav class="breadcrumbs" aria-label="Breadcrumb"><span>Help Center Home</span></nav>
+
+      <article class="doc-article">
+        
+<div class="doc-badge">RNA. TV v4.1.6 • 32 Guides</div>
+<h1>RNA. TV Help Center</h1>
+<p class="doc-lead">Searchable documentation covering every launcher surface, browser control, AI tool, ADB workflow, companion remote, security control, and RNA Plugin (v0.01).</p>
+
+<div style="position:relative;margin:18px 0 22px">
+  <svg class="search-icon" style="left:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+  <input id="help-hero-search-input" class="search-input" style="height:46px;padding-left:42px;font-size:0.96rem" type="search" placeholder="Search features, settings, browser, ADB, plugin, wallpapers…" autocomplete="off" aria-label="Search help center" />
+  <div id="help-hero-search-results" class="search-results" role="listbox"></div>
+</div>
+
+<div class="btn-row">
+  <a class="btn btn-primary" href="getting-started.html">Start Here: Installation</a>
+  <a class="btn" href="rna-plugin.html">RNA Plugin (v0.01)</a>
+  <button class="btn" type="button" data-copy-docs-md>Copy documentation.md for AI</button>
+  <a class="btn" href="./documentation.md" download="documentation.md" data-download-docs-md>Download documentation.md</a>
+</div>
+
+<div class="callout ok">
+  <strong>Using an AI Assistant?</strong>
+  Download or copy <code>documentation.md</code> to give ChatGPT, Gemini, or Claude complete, accurate reference docs for RNA. TV v4.1.6 in one step.
+</div>
+
+<h2>Start Here</h2>
+<div class="cards-grid"><a class="doc-card" href="getting-started.html"><div class="doc-card-title">Getting Started &amp; Installation</div><div class="doc-card-desc">Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) or newer.</div></a><a class="doc-card" href="setup-wizard.html"><div class="doc-card-title">First-Run Setup Wizard</div><div class="doc-card-desc">Configure core permissions, default launcher behavior, and optional Ultra Lite routing in one guided flow.</div></a></div><h2>Launcher &amp; UI</h2>
+<div class="cards-grid"><a class="doc-card" href="home-screen.html"><div class="doc-card-title">Home Screen &amp; Docks</div><div class="doc-card-desc">Navigate the ad-free RNA. TV Home screen, docks, Recent Apps, HDMI switcher, and Continue Watching shelf.</div></a><a class="doc-card" href="favorites-and-moving.html"><div class="doc-card-title">Favorites &amp; Moving Apps</div><div class="doc-card-desc">Pin, unpin, and reorder your favorite apps smoothly on both Standard and Ultra Lite Home screens.</div></a><a class="doc-card" href="apps-and-uninstalling.html"><div class="doc-card-title">Apps Drawer &amp; Uninstalling</div><div class="doc-card-desc">Browse all installed TV, sideloaded, and .rna web apps, inspect details, disable bloatware, or uninstall.</div></a><a class="doc-card" href="creating-apps.html"><div class="doc-card-title">Creating Web &amp; .rna Apps</div><div class="doc-card-desc">Turn any website or local .rna / .wasm bundle into a standalone TV app with custom icons and per-app profiles.</div></a></div><h2>Browser</h2>
+<div class="cards-grid"><a class="doc-card" href="browser-overview.html"><div class="doc-card-title">RNA. Browser Overview</div><div class="doc-card-desc">Browse the web comfortably on a TV remote with standalone mode, unified D-Pad navigation, and virtual cursor.</div></a><a class="doc-card" href="browser-settings.html"><div class="doc-card-title">Browser Settings &amp; Profiles</div><div class="doc-card-desc">Tune User-Agent, zoom, Browser Performance Mode, memory limits, downloads, and per-app profiles.</div></a><a class="doc-card" href="browser-tabs-pip-adblock.html"><div class="doc-card-title">Tabs, Sleeping Tabs, PiP &amp; Adblock</div><div class="doc-card-desc">Use up to 6 concurrent tabs with sleeping tab snapshots, ad/cookie blocking, Floating PiP, and Private mode.</div></a></div><h2>Customization</h2>
+<div class="cards-grid"><a class="doc-card" href="widgets-and-clock.html"><div class="doc-card-title">Home Widgets, Clock &amp; Search Bar</div><div class="doc-card-desc">Customize the Home screen with live clock, date, weather, network/storage status, Now Playing, and search.</div></a><a class="doc-card" href="wallpapers.html"><div class="doc-card-title">Wallpapers &amp; Auto-Loader</div><div class="doc-card-desc">Switch between bundled dark wallpapers, auto-loaded online collections, custom local photos, and video loops.</div></a><a class="doc-card" href="icon-shapes-and-themes.html"><div class="doc-card-title">Icon Shapes, Fonts &amp; About</div><div class="doc-card-desc">Personalize app tiles with 19 icon shapes, 50+ custom fonts, dark glass styling, and the built-in About screen.</div></a><a class="doc-card" href="ambient-and-slideshow.html"><div class="doc-card-title">Ambient Mode &amp; Photo Slideshow</div><div class="doc-card-desc">Turn your TV into a calm photo frame or clock screensaver using local photos and folders.</div></a></div><h2>Performance</h2>
+<div class="cards-grid"><a class="doc-card" href="ultra-lite-mode.html"><div class="doc-card-title">Ultra Lite Mode (Zero-Compose)</div><div class="doc-card-desc">Run RNA. TV at full speed on 1 GB RAM TVs using zero-Compose native Android Views.</div></a><a class="doc-card" href="screen-time-and-display.html"><div class="doc-card-title">Screen Time, Night Filter &amp; Display</div><div class="doc-card-desc">Track reboot-safe Screen Time, enforce daily app limits, reduce eye strain, and tune display DPI.</div></a></div><h2>AI &amp; Automation</h2>
+<div class="cards-grid"><a class="doc-card" href="rna-ai-assistant.html"><div class="doc-card-title">RNA. AI Assistant</div><div class="doc-card-desc">Use the split-pane RNA. AI TV app for answers, page summaries, launcher actions, and automatic app creation.</div></a><a class="doc-card" href="ai-router-and-keys.html"><div class="doc-card-title">AI Router, Free Tier &amp; API Keys</div><div class="doc-card-desc">Configure keyless free-tier routing, Bring-Your-Own-Key Gemini, or custom OpenAI-compatible endpoints.</div></a><a class="doc-card" href="autonomous-agent.html"><div class="doc-card-title">Autonomous Agent &amp; Safety</div><div class="doc-card-desc">Let RNA. AI perform multi-step launcher actions while keeping privileged ADB commands behind interactive confirmation.</div></a><a class="doc-card" href="voice-and-keyboard.html"><div class="doc-card-title">Voice AI &amp; Built-In Keyboard IME</div><div class="doc-card-desc">Use fast voice dictation with spoken replies, replace Google Assistant, and type effortlessly with the D-Pad keyboard.</div></a></div><h2>Controls &amp; Input</h2>
+<div class="cards-grid"><a class="doc-card" href="key-remapper.html"><div class="doc-card-title">Remote Key Remapper &amp; Key Links</div><div class="doc-card-desc">Remap TV remote buttons for single, double, triple, and long presses without root access.</div></a><a class="doc-card" href="triggers-and-macros.html"><div class="doc-card-title">AI Visual Triggers &amp; Macros</div><div class="doc-card-desc">Automate repetitive TV tasks using plain-English triggers, boot routines, and multi-step macros.</div></a></div><h2>Files &amp; Media</h2>
+<div class="cards-grid"><a class="doc-card" href="file-explorer-and-smb.html"><div class="doc-card-title">File Explorer, SMB/WebDAV &amp; APK Editor</div><div class="doc-card-desc">Browse local storage, USB drives, and NAS shares, stream MKV with subtitles, and edit/re-sign APKs on-TV.</div></a></div><h2>Phone &amp; Remote</h2>
+<div class="cards-grid"><a class="doc-card" href="web-companion-remote.html"><div class="doc-card-title">Web Companion Remote (QR, Port 49215)</div><div class="doc-card-desc">Control your TV from any phone or laptop browser with zero app install — secured by rotating codes and approval.</div></a><a class="doc-card" href="gamepads-xbox-ppsspp.html"><div class="doc-card-title">Virtual Gamepads (Xbox &amp; PPSSPP)</div><div class="doc-card-desc">Turn phones into low-latency Xbox or PSP/PPSSPP virtual gamepads with multi-player slot support.</div></a><a class="doc-card" href="mobile-companion.html"><div class="doc-card-title">Native Mobile Companion App</div><div class="doc-card-desc">Install the exact same RNA. TV APK on your Android phone for an adaptive touch-first companion app.</div></a></div><h2>Accounts &amp; Safety</h2>
+<div class="cards-grid"><a class="doc-card" href="profiles-and-parental.html"><div class="doc-card-title">Profiles &amp; Parental Controls</div><div class="doc-card-desc">Create isolated offline user profiles with custom In-App Photos and PIN-protected parental controls.</div></a><a class="doc-card" href="backup-and-security.html"><div class="doc-card-title">Backup, Restore &amp; Security</div><div class="doc-card-desc">Back up your entire launcher setup as a .data file and review RNA. TV&#x27;s hardware-backed security architecture.</div></a></div><h2>Advanced &amp; Recovery</h2>
+<div class="cards-grid"><a class="doc-card" href="adb-wireless-tools.html"><div class="doc-card-title">RNA ADB Wireless Tools</div><div class="doc-card-desc">Manage apps, shell commands with AI help, DPI, animation speed, RAM trim, and default HOME via local ADB.</div></a><a class="doc-card" href="rna-plugin.html"><div class="doc-card-title">RNA Plugin Failsafe Launcher (v0.01)</div><div class="doc-card-desc">Zero-dependency pure-Java failsafe launcher styled just like RNA. TV with crash-loop recovery and emergency ADB.</div></a><a class="doc-card" href="updates-and-checksums.html"><div class="doc-card-title">Updates, More Apps &amp; SHA-256</div><div class="doc-card-desc">Keep RNA. TV and RNA Plugin updated automatically and verify every downloaded APK with SHA-256 checksums.</div></a></div><h2>Support</h2>
+<div class="cards-grid"><a class="doc-card" href="troubleshooting.html"><div class="doc-card-title">Troubleshooting &amp; FAQ</div><div class="doc-card-desc">Quick fixes for common Android TV setup, performance, ADB, pairing, and recovery issues.</div></a><a class="doc-card" href="ai-guide.html"><div class="doc-card-title">AI Agent Guide &amp; documentation.md</div><div class="doc-card-desc">Give any AI assistant complete, up-to-date context on RNA. TV with one-click Copy or Download of documentation.md.</div></a></div>
+
+      </article>
+
+      <section class="doc-help-box">
+        <div>
+          <strong>Need more help?</strong>
+          <p>Report a bug, request a feature, or grab the complete Markdown docs for AI agents.</p>
+        </div>
+        <div class="btn-row" style="margin:0">
+          <button class="btn" type="button" data-copy-docs-md>Copy .md</button>
+          <a class="btn" href="./documentation.md" download="documentation.md" data-download-docs-md>Download .md</a>
+          <a class="btn btn-primary" href="https://github.com/frosty-sys/rnatv/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue on GitHub</a>
+        </div>
+      </section>
+
+      <nav class="doc-pager" aria-label="Page navigation"><div></div><a class="pager-card next" href="getting-started.html"><div class="pager-label">Next</div><div class="pager-title">Getting Started &amp; Installation →</div></a></nav>
+
+      <footer class="help-footer">
+        <span>RNA. TV v4.1.6 • RNA Plugin v0.01 • Licensed under GPL-3.0</span>
+        <span>Created by <a href="https://github.com/frosty-sys" target="_blank" rel="noopener noreferrer">frosty-sys</a> • <a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">Releases</a></span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="search-index.js?v=4.1.6" defer></script>
+  <script src="help.js?v=4.1.6" defer></script>
+</body>
+</html>

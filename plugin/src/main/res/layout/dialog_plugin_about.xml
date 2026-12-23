@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_glass_card"
+    android:padding="22dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- Title Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="14dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_plugin_launcher" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="RNA Plugin"
+                    android:textColor="@color/legacy_text"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txt_about_version"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="v0.01 (code 1) • Created by frosty-sys (FrostySYS)"
+                    android:textColor="@color/legacy_accent"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:lineSpacingExtra="3dp"
+            android:text="Failsafe pure-Java Android TV HOME launcher companion for RNA. TV. Built with zero external libraries, zero telemetry, zero ads, and offline-first crash-loop recovery."
+            android:textColor="@color/legacy_text_dim"
+            android:textSize="13sp" />
+
+        <!-- Links Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_about_website"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_legacy_default"
+                android:focusable="true"
+                android:stateListAnimator="@null"
+                android:text="Website"
+                android:textAllCaps="false"
+                android:textColor="@color/legacy_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_about_github"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_legacy_default"
+                android:focusable="true"
+                android:stateListAnimator="@null"
+                android:text="GitHub"
+                android:textAllCaps="false"
+                android:textColor="@color/legacy_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_about_releases"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_legacy_default"
+                android:focusable="true"
+                android:stateListAnimator="@null"
+                android:text="Releases"
+                android:textAllCaps="false"
+                android:textColor="@color/legacy_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_about_help"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/btn_legacy_default"
+                android:focusable="true"
+                android:stateListAnimator="@null"
+                android:text="Help Docs"
+                android:textAllCaps="false"
+                android:textColor="@color/legacy_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Details & Open Source License -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="4dp"
+            android:text="Package &amp; Architecture"
+            android:textColor="@color/legacy_text"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:lineSpacingExtra="2dp"
+            android:text="• Package ID: com.frostysys.rnaplugin\n• Creator / Maintainer: frosty-sys (FrostySYS)\n• Repository: github.com/frosty-sys/rnatv\n• Runtime: Pure Java + Android Framework Views (API 23–36)\n• Dependencies: None (0 third-party libraries or SDKs)\n• Privacy: No analytics, ads, trackers, or cloud backup (allowBackup=false)\n• Permissions: INTERNET/NETWORK (recovery APK fetch), QUERY_ALL_PACKAGES (app drawer), REQUEST_INSTALL/DELETE_PACKAGES (user-confirmed recovery)"
+            android:textColor="@color/legacy_text_dim"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:text="Open Source License — GNU GPL v3.0"
+            android:textColor="@color/legacy_text"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:background="#66070A12"
+            android:lineSpacingExtra="2dp"
+            android:padding="10dp"
+            android:text="Copyright (C) frosty-sys (FrostySYS) &amp; RNA. TV Contributors.\n\nThis program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\n\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for full terms.\n\nPlatform &amp; Open-Source Notices:\n• Android Open Source Project (AOSP) SDK — Apache License 2.0\n• Bundled wallpaper wp_03.jpg — shared with RNA. TV repository\n• Complete source code available in every GitHub Release archive."
+            android:textColor="@color/legacy_text_dim"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btn_about_close"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:background="@drawable/btn_legacy_primary"
+            android:focusable="true"
+            android:stateListAnimator="@null"
+            android:text="Close"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</ScrollView>

@@ -1,255 +1,371 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/legacy_bg"
-    android:orientation="vertical"
-    android:padding="20dp">
+    android:background="@color/legacy_bg">
 
-    <!-- Header bar -->
+    <!-- Bundled RNA TV wallpaper backdrop (low-memory single asset) -->
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:src="@drawable/bg_wallpaper" />
+
+    <!-- Dark gradient scrim matching RNA TV -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_wallpaper_scrim" />
+
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="10dp">
-
-        <ImageView
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_plugin_launcher" />
-
-        <TextView
-            android:id="@+id/txt_header_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:text="RNA Plugin v0.01"
-            android:textColor="@color/legacy_text"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/txt_clock"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="16dp"
-            android:textColor="@color/legacy_text_dim"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/btn_adb_tools"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/btn_legacy_default"
-            android:focusable="true"
-            android:minWidth="96dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/btn_adb"
-            android:textAllCaps="false"
-            android:textColor="@color/legacy_text"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btn_setup_wizard"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/btn_legacy_default"
-            android:focusable="true"
-            android:minWidth="80dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/btn_setup"
-            android:textAllCaps="false"
-            android:textColor="@color/legacy_text"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btn_system_settings"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:background="@drawable/btn_legacy_default"
-            android:focusable="true"
-            android:minWidth="96dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/btn_settings"
-            android:textAllCaps="false"
-            android:textColor="@color/legacy_text"
-            android:textSize="14sp" />
-    </LinearLayout>
-
-    <!-- Safe Fallback Banner (shown when circuit breaker trips or RNA TV missing) -->
-    <TextView
-        android:id="@+id/txt_fallback_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
-        android:background="@color/legacy_banner_bg"
-        android:padding="12dp"
-        android:text="@string/fallback_banner_crash"
-        android:textColor="@color/legacy_text"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <!-- Primary action: STRICTLY FIRST above apps -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btn_restore_rna"
-            android:layout_width="0dp"
-            android:layout_height="54dp"
-            android:layout_weight="1"
-            android:background="@drawable/btn_legacy_primary"
-            android:focusable="true"
-            android:focusableInTouchMode="false"
-            android:text="@string/btn_restore_rna"
-            android:textAllCaps="false"
-            android:textColor="@color/legacy_text"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/btn_toggle_recovery"
-            android:layout_width="wrap_content"
-            android:layout_height="54dp"
-            android:layout_marginStart="10dp"
-            android:background="@drawable/btn_legacy_warn"
-            android:focusable="true"
-            android:minWidth="160dp"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:text="Recovery Options"
-            android:textAllCaps="false"
-            android:textColor="@color/legacy_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Escalating Recovery Ladder Panel -->
-    <LinearLayout
-        android:id="@+id/panel_recovery_ladder"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
-        android:background="@color/legacy_panel"
+        android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp"
-        android:visibility="gone">
+        android:paddingStart="34dp"
+        android:paddingTop="22dp"
+        android:paddingEnd="34dp"
+        android:paddingBottom="22dp">
 
-        <TextView
-            android:id="@+id/txt_recovery_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:text="Status: Ready"
-            android:textColor="@color/legacy_text_dim"
-            android:textSize="14sp" />
-
+        <!-- Top Bar: Home | Apps capsule on left, Clock + About + Settings on right -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btn_clear_rna_storage"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_legacy_warn"
-                android:focusable="true"
-                android:text="@string/btn_clear_rna_storage"
-                android:textAllCaps="false"
-                android:textColor="@color/legacy_text"
-                android:textSize="13sp" />
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="14dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_plugin_launcher" />
 
-            <Button
-                android:id="@+id/btn_check_latest_apk"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_legacy_default"
-                android:focusable="true"
-                android:text="@string/btn_check_update"
-                android:textAllCaps="false"
-                android:textColor="@color/legacy_text"
-                android:textSize="13sp" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_nav_capsule"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="4dp">
 
-            <Button
-                android:id="@+id/btn_uninstall_rna"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_legacy_danger"
-                android:focusable="true"
-                android:text="@string/btn_uninstall_rna"
-                android:textAllCaps="false"
-                android:textColor="@color/legacy_text"
-                android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btn_tab_home"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_nav_pill"
+                    android:focusable="true"
+                    android:minWidth="86dp"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/tab_home"
+                    android:textAllCaps="false"
+                    android:textColor="@color/legacy_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btn_install_downloaded_rna"
+                <Button
+                    android:id="@+id/btn_tab_apps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_nav_pill"
+                    android:focusable="true"
+                    android:minWidth="86dp"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/tab_apps"
+                    android:textAllCaps="false"
+                    android:textColor="@color/legacy_text_dim"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
                 android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_legacy_primary"
-                android:enabled="false"
-                android:focusable="true"
-                android:text="@string/btn_reinstall_rna"
-                android:textAllCaps="false"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/txt_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="14dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="00:00"
                 android:textColor="@color/legacy_text"
-                android:textSize="13sp" />
+                android:textSize="18sp" />
+
+            <ImageButton
+                android:id="@+id/btn_about_plugin"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_circle_icon_btn"
+                android:contentDescription="@string/btn_about"
+                android:focusable="true"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_info_outline" />
+
+            <ImageButton
+                android:id="@+id/btn_system_settings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_circle_icon_btn"
+                android:contentDescription="@string/btn_settings"
+                android:focusable="true"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings_outline" />
         </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/progress_recovery_download"
-            style="?android:attr/progressBarStyleHorizontal"
+        <!-- Safe Fallback Banner (shown only when circuit breaker tripped or RNA TV missing) -->
+        <TextView
+            android:id="@+id/txt_fallback_banner"
             android:layout_width="match_parent"
-            android:layout_height="12dp"
-            android:layout_marginTop="8dp"
-            android:max="100"
-            android:progress="0"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_fallback_card"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="12dp"
+            android:text="@string/fallback_banner_crash"
+            android:textColor="#FFFECACA"
+            android:textSize="14sp"
+            android:textStyle="bold"
             android:visibility="gone" />
+
+        <!-- HOME TAB CONTAINER (anchored to bottom like RNA TV!) -->
+        <LinearLayout
+            android:id="@+id/tab_home_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="bottom"
+            android:orientation="vertical">
+
+            <!-- Recovery Ladder Glass Panel (toggled from Favorites Recovery tile or shown in fallback mode) -->
+            <LinearLayout
+                android:id="@+id/panel_recovery_ladder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_glass_card"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Recovery"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/txt_recovery_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Ready"
+                        android:textColor="@color/legacy_text_dim"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_clear_rna_storage"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_legacy_warn"
+                        android:focusable="true"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_clear_rna_storage"
+                        android:textAllCaps="false"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_check_latest_apk"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_legacy_default"
+                        android:focusable="true"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_check_update"
+                        android:textAllCaps="false"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_uninstall_rna"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_legacy_danger"
+                        android:focusable="true"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_uninstall_rna"
+                        android:textAllCaps="false"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_install_downloaded_rna"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/btn_legacy_primary"
+                        android:enabled="false"
+                        android:focusable="true"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_reinstall_rna"
+                        android:textAllCaps="false"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_adb_tools"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="0.85"
+                        android:background="@drawable/btn_legacy_default"
+                        android:focusable="true"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_adb"
+                        android:textAllCaps="false"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btn_setup_wizard"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="0.7"
+                        android:background="@drawable/btn_legacy_default"
+                        android:focusable="true"
+                        android:stateListAnimator="@null"
+                        android:text="@string/btn_setup"
+                        android:textAllCaps="false"
+                        android:textColor="@color/legacy_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progress_recovery_download"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="10dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Favorites Section Header (identical placement to RNA TV) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="14dp"
+                android:text="Favorites"
+                android:textColor="@color/legacy_text"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <!-- Horizontal Favorites Dock: Restore RNA + pinned apps + Add Apps + Recovery -->
+            <HorizontalScrollView
+                android:id="@+id/scroll_favorites"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/row_favorites"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="top"
+                    android:orientation="horizontal"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="24dp"
+                    android:paddingBottom="8dp" />
+            </HorizontalScrollView>
+        </LinearLayout>
+
+        <!-- APPS TAB CONTAINER -->
+        <LinearLayout
+            android:id="@+id/tab_apps_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="20dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/txt_apps_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="12dp"
+                android:text="Installed Apps"
+                android:textColor="@color/legacy_text"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <GridView
+                android:id="@+id/grid_installed_apps"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:columnWidth="136dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:horizontalSpacing="14dp"
+                android:listSelector="@android:color/transparent"
+                android:numColumns="auto_fit"
+                android:paddingTop="6dp"
+                android:paddingBottom="16dp"
+                android:stretchMode="columnWidth"
+                android:verticalSpacing="14dp" />
+        </LinearLayout>
+
     </LinearLayout>
-
-    <!-- Apps Header -->
-    <TextView
-        android:id="@+id/txt_apps_header"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="6dp"
-        android:text="Installed Apps"
-        android:textColor="@color/legacy_text_dim"
-        android:textSize="14sp"
-        android:textStyle="bold" />
-
-    <!-- Async-loaded Installed Apps Grid -->
-    <GridView
-        android:id="@+id/grid_installed_apps"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:columnWidth="150dp"
-        android:focusable="true"
-        android:gravity="center"
-        android:horizontalSpacing="10dp"
-        android:numColumns="auto_fit"
-        android:padding="4dp"
-        android:stretchMode="columnWidth"
-        android:verticalSpacing="10dp" />
-
-</LinearLayout>
+</FrameLayout>
