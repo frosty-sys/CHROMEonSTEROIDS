@@ -51,10 +51,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.1 "Crash-Free Wallpapers & Expanded In-App Photos" Release
+# 🚀✨ RNA. TV — v4.1.2 "Failsafe RNA Plugin & Fixed WebView D-Pad" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.1 eliminates wallpaper picker crashes and lag during background downloads with capped parallel decoding, downsampled RGB_565 thumbnails, off-main-thread scanning, and batched refreshes — and expands Profile In-App Photos to include downloaded wallpapers and custom photos added from the file manager.**
+> **RNA. TV v4.1.2 introduces the standalone pure-Java RNA Plugin v0.01 failsafe launcher to protect TVs from boot loops, restores reliable native-first spatial D-pad navigation across the Browser and .rna apps, removes the redundant Browser Home button, and automatically extracts and saves real website logos for AI-created apps.**
 <!-- SUMMARY_END -->
 
 ---
@@ -63,8 +63,9 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.1-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.1/RNA-v4.1.1-github.apk) | Supports in-app auto updates |
-| 📂 **Source Code Archive** | [`RNA-v4.1.1.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.1/RNA-v4.1.1.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.2-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.2/RNA-v4.1.2-github.apk) | Main launcher with in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.2/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
+| 📂 **Source Code Archive** | [`RNA-v4.1.2.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.2/RNA-v4.1.2.source-code.zip) | Full repository snapshot |
 
 ---
 
@@ -72,30 +73,18 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🛡️ **Crash-Free Wallpapers** | Caps Coil parallel bitmap decodes (`1` low-RAM / `2` standard), tightens memory cache, removes `fd.sync()` stalls, and eliminates main-thread disk I/O | Standard / Ultra |
-| ⚡ **Smoother Grid & Sync** | Batches refreshes, throttles downloads while pickers are open, and uses `RGB_565` `Precision.INEXACT` thumbnails with `0.dp` card elevation | TV |
-| 🖼️ **Expanded In-App Photos** | Profile **In-App Photos** now shows bundled, downloaded, and custom file-manager wallpapers with downsampled circular avatars | TV |
-
----
-
-## 🎉 What's New in v4.1.1
-
-### 🛡️ Crash-Free Wallpaper Downloads & Browsing
-- **Bounded Parallel Decoding**: Caps Coil `bitmapFactoryMaxParallelism` (`1` low-RAM / `2` standard) and adapts memory cache to `isLowRamDevice` and `memoryClass`.
-- **Zero Main-Thread Disk I/O**: Refreshes wallpaper state on `Dispatchers.IO` and pre-resolves local gallery URIs.
-- **Throttling & Batching**: Gives CPU/eMMC breathing room between downloads (`650ms` while browsing, `280ms` in background) and batches grid updates while pickers are open.
-
-### 🖼️ Expanded Profile In-App Photos
-- **All Static Wallpapers Included**: Shows bundled, downloaded, and custom file-manager wallpapers (including legacy custom wallpapers saved before v4.1.1).
-- **Content-Hashed Registration**: File-manager wallpapers are copied atomically to internal storage as `custom_<hash>.<ext>` without duplicates.
-- **Downsampled Circular Previews**: Uses `180×180` / `220×220` `RGB_565` previews instead of full-resolution bitmaps.
+| 🛡️ **RNA Plugin v0.01** | Standalone pure-Java + legacy XML failsafe HOME launcher with crash-loop circuit breaker, recovery ladder, and built-in ADB console | TV / Separate APK |
+| 🎮 **WebView D-Pad Engine** | Unified `RnaWebViewDpadHelper` with `Auto` / `Native` / `Spatial` modes, open Shadow DOM + iframe scanning, and `evaluateJavascript` injection | Browser & `.rna` Apps |
+| 🧹 **Browser Toolbar Cleanup** | Removed redundant **Home** button from both the embedded Browser and `.rna` container top bars | Standard / Ultra |
+| 🖼️ **AI Auto-Logo Extraction** | Automatically parses `apple-touch-icon`, `manifest.json`, favicons, and `og:image`, saving real downsampled PNG icons locally | AI App Creator |
+| ⚙️ **Safe ADB Controls** | Gates **Kill Stock Launcher** behind RNA Plugin with **Disable** vs **Uninstall** options and adds **Set Plugin as Default Launcher** | RNA ADB |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `v4.1.1` (`versionCode 411`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **📱 Version Info**: `RNA. TV v4.1.2` (`versionCode 412`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 

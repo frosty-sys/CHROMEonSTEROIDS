@@ -197,6 +197,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -218,6 +219,7 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -903,6 +905,7 @@ fun GoogleTvLauncherScreen(
         mutableStateOf(RnaUpdateManager.isUpdateRemindersEnabled(context))
     }
     var pendingUpdateReminder by remember { mutableStateOf<RnaParsedUpdateInfo?>(null) }
+    var pendingPluginUpdate by remember { mutableStateOf<RnaPluginUpdateInfo?>(null) }
     var updatesDrawerAutoStartDownload by remember { mutableStateOf(false) }
     var splashScreenEnabled by remember {
         mutableStateOf(
@@ -1487,6 +1490,12 @@ fun GoogleTvLauncherScreen(
                     if (latest != null) {
                         if (pendingUpdateReminder == null && RnaUpdateManager.shouldShowUpdateReminder(context, latest)) {
                             pendingUpdateReminder = latest
+                        }
+                        if (pendingPluginUpdate == null) {
+                            val pluginUpdate = RnaUpdateManager.checkPluginUpdateIfInstalled(context)
+                            if (pluginUpdate != null) {
+                                pendingPluginUpdate = pluginUpdate
+                            }
                         }
                         break
                     }
@@ -4561,6 +4570,45 @@ fun GoogleTvLauncherScreen(
                         ).show()
                     },
                     context = context
+                )
+            }
+        }
+
+        if (pendingUpdateReminder == null && !showFirstRunSetupWizard && !showWhoIsWatchingBootOverlay) {
+            pendingPluginUpdate?.let { pluginUpdate ->
+                AlertDialog(
+                    onDismissRequest = { pendingPluginUpdate = null },
+                    containerColor = Color(0xFF101524),
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFFCBD5E1),
+                    title = { Text("RNA Plugin Update Available", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text("Installed v${pluginUpdate.installedVersion} → Latest v${pluginUpdate.remoteVersion}")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                pendingPluginUpdate = null
+                                scope.launch {
+                                    RnaUpdateManager.downloadAndInstallPluginApk(context) { msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("plugin_update_now_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color(0xFF07111C))
+                        ) {
+                            Text("Update Plugin", fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { pendingPluginUpdate = null },
+                            modifier = Modifier.testTag("plugin_update_later_btn")
+                        ) {
+                            Text("Later", color = Color(0xFF94A3B8))
+                        }
+                    }
                 )
             }
         }

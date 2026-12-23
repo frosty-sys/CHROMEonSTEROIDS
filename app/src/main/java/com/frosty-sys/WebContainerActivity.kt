@@ -115,6 +115,7 @@ import com.frostysys.runtime.RnaRuntimeInputController
 import com.frostysys.runtime.RnaRuntimeModeHudPill
 import com.frostysys.runtime.RnaRuntimeQuickMenuOverlay
 import com.frostysys.runtime.RnaSpatialNavScript
+import com.frostysys.runtime.RnaWebViewDpadHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -545,7 +546,7 @@ class WebContainerActivity : ComponentActivity() {
         // Strictly destroy WebView and release all DOM/JS/Wasm memory when container closes
         webView?.let { wv ->
             runCatching {
-                wv.evaluateJavascript(RnaSpatialNavScript.DESTROY_JS, null)
+                RnaWebViewDpadHelper.destroy(wv)
                 wv.removeJavascriptInterface(RnaCapabilityBridge.JS_OBJECT_NAME)
                 wv.stopLoading()
                 wv.loadUrl("about:blank")
@@ -669,7 +670,9 @@ class WebContainerActivity : ComponentActivity() {
                             onCycleInputMode = {
                                 val next = advanceInputModeOnHoldOk(inputMode, defaultBaseMode)
                                 if (next != MODE_DPAD) {
-                                    webView?.evaluateJavascript("if(window.__rnaClearFocus) window.__rnaClearFocus();", null)
+                                    RnaWebViewDpadHelper.clearFocus(webView)
+                                } else {
+                                    webView?.requestFocus()
                                 }
                                 inputMode = next
                                 triggerModeToast()
@@ -852,7 +855,7 @@ class WebContainerActivity : ComponentActivity() {
                                                     if (!view?.title.isNullOrBlank()) {
                                                         currentTitleState = view?.title ?: currentTitleState
                                                     }
-                                                    view?.evaluateJavascript(RnaSpatialNavScript.INJECT_SPATIAL_NAV_JS, null)
+                                                    RnaWebViewDpadHelper.injectSpatialNav(ctx, view)
                                                     if (fastBrowserOn && activeManifest?.isWasmBundle != true) {
                                                         view?.loadUrl(JS_FAST_BROWSER_OPTIMIZER)
                                                     }
@@ -1024,6 +1027,7 @@ class WebContainerActivity : ComponentActivity() {
                 )
 
                 if (showRuntimeQuickMenu) {
+                    var currentDpadEngine by remember { mutableStateOf(RnaWebViewDpadHelper.getDpadEngineMode(this@WebContainerActivity)) }
                     RnaRuntimeQuickMenuOverlay(
                         appName = currentTitleState.ifBlank { app.title },
                         inputMode = inputMode,
@@ -1049,6 +1053,12 @@ class WebContainerActivity : ComponentActivity() {
                             activeAppProfile = updated
                             RnaAppProfilesStore.saveProfile(this@WebContainerActivity, updated)
                         },
+                        dpadEngineMode = currentDpadEngine,
+                        onSelectDpadEngineMode = { mode ->
+                            currentDpadEngine = mode
+                            RnaWebViewDpadHelper.setDpadEngineMode(this@WebContainerActivity, mode, webView)
+                            webView?.requestFocus()
+                        },
                         onToggleUserAgent = {
                             val nextUa = if (activeUserAgentMode == RnaAppManifest.UA_DESKTOP) {
                                 RnaAppManifest.UA_TV
@@ -1069,7 +1079,10 @@ class WebContainerActivity : ComponentActivity() {
                         },
                         onReload = { webView?.reload() },
                         onExitApp = { finish() },
-                        onDismiss = { showRuntimeQuickMenu = false }
+                        onDismiss = {
+                            showRuntimeQuickMenu = false
+                            webView?.requestFocus()
+                        }
                     )
                 }
 
@@ -1365,33 +1378,6 @@ class WebContainerActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = CyanPrimary,
-                    modifier = Modifier
-                        .clickable { onHomeClick() }
-                        .testTag("browser_home_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Home,
-                            contentDescription = "RNA. TV Home",
-                            tint = Color(0xFF172778),
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = "Home",
-                            color = Color(0xFF172778),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
                 IconButton(onClick = onBackClick, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,

@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/legacy_bg"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/adb_title"
+            android:textColor="@color/legacy_text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txt_adb_state"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:text="Disconnected"
+            android:textColor="@color/legacy_text_dim"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btn_adb_close"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="@drawable/btn_legacy_default"
+            android:focusable="true"
+            android:minWidth="88dp"
+            android:text="Close"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <!-- Host / Port row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/edt_adb_host"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="2"
+            android:background="@drawable/edit_legacy_bg"
+            android:hint="127.0.0.1"
+            android:inputType="text"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="@color/legacy_text"
+            android:textColorHint="@color/legacy_text_dim"
+            android:textSize="15sp" />
+
+        <EditText
+            android:id="@+id/edt_adb_port"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/edit_legacy_bg"
+            android:hint="5555"
+            android:inputType="number"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="@color/legacy_text"
+            android:textColorHint="@color/legacy_text_dim"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/btn_adb_connect"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/btn_legacy_primary"
+            android:focusable="true"
+            android:minWidth="104dp"
+            android:text="Connect"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btn_adb_disconnect"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="@drawable/btn_legacy_danger"
+            android:focusable="true"
+            android:minWidth="104dp"
+            android:text="Disconnect"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <!-- Quick Recovery Presets -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_preset_reenable_stock"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_legacy_warn"
+            android:focusable="true"
+            android:text="Re-enable Stock"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_preset_clear_rna"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_legacy_default"
+            android:focusable="true"
+            android:text="Clear RNA Data"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_preset_list_home"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_legacy_default"
+            android:focusable="true"
+            android:text="List Launchers"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_preset_reboot"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_legacy_danger"
+            android:focusable="true"
+            android:text="Reboot TV"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Custom shell command -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/edt_adb_cmd"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/edit_legacy_bg"
+            android:hint="Shell command (e.g. pm list packages)"
+            android:inputType="text"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="@color/legacy_text"
+            android:textColorHint="@color/legacy_text_dim"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btn_adb_run"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="@drawable/btn_legacy_primary"
+            android:focusable="true"
+            android:minWidth="88dp"
+            android:text="Run"
+            android:textAllCaps="false"
+            android:textColor="@color/legacy_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <!-- Log output -->
+    <ScrollView
+        android:id="@+id/scroll_adb_log"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/legacy_panel"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/txt_adb_log"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="ADB recovery console ready.\n"
+            android:textColor="@color/legacy_text"
+            android:textIsSelectable="true"
+            android:textSize="12sp" />
+    </ScrollView>
+
+</LinearLayout>

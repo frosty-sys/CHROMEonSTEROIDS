@@ -135,13 +135,17 @@ class RnaRuntimeInputController(
                 if (mode == WebContainerActivity.MODE_DPAD) {
                     val repeat = event?.repeatCount ?: 0
                     if (repeat == 0 || repeat % 2 == 0) {
+                        val wv = webViewProvider()
+                        if (wv != null && !wv.hasFocus()) {
+                            wv.requestFocus()
+                        }
                         val dir = when (keyCode) {
                             KeyEvent.KEYCODE_DPAD_UP -> "UP"
                             KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
                             KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"
                             else -> "RIGHT"
                         }
-                        webViewProvider()?.evaluateJavascript(RnaSpatialNavScript.moveDirJs(dir), null)
+                        RnaWebViewDpadHelper.moveDirection(wv, dir)
                     }
                     return true
                 }
@@ -264,7 +268,9 @@ class RnaRuntimeInputController(
         movementJob = null
         setActiveDirection(0)
         if (nextMode != WebContainerActivity.MODE_DPAD) {
-            webViewProvider()?.evaluateJavascript(RnaSpatialNavScript.CLEAR_FOCUS_JS, null)
+            RnaWebViewDpadHelper.clearFocus(webViewProvider())
+        } else {
+            webViewProvider()?.requestFocus()
         }
         setInputMode(nextMode)
         onModeBannerRequested()
@@ -272,8 +278,8 @@ class RnaRuntimeInputController(
 
     private fun activateFocusedNode() {
         val wv = webViewProvider() ?: return
-        wv.evaluateJavascript(RnaSpatialNavScript.ACTIVATE_FOCUSED_JS) { result ->
-            if (result?.contains("INPUT") == true) {
+        RnaWebViewDpadHelper.activateFocused(wv) { result ->
+            if (result.contains("INPUT")) {
                 wv.requestFocus()
                 val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                 imm?.showSoftInput(wv, InputMethodManager.SHOW_IMPLICIT)

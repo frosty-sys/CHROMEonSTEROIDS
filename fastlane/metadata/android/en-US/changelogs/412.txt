@@ -1,0 +1,5 @@
+- Added standalone pure-Java RNA Plugin v0.01 failsafe HOME launcher with crash-loop circuit breaker, recovery ladder, and emergency ADB console.
+- Fixed WebView D-pad navigation across both Browser and .rna apps with a unified native-first Auto / Native / Spatial engine.
+- Removed redundant Home button from Browser toolbars.
+- Fixed AI-created website apps to automatically detect, downsample, and save real website logos locally.
+- Added RNA Plugin to More Apps, plugin.txt update checks, and gated Kill Stock Launcher / Default Home controls in RNA ADB.

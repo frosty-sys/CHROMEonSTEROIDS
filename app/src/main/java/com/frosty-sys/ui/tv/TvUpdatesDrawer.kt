@@ -228,7 +228,10 @@ data class StoreRemoteAppItem(
     val fallbackDescriptionUrl: String,
     val apkUrl: String,
     val fallbackApkUrl: String? = null,
-    val initialDescription: String = ""
+    val initialDescription: String = "",
+    val isHardcodedPlugin: Boolean = false,
+    val statusBadge: String = "",
+    val targetFileName: String = ""
 )
 
 sealed interface ApkDownloadStatus {
@@ -1058,18 +1061,44 @@ fun TvUpdatesSideDrawer(
         }
     }
 
+    fun buildHardcodedPluginItem(status: RnaPluginUpdateInfo? = null): StoreRemoteAppItem {
+        val installed = status?.installedVersion ?: RnaUpdateManager.getInstalledPluginVersion(context)
+        val badge = when {
+            status?.updateAvailable == true -> "Update Available"
+            installed != null -> "Installed v$installed"
+            else -> "Not Installed"
+        }
+        return StoreRemoteAppItem(
+            index = 0,
+            name = "RNA Plugin",
+            logoUrl = "",
+            descriptionUrl = "",
+            fallbackDescriptionUrl = "",
+            apkUrl = status?.apkDownloadUrl.orEmpty(),
+            fallbackApkUrl = RnaUpdateManager.GITHUB_RELEASES_PAGE_URL,
+            initialDescription = RnaUpdateManager.RNA_PLUGIN_DESCRIPTION,
+            isHardcodedPlugin = true,
+            statusBadge = badge,
+            targetFileName = status?.apkAssetName?.ifBlank { "RNA-Plugin-v0.01-github.apk" } ?: "RNA-Plugin-v0.01-github.apk"
+        )
+    }
+
     fun loadMoreAppsCatalog() {
         if (isLoadingMoreApps) return
         isLoadingMoreApps = true
         isOfflineMoreApps = false
         scope.launch {
+            val initialPluginItem = buildHardcodedPluginItem()
             if (!hasActiveInternetConnection(context)) {
-                isOfflineMoreApps = true
+                isOfflineMoreApps = false
                 isLoadingMoreApps = false
                 hasLoadedMoreAppsOnce = true
-                availableStoreApps = emptyList()
+                availableStoreApps = listOf(initialPluginItem)
                 return@launch
             }
+
+            val pluginStatus = RnaUpdateManager.fetchPluginStoreStatus(context)
+            val pluginItem = buildHardcodedPluginItem(pluginStatus)
 
             val discovered = withContext(Dispatchers.IO) {
                 // Warm up the InfinityFree AES cookie once before probing app slots in parallel
@@ -1118,7 +1147,7 @@ fun TvUpdatesSideDrawer(
                 }
             }
 
-            availableStoreApps = discovered
+            availableStoreApps = listOf(pluginItem) + discovered
             isLoadingMoreApps = false
             hasLoadedMoreAppsOnce = true
         }
@@ -1129,6 +1158,16 @@ fun TvUpdatesSideDrawer(
         selectedAppDescription = item.initialDescription
         storeAppDownloadStatus = ApkDownloadStatus.Idle
         currentScreen = UpdatesDrawerScreen.MORE_APP_DETAIL
+        if (item.isHardcodedPlugin) {
+            isLoadingAppDescription = true
+            scope.launch {
+                val status = RnaUpdateManager.fetchPluginStoreStatus(context)
+                selectedStoreApp = buildHardcodedPluginItem(status)
+                selectedAppDescription = RnaUpdateManager.RNA_PLUGIN_DESCRIPTION
+                isLoadingAppDescription = false
+            }
+            return
+        }
         isLoadingAppDescription = true
         scope.launch {
             val desc = fetchRemoteRawText(
@@ -1359,18 +1398,38 @@ fun TvUpdatesSideDrawer(
                                             downloadStatus = storeAppDownloadStatus,
                                             onDownloadClick = {
                                                 storeAppDownloadJob?.cancel()
-                                                val missingMsg = if (selectedAppDescription.startsWith("No ")) {
-                                                    "No app file and no description found in server"
+                                                if (app.isHardcodedPlugin) {
+                                                    storeAppDownloadJob = scope.launch {
+                                                        val url = app.apkUrl.ifBlank {
+                                                            RnaUpdateManager.findPluginApkAssetFromGitHub()?.first.orEmpty()
+                                                        }
+                                                        if (url.isBlank()) {
+                                                            storeAppDownloadStatus = ApkDownloadStatus.Error("RNA Plugin APK not published yet on GitHub Releases")
+                                                            openSafeExternalUrl(context, RnaUpdateManager.GITHUB_RELEASES_PAGE_URL)
+                                                        } else {
+                                                            startApkDownload(
+                                                                primaryUrl = url,
+                                                                fallbackUrl = null,
+                                                                targetFileName = app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" },
+                                                                missingMessage = "RNA Plugin APK unavailable on GitHub Releases",
+                                                                onStatusChange = { storeAppDownloadStatus = it }
+                                                            ).join()
+                                                        }
+                                                    }
                                                 } else {
-                                                    "No app file found in server"
+                                                    val missingMsg = if (selectedAppDescription.startsWith("No ")) {
+                                                        "No app file and no description found in server"
+                                                    } else {
+                                                        "No app file found in server"
+                                                    }
+                                                    storeAppDownloadJob = startApkDownload(
+                                                        primaryUrl = app.apkUrl,
+                                                        fallbackUrl = app.fallbackApkUrl,
+                                                        targetFileName = "app${app.index}.apk",
+                                                        missingMessage = missingMsg,
+                                                        onStatusChange = { storeAppDownloadStatus = it }
+                                                    )
                                                 }
-                                                storeAppDownloadJob = startApkDownload(
-                                                    primaryUrl = app.apkUrl,
-                                                    fallbackUrl = app.fallbackApkUrl,
-                                                    targetFileName = "app${app.index}.apk",
-                                                    missingMessage = missingMsg,
-                                                    onStatusChange = { storeAppDownloadStatus = it }
-                                                )
                                             },
                                             onDeleteDownloadedApk = { file ->
                                                 val deleted = runCatching { file.delete() }.getOrDefault(false)
@@ -2374,15 +2433,29 @@ private fun MoreAppsListView(
                                 border = BorderStroke(1.dp, Color(0x33FFFFFF)),
                                 modifier = Modifier.size(50.dp)
                             ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(appItem.logoUrl)
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = appItem.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                if (appItem.isHardcodedPlugin) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize().background(Color(0xFF0F291A)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Security,
+                                            contentDescription = appItem.name,
+                                            tint = EmeraldSuccess,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                } else {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(appItem.logoUrl)
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = appItem.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
@@ -2394,12 +2467,15 @@ private fun MoreAppsListView(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = "Press OK to view & download",
-                                    color = if (itemFocused) Color(0xFF424658) else Color(0xFF9E9FAF),
-                                    fontSize = 11.sp,
-                                    maxLines = 1
-                                )
+                                if (appItem.statusBadge.isNotBlank()) {
+                                    Text(
+                                        text = appItem.statusBadge,
+                                        color = if (itemFocused) Color(0xFF15803D) else if (appItem.statusBadge == "Update Available") AmberAccent else EmeraldSuccess,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
 
                             Icon(
@@ -2458,15 +2534,29 @@ private fun MoreAppDetailView(
                     border = BorderStroke(1.5.dp, CyanPrimary),
                     modifier = Modifier.size(68.dp)
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(app.logoUrl)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = app.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (app.isHardcodedPlugin) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().background(Color(0xFF0F291A)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = app.name,
+                                tint = EmeraldSuccess,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    } else {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(app.logoUrl)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = app.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -2476,13 +2566,15 @@ private fun MoreAppDetailView(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "RNA. Verified Application Package",
-                        color = CyanPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    if (app.statusBadge.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = app.statusBadge,
+                            color = if (app.statusBadge == "Update Available") AmberAccent else EmeraldSuccess,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -2570,7 +2662,7 @@ private fun MoreAppDetailView(
         // Expressive Progress, Install Prompt & Delete File Button
         ExpressiveApkDownloadCard(
             context = context,
-            title = "${app.name} (app${app.index}.apk)",
+            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" } else "${app.name} (app${app.index}.apk)",
             downloadStatus = downloadStatus,
             onRetry = onDownloadClick,
             onDeleteFile = onDeleteDownloadedApk

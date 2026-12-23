@@ -126,6 +126,8 @@ fun RnaRuntimeQuickMenuOverlay(
     remoteKeyMappings: Map<Int, String> = emptyMap(),
     onSetRemoteKeyMapping: ((Int, String?) -> Unit)? = null,
     onSelectInputMode: (Int) -> Unit,
+    dpadEngineMode: String = RnaSpatialNavScript.ENGINE_AUTO,
+    onSelectDpadEngineMode: ((String) -> Unit)? = null,
     onToggleUserAgent: () -> Unit,
     onReload: () -> Unit,
     onExitApp: () -> Unit,
@@ -237,6 +239,32 @@ fun RnaRuntimeQuickMenuOverlay(
                         modifier = Modifier.weight(1f),
                         testTag = "runtime_menu_mode_passthrough"
                     )
+                }
+
+                if (onSelectDpadEngineMode != null && inputMode == WebContainerActivity.MODE_DPAD) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            RnaSpatialNavScript.ENGINE_AUTO to "Auto",
+                            RnaSpatialNavScript.ENGINE_NATIVE to "Native",
+                            RnaSpatialNavScript.ENGINE_SPATIAL to "Spatial"
+                        ).forEach { (modeKey, label) ->
+                            QuickMenuModeChip(
+                                label = label,
+                                icon = Icons.Default.Tv,
+                                selected = dpadEngineMode.equals(modeKey, ignoreCase = true),
+                                accent = CyanPrimary,
+                                onClick = {
+                                    onSelectDpadEngineMode(modeKey)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.weight(1f),
+                                testTag = "runtime_menu_dpad_engine_${modeKey.lowercase()}"
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))

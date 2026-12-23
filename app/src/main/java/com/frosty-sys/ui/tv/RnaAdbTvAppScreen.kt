@@ -1858,22 +1858,54 @@ private fun AdbTvNormalSettingsTab(
         // Default System Home App Card (with optional Force Replace Stock Launcher)
         var forceReplaceLauncher by remember { mutableStateOf(RnaAdbEngine.isForceReplaceLauncherEnabled(context)) }
         var isApplyingForceLauncher by remember { mutableStateOf(false) }
+        var pluginInstalledVersion by remember { mutableStateOf(RnaUpdateManager.getInstalledPluginVersion(context)) }
+        var showPluginMissingDialog by remember { mutableStateOf(false) }
+        var showStockActionDialog by remember { mutableStateOf(false) }
+        var isInstallingPlugin by remember { mutableStateOf(false) }
+        var pluginInstallStatus by remember { mutableStateOf("") }
+
+        LaunchedEffect(showPluginMissingDialog, showStockActionDialog, isInstallingPlugin) {
+            pluginInstalledVersion = RnaUpdateManager.getInstalledPluginVersion(context)
+        }
+
+        fun triggerInstallPlugin() {
+            if (isInstallingPlugin) return
+            isInstallingPlugin = true
+            pluginInstallStatus = "Preparing download..."
+            scope.launch {
+                RnaUpdateManager.downloadAndInstallPluginApk(context) { status ->
+                    pluginInstallStatus = status
+                    Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
+                }
+                isInstallingPlugin = false
+                pluginInstalledVersion = RnaUpdateManager.getInstalledPluginVersion(context)
+            }
+        }
+
         AdbSettingSectionCard(
             title = "System Default Home App",
-            description = "Force-replace the stock Android TV launcher via ADB alongside Accessibility interception.",
+            description = if (pluginInstalledVersion != null) {
+                "RNA Plugin v$pluginInstalledVersion installed"
+            } else {
+                "RNA Plugin not installed"
+            },
             icon = Icons.Default.Home,
             accent = CyanPrimary
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AdbAdvancedToggleRow(
                     title = "Force Replace Stock Launcher (ADB)",
-                    description = "Disables stock Android TV launcher & sets RNA. TV as system Home",
+                    description = "Disables stock Android TV launcher",
                     icon = Icons.Default.Android,
                     checked = forceReplaceLauncher,
                     accent = EmeraldSuccess,
                     testTag = "adb_force_replace_launcher_toggle",
                     onToggle = { next ->
                         if (isApplyingForceLauncher) return@AdbAdvancedToggleRow
+                        if (next && !RnaAdbEngine.isRnaPluginInstalled(context)) {
+                            showPluginMissingDialog = true
+                            return@AdbAdvancedToggleRow
+                        }
                         if (!adbConnected) {
                             Toast.makeText(context, "Connect ADB first", Toast.LENGTH_SHORT).show()
                             onOpenConnectGuide()
@@ -1882,7 +1914,7 @@ private fun AdbTvNormalSettingsTab(
                         isApplyingForceLauncher = true
                         scope.launch {
                             val res = if (next) {
-                                RnaAdbEngine.forceReplaceStockLauncher(context)
+                                RnaAdbEngine.disableStockLaunchersViaAdb(context)
                             } else {
                                 RnaAdbEngine.restoreStockTvHome(context)
                             }
@@ -1891,7 +1923,7 @@ private fun AdbTvNormalSettingsTab(
                                 forceReplaceLauncher = next
                                 Toast.makeText(
                                     context,
-                                    if (next) "Stock launcher disabled & replaced with RNA. TV" else "Stock launcher restored",
+                                    if (next) "Stock launcher disabled" else "Stock launcher restored",
                                     Toast.LENGTH_LONG
                                 ).show()
                             } else {
@@ -1902,12 +1934,28 @@ private fun AdbTvNormalSettingsTab(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AdbActionChip(
-                        label = "Set RNA. TV Default Home",
+                        label = "Set Plugin as Default Launcher",
                         icon = Icons.Default.CheckCircle,
                         accent = EmeraldSuccess,
                         testTag = "adb_set_default_home_btn"
                     ) {
-                        requireAdbAndRun("Default Home App") { RnaAdbEngine.setRnaTvAsDefaultHome() }
+                        if (!RnaAdbEngine.isRnaPluginInstalled(context)) {
+                            showPluginMissingDialog = true
+                        } else {
+                            requireAdbAndRun("Plugin Default Home") {
+                                RnaAdbEngine.setPluginAsDefaultHome(context)
+                            }
+                        }
+                    }
+                    if (pluginInstalledVersion == null) {
+                        AdbActionChip(
+                            label = if (isInstallingPlugin) pluginInstallStatus.ifBlank { "Downloading..." } else "Install RNA Plugin",
+                            icon = Icons.Default.CloudDownload,
+                            accent = CyanPrimary,
+                            testTag = "adb_install_plugin_btn"
+                        ) {
+                            triggerInstallPlugin()
+                        }
                     }
                     AdbActionChip(
                         label = "Restore Stock Home",
@@ -1923,6 +1971,94 @@ private fun AdbTvNormalSettingsTab(
                     }
                 }
             }
+        }
+
+        if (showPluginMissingDialog) {
+            AlertDialog(
+                onDismissRequest = { showPluginMissingDialog = false },
+                containerColor = AdbCardBg,
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFCBD5E1),
+                title = { Text("Install RNA Plugin First", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "Removing or disabling the stock launcher without RNA Plugin can trap your TV in a boot loop if RNA TV crashes."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showPluginMissingDialog = false
+                            triggerInstallPlugin()
+                        },
+                        modifier = Modifier.testTag("adb_dialog_install_plugin_btn"),
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color(0xFF07111C))
+                    ) {
+                        Text("Install RNA Plugin", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showPluginMissingDialog = false },
+                        modifier = Modifier.testTag("adb_dialog_cancel_plugin_btn")
+                    ) {
+                        Text("Cancel", color = Color(0xFF94A3B8))
+                    }
+                }
+            )
+        }
+
+        if (showStockActionDialog) {
+            AlertDialog(
+                onDismissRequest = { showStockActionDialog = false },
+                containerColor = AdbCardBg,
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFCBD5E1),
+                title = { Text("Stock Launcher Action", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text("Choose whether to disable or uninstall the stock launcher for user 0.")
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                showStockActionDialog = false
+                                requireAdbAndRun("Disable Stock Launcher") {
+                                    RnaAdbEngine.disableStockLaunchersViaAdb(context).also { r ->
+                                        if (r.success) forceReplaceLauncher = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("adb_dialog_disable_stock_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = AmberAccent, contentColor = Color(0xFF10131C))
+                        ) {
+                            Text("Disable Stock Launcher", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                showStockActionDialog = false
+                                requireAdbAndRun("Uninstall Stock Launcher") {
+                                    RnaAdbEngine.uninstallStockLaunchersViaAdb(context).also { r ->
+                                        if (r.success) forceReplaceLauncher = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("adb_dialog_uninstall_stock_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White)
+                        ) {
+                            Text("Uninstall Stock Launcher", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showStockActionDialog = false },
+                        modifier = Modifier.testTag("adb_dialog_cancel_stock_btn")
+                    ) {
+                        Text("Cancel", color = Color(0xFF94A3B8))
+                    }
+                }
+            )
         }
 
         // Real ADB RAM & Closed-App Killer (synced with Control Panel)
@@ -1992,7 +2128,11 @@ private fun AdbTvNormalSettingsTab(
                         accent = AmberAccent,
                         testTag = "adb_kill_stock_launcher_btn"
                     ) {
-                        requireAdbAndRun("Kill Stock Launcher") { RnaAdbEngine.killStockLaunchersViaAdb(context) }
+                        if (!RnaAdbEngine.isRnaPluginInstalled(context)) {
+                            showPluginMissingDialog = true
+                        } else {
+                            showStockActionDialog = true
+                        }
                     }
                 }
             }

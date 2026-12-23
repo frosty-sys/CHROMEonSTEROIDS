@@ -1162,6 +1162,50 @@ object RnaAdbEngine {
         return res.copy(success = res.success && res.output.contains("HOME_UPDATED"))
     }
 
+    fun isRnaPluginInstalled(context: Context): Boolean = RnaUpdateManager.isPluginInstalled(context)
+
+    suspend fun setPluginAsDefaultHome(context: Context): AdbCommandResult {
+        if (!isRnaPluginInstalled(context)) {
+            return AdbCommandResult(false, "", "Install RNA Plugin first")
+        }
+        val cmd = "cmd package set-home-activity ${RnaUpdateManager.RNA_PLUGIN_PACKAGE}/.PluginHomeActivity && " +
+            "cmd role add-role-holder android.app.role.HOME ${RnaUpdateManager.RNA_PLUGIN_PACKAGE} 2>/dev/null; " +
+            "echo PLUGIN_HOME_UPDATED"
+        val res = executeShell(cmd)
+        return res.copy(
+            success = res.success && res.output.contains("PLUGIN_HOME_UPDATED"),
+            output = if (res.success && res.output.contains("PLUGIN_HOME_UPDATED")) "RNA Plugin set as default Home" else res.output
+        )
+    }
+
+    suspend fun disableStockLaunchersViaAdb(context: Context): AdbCommandResult {
+        if (!isConnected) return AdbCommandResult(false, "", "ADB not connected")
+        val targets = detectInstalledStockLauncherPackages(context)
+        if (targets.isEmpty()) return AdbCommandResult(true, "No stock launcher installed")
+        val cmd = targets.joinToString("; ") { "pm disable-user --user 0 $it 2>/dev/null; am force-stop $it 2>/dev/null" } + "; echo STOCK_DISABLED"
+        val res = executeShell(cmd, timeoutMs = 12_000L)
+        val ok = res.success && res.output.contains("STOCK_DISABLED")
+        if (ok) setForceReplaceLauncherEnabled(context, true)
+        return res.copy(
+            success = ok,
+            output = if (ok) "Disabled ${targets.size} stock launcher(s)" else res.output
+        )
+    }
+
+    suspend fun uninstallStockLaunchersViaAdb(context: Context): AdbCommandResult {
+        if (!isConnected) return AdbCommandResult(false, "", "ADB not connected")
+        val targets = detectInstalledStockLauncherPackages(context)
+        if (targets.isEmpty()) return AdbCommandResult(true, "No stock launcher installed")
+        val cmd = targets.joinToString("; ") { "pm uninstall --user 0 $it 2>/dev/null" } + "; echo STOCK_UNINSTALLED"
+        val res = executeShell(cmd, timeoutMs = 12_000L)
+        val ok = res.success && res.output.contains("STOCK_UNINSTALLED")
+        if (ok) setForceReplaceLauncherEnabled(context, true)
+        return res.copy(
+            success = ok,
+            output = if (ok) "Uninstalled ${targets.size} stock launcher(s) for user 0" else res.output
+        )
+    }
+
     suspend fun setAnimationScales(scale: Float): AdbCommandResult {
         val s = String.format(java.util.Locale.US, "%.2f", scale)
         return executeShell(

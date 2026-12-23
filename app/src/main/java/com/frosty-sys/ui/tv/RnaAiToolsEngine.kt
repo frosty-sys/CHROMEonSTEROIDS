@@ -355,9 +355,6 @@ object RnaAiToolsEngine {
                         .removeSurrounding("[", "]")
                     if (extractedName.isNotBlank()) {
                         stagedAppName = extractedName
-                        if (stagedAppLogoUri.isBlank()) {
-                            stagedAppLogoUri = generateStyledSvgLogoDataUri(stagedAppName)
-                        }
                         touchedAppTools = true
                         summaries.add("Named App \"$stagedAppName\"")
                     }
@@ -377,10 +374,8 @@ object RnaAiToolsEngine {
                     if (normalizedUrl.isNotBlank()) {
                         stagedAppUrl = normalizedUrl
                         stagedAppHtml = ""
-                        if (stagedAppLogoUri.isBlank()) {
-                            stagedAppLogoUri = buildFaviconUrlForWebsite(normalizedUrl)
-                                ?: generateStyledSvgLogoDataUri(stagedAppName)
-                        }
+                        stagedAppLogoUri = buildFaviconUrlForWebsite(normalizedUrl)
+                            ?: stagedAppLogoUri.ifBlank { generateStyledSvgLogoDataUri(stagedAppName) }
                         touchedAppTools = true
                         summaries.add("Linked URL $normalizedUrl")
                     }
@@ -393,14 +388,12 @@ object RnaAiToolsEngine {
         if (touchedAppTools && (stagedAppUrl.isNotBlank() || stagedAppHtml.isNotBlank())) {
             val finalTitle = stagedAppName.ifBlank { "RNA Custom App" }
             val slug = finalTitle.lowercase(Locale.US).replace("[^a-z0-9]".toRegex(), "").ifBlank { "customapp" }
-            val finalLogo = stagedAppLogoUri.ifBlank {
-                if (stagedAppUrl.isNotBlank()) {
-                    buildFaviconUrlForWebsite(stagedAppUrl) ?: generateStyledSvgLogoDataUri(finalTitle)
-                } else {
-                    generateStyledSvgLogoDataUri(finalTitle)
-                }
-            }
             val isHtml = stagedAppHtml.isNotBlank()
+            val finalLogo = if (!isHtml && stagedAppUrl.isNotBlank()) {
+                buildFaviconUrlForWebsite(stagedAppUrl) ?: stagedAppLogoUri.ifBlank { generateStyledSvgLogoDataUri(finalTitle) }
+            } else {
+                stagedAppLogoUri.ifBlank { generateStyledSvgLogoDataUri(finalTitle) }
+            }
             val appObj = RnaApp(
                 id = UUID.randomUUID().toString(),
                 packageName = "com.rna.ai.$slug",
@@ -419,14 +412,15 @@ object RnaAiToolsEngine {
             )
             newlyCreatedApp = appObj
 
+            val capturedUrl = stagedAppUrl
             // Save to Room database & notify launcher
             ioScope.launch {
                 runCatching {
                     RnaDatabase.getDatabase(context).rnaAppDao().insertOrUpdateApp(RnaAppEntity.fromDomain(appObj))
                 }
-                // For website apps, fetch the real high-res logo/favicon from the site HTML and update Home Screen icon
-                if (!isHtml && stagedAppUrl.isNotBlank()) {
-                    val extractedLogo = fetchWebsiteLogoDataUriOrUrl(stagedAppUrl)
+                // For website apps, ALWAYS fetch the real high-res logo from HTML/manifest/fallbacks and persist in filesDir
+                if (!isHtml && capturedUrl.isNotBlank()) {
+                    val extractedLogo = fetchWebsiteLogoDataUriOrUrl(capturedUrl, context.applicationContext)
                     if (!extractedLogo.isNullOrBlank() && extractedLogo != finalLogo) {
                         val updatedApp = appObj.copy(iconBase64 = extractedLogo, bannerBase64 = extractedLogo)
                         runCatching {
@@ -436,7 +430,7 @@ object RnaAiToolsEngine {
                         _hoverAppPreview.value = RnaAppHoverPreview(
                             appId = updatedApp.id,
                             appName = updatedApp.title,
-                            displaySubtitle = stagedAppUrl,
+                            displaySubtitle = capturedUrl,
                             logoUri = extractedLogo,
                             createdApp = updatedApp
                         )
@@ -448,14 +442,15 @@ object RnaAiToolsEngine {
             _hoverAppPreview.value = RnaAppHoverPreview(
                 appId = appObj.id,
                 appName = appObj.title,
-                displaySubtitle = if (isHtml) "Interactive HTML5 TV App • Ready to Launch" else stagedAppUrl,
+                displaySubtitle = if (isHtml) "Interactive HTML5 TV App • Ready to Launch" else capturedUrl,
                 logoUri = finalLogo,
                 createdApp = appObj
             )
 
-            // Reset staged URL/HTML so subsequent app creations start fresh
+            // Reset staged URL/HTML/logo so subsequent app creations start fresh
             stagedAppUrl = ""
             stagedAppHtml = ""
+            stagedAppLogoUri = ""
         }
 
         // 2.9. Parse `$start file.write[relative/path]{content} rna-tools;` BEFORE generic regex
@@ -1043,68 +1038,198 @@ internal fun executeSafeAiFileWrite(
     }
 }
 
-internal fun fetchWebsiteLogoDataUriOrUrl(rawUrl: String): String? {
-    return runCatching {
-        val baseUrl = java.net.URL(rawUrl)
-        val conn = (baseUrl.openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 5000
-            readTimeout = 5000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) RNA.TV/4.0.8")
-        }
-        val code = conn.responseCode
-        if (code !in 200..299) {
-            conn.disconnect()
-            return@runCatching null
-        }
-        val html = conn.inputStream.bufferedReader().use { r ->
-            val buf = CharArray(32_768)
-            val n = r.read(buf)
-            if (n > 0) String(buf, 0, n) else ""
-        }
-        conn.disconnect()
+internal fun fetchWebsiteLogoDataUriOrUrl(
+    rawUrl: String,
+    appContext: Context? = null
+): String? {
+    fun parseSizeScore(sizeAttr: String?): Int {
+        if (sizeAttr.isNullOrBlank()) return 0
+        val m = Regex("""(\d+)\s*[xX]\s*(\d+)""").findAll(sizeAttr)
+        return m.maxOfOrNull { (it.groupValues[1].toIntOrNull() ?: 0) * (it.groupValues[2].toIntOrNull() ?: 0) } ?: 0
+    }
 
-        val iconRegexes = listOf(
-            Regex("""<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-            Regex("""<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*apple-touch-icon[^"']*["']""", RegexOption.IGNORE_CASE),
-            Regex("""<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-            Regex("""<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*icon[^"']*["']""", RegexOption.IGNORE_CASE),
-            Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-        )
-        var foundHref: String? = null
-        for (rx in iconRegexes) {
-            val match = rx.find(html)?.groupValues?.getOrNull(1)?.trim()
-            if (!match.isNullOrBlank()) {
-                foundHref = match
-                break
+    fun fetchBytesIfValid(urlStr: String, acceptHtml: Boolean = false): Pair<ByteArray, String>? {
+        return runCatching {
+            val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 6000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) RNA.TV/4.1.2")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return@runCatching null
+            }
+            val ctype = conn.contentType?.substringBefore(";")?.trim()?.lowercase(Locale.US).orEmpty()
+            if (!acceptHtml && (ctype.contains("text/html") || ctype.contains("application/xhtml"))) {
+                conn.disconnect()
+                return@runCatching null
+            }
+            val out = java.io.ByteArrayOutputStream()
+            val maxBytes = if (acceptHtml) 256 * 1024 else 2 * 1024 * 1024
+            conn.inputStream.use { input ->
+                val buf = ByteArray(8192)
+                var total = 0
+                var n: Int
+                while (input.read(buf).also { n = it } != -1 && total < maxBytes) {
+                    val toWrite = minOf(n, maxBytes - total)
+                    out.write(buf, 0, toWrite)
+                    total += toWrite
+                }
+            }
+            conn.disconnect()
+            val bytes = out.toByteArray()
+            if (bytes.size < 32) return@runCatching null
+            bytes to ctype
+        }.getOrNull()
+    }
+
+    fun decodeAndPersistToPng(bytes: ByteArray, hostKey: String): String? {
+        return runCatching {
+            // Reject HTML error bodies pretending to be images
+            val headText = String(bytes, 0, minOf(bytes.size, 64), Charsets.UTF_8).trimStart().lowercase(Locale.US)
+            if (headText.startsWith("<!doctype") || headText.startsWith("<html")) return@runCatching null
+
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth < 12 || bounds.outHeight < 12) return@runCatching null
+
+            val targetPx = 192
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= targetPx && bounds.outHeight / (sample * 2) >= targetPx) {
+                sample *= 2
+            }
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            val rawBmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                ?: return@runCatching null
+
+            val scaled = if (rawBmp.width > targetPx || rawBmp.height > targetPx) {
+                val ratio = minOf(targetPx.toFloat() / rawBmp.width, targetPx.toFloat() / rawBmp.height)
+                val nw = (rawBmp.width * ratio).toInt().coerceAtLeast(16)
+                val nh = (rawBmp.height * ratio).toInt().coerceAtLeast(16)
+                android.graphics.Bitmap.createScaledBitmap(rawBmp, nw, nh, true).also {
+                    if (it !== rawBmp) rawBmp.recycle()
+                }
+            } else rawBmp
+
+            val pngBytes = java.io.ByteArrayOutputStream().use { baos ->
+                scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, baos)
+                scaled.recycle()
+                baos.toByteArray()
+            }
+            if (pngBytes.size < 64) return@runCatching null
+
+            if (appContext != null) {
+                val dir = File(appContext.filesDir, "app_icons").apply { mkdirs() }
+                val hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest("$hostKey:${pngBytes.size}".toByteArray(Charsets.UTF_8))
+                    .take(6)
+                    .joinToString("") { "%02x".format(it) }
+                val dest = File(dir, "ai_logo_$hash.png")
+                val tmp = File(dir, "ai_logo_$hash.tmp")
+                tmp.writeBytes(pngBytes)
+                if (dest.exists()) dest.delete()
+                if (tmp.renameTo(dest)) {
+                    return@runCatching android.net.Uri.fromFile(dest).toString()
+                }
+                tmp.delete()
+            }
+            "data:image/png;base64," + Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
+    return runCatching {
+        val normalized = if (rawUrl.startsWith("http://", true) || rawUrl.startsWith("https://", true)) rawUrl else "https://$rawUrl"
+        val baseUrl = java.net.URL(normalized)
+        val origin = "${baseUrl.protocol}://${baseUrl.host}" + if (baseUrl.port != -1 && baseUrl.port != baseUrl.defaultPort) ":${baseUrl.port}" else ""
+        val host = baseUrl.host.orEmpty().removePrefix("www.")
+
+        val candidates = mutableListOf<Pair<Int, String>>() // (priorityScore, url)
+
+        val htmlResp = fetchBytesIfValid(normalized, acceptHtml = true)
+        if (htmlResp != null) {
+            val html = String(htmlResp.first, Charsets.UTF_8)
+            val headEnd = html.indexOf("</head>", ignoreCase = true).takeIf { it > 0 } ?: minOf(html.length, 65_536)
+            val head = html.substring(0, headEnd)
+
+            // Parse <link ...> tags for apple-touch-icon, icon, and manifest
+            val linkRegex = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE)
+            val relRegex = Regex("""\brel\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            val hrefRegex = Regex("""\bhref\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            val sizesRegex = Regex("""\bsizes\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            var manifestHref: String? = null
+
+            linkRegex.findAll(head).forEach { tagMatch ->
+                val tag = tagMatch.value
+                val rel = relRegex.find(tag)?.groupValues?.getOrNull(1)?.lowercase(Locale.US).orEmpty()
+                val href = hrefRegex.find(tag)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                if (href.isBlank() || href.startsWith("data:", ignoreCase = true)) return@forEach
+                val resolved = runCatching { java.net.URL(baseUrl, href).toString() }.getOrNull() ?: return@forEach
+                val sizeScore = parseSizeScore(sizesRegex.find(tag)?.groupValues?.getOrNull(1))
+                val formatBonus = when {
+                    resolved.contains(".png", true) || resolved.contains(".webp", true) -> 2000
+                    resolved.contains(".jpg", true) || resolved.contains(".jpeg", true) -> 1500
+                    resolved.contains(".svg", true) -> -5000 // BitmapFactory cannot decode SVG
+                    else -> 500
+                }
+                when {
+                    rel.contains("apple-touch-icon") -> candidates.add((100_000 + sizeScore + formatBonus) to resolved)
+                    rel.contains("icon") -> candidates.add((50_000 + sizeScore + formatBonus) to resolved)
+                    rel.contains("manifest") && manifestHref == null -> manifestHref = resolved
+                }
+            }
+
+            // Parse <meta property="og:image" content="...">
+            val ogRegex = Regex("""<meta\b[^>]+property\s*=\s*["']og:image["'][^>]+content\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            val ogRegexRev = Regex("""<meta\b[^>]+content\s*=\s*["']([^"']+)["'][^>]+property\s*=\s*["']og:image["']""", RegexOption.IGNORE_CASE)
+            val ogHref = ogRegex.find(head)?.groupValues?.getOrNull(1) ?: ogRegexRev.find(head)?.groupValues?.getOrNull(1)
+            if (!ogHref.isNullOrBlank()) {
+                runCatching { java.net.URL(baseUrl, ogHref.trim()).toString() }.getOrNull()?.let {
+                    candidates.add(40_000 to it)
+                }
+            }
+
+            // Parse linked web manifest.json icons
+            if (!manifestHref.isNullOrBlank()) {
+                val mfResp = fetchBytesIfValid(manifestHref!!, acceptHtml = false)
+                if (mfResp != null) {
+                    runCatching {
+                        val obj = org.json.JSONObject(String(mfResp.first, Charsets.UTF_8))
+                        val icons = obj.optJSONArray("icons")
+                        if (icons != null) {
+                            for (i in 0 until icons.length()) {
+                                val iconObj = icons.optJSONObject(i) ?: continue
+                                val src = iconObj.optString("src").trim()
+                                if (src.isBlank()) continue
+                                val resolved = java.net.URL(java.net.URL(manifestHref!!), src).toString()
+                                val sz = parseSizeScore(iconObj.optString("sizes"))
+                                val type = iconObj.optString("type").lowercase(Locale.US)
+                                val bonus = if (type.contains("svg") || resolved.endsWith(".svg", true)) -5000 else 1500
+                                candidates.add((80_000 + sz + bonus) to resolved)
+                            }
+                        }
+                    }
+                }
             }
         }
-        val candidateUrl = if (!foundHref.isNullOrBlank()) {
-            java.net.URL(baseUrl, foundHref).toString()
-        } else {
-            "${baseUrl.protocol}://${baseUrl.host}/favicon.ico"
+
+        // Standard fallback chain
+        candidates.add(20_000 to "$origin/apple-touch-icon.png")
+        candidates.add(10_000 to "$origin/favicon.ico")
+        if (host.contains(".")) {
+            candidates.add(5_000 to "https://www.google.com/s2/favicons?domain=$host&sz=128")
         }
-        val imgConn = (java.net.URL(candidateUrl).openConnection() as java.net.HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 5000
-            readTimeout = 5000
-            instanceFollowRedirects = true
+
+        val orderedUrls = candidates.sortedByDescending { it.first }.map { it.second }.distinct()
+        for (urlCandidate in orderedUrls) {
+            if (urlCandidate.endsWith(".svg", true)) continue
+            val img = fetchBytesIfValid(urlCandidate, acceptHtml = false) ?: continue
+            val persisted = decodeAndPersistToPng(img.first, host.ifBlank { "web" })
+            if (!persisted.isNullOrBlank()) return@runCatching persisted
         }
-        val imgCode = imgConn.responseCode
-        val contentType = imgConn.contentType?.substringBefore(";")?.trim()?.lowercase(Locale.US).orEmpty()
-        if (imgCode in 200..299 && (contentType.startsWith("image/") || candidateUrl.endsWith(".ico", true) || candidateUrl.endsWith(".png", true))) {
-            val bytes = imgConn.inputStream.use { it.readBytes() }
-            imgConn.disconnect()
-            if (bytes.isNotEmpty() && bytes.size <= 350_000) {
-                val mime = if (contentType.startsWith("image/")) contentType else "image/png"
-                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                return@runCatching "data:$mime;base64,$b64"
-            }
-        } else {
-            imgConn.disconnect()
-        }
-        candidateUrl
+        null
     }.getOrNull()
 }
 

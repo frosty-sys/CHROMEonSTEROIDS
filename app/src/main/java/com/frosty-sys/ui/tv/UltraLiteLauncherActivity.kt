@@ -283,6 +283,22 @@ class UltraLiteLauncherActivity : Activity() {
                             RnaUpdateManager.shouldShowUpdateReminder(this@UltraLiteLauncherActivity, latest)
                         ) {
                             showUltraUpdateReminderDialog(latest)
+                        } else if (updateDialog?.isShowing != true && fullChangelogDialog?.isShowing != true) {
+                            val pluginUpdate = RnaUpdateManager.checkPluginUpdateIfInstalled(this@UltraLiteLauncherActivity)
+                            if (pluginUpdate != null && !isFinishing && !isDestroyed) {
+                                AlertDialog.Builder(this@UltraLiteLauncherActivity, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                                    .setTitle("RNA Plugin Update Available")
+                                    .setMessage("Installed v${pluginUpdate.installedVersion} → Latest v${pluginUpdate.remoteVersion}")
+                                    .setPositiveButton("Update Plugin") { _, _ ->
+                                        scope.launch {
+                                            RnaUpdateManager.downloadAndInstallPluginApk(this@UltraLiteLauncherActivity) { msg ->
+                                                Toast.makeText(this@UltraLiteLauncherActivity, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                    .setNegativeButton("Later", null)
+                                    .show()
+                            }
                         }
                         break
                     }

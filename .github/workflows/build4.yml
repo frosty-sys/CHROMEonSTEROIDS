@@ -88,6 +88,13 @@ jobs:
           fi
           echo "Detected version: v${VERSION_NAME}"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          PLUGIN_VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' plugin/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$PLUGIN_VERSION_NAME" ]; then
+            echo "ERROR: Could not determine versionName from plugin/build.gradle.kts"
+            exit 1
+          fi
+          echo "Detected plugin version: v${PLUGIN_VERSION_NAME}"
+          echo "plugin_version_name=${PLUGIN_VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Package Source Code Archive
         run: |
@@ -148,10 +155,9 @@ jobs:
           }
           EOF
 
-      - name: Build Universal GitHub & F-Droid Release APKs
+      - name: Build Universal GitHub, F-Droid & RNA Plugin Release APKs
         run: |
-          gradle assembleGithubRelease --build-cache --stacktrace
-          gradle assembleFdroidRelease --build-cache --stacktrace
+          gradle :app:assembleGithubRelease :app:assembleFdroidRelease :plugin:assembleGithubRelease --build-cache --stacktrace
 
       - name: Align & Sign Universal APKs
         env:
@@ -159,6 +165,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          PLUGIN_VERSION_NAME: ${{ steps.version.outputs.plugin_version_name }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
             echo "ERROR: Missing KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD in GitHub Secrets!"
@@ -200,6 +207,21 @@ jobs:
             "aligned-fdroid.apk"
           "$BUILD_TOOLS/apksigner" verify --print-certs "release-apks/RNA-v${VERSION_NAME}-fdroid.apk"
 
+          PLUGIN_RAW_APK=$(find plugin/build/outputs/apk/github/release -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$PLUGIN_RAW_APK" ]; then
+            echo "ERROR: RNA Plugin release APK not found!"
+            exit 1
+          fi
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$PLUGIN_RAW_APK" "aligned-plugin-github.apk"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks my-upload-key.jks \
+            --ks-key-alias upload \
+            --ks-pass "pass:$STORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --out "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk" \
+            "aligned-plugin-github.apk"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk"
+
           ls -lh release-apks/
 
       - name: Upload Signed GitHub APK
@@ -213,6 +235,12 @@ jobs:
         with:
           name: RNA-v${{ steps.version.outputs.version_name }}-fdroid
           path: release-apks/RNA-v${{ steps.version.outputs.version_name }}-fdroid.apk
+
+      - name: Upload Signed RNA Plugin GitHub APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RNA-Plugin-v${{ steps.version.outputs.plugin_version_name }}-github
+          path: release-apks/RNA-Plugin-v${{ steps.version.outputs.plugin_version_name }}-github.apk
 
       - name: Upload Source Code Archive
         uses: actions/upload-artifact@v4
@@ -244,12 +272,14 @@ jobs:
           generate_release_notes: ${{ steps.check_notes.outputs.should_generate_notes == 'true' }}
           files: |
             release-apks/RNA-v${{ steps.version.outputs.version_name }}-github.apk
+            release-apks/RNA-Plugin-v${{ steps.version.outputs.plugin_version_name }}-github.apk
             release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
 
       - name: Check Newest Published Release & Attach Missing APK / Source Code
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          PLUGIN_VERSION_NAME: ${{ steps.version.outputs.plugin_version_name }}
         run: |
           set -euo pipefail
 
@@ -270,7 +300,9 @@ jobs:
             local attempt tag release_id release_ver target_file assets pattern
 
             if [ "$kind" = "apk" ]; then
-              pattern='\.apk$'
+              pattern='^RNA-v.*\.apk$'
+            elif [ "$kind" = "plugin_apk" ]; then
+              pattern='^RNA-Plugin-v.*\.apk$'
             else
               pattern='source-code.*\.zip$'
             fi
@@ -334,4 +366,5 @@ jobs:
           echo "$(echo "$RELEASE_JSON" | jq -r '.assets[].name' || true)"
 
           upload_with_retry "apk" "release-apks/RNA-v${VERSION_NAME}-github.apk" "release-apks/RNA-v__VER__-github.apk"
+          upload_with_retry "plugin_apk" "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk" "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk"
           upload_with_retry "source" "release-apks/RNA-v${VERSION_NAME}.source-code.zip" "release-apks/RNA-v__VER__.source-code.zip"

@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "RNA"
 
 include(":app")
+include(":plugin")

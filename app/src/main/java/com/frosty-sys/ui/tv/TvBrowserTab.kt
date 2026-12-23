@@ -129,6 +129,7 @@ import com.frostysys.ui.theme.VioletSecondary
 import com.frostysys.ui.wizard.RnaLogoSelectorCard
 import com.frostysys.ui.wizard.bitmapToPngDataUri
 import com.frostysys.ui.wizard.buildFaviconUrlForWebsite
+import com.frostysys.runtime.RnaWebViewDpadHelper
 import com.frostysys.ui.wizard.resolveWebsiteLogoToPersistentDataUri
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1416,7 +1417,7 @@ fun TvBrowserTab(
                 repeat(repeats) {
                     when (inputMode) {
                         WebContainerActivity.MODE_DPAD -> {
-                            wv?.evaluateJavascript("if(window.__rnaMoveDpad) window.__rnaMoveDpad('$dir');", null)
+                            RnaWebViewDpadHelper.moveDirection(wv, dir)
                         }
                         WebContainerActivity.MODE_MOUSE -> {
                             val step = 28f * mouseSpeed
@@ -1658,54 +1659,6 @@ fun TvBrowserTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Home button -> back to Home Tab
-                    var homeFocused by remember { mutableStateOf(false) }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (homeFocused) Color.White else CyanPrimary,
-                        border = BorderStroke(1.5.dp, if (homeFocused) Color.White else CyanPrimary),
-                        modifier = Modifier
-                            .onFocusChanged {
-                                homeFocused = it.isFocused
-                                if (it.isFocused) notifyTopBarActivity()
-                            }
-                            .onPreviewKeyEvent { ev ->
-                                if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                    when (ev.nativeKeyEvent.keyCode) {
-                                        KeyEvent.KEYCODE_DPAD_UP -> focusLauncherTopBarSafely()
-                                        KeyEvent.KEYCODE_DPAD_DOWN -> focusDownFromToolbarRowSafely()
-                                        else -> false
-                                    }
-                                } else {
-                                    false
-                                }
-                            }
-                            .clickable {
-                                onTopBarAutoHideChange(false)
-                                onExitToHomeTab()
-                            }
-                            .testTag("tv_browser_home_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Home,
-                                contentDescription = "Home",
-                                tint = Color(0xFF12131A),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "Home",
-                                color = Color(0xFF12131A),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
                     TvFocusableIconBtn(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
@@ -2363,18 +2316,14 @@ fun TvBrowserTab(
                                                     revealTopBarAndFocus()
                                                 }
                                             } else {
-                                                wv.evaluateJavascript(
-                                                    "if(window.__rnaMoveDpad) window.__rnaMoveDpad('$dir'); else false;"
-                                                ) { result ->
-                                                    val notMoved = (result == "false" || result == "null" || result == null)
+                                                RnaWebViewDpadHelper.moveDirection(wv, dir) { outcome ->
                                                     if (keyCode == KeyEvent.KEYCODE_DPAD_UP &&
-                                                        notMoved &&
-                                                        (wv.scrollY <= 24) &&
+                                                        outcome == "EDGE_TOP" &&
                                                         !isFullScreen
                                                     ) {
                                                         revealTopBarAndFocus()
                                                     } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
-                                                        notMoved &&
+                                                        outcome == "EDGE_BOTTOM" &&
                                                         RnaAutonomousAgentController.isAgentModeActive.value &&
                                                         RnaAutonomousAgentController.isPaused.value
                                                     ) {
@@ -2421,10 +2370,8 @@ fun TvBrowserTab(
                                     when (inputMode) {
                                         WebContainerActivity.MODE_DPAD -> {
                                             webViewRef?.let { wv ->
-                                                wv.evaluateJavascript(
-                                                    "if(window.__rnaActivateFocused) window.__rnaActivateFocused(); else 'NONE';"
-                                                ) { res ->
-                                                    if (res?.contains("INPUT") == true) {
+                                                RnaWebViewDpadHelper.activateFocused(wv) { res ->
+                                                    if (res.contains("INPUT")) {
                                                         checkElementAndOpenKeyboardIfInput(wv, "(window.__rnaFocusedEl || document.activeElement)")
                                                     }
                                                 }
@@ -2670,7 +2617,7 @@ fun TvBrowserTab(
                                                 title = view?.title ?: currentTitle
                                             )
                                         }
-                                        view?.loadUrl(WebContainerActivity.JS_INIT_SPATIAL_NAV)
+                                        RnaWebViewDpadHelper.injectSpatialNav(context, view)
                                         if (browserFastPerformanceMode) {
                                             view?.loadUrl(WebContainerActivity.JS_FAST_BROWSER_OPTIMIZER)
                                         }
