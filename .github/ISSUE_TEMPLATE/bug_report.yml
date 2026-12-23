@@ -13,7 +13,7 @@ body:
     attributes:
       label: RNA. TV Version
       description: Which version of RNA. TV are you running? (Check Controls > Functions > Updates)
-      placeholder: e.g., v4.1.8
+      placeholder: e.g., v4.1.9
     validations:
       required: true
 
