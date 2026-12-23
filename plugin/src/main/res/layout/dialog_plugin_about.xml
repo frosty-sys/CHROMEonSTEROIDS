@@ -43,7 +43,7 @@
                     android:id="@+id/txt_about_version"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v0.01 (code 1) • Created by frosty-sys (FrostySYS)"
+                    android:text="v0.04 (code 4) • Created by frosty-sys (FrostySYS)"
                     android:textColor="@color/legacy_accent"
                     android:textSize="13sp" />
             </LinearLayout>

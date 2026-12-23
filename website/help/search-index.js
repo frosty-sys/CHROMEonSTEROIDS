@@ -183,7 +183,7 @@ window.RNA_HELP_INDEX = [
   },
   {
     "file": "rna-plugin.html",
-    "title": "RNA Plugin Failsafe Launcher (v0.01)",
+    "title": "RNA Plugin Failsafe Launcher (v0.04)",
     "section": "Advanced & Recovery",
     "keywords": "rna plugin failsafe recovery boot loop pure java setup wizard about restore rna tcp adb",
     "summary": "Zero-dependency pure-Java failsafe launcher styled just like RNA. TV with crash-loop recovery and emergency ADB."

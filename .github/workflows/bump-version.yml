@@ -1,16 +1,39 @@
-name: Auto Bump Repository Version
+name: Auto Sync & Bump Repository Versions
 
 on:
   release:
     types: [published]
+  push:
+    branches: [main]
+    paths:
+      - "app/build.gradle.kts"
+      - "plugin/build.gradle.kts"
+      - "plugin/src/main/java/com/frostysys/rnaplugin/PluginHomeActivity.java"
+      - "README.md"
+      - "documentation.md"
+      - "SECURITY.md"
+      - "website/**"
+      - ".github/scripts/bump_version.py"
+      - ".github/workflows/bump-version.yml"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version number to bump to (e.g. 4.0.5)"
-        required: true
+        description: "Optional RNA. TV version to bump to (leave blank to sync current versions)"
+        required: false
+        default: ""
         type: string
       version_code:
-        description: "Optional explicit Android versionCode (0 = auto)"
+        description: "Optional explicit RNA. TV Android versionCode (0 = auto)"
+        required: false
+        default: "0"
+        type: string
+      plugin_version:
+        description: "Optional RNA Plugin version (leave blank to auto-detect from PluginHomeActivity.java / plugin/build.gradle.kts)"
+        required: false
+        default: ""
+        type: string
+      plugin_version_code:
+        description: "Optional explicit RNA Plugin Android versionCode (0 = auto)"
         required: false
         default: "0"
         type: string
@@ -24,6 +47,7 @@ concurrency:
 
 jobs:
   bump:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,44 +64,84 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Resolve target version and bump active files
+      - name: Resolve TV & Plugin versions and sync all active files
         id: resolve
         env:
+          EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_CODE: ${{ inputs.version_code }}
+          INPUT_PLUGIN_VERSION: ${{ inputs.plugin_version }}
+          INPUT_PLUGIN_CODE: ${{ inputs.plugin_version_code }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          ARGS=()
+
           RAW_VER="${INPUT_VERSION:-$RELEASE_TAG}"
-          VER="${RAW_VER#v}"
-          VER="${VER#V}"
-          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Skipping bump: '$RAW_VER' is not a semantic X.Y.Z version."
-            echo "should_commit=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ -n "$RAW_VER" ]; then
+            VER="${RAW_VER#v}"
+            VER="${VER#V}"
+            if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Skipping bump: '$RAW_VER' is not a semantic X.Y.Z version."
+              echo "should_commit=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            ARGS+=(--version "$VER")
+          else
+            ARGS+=(--sync-current)
+            VER=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           fi
 
-          CODE_ARG=""
           if [[ "${INPUT_CODE:-0}" =~ ^[1-9][0-9]*$ ]]; then
-            CODE_ARG="--version-code ${INPUT_CODE}"
+            ARGS+=(--version-code "${INPUT_CODE}")
           fi
 
-          python3 .github/scripts/bump_version.py --version "$VER" $CODE_ARG
+          if [ -n "${INPUT_PLUGIN_VERSION:-}" ]; then
+            PVER="${INPUT_PLUGIN_VERSION#v}"
+            PVER="${PVER#V}"
+            if ! [[ "$PVER" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+              echo "Skipping bump: plugin version '$INPUT_PLUGIN_VERSION' is not valid."
+              echo "should_commit=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            ARGS+=(--plugin-version "$PVER")
+          else
+            MAIN_ACT="plugin/src/main/java/com/frostysys/rnaplugin/PluginHomeActivity.java"
+            PVER=""
+            if [ -f "$MAIN_ACT" ]; then
+              PVER=$(grep -Eo '(PLUGIN_VERSION|VERSION_NAME|APP_VERSION|PLUGIN_VER)\s*=\s*"v?[0-9]+\.[0-9]+(\.[0-9]+)?"' "$MAIN_ACT" | head -n 1 | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' || true)
+            fi
+            if [ -n "$PVER" ]; then
+              echo "Detected RNA Plugin version v${PVER} from PluginHomeActivity.java"
+              ARGS+=(--plugin-version "$PVER")
+            else
+              PVER=$(grep -E 'versionName\s*=\s*"[^"]+"' plugin/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+              echo "PluginHomeActivity.java uses BuildConfig; detected RNA Plugin version v${PVER} from plugin/build.gradle.kts"
+            fi
+          fi
+
+          if [[ "${INPUT_PLUGIN_CODE:-0}" =~ ^[1-9][0-9]*$ ]]; then
+            ARGS+=(--plugin-version-code "${INPUT_PLUGIN_CODE}")
+          fi
+
+          python3 .github/scripts/bump_version.py "${ARGS[@]}"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "plugin_version=$PVER" >> "$GITHUB_OUTPUT"
 
           if git diff --quiet; then
-            echo "All active version references already match v$VER."
+            echo "All active version references already match RNA. TV v${VER} / RNA Plugin v${PVER}."
             echo "should_commit=false" >> "$GITHUB_OUTPUT"
           else
             git diff --stat
             echo "should_commit=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Commit and push version bump
+      - name: Commit and push version sync
         if: steps.resolve.outputs.should_commit == 'true'
         run: |
           VER="${{ steps.resolve.outputs.version }}"
+          PVER="${{ steps.resolve.outputs.plugin_version }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -u
-          git commit -m "chore: bump active version references to v${VER} [skip ci]"
+          git commit -m "chore: sync active version references to RNA. TV v${VER} / Plugin v${PVER} [skip ci]"
           git push origin main

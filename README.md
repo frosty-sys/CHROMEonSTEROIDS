@@ -79,12 +79,12 @@
 - **Smart Time-of-Day Picks & Persistent Screen Time:** Optional Home recommendations driven by local usage habits, reboot-safe Screen Time ledger, and per-app daily time limits.
 - **Startup App Blocker & Scheduled Auto-RAM Trim:** Keep low-RAM TVs snappy with automatic background cleanup, boot-time package blocking, **Auto-Back on USB Boot Detection (< 1 min)**, and a **Live Free-RAM Meter** + **Live Network Speed Test** inside the Control Panel.
 
-### Failsafe Launcher — RNA Plugin (`v0.01`, Separate Module)
+### Failsafe Launcher — RNA Plugin (`v0.04`, Separate Module)
 - **Boot-Loop Protection (`com.frostysys.rnaplugin`):** Independent, zero-dependency **pure-Java + legacy XML Views** HOME launcher (~876 KB debug APK) designed to stay responsive even on the slowest TVs.
 - **Synchronous Crash-Loop Circuit Breaker:** Tracks launch timestamps via synchronous `SharedPreferences.commit()` (`< 6000ms` bounce-back trips Safe Fallback Mode; `> 15000ms` resets healthy count).
 - **Escalating Recovery Ladder:** Keeps **Restore RNA** strictly first above your apps grid, backed by **Clear RNA Storage** (App Info or ADB `pm clear`), **Check Latest RNA TV APK** (GitHub Releases / `update.json` with atomic download & pure-Java `ContentProvider`), **Uninstall**, and **Install Downloaded RNA TV**.
 - **Built-In Emergency TCP ADB Console:** Standalone pure-Java ADB client (`CNXN`/`AUTH`/`OPEN`/`WRTE`/`OKAY`/`CLSE`) with persistent RSA-2048 keys and one-tap recovery presets (Re-enable Stock Launchers, Clear RNA Data, List Launchers, Reboot TV).
-- **Smart Plugin Updates:** Hardcoded inside **Updates → More Apps** with live status badges (`Not Installed` / `Installed v0.01` / `Update Available`). When installed, RNA. TV checks `update/plugin.txt` and notifies you only when a newer version is published.
+- **Smart Plugin Updates:** Hardcoded inside **Updates → More Apps** with live status badges (`Not Installed` / `Installed v0.04` / `Update Available`). When installed, RNA. TV checks `update/plugin.txt` and notifies you only when a newer version is published.
 
 ### Built-In RNA ADB App (TV & Mobile Bridge)
 - **4 Dedicated Workspaces (`RnaAdbTvAppScreen`):**
@@ -205,13 +205,13 @@ adb install -r RNA-v4.2.0-github.apk
 
 ## 🛡️ Installing RNA Plugin (Failsafe Launcher) from RNA. TV
 
-**RNA Plugin** (`com.frostysys.rnaplugin`, `v0.01`) is an optional, separate pure-Java failsafe launcher that protects your TV from boot loops if RNA. TV ever crashes repeatedly — especially before disabling or uninstalling the stock TV launcher.
+**RNA Plugin** (`com.frostysys.rnaplugin`, `v0.04`) is an optional, separate pure-Java failsafe launcher that protects your TV from boot loops if RNA. TV ever crashes repeatedly — especially before disabling or uninstalling the stock TV launcher.
 
 ### Install Directly from RNA. TV *(Recommended)*
 1. On your TV, open **RNA. TV → Control Panel → Functions → Updates**.
 2. Select **More Apps**.
-3. Open **RNA Plugin** *(always pinned at the top with its live status badge: `Not Installed` / `Installed v0.01` / `Update Available`)*.
-4. Click **Download RNA Plugin** to fetch `RNA-Plugin-v0.01-github.apk` directly from the latest GitHub Release.
+3. Open **RNA Plugin** *(always pinned at the top with its live status badge: `Not Installed` / `Installed v0.04` / `Update Available`)*.
+4. Click **Download RNA Plugin** to fetch `RNA-Plugin-v0.04-github.apk` directly from the latest GitHub Release.
 5. When the download finishes, allow **Install unknown apps** if prompted and select **Install**.
 
 ### First-Time Setup & Recommended Home Configuration
@@ -221,10 +221,10 @@ adb install -r RNA-v4.2.0-github.apk
 4. *(Optional)* Only **after** RNA Plugin is installed and set as default, tap **Kill Stock Launcher** in **RNA ADB** to choose between **Disable Stock Launcher** *(safer, reversible)* or **Uninstall Stock Launcher** for user 0.
 
 ### Alternative: Manual Install
-You can also download `RNA-Plugin-v0.01-github.apk` directly from the [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) page and install it via **Send Files to TV** or ADB:
+You can also download `RNA-Plugin-v0.04-github.apk` directly from the [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) page and install it via **Send Files to TV** or ADB:
 
 ```bash
-adb install -r RNA-Plugin-v0.01-github.apk
+adb install -r RNA-Plugin-v0.04-github.apk
 ```
 
 ---

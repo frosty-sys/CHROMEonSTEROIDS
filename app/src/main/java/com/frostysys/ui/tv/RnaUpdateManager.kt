@@ -674,14 +674,14 @@ object RnaUpdateManager {
             }
             val apkUrl = obj.optString("apk_url").trim()
             val apkName = obj.optString("apk_name").trim()
-                .ifBlank { "RNA-Plugin-v${version.ifBlank { "0.03" }}-github.apk" }
+                .ifBlank { "RNA-Plugin-v${version.ifBlank { "0.04" }}-github.apk" }
             val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
             val sha256 = obj.optString("sha256").trim().lowercase()
             val checksumsUrl = obj.optString("sha256sums_url").trim()
             if (version.isBlank() && apkUrl.isBlank()) return@runCatching null
             if (apkUrl.isNotBlank() && !isPluginAsset(apkName, apkUrl)) return@runCatching null
             PluginFeedInfo(
-                version = version.ifBlank { "0.03" },
+                version = version.ifBlank { "0.04" },
                 apkUrl = apkUrl,
                 apkName = apkName,
                 releasePageUrl = htmlUrl,
@@ -809,10 +809,10 @@ object RnaUpdateManager {
         }
         RnaPluginUpdateInfo(
             installedVersion = installed,
-            remoteVersion = remote.ifBlank { "0.03" },
+            remoteVersion = remote.ifBlank { "0.04" },
             updateAvailable = updateAvailable,
             apkDownloadUrl = asset?.first.orEmpty(),
-            apkAssetName = asset?.second ?: "RNA-Plugin-v${cleanRemote.ifBlank { "0.03" }}-github.apk",
+            apkAssetName = asset?.second ?: "RNA-Plugin-v${cleanRemote.ifBlank { "0.04" }}-github.apk",
             releasePageUrl = asset?.third ?: GITHUB_RELEASES_PAGE_URL,
             expectedSha256 = feed?.expectedSha256.orEmpty(),
             checksumsUrl = feed?.checksumsUrl.orEmpty()
@@ -848,7 +848,7 @@ object RnaUpdateManager {
 
         val feed = if (preferredUrl.isBlank()) fetchLatestPluginFeed() else null
         val asset = if (preferredUrl.isNotBlank()) {
-            Triple(preferredUrl, preferredAssetName.ifBlank { "RNA-Plugin-v0.03-github.apk" }, GITHUB_RELEASES_PAGE_URL)
+            Triple(preferredUrl, preferredAssetName.ifBlank { "RNA-Plugin-v0.04-github.apk" }, GITHUB_RELEASES_PAGE_URL)
         } else {
             findPluginApkAssetFromGitHub()
         }

@@ -305,7 +305,7 @@
     if (q.indexOf("mic") !== -1 || q.indexOf("remap") !== -1 || q.indexOf("button") !== -1) {
       return prefix + "Go to Remote Key Remapper, pick Single/Double/Long press, and bind MIC to RNA. AI Voice or Universal Search.";
     }
-    return prefix + "Got it! On RNA. TV v4.0.5 I can help configure Ultra Lite Mode, key mappings, adblock tabs, or your local LAN remote.";
+    return prefix + "Got it! On RNA. TV v4.2.0 I can help configure Ultra Lite Mode, key mappings, adblock tabs, or your local LAN remote.";
   }
 
   function renderAiPane() {
@@ -843,7 +843,7 @@
 
   function buildDirectPluginUrl(tag, pluginVer) {
     var t = normalizeTag(tag);
-    var pv = String(pluginVer || "0.02").trim().replace(/^v/i, "") || "0.02";
+    var pv = String(pluginVer || "0.04").trim().replace(/^v/i, "") || "0.04";
     return "https://github.com/" + REPO + "/releases/download/" + t + "/RNA-Plugin-v" + pv + "-github.apk";
   }
 
@@ -1001,7 +1001,7 @@
           .catch(function () {
             var relMeta = byId("release-meta");
             if (relMeta) relMeta.textContent = "Showing bundled v4.2.0 notes • Offline fallback active";
-            syncPluginFromMeta("v4.1.7");
+            syncPluginFromMeta("v4.2.0");
           });
       });
   }

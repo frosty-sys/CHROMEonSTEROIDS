@@ -1045,7 +1045,7 @@ fun TvUpdatesSideDrawer(
             initialDescription = overrideDescription?.takeIf { it.isNotBlank() } ?: RnaUpdateManager.RNA_PLUGIN_DESCRIPTION,
             isHardcodedPlugin = true,
             statusBadge = badge,
-            targetFileName = status?.apkAssetName?.ifBlank { "RNA-Plugin-v0.03-github.apk" } ?: "RNA-Plugin-v0.03-github.apk",
+            targetFileName = status?.apkAssetName?.ifBlank { "RNA-Plugin-v0.04-github.apk" } ?: "RNA-Plugin-v0.04-github.apk",
             expectedSha256 = status?.expectedSha256.orEmpty(),
             checksumsUrl = status?.checksumsUrl.orEmpty()
         )
@@ -1419,8 +1419,8 @@ fun TvUpdatesSideDrawer(
                                                         }
                                                         val url = resolvedAsset?.first.orEmpty()
                                                         val assetName = resolvedAsset?.second?.ifBlank { app.targetFileName }
-                                                            ?.ifBlank { "RNA-Plugin-v0.03-github.apk" }
-                                                            ?: "RNA-Plugin-v0.03-github.apk"
+                                                            ?.ifBlank { "RNA-Plugin-v0.04-github.apk" }
+                                                            ?: "RNA-Plugin-v0.04-github.apk"
                                                         if (url.isBlank()) {
                                                             storeAppDownloadStatus = ApkDownloadStatus.Error("RNA Plugin APK not published yet on GitHub Releases.")
                                                         } else {
@@ -2709,7 +2709,7 @@ private fun MoreAppDetailView(
         // Expressive Progress, Install Prompt & Delete File Button
         ExpressiveApkDownloadCard(
             context = context,
-            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.03-github.apk" } else "${app.name} (${app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" }})",
+            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.04-github.apk" } else "${app.name} (${app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" }})",
             downloadStatus = downloadStatus,
             onRetry = onDownloadClick,
             onDeleteFile = onDeleteDownloadedApk

@@ -1,6 +1,6 @@
-# RNA. TV Complete Documentation (v4.1.7)
+# RNA. TV Complete Documentation (v4.2.0)
 
-Official unified documentation for **RNA. TV (v4.1.7)** and **RNA Plugin (v0.02)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
+Official unified documentation for **RNA. TV (v4.2.0)** and **RNA Plugin (v0.04)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
 
 - **Repository:** https://github.com/frosty-sys/rnatv
 - **Releases:** https://github.com/frosty-sys/rnatv/releases
@@ -33,7 +33,7 @@ Official unified documentation for **RNA. TV (v4.1.7)** and **RNA Plugin (v0.02)
 23. [Web Companion Remote (QR, Port 49215)](#web-companion-remote-qr-port-49215) — *Phone & Remote*
 24. [Virtual Gamepads (Xbox & PPSSPP)](#virtual-gamepads-xbox-ppsspp) — *Phone & Remote*
 25. [RNA ADB Wireless Tools](#rna-adb-wireless-tools) — *Advanced & Recovery*
-26. [RNA Plugin Failsafe Launcher (v0.01)](#rna-plugin-failsafe-launcher-v001) — *Advanced & Recovery*
+26. [RNA Plugin Failsafe Launcher (v0.04)](#rna-plugin-failsafe-launcher-v004) — *Advanced & Recovery*
 27. [Updates, More Apps & SHA-256](#updates-more-apps-sha-256) — *Advanced & Recovery*
 28. [Backup, Restore & Security](#backup-restore-security) — *Accounts & Safety*
 29. [Ambient Mode & Photo Slideshow](#ambient-mode-photo-slideshow) — *Customization*
@@ -59,7 +59,7 @@ Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) 
 
 ### Option 1: Send Files to TV (Recommended)
 1. Install **Send Files to TV (SFTV)** on both your TV and Android phone.
-2. Download `RNA-v4.1.7-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
+2. Download `RNA-v4.2.0-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
 3. Open SFTV on your TV (select **Receive**) and on your phone (select **Send**), then transfer the APK over local Wi-Fi.
 4. Open the transferred file on your TV, allow **Install from unknown sources** for your file manager when prompted, and click **Install**.
 
@@ -69,7 +69,7 @@ Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) 
 ### Option 2: Install Over ADB
 ```bash
 adb connect <TV_IP_ADDRESS>:5555
-adb install -r RNA-v4.1.7-github.apk
+adb install -r RNA-v4.2.0-github.apk
 ```
 To verify your download before installing, compare it against `SHA256SUMS.txt` on the release page:
 ```bash
@@ -677,13 +677,13 @@ The **Kill Stock Launcher** option only unlocks its **Disable** (safer, reversib
 
 ---
 
-## RNA Plugin Failsafe Launcher (v0.01)
+## RNA Plugin Failsafe Launcher (v0.04)
 *Section: Advanced & Recovery • Web Page: `help/rna-plugin.html`*
 
 Zero-dependency pure-Java failsafe launcher styled just like RNA. TV with crash-loop recovery and emergency ADB.
 
 ### What RNA Plugin Is
-**RNA Plugin** (`com.frostysys.rnaplugin`, `v0.01`) is a separate, tiny **pure-Java + legacy XML Views** module with **zero external dependencies**. It protects your TV from boot loops if RNA. TV ever crashes repeatedly — especially if you disabled your stock launcher.
+**RNA Plugin** (`com.frostysys.rnaplugin`, `v0.04`) is a separate, tiny **pure-Java + legacy XML Views** module with **zero external dependencies**. It protects your TV from boot loops if RNA. TV ever crashes repeatedly — especially if you disabled your stock launcher.
 
 ### Redesigned RNA. TV-Style UI (v4.1.6)
 - Matches RNA. TV's dark glass look with a bundled dark wallpaper (`bg_wallpaper.jpg`).
@@ -703,7 +703,7 @@ Zero-dependency pure-Java failsafe launcher styled just like RNA. TV with crash-
 2. **From Website:** Click the small **Plugin icon button** next to **Download APK** on the main website (never mixed with the main RNA APK).
 3. **Manual ADB:**
 ```bash
-adb install -r RNA-Plugin-v0.01-github.apk
+adb install -r RNA-Plugin-v0.04-github.apk
 ```
 Then open **RNA ADB → ADB Settings → System Default Home App → Set Plugin as Default Launcher**.
 
@@ -738,7 +738,7 @@ sha256sum -c SHA256SUMS.txt
 ```
 On Windows PowerShell:
 ```powershell
-Get-FileHash .\RNA-v4.1.7-github.apk -Algorithm SHA256
+Get-FileHash .\RNA-v4.2.0-github.apk -Algorithm SHA256
 ```
 
 ---
@@ -798,7 +798,7 @@ While RNA. TV does **not** include a separate music-synced "Light Show" mode, it
 Install the exact same RNA. TV APK on your Android phone for an adaptive touch-first companion app.
 
 ### One APK, Two Adaptive Interfaces
-Install **`RNA-v4.1.7-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
+Install **`RNA-v4.2.0-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
 
 ### Pairing with Your TV
 1. Ensure both devices share the same local Wi-Fi network.
@@ -848,7 +848,7 @@ Quick fixes for common Android TV setup, performance, ADB, pairing, and recovery
 - Tap **Restore RNA**, **Clear RNA Storage**, or open the **Emergency TCP ADB Console** to re-enable your stock launcher.
 
 ### Still Stuck?
-Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.1.7`)**, and reproduction steps.
+Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.2.0`)**, and reproduction steps.
 
 ---
 
@@ -864,7 +864,7 @@ Use the buttons below to copy or download the entire RNA. TV Help Center compile
 
 ### Recommended Prompt Template
 ```text
-You are helping me use and troubleshoot RNA. TV (v4.1.7) on Android TV.
+You are helping me use and troubleshoot RNA. TV (v4.2.0) on Android TV.
 Use the attached documentation.md as your single source of truth.
 My TV model: <MODEL>
 Android TV version: <VERSION>
