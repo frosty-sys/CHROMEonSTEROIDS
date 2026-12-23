@@ -142,7 +142,7 @@
 
     // Live bootstrap / TV state
     versionName: "4.1.7",
-    versionCode: 416,
+    versionCode: 417,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],

@@ -62,7 +62,7 @@ High-quality anonymous European inference endpoints (~2 RPM anonymous rate limit
   ```http
   Content-Type: application/json; charset=UTF-8
   Accept: application/json
-  User-Agent: RNA-TV-Launcher/4.1.6
+  User-Agent: RNA-TV-Launcher/4.1.7
   ```
 - **Configured Chat & Vision Models**:
   | Internal ID | Display Name | Upstream `model` ID | Context | Vision | Base Rel. |
@@ -103,7 +103,7 @@ Community-distributed volunteer GPU cluster for async text generation (no accoun
 - **Required Headers**:
   ```http
   apikey: 0000000000
-  Client-Agent: RNA-TV:4.1.6:android
+  Client-Agent: RNA-TV:4.1.7:android
   Content-Type: application/json; charset=UTF-8
   ```
 - **Prompt Safety Clamp**: Prompts longer than 6,000 characters are head/tail clamped (`2,400` head + `3,400` tail) with `max_length = 384`, `max_context_length = 4096`.
