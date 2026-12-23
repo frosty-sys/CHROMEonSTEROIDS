@@ -79,7 +79,9 @@ data class RnaParsedUpdateInfo(
     val apkAssetName: String = "",
     val apkSizeBytes: Long = 0L,
     val releasePageUrl: String = "",
-    val sourceLabel: String = "GitHub Releases"
+    val sourceLabel: String = "GitHub Releases",
+    val expectedSha256: String = "",
+    val checksumsUrl: String = ""
 )
 
 data class RnaPluginUpdateInfo(
@@ -88,7 +90,9 @@ data class RnaPluginUpdateInfo(
     val updateAvailable: Boolean,
     val apkDownloadUrl: String = "",
     val apkAssetName: String = "",
-    val releasePageUrl: String = RnaUpdateManager.GITHUB_RELEASES_PAGE_URL
+    val releasePageUrl: String = RnaUpdateManager.GITHUB_RELEASES_PAGE_URL,
+    val expectedSha256: String = "",
+    val checksumsUrl: String = ""
 )
 
 /**
@@ -324,6 +328,8 @@ object RnaUpdateManager {
                 ?: legacyFirst
                 ?: title.ifBlank { "RNA. TV $displayTag is available." }
 
+            val expectedSha = obj.optString("sha256").trim().lowercase()
+            val checksumsUrl = obj.optString("sha256sums_url").trim()
             val isNewer = normalizedRemote.isNotBlank() && compareVersions(normalizedRemote, installedVersion) > 0
             RnaParsedUpdateInfo(
                 remoteVersionRaw = displayTag,
@@ -335,7 +341,9 @@ object RnaUpdateManager {
                 apkAssetName = apkName,
                 apkSizeBytes = safeApkSize,
                 releasePageUrl = htmlUrl,
-                sourceLabel = source
+                sourceLabel = source,
+                expectedSha256 = expectedSha,
+                checksumsUrl = checksumsUrl
             )
         }.getOrNull()
     }
@@ -642,7 +650,9 @@ object RnaUpdateManager {
         val version: String,
         val apkUrl: String,
         val apkName: String,
-        val releasePageUrl: String
+        val releasePageUrl: String,
+        val expectedSha256: String = "",
+        val checksumsUrl: String = ""
     )
 
     fun parsePluginFeedJson(rawJson: String): PluginFeedInfo? {
@@ -653,15 +663,19 @@ object RnaUpdateManager {
             }
             val apkUrl = obj.optString("apk_url").trim()
             val apkName = obj.optString("apk_name").trim()
-                .ifBlank { "RNA-Plugin-v${version.ifBlank { "0.01" }}-github.apk" }
+                .ifBlank { "RNA-Plugin-v${version.ifBlank { "0.03" }}-github.apk" }
             val htmlUrl = obj.optString("html_url").trim().ifBlank { GITHUB_RELEASES_PAGE_URL }
+            val sha256 = obj.optString("sha256").trim().lowercase()
+            val checksumsUrl = obj.optString("sha256sums_url").trim()
             if (version.isBlank() && apkUrl.isBlank()) return@runCatching null
             if (apkUrl.isNotBlank() && !isPluginAsset(apkName, apkUrl)) return@runCatching null
             PluginFeedInfo(
-                version = version.ifBlank { "0.01" },
+                version = version.ifBlank { "0.03" },
                 apkUrl = apkUrl,
                 apkName = apkName,
-                releasePageUrl = htmlUrl
+                releasePageUrl = htmlUrl,
+                expectedSha256 = sha256,
+                checksumsUrl = checksumsUrl
             )
         }.getOrNull()
     }
@@ -761,7 +775,9 @@ object RnaUpdateManager {
             updateAvailable = true,
             apkDownloadUrl = asset?.first.orEmpty(),
             apkAssetName = asset?.second ?: "RNA-Plugin-v$cleanRemote-github.apk",
-            releasePageUrl = asset?.third ?: GITHUB_RELEASES_PAGE_URL
+            releasePageUrl = asset?.third ?: GITHUB_RELEASES_PAGE_URL,
+            expectedSha256 = feed?.expectedSha256.orEmpty(),
+            checksumsUrl = feed?.checksumsUrl.orEmpty()
         )
     }
 
@@ -782,97 +798,376 @@ object RnaUpdateManager {
         }
         RnaPluginUpdateInfo(
             installedVersion = installed,
-            remoteVersion = remote.ifBlank { "0.01" },
+            remoteVersion = remote.ifBlank { "0.03" },
             updateAvailable = updateAvailable,
             apkDownloadUrl = asset?.first.orEmpty(),
-            apkAssetName = asset?.second ?: "RNA-Plugin-v${cleanRemote.ifBlank { "0.01" }}-github.apk",
-            releasePageUrl = asset?.third ?: GITHUB_RELEASES_PAGE_URL
+            apkAssetName = asset?.second ?: "RNA-Plugin-v${cleanRemote.ifBlank { "0.03" }}-github.apk",
+            releasePageUrl = asset?.third ?: GITHUB_RELEASES_PAGE_URL,
+            expectedSha256 = feed?.expectedSha256.orEmpty(),
+            checksumsUrl = feed?.checksumsUrl.orEmpty()
         )
     }
 
     suspend fun downloadAndInstallPluginApk(
         context: Context,
-        onStatus: (String) -> Unit = {}
+        preferredUrl: String = "",
+        preferredAssetName: String = "",
+        expectedSha256Hint: String = "",
+        checksumsUrlHint: String = "",
+        onStatus: (String) -> Unit = {},
+        onProgress: ((ApkDownloadStatus) -> Unit)? = null
     ): Boolean {
+        suspend fun emitStatus(msg: String) = withContext(Dispatchers.Main) { onStatus(msg) }
+        suspend fun emitProgress(status: ApkDownloadStatus) = withContext(Dispatchers.Main) { onProgress?.invoke(status) }
+
         if (BuildConfig.IS_FDROID) {
-            onStatus("Unavailable in F-Droid build")
+            val msg = "Unavailable in F-Droid build"
+            emitStatus(msg)
+            emitProgress(ApkDownloadStatus.Error(msg))
             return false
         }
         if (!hasActiveInternetConnection(context)) {
-            onStatus("No internet connection")
+            val msg = "No internet connection"
+            emitStatus(msg)
+            emitProgress(ApkDownloadStatus.Error(msg))
             return false
         }
-        onStatus("Finding RNA Plugin release...")
-        val asset = findPluginApkAssetFromGitHub()
+        emitStatus("Finding RNA Plugin release...")
+        emitProgress(ApkDownloadStatus.Downloading(0f, 0f, 0f, 0.02f))
+
+        val feed = if (preferredUrl.isBlank()) fetchLatestPluginFeed() else null
+        val asset = if (preferredUrl.isNotBlank()) {
+            Triple(preferredUrl, preferredAssetName.ifBlank { "RNA-Plugin-v0.03-github.apk" }, GITHUB_RELEASES_PAGE_URL)
+        } else {
+            findPluginApkAssetFromGitHub()
+        }
         if (asset == null) {
-            withContext(Dispatchers.Main) {
-                openSafeExternalUrl(context, GITHUB_RELEASES_PAGE_URL)
-            }
-            onStatus("Opening GitHub Releases...")
+            val msg = "RNA Plugin APK was not found on GitHub Releases."
+            emitStatus(msg)
+            emitProgress(ApkDownloadStatus.Error(msg))
             return false
         }
-        val (dlUrl, assetName, _) = asset
-        if (!com.frostysys.util.RnaNetworkPolicy.isStrictHttpsUrl(dlUrl)) {
-            onStatus("Insecure plugin download URL blocked")
+        val (originalUrl, assetName, _) = asset
+        if (!com.frostysys.util.RnaApkVerifier.isTrustedReleaseUrl(originalUrl)) {
+            val msg = "Blocked untrusted plugin download URL."
+            emitStatus(msg)
+            emitProgress(ApkDownloadStatus.Error(msg))
             return false
         }
-        onStatus("Downloading $assetName...")
+
+        val shaHint = expectedSha256Hint.ifBlank { feed?.expectedSha256.orEmpty() }
+        val sumsHint = checksumsUrlHint.ifBlank { feed?.checksumsUrl.orEmpty() }
+        val fallbackUrls = buildList {
+            add(originalUrl)
+            val pagesMirror = "$RNA_APPS_BASE_URL/plugin/plugin.apk"
+            if (!originalUrl.equals(pagesMirror, ignoreCase = true)) add(pagesMirror)
+        }
+
+        emitStatus("Downloading $assetName...")
         return withContext(Dispatchers.IO) {
-            try {
-                val expectedSha = com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(dlUrl, assetName)
-                val conn = openResilientConnection(dlUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
-                if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                    conn.disconnect()
-                    withContext(Dispatchers.Main) { onStatus("Download failed (HTTP ${conn.responseCode})") }
-                    return@withContext false
-                }
-                val dest = com.frostysys.util.RnaApkVerifier.stagedApkFile(context, assetName)
-                val tmp = java.io.File(dest.parentFile, "${dest.name}.tmp")
-                if (tmp.exists()) runCatching { tmp.delete() }
-                var written = 0L
-                conn.inputStream.use { input ->
-                    java.io.FileOutputStream(tmp).use { out ->
-                        val buf = ByteArray(16384)
-                        var r: Int
-                        while (input.read(buf).also { r = it } != -1) {
-                            out.write(buf, 0, r)
-                            written += r
+            var lastError = "Download failed"
+            for (candidateUrl in fallbackUrls) {
+                if (!com.frostysys.util.RnaApkVerifier.isTrustedReleaseUrl(candidateUrl)) continue
+                try {
+                    val conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
+                    val code = conn.responseCode
+                    val contentType = conn.contentType?.lowercase().orEmpty()
+                    if (code != HttpURLConnection.HTTP_OK || contentType.contains("text/html")) {
+                        conn.disconnect()
+                        lastError = "Download failed (HTTP $code)"
+                        continue
+                    }
+                    val totalBytes = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                        conn.contentLengthLong
+                    } else {
+                        conn.contentLength.toLong()
+                    }
+                    val dest = com.frostysys.util.RnaApkVerifier.stagedApkFile(context, assetName)
+                    val tmp = java.io.File(dest.parentFile, "${dest.name}.tmp")
+                    if (tmp.exists()) runCatching { tmp.delete() }
+                    var written = 0L
+                    var verifiedMagic = false
+                    var lastEmitMs = 0L
+                    conn.inputStream.use { input ->
+                        val magic = ByteArray(4)
+                        var mOff = 0
+                        while (mOff < 4) {
+                            val r = input.read(magic, mOff, 4 - mOff)
+                            if (r <= 0) break
+                            mOff += r
                         }
-                        out.flush()
+                        if (mOff == 4 &&
+                            magic[0] == 0x50.toByte() &&
+                            magic[1] == 0x4B.toByte() &&
+                            magic[2] == 0x03.toByte() &&
+                            magic[3] == 0x04.toByte()
+                        ) {
+                            verifiedMagic = true
+                            java.io.FileOutputStream(tmp).use { out ->
+                                out.write(magic, 0, 4)
+                                written += 4
+                                val buf = ByteArray(32 * 1024)
+                                var r: Int
+                                while (input.read(buf).also { r = it } != -1) {
+                                    out.write(buf, 0, r)
+                                    written += r
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    if (now - lastEmitMs >= 100L || (totalBytes > 0L && written >= totalBytes)) {
+                                        lastEmitMs = now
+                                        val dlMb = written.toFloat() / (1024f * 1024f)
+                                        val totMb = if (totalBytes > 0L) totalBytes.toFloat() / (1024f * 1024f) else (dlMb + 1.5f)
+                                        val remMb = (totMb - dlMb).coerceAtLeast(0f)
+                                        val frac = if (totalBytes > 0L) (written.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.99f) else (dlMb / totMb).coerceIn(0.08f, 0.92f)
+                                        emitProgress(ApkDownloadStatus.Downloading(dlMb, remMb, totMb, frac))
+                                    }
+                                }
+                                out.flush()
+                            }
+                        }
+                    }
+                    conn.disconnect()
+                    if (!verifiedMagic || written < 10_000L) {
+                        runCatching { tmp.delete() }
+                        lastError = "Downloaded plugin file is invalid or incomplete."
+                        continue
+                    }
+                    if (dest.exists()) runCatching { dest.delete() }
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        runCatching { tmp.delete() }
+                    }
+
+                    emitStatus("Verifying $assetName...")
+                    val fallbackSums = buildList {
+                        if (sumsHint.isNotBlank()) add(sumsHint)
+                        add(com.frostysys.util.RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
+                    }
+                    val expectedSha = shaHint.ifBlank {
+                        com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(
+                            originalReleaseUrl = candidateUrl,
+                            assetFileName = assetName,
+                            fallbackSumsUrls = fallbackSums
+                        ).orEmpty()
+                    }
+                    val verify = com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
+                        context = context,
+                        apkFile = dest,
+                        expectedPackageName = RNA_PLUGIN_PACKAGE,
+                        requireUpgradeVersion = false,
+                        expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() }
+                    )
+                    if (!verify.ok) {
+                        val reason = verify.reason.ifBlank { "RNA Plugin APK verification failed." }
+                        emitStatus(reason)
+                        emitProgress(ApkDownloadStatus.Error(reason))
+                        return@withContext false
+                    }
+                    val finalMb = (written.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
+                    emitProgress(ApkDownloadStatus.Completed(dest, finalMb))
+                    withContext(Dispatchers.Main) {
+                        onStatus("Opening installer...")
+                        promptInstallApkFile(context, dest)
+                    }
+                    return@withContext true
+                } catch (e: Exception) {
+                    lastError = "Download failed: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+            emitStatus(lastError)
+            emitProgress(ApkDownloadStatus.Error(lastError))
+            false
+        }
+    }
+}
+
+/**
+ * Shared live progress dialog for RNA Plugin downloads launched from RNA ADB, update reminders,
+ * or anywhere outside the More Apps detail screen. Uses RNA TV's Material 3 Expressive dark UI.
+ */
+@Composable
+fun RnaPluginDownloadProgressDialog(
+    visible: Boolean,
+    assetTitle: String,
+    status: ApkDownloadStatus,
+    statusText: String,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    onInstallNow: (java.io.File) -> Unit
+) {
+    if (!visible) return
+    val context = LocalContext.current
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(status::class) {
+        runCatching { closeFocus.requestFocus() }
+    }
+    Dialog(
+        onDismissRequest = {
+            if (status !is ApkDownloadStatus.Downloading) onDismiss()
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BackHandler {
+            onDismiss()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xB3050810))
+                .padding(horizontal = 32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF101524),
+                border = BorderStroke(1.2.dp, CyanPrimary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .testTag("rna_plugin_download_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = EmeraldSuccess.copy(alpha = 0.16f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudDownload,
+                                    contentDescription = null,
+                                    tint = EmeraldSuccess,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "RNA Plugin",
+                                color = Color.White,
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp
+                            )
+                            Text(
+                                text = statusText.ifBlank { assetTitle },
+                                color = CyanPrimary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    when (status) {
+                        is ApkDownloadStatus.Downloading -> {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { status.progressFraction.coerceIn(0.02f, 1f) },
+                                color = CyanPrimary,
+                                trackColor = Color(0xFF263047),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${(status.progressFraction * 100).toInt()}% • ${String.format(java.util.Locale.US, "%.2f MB", status.downloadedMb)}",
+                                    color = Color(0xFFCBD5E1),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (status.totalMb > 0f) {
+                                    Text(
+                                        text = "${String.format(java.util.Locale.US, "%.2f MB left", status.remainingMb)}",
+                                        color = EmeraldSuccess,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                        is ApkDownloadStatus.Completed -> {
+                            Text(
+                                text = "Verified ${status.apkFile.name} (${String.format(java.util.Locale.US, "%.2f MB", status.downloadedMb)}).",
+                                color = EmeraldSuccess,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Button(
+                                onClick = { onInstallNow(status.apkFile) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = Color(0xFF071A12)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .focusRequester(closeFocus)
+                                    .testTag("plugin_dl_install_now_btn")
+                            ) {
+                                Text("Install APK Now", fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        is ApkDownloadStatus.Error -> {
+                            Text(
+                                text = status.message,
+                                color = Color(0xFFFF8A80),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { openSafeExternalUrl(context, RnaUpdateManager.GITHUB_RELEASES_PAGE_URL) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Text("Releases", color = Color.White, fontSize = 12.5.sp)
+                                }
+                                Button(
+                                    onClick = onRetry,
+                                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color(0xFF07111C)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .focusRequester(closeFocus)
+                                        .testTag("plugin_dl_retry_btn")
+                                ) {
+                                    Text("Retry", fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                        ApkDownloadStatus.Idle -> {}
+                    }
+
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color(0x44FFFFFF)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("plugin_dl_close_btn")
+                    ) {
+                        Text(
+                            text = if (status is ApkDownloadStatus.Downloading) "Hide" else "Close",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
-                conn.disconnect()
-                if (written < 10_000L) {
-                    runCatching { tmp.delete() }
-                    withContext(Dispatchers.Main) { onStatus("Downloaded APK invalid") }
-                    return@withContext false
-                }
-                if (dest.exists()) runCatching { dest.delete() }
-                if (!tmp.renameTo(dest)) {
-                    tmp.copyTo(dest, overwrite = true)
-                    runCatching { tmp.delete() }
-                }
-                val verify = com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
-                    context = context,
-                    apkFile = dest,
-                    expectedPackageName = RNA_PLUGIN_PACKAGE,
-                    requireUpgradeVersion = false,
-                    expectedSha256Hex = expectedSha
-                )
-                if (!verify.ok) {
-                    withContext(Dispatchers.Main) { onStatus(verify.reason.ifBlank { "APK verification failed" }) }
-                    return@withContext false
-                }
-                withContext(Dispatchers.Main) {
-                    onStatus("Opening installer...")
-                    promptInstallApkFile(context, dest)
-                }
-                true
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onStatus("Download failed: ${e.message ?: "error"}")
-                }
-                false
             }
         }
     }

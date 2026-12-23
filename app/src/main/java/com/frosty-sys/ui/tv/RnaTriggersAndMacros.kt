@@ -558,7 +558,7 @@ object RnaTriggersStore {
                 }
             )
         }
-        prefs.edit().putString(PREF_KEY_TRIGGERS_MACROS_JSON, arr.toString()).commit()
+        prefs.edit().putString(PREF_KEY_TRIGGERS_MACROS_JSON, arr.toString()).apply()
     }
 
     fun upsertRule(prefs: SharedPreferences, rule: RnaTriggerRule): List<RnaTriggerRule> {

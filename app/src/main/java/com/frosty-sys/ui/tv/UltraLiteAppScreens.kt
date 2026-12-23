@@ -947,13 +947,11 @@ internal fun UltraLiteBrowserTab(
                                 builtInZoomControls = false
                                 displayZoomControls = false
                                 setSupportMultipleWindows(false)
-                                allowFileAccess = false
-                                allowContentAccess = false
                                 cacheMode = WebSettings.LOAD_DEFAULT
-                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 mediaPlaybackRequiresUserGesture = false
                                 userAgentString = ULTRA_DESKTOP_UA
                                 textZoom = textZoomPercent
+                                com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(this)
                             }
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -980,7 +978,7 @@ internal fun UltraLiteBrowserTab(
                                     handler: android.webkit.SslErrorHandler?,
                                     error: android.net.http.SslError?
                                 ) {
-                                    handler?.cancel()
+                                    com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
                                 }
 
                                 override fun shouldInterceptRequest(
@@ -1008,7 +1006,11 @@ internal fun UltraLiteBrowserTab(
                                         blockedCount++
                                         return true
                                     }
-                                    if (u.startsWith("http://") || u.startsWith("https://")) {
+                                    if (com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                                            url = u,
+                                            allowVirtualOrigin = false
+                                        )
+                                    ) {
                                         return false
                                     }
                                     return true

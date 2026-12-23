@@ -4594,6 +4594,38 @@ fun GoogleTvLauncherScreen(
             }
         }
 
+        var showPluginDlDialog by remember { mutableStateOf(false) }
+        var pluginDlStatus by remember { mutableStateOf<ApkDownloadStatus>(ApkDownloadStatus.Idle) }
+        var pluginDlText by remember { mutableStateOf("") }
+        var lastPluginUpdateInfo by remember { mutableStateOf<RnaPluginUpdateInfo?>(null) }
+
+        fun startPluginUpdateWithUi(info: RnaPluginUpdateInfo?) {
+            showPluginDlDialog = true
+            pluginDlText = "Preparing download..."
+            pluginDlStatus = ApkDownloadStatus.Downloading(0f, 0f, 0f, 0.02f)
+            scope.launch {
+                RnaUpdateManager.downloadAndInstallPluginApk(
+                    context = context,
+                    preferredUrl = info?.apkDownloadUrl.orEmpty(),
+                    preferredAssetName = info?.apkAssetName.orEmpty(),
+                    expectedSha256Hint = info?.expectedSha256.orEmpty(),
+                    checksumsUrlHint = info?.checksumsUrl.orEmpty(),
+                    onStatus = { msg -> pluginDlText = msg },
+                    onProgress = { progress -> pluginDlStatus = progress }
+                )
+            }
+        }
+
+        RnaPluginDownloadProgressDialog(
+            visible = showPluginDlDialog,
+            assetTitle = lastPluginUpdateInfo?.apkAssetName?.ifBlank { "RNA Plugin" } ?: "RNA Plugin",
+            status = pluginDlStatus,
+            statusText = pluginDlText,
+            onRetry = { startPluginUpdateWithUi(lastPluginUpdateInfo) },
+            onDismiss = { showPluginDlDialog = false },
+            onInstallNow = { file -> promptInstallApkFile(context, file) }
+        )
+
         if (pendingUpdateReminder == null && !showFirstRunSetupWizard && !showWhoIsWatchingBootOverlay) {
             pendingPluginUpdate?.let { pluginUpdate ->
                 AlertDialog(
@@ -4608,12 +4640,9 @@ fun GoogleTvLauncherScreen(
                     confirmButton = {
                         Button(
                             onClick = {
+                                lastPluginUpdateInfo = pluginUpdate
                                 pendingPluginUpdate = null
-                                scope.launch {
-                                    RnaUpdateManager.downloadAndInstallPluginApk(context) { msg ->
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                                startPluginUpdateWithUi(pluginUpdate)
                             },
                             modifier = Modifier.testTag("plugin_update_now_btn"),
                             colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary, contentColor = Color(0xFF07111C))

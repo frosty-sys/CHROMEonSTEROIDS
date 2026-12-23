@@ -520,6 +520,70 @@ internal fun MobileAdbScreen(
         }
     }
 
+    var pendingAiConfirmCmd by remember { mutableStateOf<String?>(null) }
+    var pendingAiConfirmDeferred by remember { mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null) }
+
+    pendingAiConfirmCmd?.let { cmdToConfirm ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                pendingAiConfirmDeferred?.complete(false)
+                pendingAiConfirmDeferred = null
+                pendingAiConfirmCmd = null
+            },
+            containerColor = palette.surface,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = { Text("Confirm ADB Command", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The AI agent requested to run this command:")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = palette.canvas,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = cmdToConfirm,
+                            color = palette.accent,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingAiConfirmDeferred?.complete(true)
+                        pendingAiConfirmDeferred = null
+                        pendingAiConfirmCmd = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF07111C)),
+                    modifier = Modifier.testTag("mobile_adb_confirm_run_btn")
+                ) {
+                    Text("Run Command", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        pendingAiConfirmDeferred?.complete(false)
+                        pendingAiConfirmDeferred = null
+                        pendingAiConfirmCmd = null
+                    },
+                    modifier = Modifier.testTag("mobile_adb_confirm_deny_btn")
+                ) {
+                    Text("Deny", color = palette.textPrimary)
+                }
+            },
+            modifier = Modifier.testTag("mobile_adb_confirm_dialog")
+        )
+        val view = androidx.compose.ui.platform.LocalView.current
+        LaunchedEffect(cmdToConfirm) {
+            view.rootView?.filterTouchesWhenObscured = true
+        }
+    }
+
     fun sendAgentMessage(prompt: String) {
         val clean = prompt.trim()
         if (clean.isBlank() || isAgentWorking) return
@@ -534,7 +598,16 @@ internal fun MobileAdbScreen(
                 userPrompt = clean,
                 shellExecutor = { cmd -> runAdbShellRouted(cmd) },
                 onMessageAppended = { msg -> agentMessages = agentMessages + msg },
-                onStatusChanged = { status -> agentStatusText = status }
+                onStatusChanged = { status -> agentStatusText = status },
+                onConfirmCommand = { cmd ->
+                    val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                    withContext(Dispatchers.Main) {
+                        pendingAiConfirmDeferred?.complete(false)
+                        pendingAiConfirmDeferred = deferred
+                        pendingAiConfirmCmd = cmd
+                    }
+                    deferred.await()
+                }
             )
             isAgentWorking = false
             agentStatusText = ""

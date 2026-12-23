@@ -376,10 +376,8 @@ private fun launchNativeTargetApp(context: Context, targetUrl: String, fallbackA
     val pm = context.packageManager
     try {
         if (targetUrl.startsWith("intent://", ignoreCase = true)) {
-            val parsedIntent = Intent.parseUri(targetUrl, Intent.URI_INTENT_SCHEME).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (parsedIntent.resolveActivity(pm) != null) {
+            val parsedIntent = com.frostysys.util.RnaWebSecurityPolicy.parseSafeExternalIntent(context, targetUrl)
+            if (parsedIntent != null) {
                 context.startActivity(parsedIntent)
                 return true
             }
@@ -2550,12 +2548,6 @@ fun TvBrowserTab(
                                     databaseEnabled = true
                                     loadWithOverviewMode = true
                                     useWideViewPort = true
-                                    allowFileAccess = false
-                                    allowContentAccess = false
-                                    @Suppress("DEPRECATION")
-                                    allowFileAccessFromFileURLs = false
-                                    @Suppress("DEPRECATION")
-                                    allowUniversalAccessFromFileURLs = false
                                     mediaPlaybackRequiresUserGesture = browserFastPerformanceMode
                                     cacheMode = WebSettings.LOAD_DEFAULT
                                     setSupportZoom(true)
@@ -2564,8 +2556,8 @@ fun TvBrowserTab(
                                     textZoom = pageZoomPercent
                                     setSupportMultipleWindows(false)
                                     javaScriptCanOpenWindowsAutomatically = !adBlockEnabled
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                     userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 RNA/2.5"
+                                    com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(this)
                                 }
 
                                 webViewClient = object : WebViewClient() {
@@ -2574,7 +2566,7 @@ fun TvBrowserTab(
                                         handler: android.webkit.SslErrorHandler?,
                                         error: android.net.http.SslError?
                                     ) {
-                                        handler?.cancel()
+                                        com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
                                     }
 
                                     override fun onRenderProcessGone(
@@ -2668,6 +2660,13 @@ fun TvBrowserTab(
                                         if (detected != null && detected.appLabel !in dismissedAppPromptsForSession) {
                                             pendingAppRedirectLabel = detected.appLabel
                                             pendingAppRedirectUrl = target
+                                        }
+                                        if (!com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                                                url = target,
+                                                allowVirtualOrigin = false
+                                            )
+                                        ) {
+                                            return true
                                         }
                                         currentUrl = target
                                         return false

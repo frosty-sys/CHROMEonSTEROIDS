@@ -160,7 +160,9 @@ data class StoreRemoteAppItem(
     val initialDescription: String = "",
     val isHardcodedPlugin: Boolean = false,
     val statusBadge: String = "",
-    val targetFileName: String = ""
+    val targetFileName: String = "",
+    val expectedSha256: String = "",
+    val checksumsUrl: String = ""
 )
 
 sealed interface ApkDownloadStatus {
@@ -207,11 +209,18 @@ internal fun openResilientConnection(
     connectTimeoutMs: Int = 10000,
     readTimeoutMs: Int = 15000
 ): HttpURLConnection {
-    var currentUrl = urlString
-    var redirects = 0
-    while (redirects < 8) {
-        val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
+    var currentUrl = urlString.trim()
+    for (redirects in 0 until 8) {
+        val parsed = URL(currentUrl)
+        val host = parsed.host?.lowercase(Locale.US).orEmpty()
+        val requiresHttps = host.endsWith("github.com") ||
+            host.endsWith("githubusercontent.com") ||
+            host.endsWith("github.io")
+        if (requiresHttps && !parsed.protocol.equals("https", ignoreCase = true)) {
+            throw SecurityException("Blocked non-HTTPS redirect to $currentUrl")
+        }
+        val conn = (parsed.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             setRequestProperty("User-Agent", BROWSER_USER_AGENT)
@@ -221,20 +230,19 @@ internal fun openResilientConnection(
         if (code in 300..399) {
             val location = conn.getHeaderField("Location")
             conn.disconnect()
-            if (!location.isNullOrBlank()) {
-                currentUrl = URL(URL(currentUrl), location).toString()
-                redirects++
-                continue
+            if (location.isNullOrBlank()) {
+                throw IllegalStateException("Redirect (HTTP $code) missing Location header")
             }
+            val nextUrl = URL(parsed, location).toString()
+            if (requiresHttps && !nextUrl.startsWith("https://", ignoreCase = true)) {
+                throw SecurityException("Blocked downgrade redirect to $nextUrl")
+            }
+            currentUrl = nextUrl
+            continue
         }
         return conn
     }
-    return (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-        connectTimeout = connectTimeoutMs
-        readTimeout = readTimeoutMs
-        setRequestProperty("User-Agent", BROWSER_USER_AGENT)
-        setRequestProperty("Accept", "*/*")
-    }
+    throw IllegalStateException("Too many redirects while downloading")
 }
 
 /**
@@ -450,10 +458,11 @@ internal fun promptInstallApkFile(context: Context, apkFile: File) {
         if (!canInstall) {
             Toast.makeText(
                 context,
-                "Please allow permission to install files from Settings",
+                "Allow 'Install unknown apps' for RNA. TV, then tap Install APK Now.",
                 Toast.LENGTH_LONG
             ).show()
             openAllowInstallUnknownAppsSettings(context)
+            return
         }
     }
     try {
@@ -468,8 +477,12 @@ internal fun promptInstallApkFile(context: Context, apkFile: File) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(installIntent)
-    } catch (_: Exception) {
-        openAllowInstallUnknownAppsSettings(context)
+    } catch (e: Exception) {
+        Toast.makeText(
+            context,
+            "Could not open installer: ${e.message ?: "check install permission"}",
+            Toast.LENGTH_LONG
+        ).show()
     }
 }
 
@@ -482,16 +495,21 @@ internal suspend fun downloadRnaApkUpdate(
     primaryUrl: String = RNA_UPDATE_APK_URL,
     fallbackUrl: String? = null,
     targetFileName: String = "rna.apk",
+    expectedSha256Hint: String = "",
+    checksumsUrlHint: String = "",
     missingMessage: String = "No app file found on server",
     onStatusChange: (ApkDownloadStatus) -> Unit
 ) {
     if (BuildConfig.IS_FDROID) return
+    suspend fun emitStatus(status: ApkDownloadStatus) = withContext(Dispatchers.Main) {
+        onStatusChange(status)
+    }
     if (!hasActiveInternetConnection(context)) {
-        onStatusChange(ApkDownloadStatus.Error("No internet connection"))
+        emitStatus(ApkDownloadStatus.Error("No internet connection"))
         return
     }
 
-    onStatusChange(
+    emitStatus(
         ApkDownloadStatus.Downloading(
             downloadedMb = 0f,
             remainingMb = 0f,
@@ -505,6 +523,7 @@ internal suspend fun downloadRnaApkUpdate(
             primaryUrl.takeIf { it.isNotBlank() },
             fallbackUrl?.takeIf { it.isNotBlank() }
         ).distinct()
+        var lastError = missingMessage
 
         for (candidateUrl in urlsToTry) {
             if (!isActive) return@withContext
@@ -515,6 +534,11 @@ internal suspend fun downloadRnaApkUpdate(
 
                 if (responseCode != HttpURLConnection.HTTP_OK || contentType.contains("text/html")) {
                     conn.disconnect()
+                    lastError = if (responseCode != HttpURLConnection.HTTP_OK) {
+                        "Download failed (HTTP $responseCode)"
+                    } else {
+                        "Server returned an HTML page instead of an APK"
+                    }
                     continue
                 }
 
@@ -530,6 +554,7 @@ internal suspend fun downloadRnaApkUpdate(
                 var downloadedBytes = 0L
                 val buffer = ByteArray(32 * 1024)
                 var verifiedMagicHeader = false
+                var lastEmitMs = 0L
                 conn.inputStream.use { input ->
                     val magic = ByteArray(4)
                     var mOff = 0
@@ -553,33 +578,35 @@ internal suspend fun downloadRnaApkUpdate(
                                 output.write(buffer, 0, read)
                                 downloadedBytes += read
 
-                                val dlMb = downloadedBytes.toFloat() / (1024f * 1024f)
-                                val totMb = if (totalBytes > 0L) {
-                                    totalBytes.toFloat() / (1024f * 1024f)
-                                } else {
-                                    (dlMb + 2.5f)
-                                }
-                                val remMb = (totMb - dlMb).coerceAtLeast(0f)
-                                val frac = if (totalBytes > 0L) {
-                                    (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.99f)
-                                } else {
-                                    (dlMb / totMb).coerceIn(0.08f, 0.92f)
-                                }
-
-                                onStatusChange(
-                                    ApkDownloadStatus.Downloading(
-                                        downloadedMb = dlMb,
-                                        remainingMb = remMb,
-                                        totalMb = totMb,
-                                        progressFraction = frac
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - lastEmitMs >= 100L || (totalBytes > 0L && downloadedBytes >= totalBytes)) {
+                                    lastEmitMs = now
+                                    val dlMb = downloadedBytes.toFloat() / (1024f * 1024f)
+                                    val totMb = if (totalBytes > 0L) {
+                                        totalBytes.toFloat() / (1024f * 1024f)
+                                    } else {
+                                        (dlMb + 2.5f)
+                                    }
+                                    val remMb = (totMb - dlMb).coerceAtLeast(0f)
+                                    val frac = if (totalBytes > 0L) {
+                                        (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.99f)
+                                    } else {
+                                        (dlMb / totMb).coerceIn(0.08f, 0.92f)
+                                    }
+                                    emitStatus(
+                                        ApkDownloadStatus.Downloading(
+                                            downloadedMb = dlMb,
+                                            remainingMb = remMb,
+                                            totalMb = totMb,
+                                            progressFraction = frac
+                                        )
                                     )
-                                )
+                                }
                             }
                             output.flush()
                         }
                     }
                 }
-                val finalUrl = conn.url?.toString().orEmpty()
                 conn.disconnect()
 
                 if (!isActive) {
@@ -589,6 +616,7 @@ internal suspend fun downloadRnaApkUpdate(
 
                 if (!verifiedMagicHeader) {
                     runCatching { if (tmpFile.exists()) tmpFile.delete() }
+                    lastError = "Downloaded file is not a valid APK."
                     continue
                 }
                 if (destFile.exists()) runCatching { destFile.delete() }
@@ -596,25 +624,38 @@ internal suspend fun downloadRnaApkUpdate(
                     tmpFile.copyTo(destFile, overwrite = true)
                     runCatching { tmpFile.delete() }
                 }
-                val assetName = finalUrl.substringAfterLast('/').substringBefore('?').ifBlank { destFile.name }
-                val expectedSha = com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(finalUrl, assetName)
+                // Always derive SHA256SUMS.txt from the ORIGINAL release URL, never the post-redirect CDN URL
+                val assetName = com.frostysys.util.RnaApkVerifier.extractAssetBasename(candidateUrl)
+                    .ifBlank { destFile.name }
+                val fallbackSums = buildList {
+                    if (checksumsUrlHint.isNotBlank()) add(checksumsUrlHint)
+                    add(com.frostysys.util.RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
+                }
+                val expectedSha = expectedSha256Hint.ifBlank {
+                    com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(
+                        originalReleaseUrl = candidateUrl,
+                        assetFileName = assetName,
+                        fallbackSumsUrls = fallbackSums
+                    ).orEmpty()
+                }
                 val verify = com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
                     context = context,
                     apkFile = destFile,
                     expectedPackageName = context.packageName,
                     requireUpgradeVersion = true,
-                    expectedSha256Hex = expectedSha
+                    expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() }
                 )
                 if (!verify.ok) {
+                    val reason = verify.reason.ifBlank { "Update verification failed" }
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, verify.reason.ifBlank { "Update verification failed" }, Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
                     }
-                    onStatusChange(ApkDownloadStatus.Error(verify.reason.ifBlank { "Update verification failed" }))
+                    emitStatus(ApkDownloadStatus.Error(reason))
                     return@withContext
                 }
 
                 val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                onStatusChange(
+                emitStatus(
                     ApkDownloadStatus.Completed(
                         apkFile = destFile,
                         downloadedMb = finalMb
@@ -624,18 +665,19 @@ internal suspend fun downloadRnaApkUpdate(
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                         context,
-                        "Saved ${destFile.name} (${String.format(Locale.US, "%.1f", finalMb)} MB)",
+                        "Verified ${destFile.name} (${String.format(Locale.US, "%.1f", finalMb)} MB)",
                         Toast.LENGTH_LONG
                     ).show()
                     promptInstallApkFile(context, destFile)
                 }
                 return@withContext
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                lastError = "Download failed: ${e.message ?: e.javaClass.simpleName}"
             }
         }
 
         if (isActive) {
-            onStatusChange(ApkDownloadStatus.Error(missingMessage))
+            emitStatus(ApkDownloadStatus.Error(lastError))
         }
     }
 }
@@ -719,18 +761,23 @@ fun TvUpdatesSideDrawer(
         missingMessage: String = "No app file found in server",
         isSelfUpdate: Boolean = true,
         expectedPackageName: String? = null,
+        expectedSha256Hint: String = "",
+        checksumsUrlHint: String = "",
         onStatusChange: (ApkDownloadStatus) -> Unit
     ): Job {
         if (BuildConfig.IS_FDROID) {
             return scope.launch {}
         }
         return scope.launch {
+            suspend fun emitStatus(status: ApkDownloadStatus) = withContext(Dispatchers.Main) {
+                onStatusChange(status)
+            }
             if (!hasActiveInternetConnection(context)) {
-                onStatusChange(ApkDownloadStatus.Error("No internet connection."))
+                emitStatus(ApkDownloadStatus.Error("No internet connection."))
                 return@launch
             }
 
-            onStatusChange(
+            emitStatus(
                 ApkDownloadStatus.Downloading(
                     downloadedMb = 0f,
                     remainingMb = 0f,
@@ -744,8 +791,10 @@ fun TvUpdatesSideDrawer(
                     primaryUrl.takeIf { it.isNotBlank() },
                     fallbackUrl?.takeIf { it.isNotBlank() }
                 ).distinct()
+                var lastError = missingMessage
 
                 for (candidateUrl in urlsToTry) {
+                    if (!isActive) return@withContext
                     try {
                         val conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
                         val responseCode = conn.responseCode
@@ -753,6 +802,11 @@ fun TvUpdatesSideDrawer(
 
                         if (responseCode != HttpURLConnection.HTTP_OK || contentType.contains("text/html")) {
                             conn.disconnect()
+                            lastError = if (responseCode != HttpURLConnection.HTTP_OK) {
+                                "Download failed (HTTP $responseCode)"
+                            } else {
+                                "Server returned HTML instead of an APK"
+                            }
                             continue
                         }
 
@@ -768,6 +822,7 @@ fun TvUpdatesSideDrawer(
                         var downloadedBytes = 0L
                         val buffer = ByteArray(32 * 1024)
                         var verifiedMagicHeader = false
+                        var lastEmitMs = 0L
                         conn.inputStream.use { input ->
                             // Read first 4 bytes to guarantee it is a real APK/ZIP (PK\x03\x04) before writing
                             val magic = ByteArray(4)
@@ -792,37 +847,46 @@ fun TvUpdatesSideDrawer(
                                         output.write(buffer, 0, read)
                                         downloadedBytes += read
 
-                                        val dlMb = downloadedBytes.toFloat() / (1024f * 1024f)
-                                        val totMb = if (totalBytes > 0L) {
-                                            totalBytes.toFloat() / (1024f * 1024f)
-                                        } else {
-                                            (dlMb + 2.5f)
-                                        }
-                                        val remMb = (totMb - dlMb).coerceAtLeast(0f)
-                                        val frac = if (totalBytes > 0L) {
-                                            (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.99f)
-                                        } else {
-                                            (dlMb / totMb).coerceIn(0.08f, 0.92f)
-                                        }
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        if (now - lastEmitMs >= 100L || (totalBytes > 0L && downloadedBytes >= totalBytes)) {
+                                            lastEmitMs = now
+                                            val dlMb = downloadedBytes.toFloat() / (1024f * 1024f)
+                                            val totMb = if (totalBytes > 0L) {
+                                                totalBytes.toFloat() / (1024f * 1024f)
+                                            } else {
+                                                (dlMb + 2.5f)
+                                            }
+                                            val remMb = (totMb - dlMb).coerceAtLeast(0f)
+                                            val frac = if (totalBytes > 0L) {
+                                                (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.99f)
+                                            } else {
+                                                (dlMb / totMb).coerceIn(0.08f, 0.92f)
+                                            }
 
-                                        onStatusChange(
-                                            ApkDownloadStatus.Downloading(
-                                                downloadedMb = dlMb,
-                                                remainingMb = remMb,
-                                                totalMb = totMb,
-                                                progressFraction = frac
+                                            emitStatus(
+                                                ApkDownloadStatus.Downloading(
+                                                    downloadedMb = dlMb,
+                                                    remainingMb = remMb,
+                                                    totalMb = totMb,
+                                                    progressFraction = frac
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                     output.flush()
                                 }
                             }
                         }
-                        val finalUrl = conn.url?.toString().orEmpty()
                         conn.disconnect()
+
+                        if (!isActive) {
+                            runCatching { if (tmpFile.exists()) tmpFile.delete() }
+                            return@withContext
+                        }
 
                         if (!verifiedMagicHeader) {
                             runCatching { if (tmpFile.exists()) tmpFile.delete() }
+                            lastError = "Downloaded file is not a valid APK."
                             continue
                         }
                         if (destFile.exists()) runCatching { destFile.delete() }
@@ -830,33 +894,48 @@ fun TvUpdatesSideDrawer(
                             tmpFile.copyTo(destFile, overwrite = true)
                             runCatching { tmpFile.delete() }
                         }
-                        val assetName = finalUrl.substringAfterLast('/').substringBefore('?').ifBlank { destFile.name }
-                        val expectedSha = com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(finalUrl, assetName)
+                        // Derive SHA256SUMS.txt from ORIGINAL release URL, never CDN redirect URL
+                        val assetName = com.frostysys.util.RnaApkVerifier.extractAssetBasename(candidateUrl)
+                            .ifBlank { destFile.name }
+                        val fallbackSums = buildList {
+                            if (checksumsUrlHint.isNotBlank()) add(checksumsUrlHint)
+                            if (isSelfUpdate || expectedPackageName == RnaUpdateManager.RNA_PLUGIN_PACKAGE) {
+                                add(com.frostysys.util.RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
+                            }
+                        }
+                        val expectedSha = expectedSha256Hint.ifBlank {
+                            com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(
+                                originalReleaseUrl = candidateUrl,
+                                assetFileName = assetName,
+                                fallbackSumsUrls = fallbackSums
+                            ).orEmpty()
+                        }
                         val verify = if (isSelfUpdate || !expectedPackageName.isNullOrBlank()) {
                             com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
                                 context = context,
                                 apkFile = destFile,
                                 expectedPackageName = expectedPackageName ?: context.packageName,
                                 requireUpgradeVersion = isSelfUpdate,
-                                expectedSha256Hex = expectedSha
+                                expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() }
                             )
                         } else {
                             com.frostysys.util.RnaApkVerifier.verifyDownloadedStoreApk(
                                 context = context,
                                 apkFile = destFile,
-                                expectedSha256Hex = expectedSha
+                                expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() }
                             )
                         }
                         if (!verify.ok) {
+                            val reason = verify.reason.ifBlank { "Update verification failed" }
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, verify.reason.ifBlank { "Update verification failed" }, Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
                             }
-                            onStatusChange(ApkDownloadStatus.Error(verify.reason.ifBlank { "Update verification failed" }))
+                            emitStatus(ApkDownloadStatus.Error(reason))
                             return@withContext
                         }
 
                         val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                        onStatusChange(
+                        emitStatus(
                             ApkDownloadStatus.Completed(
                                 apkFile = destFile,
                                 downloadedMb = finalMb
@@ -872,11 +951,14 @@ fun TvUpdatesSideDrawer(
                             promptInstallApkFile(context, destFile)
                         }
                         return@withContext
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        lastError = "Download failed: ${e.message ?: e.javaClass.simpleName}"
                     }
                 }
 
-                onStatusChange(ApkDownloadStatus.Error(missingMessage))
+                if (isActive) {
+                    emitStatus(ApkDownloadStatus.Error(lastError))
+                }
             }
         }
     }
@@ -919,10 +1001,12 @@ fun TvUpdatesSideDrawer(
                 fallbackUrl = fallbackApkUrl,
                 targetFileName = targetApkName,
                 missingMessage = "No app file found in release",
+                expectedSha256Hint = latestInfo?.expectedSha256.orEmpty(),
+                checksumsUrlHint = latestInfo?.checksumsUrl.orEmpty(),
                 onStatusChange = { status ->
                     rnaDownloadStatus = status
                     if (status is ApkDownloadStatus.Error && updateDescription.isBlank()) {
-                        updateDescription = "No app file and no description found in release"
+                        updateDescription = status.message
                     }
                 }
             )
@@ -961,7 +1045,9 @@ fun TvUpdatesSideDrawer(
             initialDescription = overrideDescription?.takeIf { it.isNotBlank() } ?: RnaUpdateManager.RNA_PLUGIN_DESCRIPTION,
             isHardcodedPlugin = true,
             statusBadge = badge,
-            targetFileName = status?.apkAssetName?.ifBlank { "RNA-Plugin-v0.01-github.apk" } ?: "RNA-Plugin-v0.01-github.apk"
+            targetFileName = status?.apkAssetName?.ifBlank { "RNA-Plugin-v0.03-github.apk" } ?: "RNA-Plugin-v0.03-github.apk",
+            expectedSha256 = status?.expectedSha256.orEmpty(),
+            checksumsUrl = status?.checksumsUrl.orEmpty()
         )
     }
 
@@ -1315,23 +1401,38 @@ fun TvUpdatesSideDrawer(
                                             isLoadingDescription = isLoadingAppDescription,
                                             downloadStatus = storeAppDownloadStatus,
                                             onDownloadClick = {
+                                                if (storeAppDownloadStatus is ApkDownloadStatus.Downloading) {
+                                                    storeAppDownloadJob?.cancel()
+                                                    storeAppDownloadJob = null
+                                                    storeAppDownloadStatus = ApkDownloadStatus.Idle
+                                                    Toast.makeText(context, "Download cancelled", Toast.LENGTH_SHORT).show()
+                                                    return@MoreAppDetailView
+                                                }
                                                 storeAppDownloadJob?.cancel()
                                                 if (app.isHardcodedPlugin) {
+                                                    storeAppDownloadStatus = ApkDownloadStatus.Downloading(0f, 0f, 0f, 0.02f)
                                                     storeAppDownloadJob = scope.launch {
-                                                        val url = app.apkUrl.ifBlank {
-                                                            RnaUpdateManager.findPluginApkAssetFromGitHub()?.first.orEmpty()
+                                                        val resolvedAsset = if (app.apkUrl.isNotBlank()) {
+                                                            Triple(app.apkUrl, app.targetFileName, "")
+                                                        } else {
+                                                            RnaUpdateManager.findPluginApkAssetFromGitHub()
                                                         }
+                                                        val url = resolvedAsset?.first.orEmpty()
+                                                        val assetName = resolvedAsset?.second?.ifBlank { app.targetFileName }
+                                                            ?.ifBlank { "RNA-Plugin-v0.03-github.apk" }
+                                                            ?: "RNA-Plugin-v0.03-github.apk"
                                                         if (url.isBlank()) {
-                                                            storeAppDownloadStatus = ApkDownloadStatus.Error("RNA Plugin APK not published yet on GitHub Releases")
-                                                            openSafeExternalUrl(context, RnaUpdateManager.GITHUB_RELEASES_PAGE_URL)
+                                                            storeAppDownloadStatus = ApkDownloadStatus.Error("RNA Plugin APK not published yet on GitHub Releases.")
                                                         } else {
                                                             startApkDownload(
                                                                 primaryUrl = url,
-                                                                fallbackUrl = null,
-                                                                targetFileName = app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" },
+                                                                fallbackUrl = app.fallbackApkUrl,
+                                                                targetFileName = assetName,
                                                                 missingMessage = "RNA Plugin APK unavailable on GitHub Releases",
                                                                 isSelfUpdate = false,
-                                                                expectedPackageName = "com.frostysys.rnaplugin",
+                                                                expectedPackageName = RnaUpdateManager.RNA_PLUGIN_PACKAGE,
+                                                                expectedSha256Hint = app.expectedSha256,
+                                                                checksumsUrlHint = app.checksumsUrl,
                                                                 onStatusChange = { storeAppDownloadStatus = it }
                                                             ).join()
                                                         }
@@ -2423,6 +2524,7 @@ private fun MoreAppDetailView(
     onDeleteDownloadedApk: (File) -> Unit
 ) {
     val downloadBtnFocusRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
 
     LaunchedEffect(app.index) {
         try {
@@ -2430,11 +2532,17 @@ private fun MoreAppDetailView(
         } catch (_: Exception) {
         }
     }
+    LaunchedEffect(downloadStatus::class) {
+        if (downloadStatus !is ApkDownloadStatus.Idle) {
+            delay(80L)
+            runCatching { scrollState.animateScrollTo(scrollState.maxValue) }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // App Logo + Name Header Card
@@ -2543,8 +2651,9 @@ private fun MoreAppDetailView(
             }
         }
 
-        // Download App Button
+        // Download App Button (stays focusable during download so TV D-pad focus never drops to Close!)
         var dlFocused by remember { mutableStateOf(false) }
+        val isDownloadingNow = downloadStatus is ApkDownloadStatus.Downloading
         val dlScale by animateFloatPerf(
             targetValue = if (dlFocused && !TvPerformanceMode.animationsDisabled) 1.03f else 1f,
             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -2552,10 +2661,13 @@ private fun MoreAppDetailView(
         )
         Button(
             onClick = onDownloadClick,
-            enabled = downloadStatus !is ApkDownloadStatus.Downloading,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (dlFocused) Color.White else CyanPrimary,
-                contentColor = Color(0xFF10131C)
+                containerColor = when {
+                    dlFocused -> Color.White
+                    isDownloadingNow -> Color(0xFF283044)
+                    else -> CyanPrimary
+                },
+                contentColor = if (dlFocused || !isDownloadingNow) Color(0xFF10131C) else Color.White
             ),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier
@@ -2567,23 +2679,37 @@ private fun MoreAppDetailView(
                 .focusable()
                 .testTag("tv_more_app_download_btn")
         ) {
-            Icon(
-                imageVector = Icons.Default.CloudDownload,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = if (downloadStatus is ApkDownloadStatus.Completed) "Download APK Again" else "Download ${app.name}",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp
-            )
+            if (isDownloadingNow) {
+                CircularProgressIndicator(
+                    color = if (dlFocused) Color(0xFF10131C) else CyanPrimary,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Downloading... (OK to Cancel)",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.CloudDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = if (downloadStatus is ApkDownloadStatus.Completed) "Download APK Again" else "Download ${app.name}",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp
+                )
+            }
         }
 
         // Expressive Progress, Install Prompt & Delete File Button
         ExpressiveApkDownloadCard(
             context = context,
-            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" } else "${app.name} (${app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" }})",
+            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.03-github.apk" } else "${app.name} (${app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" }})",
             downloadStatus = downloadStatus,
             onRetry = onDownloadClick,
             onDeleteFile = onDeleteDownloadedApk

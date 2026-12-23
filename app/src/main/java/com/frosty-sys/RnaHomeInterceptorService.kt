@@ -329,7 +329,7 @@ class RnaHomeInterceptorService : AccessibilityService() {
                 addAction(Intent.ACTION_SHUTDOWN)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(screenOnTriggerReceiver, filter, Context.RECEIVER_EXPORTED)
+                registerReceiver(screenOnTriggerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 registerReceiver(screenOnTriggerReceiver, filter)
             }
@@ -344,7 +344,7 @@ class RnaHomeInterceptorService : AccessibilityService() {
                 addDataScheme("file")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(usbBootReceiver, mediaFilter, Context.RECEIVER_EXPORTED)
+                registerReceiver(usbBootReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 registerReceiver(usbBootReceiver, mediaFilter)
             }
@@ -353,7 +353,7 @@ class RnaHomeInterceptorService : AccessibilityService() {
         try {
             val usbFilter = android.content.IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(usbBootReceiver, usbFilter, Context.RECEIVER_EXPORTED)
+                registerReceiver(usbBootReceiver, usbFilter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 registerReceiver(usbBootReceiver, usbFilter)
             }
@@ -783,13 +783,14 @@ class RnaHomeInterceptorService : AccessibilityService() {
         if (candidates.isEmpty()) return null
 
         val originRect = Rect()
+        val savedBounds = lastSpatialFocusedNodeBounds
         val hasOrigin = when {
             currentFocused != null -> {
                 currentFocused.getBoundsInScreen(originRect)
                 !originRect.isEmpty
             }
-            lastSpatialFocusedNodeBounds != null && !lastSpatialFocusedNodeBounds!!.isEmpty -> {
-                originRect.set(lastSpatialFocusedNodeBounds!!)
+            savedBounds != null && !savedBounds.isEmpty -> {
+                originRect.set(savedBounds)
                 true
             }
             else -> false
@@ -1121,13 +1122,25 @@ class RnaHomeInterceptorService : AccessibilityService() {
     }
 
     private fun hasVisiblePasswordNode(): Boolean {
+        val ownedNodes = mutableListOf<AccessibilityNodeInfo>()
         return try {
             val roots = mutableListOf<AccessibilityNodeInfo>()
-            rootInActiveWindow?.let { roots.add(it) }
+            rootInActiveWindow?.let {
+                roots.add(it)
+                ownedNodes.add(it)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 runCatching {
                     windows?.forEach { win ->
-                        win.root?.let { r -> if (r !in roots) roots.add(r) }
+                        win.root?.let { r ->
+                            if (r !in roots) {
+                                roots.add(r)
+                                ownedNodes.add(r)
+                            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                @Suppress("DEPRECATION")
+                                runCatching { r.recycle() }
+                            }
+                        }
                     }
                 }
             }
@@ -1145,12 +1158,22 @@ class RnaHomeInterceptorService : AccessibilityService() {
                 val count = node.childCount
                 for (i in 0 until count) {
                     if (visited + queue.size >= maxNodes) break
-                    node.getChild(i)?.let { queue.addLast(it to (depth + 1)) }
+                    node.getChild(i)?.let { child ->
+                        ownedNodes.add(child)
+                        queue.addLast(child to (depth + 1))
+                    }
                 }
             }
             false
         } catch (_: Exception) {
             false
+        } finally {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                for (n in ownedNodes) {
+                    @Suppress("DEPRECATION")
+                    runCatching { n.recycle() }
+                }
+            }
         }
     }
 

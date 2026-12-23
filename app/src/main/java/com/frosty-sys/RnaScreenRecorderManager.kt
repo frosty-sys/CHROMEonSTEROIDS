@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -792,6 +793,11 @@ class RnaScreenRecordService : Service() {
         if (mediaRecorder != null) {
             stopAndFinalizeRecording(notifyUser = false)
         }
+        runCatching { virtualDisplay?.release() }
+        virtualDisplay = null
+        runCatching { mediaProjection?.stop() }
+        mediaProjection = null
+        svcScope.cancel()
         super.onDestroy()
     }
 }

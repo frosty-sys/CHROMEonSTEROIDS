@@ -558,14 +558,14 @@ object TvWatchNextHelper {
             return
         }
 
-        // 1. Try explicit Intent URI from Android TV provider
+        // 1. Try explicit Intent URI from Android TV provider (strictly sanitized)
         if (program.targetUrlOrIntent.startsWith("intent:") || program.targetUrlOrIntent.startsWith("android-app:")) {
             try {
-                val intent = Intent.parseUri(program.targetUrlOrIntent, Intent.URI_INTENT_SCHEME).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val safeIntent = RnaWebSecurityPolicy.parseSafeExternalIntent(context, program.targetUrlOrIntent)
+                if (safeIntent != null) {
+                    context.startActivity(safeIntent)
+                    return
                 }
-                context.startActivity(intent)
-                return
             } catch (_: Exception) {
             }
         }

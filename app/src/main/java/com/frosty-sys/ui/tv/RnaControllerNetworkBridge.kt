@@ -55,7 +55,6 @@ import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
-import kotlin.random.Random
 
 data class PendingPairingApproval(
     val id: String,
@@ -319,9 +318,12 @@ object RnaControllerNetworkBridge {
     private val pendingApprovalDeferreds = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
     private val activeSessionLanTokens = ConcurrentHashMap<String, String>()
     private val activeSessionIds = ConcurrentHashMap<String, String>()
+    private val lastSeenTcpSeq = ConcurrentHashMap<String, Long>()
     private val udpReplayWindows = ConcurrentHashMap<String, RnaKeystoreCrypto.UdpReplayWindow>()
     @Volatile private var activePhoneUdpSessionId: String = ""
+    @Volatile private var activePhoneTcpSessionId: String = ""
     private val phoneUdpSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val phoneTcpSeq = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var pendingPhoneEcdhKeyPair: java.security.KeyPair? = null
 
     // ── TV Server StateFlows ──
@@ -945,24 +947,49 @@ object RnaControllerNetworkBridge {
             // Unwrap ENC2 encrypted TCP envelopes when present (used for sensitive secrets/text)
             val req: JSONObject = if (outerReq.optString("type") == "ENC2_ENVELOPE") {
                 val encFrame = outerReq.optString("payload").trim()
+                val envelopeSessionId = outerReq.optString("sessionId").trim()
+                val envelopeSeq = outerReq.optLong("seq", -1L)
                 val isSelfLoopback = client.inetAddress?.isLoopbackAddress == true &&
                     suppliedToken.isNotEmpty() &&
                     RnaKeystoreCrypto.constantTimeEquals(suppliedToken, localProcessToken)
                 val authorized = isSelfLoopback || verifyBearerToken(suppliedToken, suppliedDeviceId.ifBlank { null })
-                if (!authorized || encFrame.isEmpty()) {
+                if (!authorized || encFrame.isEmpty() || envelopeSeq <= 0L) {
                     writer.println(JSONObject().apply {
                         put("status", "UNAUTHORIZED")
                         put("message", "Pairing required.")
                     }.toString())
                     return
                 }
+                val expectedSessionId = if (isSelfLoopback) "loopback" else activeSessionIds[suppliedDeviceId].orEmpty()
+                if (expectedSessionId.isEmpty() || envelopeSessionId != expectedSessionId) {
+                    writer.println(JSONObject().apply {
+                        put("status", "UNAUTHORIZED")
+                        put("message", "Session expired. Please reconnect.")
+                    }.toString())
+                    return
+                }
                 val sessionSecret = if (isSelfLoopback) localProcessToken else (getSessionLanToken(suppliedDeviceId) ?: return)
                 val tcpKey = RnaKeystoreCrypto.deriveSessionKeyBytes(sessionSecret, "RNA-TCP-V2")
-                val decrypted = RnaKeystoreCrypto.decryptWithKeyBytes(tcpKey, encFrame, "$suppliedDeviceId|RNA-TCP-V2")
+                val aad = "$suppliedDeviceId|$envelopeSessionId|$envelopeSeq|RNA-TCP-V2"
+                val decrypted = RnaKeystoreCrypto.decryptWithKeyBytes(tcpKey, encFrame, aad)
                     ?: run {
                         writer.println(JSONObject().put("status", "UNAUTHORIZED").put("message", "Invalid encrypted envelope.").toString())
                         return
                     }
+                val seqKey = if (isSelfLoopback) "__loopback__" else "$suppliedDeviceId|$envelopeSessionId"
+                val acceptedSeq = synchronized(lastSeenTcpSeq) {
+                    val prev = lastSeenTcpSeq[seqKey] ?: 0L
+                    if (envelopeSeq <= prev) {
+                        false
+                    } else {
+                        lastSeenTcpSeq[seqKey] = envelopeSeq
+                        true
+                    }
+                }
+                if (!acceptedSeq) {
+                    writer.println(JSONObject().put("status", "UNAUTHORIZED").put("message", "Replayed encrypted envelope rejected.").toString())
+                    return
+                }
                 JSONObject(decrypted).also { inner ->
                     if (!inner.has("deviceId") && suppliedDeviceId.isNotBlank()) inner.put("deviceId", suppliedDeviceId)
                 }
@@ -1027,6 +1054,7 @@ object RnaControllerNetworkBridge {
                         val issuedToken = issueAndStoreBearerToken(deviceId)
                         val sessionId = RnaKeystoreCrypto.generateSaltB64(12)
                         activeSessionIds[deviceId] = sessionId
+                        lastSeenTcpSeq.keys.removeIf { it.startsWith("$deviceId|") }
                         udpReplayWindows[deviceId] = RnaKeystoreCrypto.UdpReplayWindow(sessionId)
                         saveTrustedController(deviceId, deviceName)
                         val secretPayload = JSONObject().apply {
@@ -1063,6 +1091,7 @@ object RnaControllerNetworkBridge {
                         if (assignedSlot != null) {
                             val sessionId = RnaKeystoreCrypto.generateSaltB64(12)
                             activeSessionIds[deviceId] = sessionId
+                            lastSeenTcpSeq.keys.removeIf { it.startsWith("$deviceId|") }
                             udpReplayWindows[deviceId] = RnaKeystoreCrypto.UdpReplayWindow(sessionId)
                             val resp = buildSuccessHandshakeJson(assignedSlot, bearerToken = null).apply {
                                 put("sessionId", sessionId)
@@ -1857,6 +1886,7 @@ object RnaControllerNetworkBridge {
         prev.forEach { notifyWebViewGamepadConnected(it.slot, false) }
         activeSessionLanTokens.clear()
         activeSessionIds.clear()
+        lastSeenTcpSeq.clear()
         udpReplayWindows.clear()
         pendingApprovalDeferreds.values.forEach { it.complete(false) }
         pendingApprovalDeferreds.clear()
@@ -3518,7 +3548,9 @@ object RnaControllerNetworkBridge {
                         }
                         if (sessionId.isNotBlank()) {
                             activePhoneUdpSessionId = sessionId
+                            activePhoneTcpSessionId = sessionId
                             phoneUdpSeq.set(0L)
+                            phoneTcpSeq.set(0L)
                         }
                         val slot = json.optInt("slot", 1)
                         val vol = json.optInt("volumePercent", 50)
@@ -3672,16 +3704,25 @@ object RnaControllerNetworkBridge {
                 val pType = payload.optString("type")
                 val sensitiveType = pType == "SUBMIT_AI_API_CONFIG" || pType == "SUBMIT_GEMINI_API_KEY" || pType == "SEND_TEXT"
                 val wirePayload = if (sensitiveType && authToken.isNotBlank()) {
-                    val tcpKey = RnaKeystoreCrypto.deriveSessionKeyBytes(authToken, "RNA-TCP-V2")
-                    val enc = RnaKeystoreCrypto.encryptWithKeyBytes(tcpKey, payload.toString(), "$devId|RNA-TCP-V2")
-                    if (enc != null) {
-                        JSONObject().apply {
-                            put("type", "ENC2_ENVELOPE")
-                            put("deviceId", devId)
-                            put("token", authToken)
-                            put("payload", enc)
-                        }
-                    } else payload.apply { if (authToken.isNotBlank() && !has("token")) put("token", authToken) }
+                    val sessionId = if (isSelfLoopback) "loopback" else activePhoneTcpSessionId
+                    val seq = phoneTcpSeq.incrementAndGet()
+                    if (sessionId.isNotBlank()) {
+                        val tcpKey = RnaKeystoreCrypto.deriveSessionKeyBytes(authToken, "RNA-TCP-V2")
+                        val aad = "$devId|$sessionId|$seq|RNA-TCP-V2"
+                        val enc = RnaKeystoreCrypto.encryptWithKeyBytes(tcpKey, payload.toString(), aad)
+                        if (enc != null) {
+                            JSONObject().apply {
+                                put("type", "ENC2_ENVELOPE")
+                                put("deviceId", devId)
+                                put("token", authToken)
+                                put("sessionId", sessionId)
+                                put("seq", seq)
+                                put("payload", enc)
+                            }
+                        } else payload.apply { if (authToken.isNotBlank() && !has("token")) put("token", authToken) }
+                    } else {
+                        payload.apply { if (authToken.isNotBlank() && !has("token")) put("token", authToken) }
+                    }
                 } else {
                     payload.apply { if (authToken.isNotBlank() && !has("token")) put("token", authToken) }
                 }

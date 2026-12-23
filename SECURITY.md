@@ -6,9 +6,9 @@ Security updates and bug fixes are actively provided for the latest release bran
 
 | Version | Status | Support Details |
 | :--- | :---: | :--- |
-| **`v4.1.7`** *(Latest)* | ✅ | Active security patches and bug fixes |
-| **`RNA Plugin v0.02`** *(Latest)* | ✅ | Optional pure-Java failsafe HOME launcher (`versionCode 2`) |
-| **`< v4.1.7`** | ❌ | Unsupported — please upgrade via in-app updater |
+| **`v4.1.8`** *(Latest)* | ✅ | Active security patches and bug fixes |
+| **`RNA Plugin v0.03`** *(Latest)* | ✅ | Optional pure-Java failsafe HOME launcher (`versionCode 3`) |
+| **`< v4.1.8`** | ❌ | Unsupported — please upgrade via in-app updater |
 
 ---
 
@@ -19,12 +19,12 @@ Security updates and bug fixes are actively provided for the latest release bran
 * **100% Local Storage & Encrypted Secrets:** All user profiles, browser sessions, clipboard history, AI conversation logs, and preferences remain strictly on your device—no cloud accounts or tracking telemetry are collected. Sensitive tokens and SMB/WebDAV network share passwords are encrypted at rest via Android Keystore (`AES-256-GCM`) and excluded from Android backups.
 * **Zero Hardcoded Developer API Keys:** Free AI routing relies on keyless public endpoints or user-supplied API keys stored locally on-device. Custom OpenAI endpoints require `https://` on public hosts (`http://` allowed only for private LAN servers).
 * **Verified Releases & Checksums:** Official APKs, source archives, and `SHA256SUMS.txt` checksums are published exclusively on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases). Verify downloads locally with `sha256sum -c SHA256SUMS.txt`.
-* **Secure In-App & Plugin Updates:** The built-in updater (`Controls > Functions > Updates`) and **RNA Plugin v0.02** recovery updater enforce **HTTPS** with trusted host allowlists, redirect validation, package name and signing-certificate SHA-256 checks, anti-downgrade checks, and `SHA256SUMS.txt` verification when available.
-* **Hardened LAN Pairing & Companion:** Local Wi-Fi controller pairing uses P-256 ECDH+PIN key agreement with `ENC2:` AES-256-GCM envelopes, AAD-bound UDP frames with a 64-packet sliding replay window, per-IP persisted pairing lockouts, constant-time ephemeral process tokens (no loopback bypasses), strict `Host`/`Origin` validation, and WebSocket first-frame JSON `AUTH`.
-* **Isolated WebView & `.rna` Sandbox:** `WebContainerActivity` is non-exported with internal launch nonces, virtual-origin serving is scoped strictly to the active bundle directory with `403` guards outside sandboxed apps, `intent://` fallbacks allow only non-virtual `http://`/`https://`, and `window.rna` uses origin-scoped `WebMessageListener` + document-start frozen shims where supported.
-* **Default-Deny ADB AI & Backup Integrity:** AI ADB commands enforce a strict read-only allowlist (zero shell metacharacters), require interactive confirmation for mutating commands (including `/api/bridge/agent/confirm`), and frame device output in `<untrusted_device_output>` delimiters. Backups verify manifest corruption checksums (`integrityChecksum`) in constant time and exclude sensitive auth/lockout keys.
-* **Minimal, Purpose-Bound Permissions & Screen Protection:** Accessibility Service, Overlay (`SYSTEM_ALERT_WINDOW`), and IME permissions are used solely for Home/Back button interception, custom TV keyboard input, and on-screen AI agent overlays. Screen capture for AI skips sensitive packages (Settings, PackageInstaller, PermissionController, Play Store, banking/auth/OTP apps), scans multi-window trees for visible password fields, and shows a capture toast. Boot handling accepts only protected boot actions with an `elapsedRealtime()` sanity check.
-* **Least-Privilege CI:** GitHub Actions workflows default to `permissions: contents: read`, elevating to `contents: write` only on release and version-bump jobs.
+* **Secure In-App & Plugin Updates:** The built-in updater (`Controls > Functions > Updates`) and **RNA Plugin v0.03** recovery updater enforce **HTTPS** with trusted host allowlists, redirect validation, package name and signing-certificate SHA-256 checks, anti-downgrade checks (strictly scoped to the target package), and `SHA256SUMS.txt` verification (fail-closed for releases `>= 4.1.5` in RNA Plugin) using original release URLs plus GitHub Pages mirror fallback.
+* **Hardened LAN Pairing & Companion:** Local Wi-Fi controller pairing uses P-256 ECDH+PIN key agreement with `ENC2:` AES-256-GCM envelopes, monotonic TCP `seq` + `sessionId` replay protection, AAD-bound UDP frames with a 64-packet sliding replay window, per-IP persisted pairing lockouts, constant-time ephemeral process tokens (no loopback bypasses), bounded HTTP/WebSocket pools, strict `Host`/`Origin` validation, and WebSocket first-frame JSON `AUTH`.
+* **Isolated WebView & `.rna` Sandbox:** `WebContainerActivity` is non-exported with internal launch nonces, shared `RnaWebSecurityPolicy` guards across all 7 WebViews (blocking `file://`, `content://`, `data:`, `javascript:`, `vbscript:`, `blob:`, and untrusted `appassets.rnatv.local` navigation), sanitized external intents without URI grant flags, and origin-scoped `WebMessageListener` + document-start frozen shims where supported.
+* **Default-Deny ADB AI & Backup Integrity:** AI ADB commands enforce a strict read-only allowlist (zero shell metacharacters, no path traversal/null bytes, narrow `/proc` & `dumpsys` regexes, no `logcat`/`settings`), require interactive confirmation fail-closed for mutating commands (including `/api/bridge/agent/confirm`), and frame device output in `<untrusted_device_output>` delimiters. Backups verify manifest corruption checksums (`integrityChecksum`) in constant time and exclude sensitive auth/lockout keys.
+* **Minimal, Purpose-Bound Permissions & Screen Protection:** Accessibility Service, Overlay (`SYSTEM_ALERT_WINDOW`), and IME permissions are used solely for Home/Back button interception, custom TV keyboard input, and on-screen AI agent overlays. Dynamic broadcast receivers use `Context.RECEIVER_NOT_EXPORTED` on API 33+. Screen capture for AI skips sensitive packages, scans multi-window trees for visible password fields (recycling nodes on API < 33), and shows a capture toast. Boot handling accepts only protected boot actions with an `elapsedRealtime()` sanity check.
+* **Least-Privilege CI:** GitHub Actions workflows default to `permissions: contents: read`, elevating to `contents: write` only on release and version-bump jobs, with Dependabot configured for `github-actions`.
 
 ---
 
@@ -42,7 +42,7 @@ If you discover a security issue affecting WebView isolation, `.rna` web bundles
 
 * **Vulnerability Description:** Summary of the issue and its potential security impact.
 * **Reproduction Steps:** Clear step-by-step instructions or a proof-of-concept.
-* **Environment Details:** Affected RNA. TV version (e.g., `v4.1.7` / Plugin `v0.02`), TV device model, and Android TV OS version.
+* **Environment Details:** Affected RNA. TV version (e.g., `v4.1.8` / Plugin `v0.03`), TV device model, and Android TV OS version.
 
 ### ⏱️ Response Timeline
 

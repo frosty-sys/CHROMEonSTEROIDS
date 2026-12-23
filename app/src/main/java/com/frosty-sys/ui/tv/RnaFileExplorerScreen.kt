@@ -752,9 +752,9 @@ fun RnaFileExplorerScreen(
 
     // Load files or installed apps when directory or category changes
     LaunchedEffect(currentDirectory, activeCategory, appsCategorySubTab, refreshTrigger, hasStoragePerm) {
-        if (currentDirectory != null) {
+        val dir = currentDirectory
+        if (dir != null) {
             isLoadingFiles = true
-            val dir = currentDirectory!!
             val list = withContext(Dispatchers.IO) {
                 try {
                     val direct = dir.listFiles()

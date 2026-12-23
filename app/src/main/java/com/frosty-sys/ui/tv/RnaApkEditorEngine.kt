@@ -775,8 +775,8 @@ fun RnaApkEditorDialog(
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
 
-                if (builtApkFile != null) {
-                    val outFile = builtApkFile!!
+                val outFile = builtApkFile
+                if (outFile != null) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xFF064E3B).copy(alpha = 0.35f),

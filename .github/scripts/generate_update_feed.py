@@ -240,6 +240,67 @@ def fetch_recent_releases(limit: int = 30) -> list[dict]:
     return []
 
 
+def _download_text(url: str) -> str | None:
+    if not url.lower().startswith("https://"):
+        return None
+    req = urllib.request.Request(url, headers={"User-Agent": "RNA-TV-Pages-Builder"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status == 200:
+                raw = resp.read(256 * 1024)
+                return raw.decode("utf-8", errors="replace")
+    except Exception as exc:
+        print(f"WARN: Failed to fetch {url} ({exc}).", file=sys.stderr)
+    return None
+
+
+def parse_sha256sums(text: str) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        digest = parts[0].strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        file_part = parts[-1].lstrip("*").strip()
+        basename = file_part.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
+        if basename:
+            mapping[basename] = digest
+    return mapping
+
+
+def find_checksums_asset_url(release: dict | None) -> str:
+    if not release:
+        return ""
+    for a in release.get("assets") or []:
+        name = str(a.get("name", "")).strip().lower()
+        url = str(a.get("browser_download_url", "")).strip()
+        if name == "sha256sums.txt" and url.lower().startswith("https://"):
+            return url
+    return ""
+
+
+def fetch_checksums_text(release: dict | None, tag_name: str) -> tuple[str, str]:
+    """Return (text, source_url) for SHA256SUMS.txt if available."""
+    asset_url = find_checksums_asset_url(release)
+    if asset_url:
+        txt = _download_text(asset_url)
+        if txt:
+            return (txt, asset_url)
+    candidate = f"https://github.com/{REPO}/releases/download/{tag_name}/SHA256SUMS.txt"
+    txt = _download_text(candidate)
+    if txt:
+        return (txt, candidate)
+    local_sums = ROOT / "SHA256SUMS.txt"
+    if local_sums.is_file():
+        return (local_sums.read_text(encoding="utf-8", errors="replace"), "")
+    return ("", "")
+
+
 def find_latest_plugin_release(latest_release: dict | None) -> tuple[dict, dict] | None:
     """Return (release, plugin_asset) for the newest non-draft release containing a plugin APK."""
     if latest_release and not latest_release.get("draft"):
@@ -254,14 +315,21 @@ def find_latest_plugin_release(latest_release: dict | None) -> tuple[dict, dict]
     return None
 
 
-def generate_plugin_feed(out_dir: Path, latest_release: dict | None, main_tag_name: str) -> dict:
+def generate_plugin_feed(
+    out_dir: Path,
+    latest_release: dict | None,
+    main_tag_name: str,
+    main_sums_map: dict[str, str],
+) -> dict:
     plugin_ver_default, plugin_code_default = read_plugin_gradle_version()
     update_dir = out_dir / "update"
     update_dir.mkdir(parents=True, exist_ok=True)
 
     found = find_latest_plugin_release(latest_release)
+    plugin_rel: dict | None = None
     if found:
         rel, asset = found
+        plugin_rel = rel
         rel_tag = str(rel.get("tag_name") or main_tag_name).strip()
         apk_name = str(asset.get("name") or f"RNA-Plugin-v{plugin_ver_default}-github.apk").strip()
         apk_url = str(asset.get("browser_download_url") or "").strip()
@@ -280,6 +348,17 @@ def generate_plugin_feed(out_dir: Path, latest_release: dict | None, main_tag_na
         published_at = ""
         source = "GitHub Pages"
 
+    plugin_sha256 = main_sums_map.get(apk_name.lower(), "")
+    plugin_sums_url = f"https://github.com/{REPO}/releases/download/{rel_tag}/SHA256SUMS.txt"
+    if not plugin_sha256 and plugin_rel is not None and rel_tag != main_tag_name:
+        rel_sums_txt, rel_sums_url = fetch_checksums_text(plugin_rel, rel_tag)
+        if rel_sums_url:
+            plugin_sums_url = rel_sums_url
+        if rel_sums_txt:
+            plugin_sha256 = parse_sha256sums(rel_sums_txt).get(apk_name.lower(), "")
+    if not plugin_sha256 and (update_dir / "SHA256SUMS.txt").is_file():
+        plugin_sums_url = "https://frosty-sys.github.io/rnatv/update/SHA256SUMS.txt"
+
     plugin_payload = {
         "name": "RNA Plugin",
         "package_name": "com.frostysys.rnaplugin",
@@ -290,6 +369,8 @@ def generate_plugin_feed(out_dir: Path, latest_release: dict | None, main_tag_na
         "apk_name": apk_name,
         "apk_url": apk_url,
         "apk_size": apk_size,
+        "sha256": plugin_sha256,
+        "sha256sums_url": plugin_sums_url,
         "html_url": html_url,
         "published_at": published_at,
         "source": source,
@@ -341,11 +422,18 @@ def generate_apps_index(out_dir: Path, plugin_payload: dict) -> dict:
 
         apk_name = apk_files[0] if apk_files else ""
         apk_url = ""
+        apk_sha256 = ""
+        apk_sums_url = ""
         if apk_name:
             apk_url = f"https://frosty-sys.github.io/rnatv/apps/{fid}/{apk_name}"
+            if fid.lower() == "plugin":
+                apk_sha256 = str(plugin_payload.get("sha256") or "")
+                apk_sums_url = str(plugin_payload.get("sha256sums_url") or "")
         elif fid.lower() == "plugin":
             apk_name = str(plugin_payload.get("apk_name") or "")
             apk_url = str(plugin_payload.get("apk_url") or "")
+            apk_sha256 = str(plugin_payload.get("sha256") or "")
+            apk_sums_url = str(plugin_payload.get("sha256sums_url") or "")
 
         entries.append({
             "id": fid,
@@ -353,6 +441,8 @@ def generate_apps_index(out_dir: Path, plugin_payload: dict) -> dict:
             "description": desc,
             "apk_name": apk_name,
             "apk_url": apk_url,
+            "sha256": apk_sha256,
+            "sha256sums_url": apk_sums_url,
             "logo": logo_file,
         })
 
@@ -406,6 +496,21 @@ def main() -> int:
         apk_url = f"https://github.com/{REPO}/releases/download/{tag_name}/{apk_name}"
         apk_size = 0
 
+    sums_text, sums_source_url = fetch_checksums_text(release, tag_name)
+    sums_map = parse_sha256sums(sums_text)
+    update_dir = OUT_DIR / "update"
+    update_dir.mkdir(parents=True, exist_ok=True)
+    if sums_text:
+        (OUT_DIR / "SHA256SUMS.txt").write_text(sums_text.rstrip() + "\n", encoding="utf-8")
+        (update_dir / "SHA256SUMS.txt").write_text(sums_text.rstrip() + "\n", encoding="utf-8")
+        print(f"OK: Mirrored SHA256SUMS.txt ({len(sums_map)} entries) to {OUT_DIR}")
+
+    main_sha256 = sums_map.get(apk_name.lower(), "")
+    main_sums_url = (
+        sums_source_url
+        or f"https://github.com/{REPO}/releases/download/{tag_name}/SHA256SUMS.txt"
+    )
+
     summary_md = extract_release_summary(raw_body) or f"RNA. TV {tag_name} is available."
     summary_plain = to_plain_summary(summary_md) or f"RNA. TV {tag_name} is available."
     payload = {
@@ -421,6 +526,8 @@ def main() -> int:
         "apk_url": apk_url,
         "apk_name": apk_name,
         "apk_size": apk_size,
+        "sha256": main_sha256,
+        "sha256sums_url": main_sums_url,
         "source": source,
     }
 
@@ -430,7 +537,7 @@ def main() -> int:
     (OUT_DIR / "description.html").write_text(legacy_text, encoding="utf-8")
     print(f"OK: Generated update.json, description.txt, description.html for {tag_name} ({apk_name}) in {OUT_DIR}")
 
-    plugin_payload = generate_plugin_feed(OUT_DIR, release, tag_name)
+    plugin_payload = generate_plugin_feed(OUT_DIR, release, tag_name, sums_map)
     generate_apps_index(OUT_DIR, plugin_payload)
     return 0
 

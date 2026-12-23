@@ -39,7 +39,16 @@ public final class RnaRecoveryUpdater {
     public static final String RNA_TV_PACKAGE = "com.frostysys.rnatv";
     private static final String UPDATE_JSON_URL = "https://frosty-sys.github.io/rnatv/update.json";
     private static final String GITHUB_LATEST_URL = "https://api.github.com/repos/frosty-sys/rnatv/releases/latest";
-    private static final String USER_AGENT = "RNA-Plugin/0.02";
+    private static final String USER_AGENT = "RNA-Plugin/0.03";
+
+    /**
+     * Optional pinned release signing cert SHA-256 hex allowlist (lowercase, no colons).
+     * By default verification matches the running RNA Plugin APK's own signing certificate,
+     * which stays synchronized across matching GitHub/F-Droid builds.
+     */
+    private static final Set<String> OFFICIAL_RELEASE_CERT_SHA256 = Collections.unmodifiableSet(
+            new HashSet<String>()
+    );
 
     private static final Set<String> TRUSTED_HOSTS = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
@@ -224,8 +233,8 @@ public final class RnaRecoveryUpdater {
                 throw new IllegalStateException("Downloaded APK is unexpectedly small (" + downloaded + " bytes).");
             }
 
-            // Verify package name, signing certificate match with :plugin, anti-downgrade, and SHA256SUMS.txt
-            verifyDownloadedApk(context, tmpFile, safeName, info.checksumsUrl);
+            // Verify package name, signing certificate allowlist, anti-downgrade, and SHA256SUMS.txt
+            verifyDownloadedApk(context, tmpFile, safeName, info.version, info.checksumsUrl);
 
             if (finalFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
@@ -259,6 +268,7 @@ public final class RnaRecoveryUpdater {
             Context context,
             File apkFile,
             String expectedAssetName,
+            String releaseVersion,
             String checksumsUrl
     ) throws Exception {
         PackageManager pm = context.getPackageManager();
@@ -274,21 +284,22 @@ public final class RnaRecoveryUpdater {
             throw new SecurityException("Unexpected package name: " + archiveInfo.packageName);
         }
 
-        // Verify signing certificate matches this running :plugin APK's own signing certificate
-        Set<String> selfCerts = getPackageCertSha256Set(pm, context.getPackageName(), archiveFlags);
+        // Verify signing certificate matches this running :plugin APK OR the pinned official allowlist
+        Set<String> allowedCerts = new HashSet<>(getPackageCertSha256Set(pm, context.getPackageName(), archiveFlags));
+        allowedCerts.addAll(OFFICIAL_RELEASE_CERT_SHA256);
         Set<String> archiveCerts = extractCertSha256Set(archiveInfo);
-        if (selfCerts.isEmpty() || archiveCerts.isEmpty()) {
+        if (allowedCerts.isEmpty() || archiveCerts.isEmpty()) {
             throw new SecurityException("Could not read APK signing certificate.");
         }
         boolean matchedCert = false;
         for (String cert : archiveCerts) {
-            if (selfCerts.contains(cert)) {
+            if (allowedCerts.contains(cert)) {
                 matchedCert = true;
                 break;
             }
         }
         if (!matchedCert) {
-            throw new SecurityException("APK signing certificate does not match RNA Plugin.");
+            throw new SecurityException("APK signing certificate is not trusted by RNA Plugin.");
         }
 
         // Prevent downgrade if RNA TV is currently installed
@@ -305,13 +316,37 @@ public final class RnaRecoveryUpdater {
             // Normal during full recovery when RNA TV is uninstalled
         }
 
-        // Verify SHA256SUMS.txt if published for this release
+        // Fail closed on missing/unparseable/mismatched SHA256SUMS.txt for release versions >= 4.1.5
         String expectedSha = fetchExpectedSha256(checksumsUrl, expectedAssetName);
-        if (expectedSha != null && !expectedSha.isEmpty()) {
+        if (expectedSha == null || expectedSha.isEmpty()) {
+            if (isAtLeastVersion415(releaseVersion) || isAtLeastVersion415(archiveInfo.versionName)) {
+                throw new SecurityException("Missing SHA-256 checksum entry for " + expectedAssetName + " in SHA256SUMS.txt.");
+            }
+        } else {
             String actualSha = computeFileSha256Hex(apkFile);
             if (!expectedSha.equalsIgnoreCase(actualSha)) {
                 throw new SecurityException("APK SHA-256 checksum mismatch.");
             }
+        }
+    }
+
+    private static boolean isAtLeastVersion415(String rawVersion) {
+        if (rawVersion == null) return false;
+        String clean = rawVersion.trim();
+        if (clean.startsWith("v") || clean.startsWith("V")) {
+            clean = clean.substring(1);
+        }
+        String[] parts = clean.split("[^0-9]+");
+        if (parts.length < 2) return false;
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = Integer.parseInt(parts[1]);
+            int patch = parts.length >= 3 && !parts[2].isEmpty() ? Integer.parseInt(parts[2]) : 0;
+            if (major != 4) return major > 4;
+            if (minor != 1) return minor > 1;
+            return patch >= 5;
+        } catch (NumberFormatException ignored) {
+            return false;
         }
     }
 

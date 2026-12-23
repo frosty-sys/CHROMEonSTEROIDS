@@ -1976,24 +1976,42 @@ private fun AdbTvNormalSettingsTab(
         var showStockActionDialog by remember { mutableStateOf(false) }
         var isInstallingPlugin by remember { mutableStateOf(false) }
         var pluginInstallStatus by remember { mutableStateOf("") }
+        var showPluginDownloadDialog by remember { mutableStateOf(false) }
+        var pluginDownloadState by remember { mutableStateOf<ApkDownloadStatus>(ApkDownloadStatus.Idle) }
 
-        LaunchedEffect(showPluginMissingDialog, showStockActionDialog, isInstallingPlugin) {
+        LaunchedEffect(showPluginMissingDialog, showStockActionDialog, isInstallingPlugin, showPluginDownloadDialog) {
             pluginInstalledVersion = RnaUpdateManager.getInstalledPluginVersion(context)
         }
 
         fun triggerInstallPlugin() {
-            if (isInstallingPlugin) return
+            if (isInstallingPlugin) {
+                showPluginDownloadDialog = true
+                return
+            }
             isInstallingPlugin = true
+            showPluginDownloadDialog = true
             pluginInstallStatus = "Preparing download..."
+            pluginDownloadState = ApkDownloadStatus.Downloading(0f, 0f, 0f, 0.02f)
             scope.launch {
-                RnaUpdateManager.downloadAndInstallPluginApk(context) { status ->
-                    pluginInstallStatus = status
-                    Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
-                }
+                RnaUpdateManager.downloadAndInstallPluginApk(
+                    context = context,
+                    onStatus = { status -> pluginInstallStatus = status },
+                    onProgress = { progress -> pluginDownloadState = progress }
+                )
                 isInstallingPlugin = false
                 pluginInstalledVersion = RnaUpdateManager.getInstalledPluginVersion(context)
             }
         }
+
+        RnaPluginDownloadProgressDialog(
+            visible = showPluginDownloadDialog,
+            assetTitle = "RNA Plugin",
+            status = pluginDownloadState,
+            statusText = pluginInstallStatus,
+            onRetry = { triggerInstallPlugin() },
+            onDismiss = { showPluginDownloadDialog = false },
+            onInstallNow = { file -> promptInstallApkFile(context, file) }
+        )
 
         AdbSettingSectionCard(
             title = "System Default Home App",

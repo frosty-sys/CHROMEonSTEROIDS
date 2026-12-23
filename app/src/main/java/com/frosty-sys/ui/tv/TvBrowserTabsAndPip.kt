@@ -879,10 +879,8 @@ private fun RnaFloatingWebPipCard(
                                 domStorageEnabled = true
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
-                                allowFileAccess = false
-                                allowContentAccess = false
                                 mediaPlaybackRequiresUserGesture = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(this)
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun onReceivedSslError(
@@ -890,7 +888,18 @@ private fun RnaFloatingWebPipCard(
                                     handler: android.webkit.SslErrorHandler?,
                                     error: android.net.http.SslError?
                                 ) {
-                                    handler?.cancel()
+                                    com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
+                                }
+
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val target = request?.url?.toString() ?: return false
+                                    return !com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                                        url = target,
+                                        allowVirtualOrigin = false
+                                    )
                                 }
 
                                 override fun shouldInterceptRequest(

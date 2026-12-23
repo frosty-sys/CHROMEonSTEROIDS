@@ -514,9 +514,7 @@ private fun ExploreDirectorySubScreen(
                         domStorageEnabled = true
                         useWideViewPort = true
                         loadWithOverviewMode = true
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(this)
                     }
 
                     webViewClient = object : WebViewClient() {
@@ -525,7 +523,18 @@ private fun ExploreDirectorySubScreen(
                             handler: android.webkit.SslErrorHandler?,
                             error: android.net.http.SslError?
                         ) {
-                            handler?.cancel()
+                            com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
+                        }
+
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: android.webkit.WebResourceRequest?
+                        ): Boolean {
+                            val target = request?.url?.toString() ?: return false
+                            return !com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                                url = target,
+                                allowVirtualOrigin = false
+                            )
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
@@ -739,9 +748,7 @@ private fun AboutSubScreen() {
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(this)
                         }
                         webViewClient = object : WebViewClient() {
                             override fun onReceivedSslError(
@@ -749,7 +756,18 @@ private fun AboutSubScreen() {
                                 handler: android.webkit.SslErrorHandler?,
                                 error: android.net.http.SslError?
                             ) {
-                                handler?.cancel()
+                                com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: android.webkit.WebResourceRequest?
+                            ): Boolean {
+                                val target = request?.url?.toString() ?: return false
+                                return !com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                                    url = target,
+                                    allowVirtualOrigin = false
+                                )
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {

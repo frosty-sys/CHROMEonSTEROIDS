@@ -291,9 +291,16 @@ class UltraLiteLauncherActivity : Activity() {
                                     .setMessage("Installed v${pluginUpdate.installedVersion} → Latest v${pluginUpdate.remoteVersion}")
                                     .setPositiveButton("Update Plugin") { _, _ ->
                                         scope.launch {
-                                            RnaUpdateManager.downloadAndInstallPluginApk(this@UltraLiteLauncherActivity) { msg ->
-                                                Toast.makeText(this@UltraLiteLauncherActivity, msg, Toast.LENGTH_SHORT).show()
-                                            }
+                                            RnaUpdateManager.downloadAndInstallPluginApk(
+                                                context = this@UltraLiteLauncherActivity,
+                                                preferredUrl = pluginUpdate.apkDownloadUrl,
+                                                preferredAssetName = pluginUpdate.apkAssetName,
+                                                expectedSha256Hint = pluginUpdate.expectedSha256,
+                                                checksumsUrlHint = pluginUpdate.checksumsUrl,
+                                                onStatus = { msg ->
+                                                    Toast.makeText(this@UltraLiteLauncherActivity, msg, Toast.LENGTH_SHORT).show()
+                                                }
+                                            )
                                         }
                                     }
                                     .setNegativeButton("Later", null)
@@ -739,9 +746,7 @@ class UltraLiteLauncherActivity : Activity() {
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(settings)
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             webViewClient = object : WebViewClient() {
                 override fun onReceivedSslError(
@@ -749,7 +754,18 @@ class UltraLiteLauncherActivity : Activity() {
                     handler: android.webkit.SslErrorHandler?,
                     error: android.net.http.SslError?
                 ) {
-                    handler?.cancel()
+                    com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val target = request?.url?.toString().orEmpty()
+                    return !com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                        url = target,
+                        allowVirtualOrigin = false
+                    )
                 }
 
                 override fun shouldInterceptRequest(

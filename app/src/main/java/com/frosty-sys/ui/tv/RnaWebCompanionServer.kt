@@ -41,7 +41,14 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Embedded HTTP/1.1 + RFC 6455 WebSocket Server (Port 49215) hosting the pure HTML/CSS/JS
@@ -52,10 +59,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.7 "Hardened Core & Plugin v0.02" Release
+# 🚀✨ RNA. TV — v4.1.8 "Reliable Updater & Hardened Runtime" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.7 remediates all 14 security findings (`RNA-01`–`RNA-14`) with P-256 ECDH+PIN pairing, `ENC2:` replay-protected LAN encryption, hardened WebView sandbox isolation, WebSocket first-frame auth, default-deny AI ADB confirmation, encrypted SMB/WebDAV passwords, and expanded screen-capture protection—while shipping RNA Plugin v0.02 (`versionCode 2`) with strict HTTPS/certificate-pinned self-recovery, least-privilege CI workflows, and OkHttp 4.12.0.**
+> **RNA. TV v4.1.8 fixes in-app RNA TV and RNA Plugin downloads (no more D-pad focus bounce back to Control Panel, live progress bar across all entry points, original-URL `SHA256SUMS.txt` verification, and clear retryable error messages), closes all 8 newly audited security findings (`V417-SEC-01`–`08`) and 7 runtime bugs (`BUG-01`–`07`), publishes checksums in website update feeds, and ships RNA Plugin v0.03 (`versionCode 3`).**
 <!-- SUMMARY_END -->
 
 ---
@@ -64,12 +71,12 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.7-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7-github.apk) | Main launcher with verified in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.02-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-Plugin-v0.02-github.apk) | Optional pure-Java failsafe HOME launcher (v0.02) |
-| 📂 **Source Code Archive** | [`RNA-v4.1.7.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7.source-code.zip) | Full repository snapshot |
-| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/SHA256SUMS.txt) | Verify APK & archive integrity |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.8-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/RNA-v4.1.8-github.apk) | Main launcher with verified in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.03-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/RNA-Plugin-v0.03-github.apk) | Optional pure-Java failsafe HOME launcher (v0.03) |
+| 📂 **Source Code Archive** | [`RNA-v4.1.8.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/RNA-v4.1.8.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-Plugin-v0.02-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/RNA-v4.1.7.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.7/SHA256SUMS.txt)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/RNA-v4.1.8-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/RNA-Plugin-v0.03-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/RNA-v4.1.8.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.8/SHA256SUMS.txt)**
 
 ---
 
@@ -77,19 +84,32 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🔐 **LAN Crypto & Pairing** | P-256 ECDH+PIN key agreement, `ENC2:` AAD frames & 64-packet UDP replay window | TV / Mobile / Web |
-| 🧱 **WebView Sandbox** | Non-exported container, per-bundle asset isolation & `WebMessageListener` bridge | Standard / Ultra / Web Apps |
-| 🤖 **ADB AI Agent** | Read-only allowlist, interactive confirmation gate & prompt-injection delimiters | TV / Mobile / Web |
-| 🛡️ **RNA Plugin v0.02** | Strict HTTPS host allowlist, redirect validation & signing-cert APK pinning | Plugin (`v0.02`) |
+| 🔄 **In-App Updater & Plugin** | Fixed download progress dialog, D-pad focus stability, original-URL `SHA256SUMS.txt` lookup & Retry UI | TV / Mobile / Plugin |
+| 🔐 **LAN & IPC Security** | Monotonic TCP `ENC2_ENVELOPE` replay protection, bounded HTTP/WS pools & `RECEIVER_NOT_EXPORTED` | TV / Mobile / Web |
+| 🧱 **WebView Policy** | Shared `RnaWebSecurityPolicy` across all 7 WebViews & sanitized external intents | Standard / Ultra / Web Apps |
+| 🤖 **ADB AI Agent** | Fail-closed interactive confirmation & strict `/proc`/`dumpsys` allowlist | TV / Mobile / Web |
+| 🛡️ **RNA Plugin v0.03** | Fail-closed `SHA256SUMS.txt` for `>= 4.1.5` & cert allowlist support | Plugin (`v0.03`) |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
-- **✅ Direct Upgrade**: Install over your existing RNA. TV installation. Previously paired phones will re-pair once using the 6-character TV code for ECDH+PIN `ENC2:` keys.
-- **📱 Version Info**: `RNA. TV v4.1.7` (`versionCode 417`) • `RNA Plugin v0.02` (`versionCode 2`) • Android 6.0+ (API 23+).
+- **✅ Direct Upgrade**: Install over your existing RNA. TV installation. All profiles, layouts, bookmarks, paired remotes, and settings are preserved.
+- **📱 Version Info**: `RNA. TV v4.1.8` (`versionCode 418`) • `RNA Plugin v0.03` (`versionCode 3`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Security**: Report issues privately via [GitHub Security Advisories](https://github.com/frosty-sys/rnatv/security/advisories).
     """
+
+    private const val MAX_WS_CLIENTS = 8
+    private const val MAX_HTTP_THREADS = 16
+    private const val MAX_HTTP_QUEUE = 32
+
+    private val threadCounter = AtomicInteger(1)
+    private val wsClients = CopyOnWriteArraySet<WsClientHandle>()
+
+    private class WsClientHandle(
+        val isActive: () -> Boolean,
+        val pushStatus: () -> Unit
+    )
 
     @Volatile
     private var started = false
@@ -97,13 +117,45 @@ object RnaWebCompanionServer {
     private val acceptExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "rna-web-accept").apply { isDaemon = true }
     }
-    private val clientPool = Executors.newCachedThreadPool { r ->
-        Thread(r, "rna-web-client").apply { isDaemon = true }
+    private val clientPool = ThreadPoolExecutor(
+        2,
+        MAX_HTTP_THREADS,
+        30L,
+        TimeUnit.SECONDS,
+        LinkedBlockingQueue<Runnable>(MAX_HTTP_QUEUE)
+    ) { r ->
+        Thread(r, "rna-web-client-${threadCounter.getAndIncrement()}").apply { isDaemon = true }
     }
+    private val wsTickerExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "rna-ws-ticker").apply { isDaemon = true }
+    }
+    @Volatile
+    private var wsTickerStarted = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var cachedLogoPng: ByteArray? = null
+
+    private fun ensureWsTickerStarted() {
+        if (wsTickerStarted) return
+        synchronized(this) {
+            if (wsTickerStarted) return
+            wsTickerStarted = true
+            wsTickerExecutor.scheduleAtFixedRate({
+                try {
+                    if (wsClients.isEmpty()) return@scheduleAtFixedRate
+                    for (handle in wsClients) {
+                        if (!handle.isActive()) {
+                            wsClients.remove(handle)
+                            continue
+                        }
+                        runCatching { handle.pushStatus() }
+                    }
+                } catch (_: Exception) {
+                }
+            }, 2L, 2L, TimeUnit.SECONDS)
+        }
+    }
 
     fun ensureStarted(context: Context) {
         if (started) return
@@ -111,6 +163,7 @@ object RnaWebCompanionServer {
         synchronized(this) {
             if (started) return
             started = true
+            ensureWsTickerStarted()
             acceptExecutor.execute {
                 try {
                     val server = ServerSocket().apply {
@@ -120,7 +173,16 @@ object RnaWebCompanionServer {
                     serverSocket = server
                     while (started && !server.isClosed) {
                         val socket = server.accept()
-                        clientPool.execute { handleHttpClient(appCtx, socket) }
+                        try {
+                            clientPool.execute { handleHttpClient(appCtx, socket) }
+                        } catch (_: RejectedExecutionException) {
+                            runCatching {
+                                socket.getOutputStream().use { os ->
+                                    writeEmptyResponse(os, 503, "Service Unavailable")
+                                }
+                            }
+                            runCatching { socket.close() }
+                        }
                     }
                 } catch (_: Exception) {
                     started = false
@@ -1264,6 +1326,10 @@ object RnaWebCompanionServer {
         headers: Map<String, String>,
         preAuthenticated: Boolean = false
     ) {
+        if (wsClients.size >= MAX_WS_CLIENTS) {
+            writeEmptyResponse(output, 503, "Too Many WebSocket Connections")
+            return
+        }
         val key = headers["sec-websocket-key"] ?: run {
             writeEmptyResponse(output, 400, "Bad Request")
             return
@@ -1327,17 +1393,12 @@ object RnaWebCompanionServer {
             sendTextFrame("STATUS|$vol|$pingId|$ageMs")
         }
 
-        // Background push loop for volume & Find My Phone pings (only emits after WS AUTH succeeds)
-        clientPool.execute {
-            while (wsOpen.get() && !socket.isClosed) {
-                try {
-                    if (wsAuthenticated.get()) sendStatusFrame()
-                    Thread.sleep(2000L)
-                } catch (_: Exception) {
-                    break
-                }
-            }
-        }
+        // Register with shared ticker (no dedicated per-socket sleeping thread)
+        val wsHandle = WsClientHandle(
+            isActive = { wsOpen.get() && !socket.isClosed },
+            pushStatus = { if (wsAuthenticated.get()) sendStatusFrame() }
+        )
+        wsClients.add(wsHandle)
 
         try {
             while (wsOpen.get() && !socket.isClosed) {
@@ -1490,6 +1551,7 @@ object RnaWebCompanionServer {
             }
         } finally {
             wsOpen.set(false)
+            wsClients.remove(wsHandle)
         }
     }
 

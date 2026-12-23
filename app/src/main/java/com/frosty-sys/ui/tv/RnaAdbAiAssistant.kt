@@ -269,28 +269,24 @@ CMD: <exact single-line android adb shell command without "adb shell " prefix>
         "--wipe_data"
     )
 
-    private val SHELL_META_REGEX = Regex("[;|&`><\\n\\r\\\\]|\\$\\(")
-    private val SAFE_READONLY_PREFIXES = listOf(
+    private val SHELL_META_REGEX = Regex("[;|&`><\\n\\r\\\\\\u0000]|\\$\\(")
+    private val SAFE_CAT_PROC_REGEX = Regex("^cat\\s+/proc/(cpuinfo|meminfo|uptime|version|loadavg)$")
+    private val SAFE_DUMPSYS_REGEX = Regex("^dumpsys\\s+(battery|display|window\\s+displays|power|thermalservice|meminfo)$")
+    private val SAFE_SIMPLE_READONLY_PREFIXES = listOf(
         "getprop",
+        "pm list packages",
         "pm list",
-        "dumpsys",
-        "df ",
         "df",
-        "free ",
         "free",
-        "cat /proc/",
         "ip addr",
         "ip route",
         "wm size",
         "wm density",
-        "settings get",
         "uname",
         "id",
         "uptime",
-        "ps ",
         "ps",
-        "date",
-        "logcat -d"
+        "date"
     )
 
     internal fun isBlockedDestructive(cmd: String): Boolean {
@@ -300,18 +296,26 @@ CMD: <exact single-line android adb shell command without "adb shell " prefix>
     }
 
     /**
-     * Strict read-only allowlist check: zero shell metacharacters, known inspection prefix only.
-     * Everything outside this allowlist requires explicit user confirmation before execution.
+     * Strict read-only allowlist check: zero shell metacharacters, no path traversal or null bytes,
+     * narrow `/proc` & `dumpsys` regexes, and no `logcat`/`settings get`/`dumpsys clipboard`/`notification`.
+     * Everything outside this allowlist requires explicit interactive user confirmation (fail-closed).
      */
     fun isSafeReadOnlyCommand(cmd: String): Boolean {
         val trimmed = cmd.trim()
         if (trimmed.isEmpty() || trimmed.length > 240) return false
+        if (trimmed.contains("..") || trimmed.contains('\u0000')) return false
         if (isBlockedDestructive(trimmed)) return false
         if (SHELL_META_REGEX.containsMatchIn(trimmed)) return false
         val lower = trimmed.lowercase(java.util.Locale.US)
-        return SAFE_READONLY_PREFIXES.any { prefix ->
-            if (prefix.endsWith(" ") || prefix.endsWith("/")) lower.startsWith(prefix)
-            else lower == prefix || lower.startsWith("$prefix ")
+        if (lower.startsWith("logcat") || lower.startsWith("settings ")) return false
+        if (lower.startsWith("cat ")) {
+            return SAFE_CAT_PROC_REGEX.matches(lower)
+        }
+        if (lower.startsWith("dumpsys")) {
+            return SAFE_DUMPSYS_REGEX.matches(lower)
+        }
+        return SAFE_SIMPLE_READONLY_PREFIXES.any { prefix ->
+            lower == prefix || lower.startsWith("$prefix ")
         }
     }
 
@@ -408,8 +412,8 @@ CMD: <exact single-line android adb shell command without "adb shell " prefix>
                     isBlockedDestructive(cmdToRun) -> {
                         AdbCommandResult(false, "", "Safety guard blocked destructive command.")
                     }
-                    !isSafeReadOnlyCommand(cmdToRun) && onConfirmCommand != null && !onConfirmCommand(cmdToRun) -> {
-                        AdbCommandResult(false, "", "Confirmation required before executing this command.")
+                    !isSafeReadOnlyCommand(cmdToRun) && (onConfirmCommand == null || !onConfirmCommand(cmdToRun)) -> {
+                        AdbCommandResult(false, "", "Command requires interactive confirmation.")
                     }
                     else -> {
                         shellExecutor(cmdToRun)

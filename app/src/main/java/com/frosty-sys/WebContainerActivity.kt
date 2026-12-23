@@ -795,23 +795,17 @@ class WebContainerActivity : ComponentActivity() {
                                                 databaseEnabled = true
                                                 loadWithOverviewMode = true
                                                 useWideViewPort = true
-                                                allowFileAccess = false
-                                                allowContentAccess = false
-                                                @Suppress("DEPRECATION")
-                                                allowFileAccessFromFileURLs = false
-                                                @Suppress("DEPRECATION")
-                                                allowUniversalAccessFromFileURLs = false
                                                 mediaPlaybackRequiresUserGesture = if (activeManifest?.isWasmBundle == true) false else fastBrowserOn
                                                 cacheMode = WebSettings.LOAD_DEFAULT
                                                 setSupportZoom(true)
                                                 builtInZoomControls = true
                                                 displayZoomControls = false
-                                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                                 setSupportMultipleWindows(false)
                                                 userAgentString = RnaAppManifest.resolveUserAgent(
                                                     activeUserAgentMode,
                                                     settings.userAgentString
                                                 )
+                                                com.frostysys.util.RnaWebSecurityPolicy.applyHardenedWebSettings(this)
                                             }
 
                                             activeManifest?.takeIf {
@@ -874,7 +868,7 @@ class WebContainerActivity : ComponentActivity() {
                                                     handler: android.webkit.SslErrorHandler?,
                                                     error: android.net.http.SslError?
                                                 ) {
-                                                    handler?.cancel()
+                                                    com.frostysys.util.RnaWebSecurityPolicy.handleSslError(handler)
                                                 }
 
                                                 override fun shouldInterceptRequest(
@@ -948,39 +942,35 @@ class WebContainerActivity : ComponentActivity() {
                                                     request: WebResourceRequest?
                                                 ): Boolean {
                                                     val target = request?.url?.toString() ?: return false
-                                                    val lower = target.lowercase()
-                                                    if (RnaAssetServer.isVirtualOriginUrl(target) ||
-                                                        lower.startsWith("http://") ||
-                                                        lower.startsWith("https://")
+                                                    val allowVirtual = activeManifest?.let {
+                                                        it.isWasmBundle || RnaAssetServer.isVirtualOriginUrl(it.entry)
+                                                    } == true
+                                                    if (com.frostysys.util.RnaWebSecurityPolicy.isAllowedWebNavigation(
+                                                            url = target,
+                                                            allowVirtualOrigin = allowVirtual
+                                                        )
                                                     ) {
                                                         currentUrlState = target
                                                         return false
                                                     }
-                                                    if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("file:")) {
-                                                        return true
-                                                    }
+                                                    val lower = target.lowercase()
                                                     // Handle intent:// fallback URLs cleanly with strict http/https non-virtual validation
                                                     if (lower.startsWith("intent://")) {
-                                                        runCatching {
-                                                            val parsed = Intent.parseUri(target, Intent.URI_INTENT_SCHEME)
-                                                            val fallback = parsed.getStringExtra("browser_fallback_url")?.trim()
-                                                            if (!fallback.isNullOrBlank()) {
-                                                                val fbUri = Uri.parse(fallback)
-                                                                val fbScheme = fbUri.scheme?.lowercase()
-                                                                if ((fbScheme == "http" || fbScheme == "https") &&
-                                                                    !RnaAssetServer.isVirtualOriginUrl(fallback)
-                                                                ) {
-                                                                    currentUrlState = fallback
-                                                                    view?.loadUrl(fallback)
-                                                                }
-                                                                return true
-                                                            }
+                                                        val fallback = com.frostysys.util.RnaWebSecurityPolicy
+                                                            .extractSafeBrowserFallbackUrl(target)
+                                                        if (fallback != null) {
+                                                            currentUrlState = fallback
+                                                            view?.loadUrl(fallback)
                                                         }
                                                         return true
                                                     }
                                                     if (lower.startsWith("mailto:") || lower.startsWith("tel:") || lower.startsWith("market://")) {
                                                         runCatching {
-                                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                                                            val safeExt = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                            startActivity(safeExt)
                                                         }
                                                         return true
                                                     }

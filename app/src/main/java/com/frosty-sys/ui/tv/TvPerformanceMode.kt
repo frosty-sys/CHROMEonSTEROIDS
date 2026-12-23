@@ -96,7 +96,7 @@ object TvPerformanceMode {
         ).edit()
             .putBoolean(KEY_PERFORMANCE_MODE, enabled)
             .putBoolean(KEY_CONTROL_PERFORMANCE_MODE, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraMode(context: Context, enabled: Boolean) {
@@ -106,7 +106,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_MODE, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraAnimationsEnabled(context: Context, enabled: Boolean) {
@@ -116,7 +116,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_ANIMATIONS, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraSolidBackdrop(context: Context, enabled: Boolean) {
@@ -126,7 +126,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_SOLID_BACKDROP, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraXmlAnimationsEnabled(context: Context, enabled: Boolean) {
@@ -136,7 +136,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_XML_ANIMATIONS, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraLowMemBitmaps(context: Context, enabled: Boolean) {
@@ -146,7 +146,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_LOW_MEM_BITMAPS, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraUseLiteFileManager(context: Context, enabled: Boolean) {
@@ -156,7 +156,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_USE_LITE_FILE_MANAGER, enabled)
-            .commit()
+            .apply()
     }
 
     fun setUltraUseLiteAiApp(context: Context, enabled: Boolean) {
@@ -166,7 +166,7 @@ object TvPerformanceMode {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(KEY_ULTRA_USE_LITE_AI_APP, enabled)
-            .commit()
+            .apply()
     }
 
     fun <T> animSpec(normal: AnimationSpec<T>): AnimationSpec<T> =

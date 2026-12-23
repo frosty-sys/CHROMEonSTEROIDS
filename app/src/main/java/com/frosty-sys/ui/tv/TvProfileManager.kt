@@ -345,7 +345,7 @@ object TvProfilePersistenceStore {
                 if (backupFile.exists()) {
                     val fileText = backupFile.readText().trim()
                     if (fileText.startsWith("[")) {
-                        prefs.edit().putString(KEY_TV_PROFILES_V2, fileText).commit()
+                        prefs.edit().putString(KEY_TV_PROFILES_V2, fileText).apply()
                         return fileText
                     }
                 }
@@ -356,7 +356,7 @@ object TvProfilePersistenceStore {
             try {
                 val dpJson = getDeviceProtectedPrefs(ctx)?.getString(KEY_TV_PROFILES_V2, null)
                 if (!dpJson.isNullOrBlank()) {
-                    prefs.edit().putString(KEY_TV_PROFILES_V2, dpJson).commit()
+                    prefs.edit().putString(KEY_TV_PROFILES_V2, dpJson).apply()
                     return dpJson
                 }
             } catch (_: Exception) {
@@ -366,7 +366,7 @@ object TvProfilePersistenceStore {
         // 4. Legacy SharedPreferences key migration
         val legacy = prefs.getString(KEY_TV_PROFILES_LEGACY, null)
         if (!legacy.isNullOrBlank()) {
-            prefs.edit().putString(KEY_TV_PROFILES_V2, legacy).commit()
+            prefs.edit().putString(KEY_TV_PROFILES_V2, legacy).apply()
             return legacy
         }
 
@@ -374,8 +374,7 @@ object TvProfilePersistenceStore {
     }
 
     fun writeRawProfilesJsonDurable(prefs: SharedPreferences, jsonString: String) {
-        // Synchronous commit to guarantee disk flush before any reboot or update
-        prefs.edit().putString(KEY_TV_PROFILES_V2, jsonString).commit()
+        prefs.edit().putString(KEY_TV_PROFILES_V2, jsonString).apply()
         val ctx = appContext ?: return
         try {
             val backupFile = File(ctx.filesDir, BACKUP_PROFILES_FILENAME)
@@ -383,7 +382,7 @@ object TvProfilePersistenceStore {
         } catch (_: Exception) {
         }
         try {
-            getDeviceProtectedPrefs(ctx)?.edit()?.putString(KEY_TV_PROFILES_V2, jsonString)?.commit()
+            getDeviceProtectedPrefs(ctx)?.edit()?.putString(KEY_TV_PROFILES_V2, jsonString)?.apply()
         } catch (_: Exception) {
         }
     }
@@ -399,7 +398,7 @@ object TvProfilePersistenceStore {
                 if (idFile.exists()) {
                     val savedId = idFile.readText().trim()
                     if (savedId.isNotBlank()) {
-                        prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, savedId).commit()
+                        prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, savedId).apply()
                         return savedId
                     }
                 }
@@ -408,7 +407,7 @@ object TvProfilePersistenceStore {
             try {
                 val dpId = getDeviceProtectedPrefs(ctx)?.getString(KEY_ACTIVE_PROFILE_ID, null)
                 if (!dpId.isNullOrBlank()) {
-                    prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, dpId).commit()
+                    prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, dpId).apply()
                     return dpId
                 }
             } catch (_: Exception) {
@@ -418,14 +417,14 @@ object TvProfilePersistenceStore {
     }
 
     fun writeActiveProfileIdDurable(prefs: SharedPreferences, profileId: String) {
-        prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, profileId).commit()
+        prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, profileId).apply()
         val ctx = appContext ?: return
         try {
             File(ctx.filesDir, BACKUP_ACTIVE_ID_FILENAME).writeText(profileId)
         } catch (_: Exception) {
         }
         try {
-            getDeviceProtectedPrefs(ctx)?.edit()?.putString(KEY_ACTIVE_PROFILE_ID, profileId)?.commit()
+            getDeviceProtectedPrefs(ctx)?.edit()?.putString(KEY_ACTIVE_PROFILE_ID, profileId)?.apply()
         } catch (_: Exception) {
         }
     }
