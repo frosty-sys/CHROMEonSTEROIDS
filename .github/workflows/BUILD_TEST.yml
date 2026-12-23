@@ -85,7 +85,7 @@ jobs:
           ls -lh "release-apks/RNA-v${VERSION_NAME}.source-code.zip"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
