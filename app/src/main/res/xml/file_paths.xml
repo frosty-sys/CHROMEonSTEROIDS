@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths>
-    <external-path
-        name="external_storage_downloads"
-        path="." />
-    <external-files-path
-        name="app_external_downloads"
-        path="." />
-    <files-path
-        name="internal_files"
-        path="." />
-    <cache-path
-        name="cache_files"
-        path="." />
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only explicit shareable subdirectories — never root filesDir/cacheDir/external storage -->
+    <files-path name="rna_updates" path="updates/" />
+    <files-path name="rna_exports" path="exports/" />
+    <cache-path name="rna_updates_cache" path="updates/" />
+    <cache-path name="rna_recordings" path="screen_recordings/" />
+    <cache-path name="rna_adb_apks" path="adb_bridge_apks/" />
+    <external-path name="public_downloads" path="Download/" />
+    <external-files-path name="app_downloads" path="Download/" />
 </paths>

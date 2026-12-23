@@ -22,6 +22,7 @@ import com.frostysys.R
 import com.frostysys.RnaHomeInterceptorService
 import com.frostysys.RnaScreenRecorderManager
 import com.frostysys.ui.theme.AppFontManager
+import com.frostysys.util.RnaNetworkPolicy
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,10 +52,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.4 "Fast Indexed More Apps & Clean RNA Branding" Release
+# 🚀✨ RNA. TV — v4.1.5 "Security Hardening & Direct Keystore Encryption" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.4 completely removes all remaining legacy third-party branding, URLs, and anti-bot challenge code across the app, website, and docs, and upgrades More Apps to fast GitHub Pages discovery via `apps/apps.txt` so RNA. TV loads only the app folders that actually exist instead of probing 20 slots.**
+> **RNA. TV v4.1.5 completes a comprehensive security hardening pass across all privileged boundaries: direct Android Keystore AES-256-GCM encryption for API keys and pairing tokens, 6-character rotating pairing codes with on-TV approval and bearer-token Web Companion authentication, strict HTTPS & SHA-256/certificate APK update verification, hardened WebViews, password-safe IME/Accessibility handling, and automated `SHA256SUMS.txt` release checksums.**
 <!-- SUMMARY_END -->
 
 ---
@@ -63,29 +64,30 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.4-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4-github.apk) | Main launcher with in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
-| 📂 **Source Code Archive** | [`RNA-v4.1.4.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.5-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5-github.apk) | Main launcher with verified in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
+| 📂 **Source Code Archive** | [`RNA-v4.1.5.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4.source-code.zip)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/RNA-v4.1.5.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.1.5/SHA256SUMS.txt)**
 
 ---
 
 ## 🌟 At a Glance
 
-| Area | Headline Feature | Modes |
+| Area | Headline Improvement | Modes |
 | :--- | :--- | :--- |
-| ⚡ **Fast More Apps (`apps/apps.txt`)** | Reads comma-separated folder names from `apps/apps.txt` and loads each folder's `name.txt`, `description.txt`, optional logo, and APK in parallel | TV / GitHub Pages |
-| 🧹 **Zero Legacy Branding** | Removed all remaining legacy names, comments, old host URLs, and anti-bot challenge/cookie code across app, website, and docs | App / Web / Docs |
-| 🔄 **Auto `apps/apps.json` Index** | `generate_update_feed.py` indexes folders listed in `apps/apps.txt` so any APK or logo filename resolves immediately with zero extra probes | GitHub Pages |
-| 🌐 **Updated Mobile Directory & About** | Mobile **Explore Directory** and **About** WebViews now load cleanly from `frosty-sys.github.io/rnatv/` | Mobile |
+| 🔐 **Direct Keystore Crypto** | Hardware-backed AES-256-GCM encryption for API keys & pairing tokens; sensitive creds excluded from backups | TV / Mobile |
+| 🤝 **Hardened Pairing & Web Companion** | 6-char rotating code, lockout, on-TV approval, 256-bit bearer tokens, CSRF checks & encrypted UDP controls | TV / Phone / Web |
+| 📦 **Verified APK Updates & ADB** | Strict HTTPS, SHA-256 & cert checks, anti-downgrade, AI ADB command confirmation & owner-only keys | TV / CI |
+| 🌐 **WebView, AI, IME & Accessibility** | Fail-closed SSL, no file/mixed-content access, password masking & tapjacking protection | TV / Browser / AI |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
-- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `RNA. TV v4.1.4` (`versionCode 414`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
+- **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. Existing paired phones will need to pair once with the new 6-character code and on-TV approval.
+- **📱 Version Info**: `RNA. TV v4.1.5` (`versionCode 415`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 
@@ -135,8 +137,33 @@ object RnaWebCompanionServer {
         val contentLength: Long
     )
 
+    private fun extractBearerToken(req: HttpRequest): String {
+        val auth = req.headers["authorization"].orEmpty().trim()
+        if (auth.startsWith("Bearer ", ignoreCase = true)) {
+            return auth.substring(7).trim()
+        }
+        return req.query["token"].orEmpty().trim()
+    }
+
+    private fun isSameOriginAllowed(req: HttpRequest): Boolean {
+        val origin = req.headers["origin"].orEmpty().trim()
+        if (origin.isEmpty()) return true
+        val host = req.headers["host"].orEmpty().trim()
+        val originHostPort = runCatching {
+            val u = java.net.URI(origin)
+            if (u.port > 0) "${u.host}:${u.port}" else u.host.orEmpty()
+        }.getOrDefault("")
+        if (originHostPort.isEmpty()) return false
+        return originHostPort.equals(host, ignoreCase = true) ||
+            RnaNetworkPolicy.isPrivateLanHost(originHostPort.substringBefore(':'))
+    }
+
     private fun handleHttpClient(context: Context, socket: Socket) {
         try {
+            if (!RnaNetworkPolicy.isPrivateLanAddress(socket.inetAddress)) {
+                socket.close()
+                return
+            }
             socket.tcpNoDelay = true
             socket.soTimeout = 180_000
             val input = BufferedInputStream(socket.getInputStream(), 32 * 1024)
@@ -145,13 +172,53 @@ object RnaWebCompanionServer {
             val req = parseHttpHeader(input) ?: return
             val upgradeHeader = req.headers["upgrade"].orEmpty()
             if (req.path == "/ws" && upgradeHeader.equals("websocket", ignoreCase = true)) {
+                val wsToken = extractBearerToken(req)
+                if (!isSameOriginAllowed(req) || !RnaControllerNetworkBridge.verifyBearerToken(wsToken)) {
+                    writeJsonResponse(output, 401, JSONObject().put("status", "UNAUTHORIZED"))
+                    return
+                }
                 handleWebSocketSession(socket, input, output, req.headers)
                 return
             }
 
             if (req.method == "OPTIONS") {
-                writeEmptyResponse(output, 204, "No Content")
+                if (!isSameOriginAllowed(req)) {
+                    writeEmptyResponse(output, 403, "Forbidden")
+                } else {
+                    writeEmptyResponse(output, 204, "No Content")
+                }
                 return
+            }
+
+            if (req.method == "POST" && !isSameOriginAllowed(req)) {
+                writeJsonResponse(output, 403, JSONObject().put("status", "FORBIDDEN").put("error", "Cross-origin request blocked."))
+                return
+            }
+
+            val isPublicRoute = (req.method == "GET" && (
+                req.path == "/" ||
+                    req.path == "/index.html" ||
+                    req.path == "/styles.css" ||
+                    req.path == "/app.js" ||
+                    req.path == "/logo.png" ||
+                    (req.path.startsWith("/fonts/") && req.path.endsWith(".ttf")) ||
+                    req.path == "/api/bootstrap" ||
+                    req.path == "/api/install/info" ||
+                    req.path == "/api/install/rna.apk"
+                )) || (req.method == "POST" && req.path == "/api/pair")
+
+            if (!isPublicRoute) {
+                val token = extractBearerToken(req)
+                if (!RnaControllerNetworkBridge.verifyBearerToken(token)) {
+                    writeJsonResponse(
+                        output,
+                        401,
+                        JSONObject()
+                            .put("status", "UNAUTHORIZED")
+                            .put("error", "Pairing required. Enter the 6-character code shown on TV.")
+                    )
+                    return
+                }
             }
 
             when {
@@ -177,13 +244,25 @@ object RnaWebCompanionServer {
                     serveFontTtf(context, output, fontId)
                 }
                 req.method == "GET" && req.path == "/api/bootstrap" -> {
-                    handleBootstrap(context, output)
+                    val isAuthed = RnaControllerNetworkBridge.verifyBearerToken(extractBearerToken(req))
+                    handleBootstrap(context, output, isAuthed)
                 }
                 req.method == "POST" && req.path == "/api/pair" -> {
+                    if (RnaControllerNetworkBridge.isPairingLockedOut()) {
+                        writeJsonResponse(
+                            output,
+                            429,
+                            JSONObject()
+                                .put("status", "LOCKED_OUT")
+                                .put("retryAfterSeconds", RnaControllerNetworkBridge.remainingLockoutSeconds())
+                                .put("error", "Too many failed attempts. Wait ${RnaControllerNetworkBridge.remainingLockoutSeconds()}s.")
+                        )
+                        return
+                    }
                     val body = readBodyJson(input, req.contentLength)
                     val senderIp = socket.inetAddress?.hostAddress ?: "127.0.0.1"
-                    val pin = body.optString("pin")
-                    val deviceId = body.optString("deviceId")
+                    val pin = body.optString("pin").trim().uppercase(Locale.US)
+                    val deviceId = body.optString("deviceId").trim().ifBlank { java.util.UUID.randomUUID().toString() }
                     val deviceName = body.optString("deviceName", "Web Remote").ifBlank { "Web Remote" }.take(24)
                     val mode = RnaPhoneControllerMode.fromId(body.optString("mode"))
                     val assignedSlot = RnaControllerNetworkBridge.validatePinAndAssignSlot(
@@ -193,15 +272,26 @@ object RnaWebCompanionServer {
                         ipAddress = senderIp,
                         mode = mode
                     )
+                    val statusCode: Int
                     val resp = if (assignedSlot != null) {
+                        statusCode = 200
+                        val token = RnaControllerNetworkBridge.issueAndStoreBearerToken(deviceId)
                         RnaControllerNetworkBridge.saveTrustedController(deviceId, deviceName)
-                        RnaControllerNetworkBridge.buildSuccessHandshakeJson(assignedSlot)
+                        RnaControllerNetworkBridge.buildSuccessHandshakeJson(assignedSlot, token)
+                    } else if (RnaControllerNetworkBridge.isPairingLockedOut()) {
+                        statusCode = 429
+                        JSONObject()
+                            .put("status", "LOCKED_OUT")
+                            .put("retryAfterSeconds", RnaControllerNetworkBridge.remainingLockoutSeconds())
+                            .put("error", "Too many failed attempts. Wait ${RnaControllerNetworkBridge.remainingLockoutSeconds()}s.")
                     } else if (RnaControllerNetworkBridge.connectedControllers.value.size >= RnaControllerNetworkBridge.MAX_CONTROLLERS) {
+                        statusCode = 200
                         JSONObject().put("status", "FULL")
                     } else {
+                        statusCode = 200
                         JSONObject().put("status", "INVALID_PIN")
                     }
-                    writeJsonResponse(output, 200, resp)
+                    writeJsonResponse(output, statusCode, resp)
                 }
                 req.method == "POST" && req.path == "/api/reconnect" -> {
                     val body = readBodyJson(input, req.contentLength)
@@ -209,7 +299,10 @@ object RnaWebCompanionServer {
                     val deviceId = body.optString("deviceId")
                     val deviceName = body.optString("deviceName", "Web Remote").ifBlank { "Web Remote" }.take(24)
                     val mode = RnaPhoneControllerMode.fromId(body.optString("mode"))
-                    val resp = if (RnaControllerNetworkBridge.isTrustedController(deviceId)) {
+                    val token = extractBearerToken(req)
+                    val resp = if (RnaControllerNetworkBridge.isTrustedController(deviceId) &&
+                        RnaControllerNetworkBridge.verifyBearerToken(token, deviceId)
+                    ) {
                         val slot = RnaControllerNetworkBridge.assignOrReuseSlotForTrustedDevice(
                             deviceId = deviceId,
                             deviceName = deviceName,
@@ -217,7 +310,7 @@ object RnaWebCompanionServer {
                             mode = mode
                         )
                         if (slot != null) {
-                            RnaControllerNetworkBridge.buildSuccessHandshakeJson(slot)
+                            RnaControllerNetworkBridge.buildSuccessHandshakeJson(slot, token)
                         } else {
                             JSONObject().put("status", "FULL")
                         }
@@ -584,7 +677,8 @@ object RnaWebCompanionServer {
                     }
                 }
                 req.method == "GET" && req.path == "/api/bridge/backup/export" -> {
-                    val excludeKeys = req.query["excludeKeys"] != "0"
+                    val includeKeysConfirmed = req.query["excludeKeys"] == "0" && req.query["confirmIncludeKeys"] == "1"
+                    val excludeKeys = !includeKeysConfirmed
                     val res = runBlocking { TvBackupRestoreEngine.exportFullBackup(context, excludeApiKeys = excludeKeys) }
                     val f = File(res.filePath)
                     if (res.success && f.exists() && f.canRead()) {
@@ -689,7 +783,7 @@ object RnaWebCompanionServer {
         }
     }
 
-    private fun handleBootstrap(context: Context, output: OutputStream) {
+    private fun handleBootstrap(context: Context, output: OutputStream, authenticated: Boolean) {
         val fontsArr = JSONArray()
         AppFontManager.allFonts.forEach { f ->
             fontsArr.put(JSONObject().put("id", f.id).put("name", f.displayName))
@@ -698,22 +792,6 @@ object RnaWebCompanionServer {
         RnaFreeAiRouter.AVAILABLE_GEMINI_MODELS.forEach { m ->
             modelsArr.put(JSONObject().put("id", m.id).put("name", m.displayName).put("badge", m.badge))
         }
-        val startersArr = JSONArray()
-        RnaAdbAiAssistant.agentStarterPrompts.forEach { startersArr.put(it) }
-        val presetsArr = JSONArray()
-        RnaAdbAiAssistant.quickPresets.take(6).forEach { p ->
-            presetsArr.put(JSONObject().put("title", p.title).put("command", p.command))
-        }
-        val appsArr = JSONArray()
-        RnaControllerNetworkBridge.exportedTvAppsCache.forEach { app ->
-            appsArr.put(JSONObject().apply {
-                put("packageName", app.packageName)
-                put("title", app.title)
-                put("iconBase64", app.iconBase64)
-                put("isRnaWebApp", app.isRnaWebApp)
-            })
-        }
-
         val resp = JSONObject().apply {
             put("versionName", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)
@@ -723,16 +801,34 @@ object RnaWebCompanionServer {
             put("perfMode", TvPerformanceMode.isEnabled)
             put("fontId", AppFontManager.selectedFontId)
             put("fonts", fontsArr)
-            put("geminiModels", modelsArr)
-            put("selectedGeminiModel", RnaFreeAiRouter.getSelectedGeminiModel(context))
-            put("hasGeminiKey", RnaFreeAiRouter.getUserGeminiApiKey(context).isNotBlank())
-            put("hasSandBaseKey", RnaFreeAiRouter.getSandBaseApiKey(context).isNotBlank())
-            put("hasCustomOpenAi", RnaFreeAiRouter.isCustomOpenAiConfigured(context))
-            put("fallbackDisabled", RnaFreeAiRouter.isFallbackChainDisabled(context))
-            put("agentStarterPrompts", startersArr)
-            put("shellPresets", presetsArr)
-            put("apps", appsArr)
-            put("volumePercent", RnaControllerNetworkBridge.getTvCurrentVolumePercent())
+            put("authenticated", authenticated)
+            if (authenticated) {
+                val startersArr = JSONArray()
+                RnaAdbAiAssistant.agentStarterPrompts.forEach { startersArr.put(it) }
+                val presetsArr = JSONArray()
+                RnaAdbAiAssistant.quickPresets.take(6).forEach { p ->
+                    presetsArr.put(JSONObject().put("title", p.title).put("command", p.command))
+                }
+                val appsArr = JSONArray()
+                RnaControllerNetworkBridge.exportedTvAppsCache.forEach { app ->
+                    appsArr.put(JSONObject().apply {
+                        put("packageName", app.packageName)
+                        put("title", app.title)
+                        put("iconBase64", app.iconBase64)
+                        put("isRnaWebApp", app.isRnaWebApp)
+                    })
+                }
+                put("geminiModels", modelsArr)
+                put("selectedGeminiModel", RnaFreeAiRouter.getSelectedGeminiModel(context))
+                put("hasGeminiKey", RnaFreeAiRouter.getUserGeminiApiKey(context).isNotBlank())
+                put("hasSandBaseKey", RnaFreeAiRouter.getSandBaseApiKey(context).isNotBlank())
+                put("hasCustomOpenAi", RnaFreeAiRouter.isCustomOpenAiConfigured(context))
+                put("fallbackDisabled", RnaFreeAiRouter.isFallbackChainDisabled(context))
+                put("agentStarterPrompts", startersArr)
+                put("shellPresets", presetsArr)
+                put("apps", appsArr)
+                put("volumePercent", RnaControllerNetworkBridge.getTvCurrentVolumePercent())
+            }
         }
         writeJsonResponse(output, 200, resp)
     }
@@ -963,7 +1059,13 @@ object RnaWebCompanionServer {
         output: OutputStream
     ) {
         val rawName = req.query["fileName"].orEmpty().ifBlank { "rna_file_${System.currentTimeMillis()}" }
-        val safeName = rawName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+        val safeName = rawName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+            .trimStart('.')
+            .take(120)
+            .ifBlank { "rna_file_${System.currentTimeMillis()}" }
         val autoInstallApk = req.query["autoInstall"] == "true" || req.query["autoInstall"] == "1"
         val totalSize = req.contentLength
         if (totalSize <= 0L || totalSize > 512L * 1024L * 1024L) {
@@ -977,6 +1079,10 @@ object RnaWebCompanionServer {
                 ?: File(context.filesDir, "received_files")).apply { mkdirs() }
         }
         val outFile = File(dlDir, safeName)
+        if (!outFile.canonicalPath.startsWith(dlDir.canonicalPath + File.separator)) {
+            writeJsonResponse(output, 400, JSONObject().put("status", "ERROR").put("error", "Invalid filename"))
+            return
+        }
         var received = 0L
         FileOutputStream(outFile).use { fos ->
             val buf = ByteArray(32 * 1024)
@@ -995,18 +1101,13 @@ object RnaWebCompanionServer {
             return
         }
         if (autoInstallApk) {
-            val installRes = if (RnaAdbEngine.isConnected && RnaAdbEngine.isMobileBridgeAllowed(context)) {
-                runBlocking { RnaAdbEngine.installApkFile(outFile) }
-            } else {
-                mainHandler.post {
-                    runCatching { promptInstallApkFile(context, outFile) }
-                }
-                AdbCommandResult(true, "Opened TV Package Installer for $safeName")
+            // Always surface the interactive TV Package Installer so physical TV confirmation is required
+            mainHandler.post {
+                runCatching { promptInstallApkFile(context, outFile) }
             }
             writeJsonResponse(output, 200, JSONObject().apply {
-                put("status", if (installRes.success) "OK" else "ERROR")
-                put("output", installRes.output.ifBlank { "Installed $safeName" })
-                put("error", installRes.error)
+                put("status", "OK")
+                put("output", "Opened TV Package Installer for $safeName")
             })
         } else {
             mainHandler.post {
@@ -1393,9 +1494,8 @@ object RnaWebCompanionServer {
         val header = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
             append("Content-Length: 0\r\n")
-            append("Access-Control-Allow-Origin: *\r\n")
-            append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
-            append("Access-Control-Allow-Headers: Content-Type\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
+            append("X-Frame-Options: DENY\r\n")
             append("Connection: close\r\n\r\n")
         }
         output.write(header.toByteArray(StandardCharsets.US_ASCII))
@@ -1413,7 +1513,10 @@ object RnaWebCompanionServer {
         val reason = when (status) {
             200 -> "OK"
             400 -> "Bad Request"
+            401 -> "Unauthorized"
+            403 -> "Forbidden"
             404 -> "Not Found"
+            429 -> "Too Many Requests"
             else -> "Error"
         }
         val header = buildString {
@@ -1421,7 +1524,8 @@ object RnaWebCompanionServer {
             append("Content-Type: ").append(contentType).append("\r\n")
             append("Content-Length: ").append(bytes.size).append("\r\n")
             append("Cache-Control: ").append(cacheControl).append("\r\n")
-            append("Access-Control-Allow-Origin: *\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
+            append("X-Frame-Options: DENY\r\n")
             extraHeaders.forEach { (k, v) -> append(k).append(": ").append(v).append("\r\n") }
             append("Connection: close\r\n\r\n")
         }
@@ -1436,13 +1540,14 @@ object RnaWebCompanionServer {
         contentType: String,
         downloadName: String
     ) {
+        val safeDlName = downloadName.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
         val header = buildString {
             append("HTTP/1.1 200 OK\r\n")
             append("Content-Type: ").append(contentType).append("\r\n")
             append("Content-Length: ").append(file.length()).append("\r\n")
-            append("Content-Disposition: attachment; filename=\"").append(downloadName).append("\"\r\n")
+            append("Content-Disposition: attachment; filename=\"").append(safeDlName).append("\"\r\n")
             append("Cache-Control: no-store\r\n")
-            append("Access-Control-Allow-Origin: *\r\n")
+            append("X-Content-Type-Options: nosniff\r\n")
             append("Connection: close\r\n\r\n")
         }
         output.write(header.toByteArray(StandardCharsets.US_ASCII))

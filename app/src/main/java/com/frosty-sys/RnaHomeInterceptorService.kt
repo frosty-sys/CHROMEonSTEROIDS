@@ -1095,12 +1095,34 @@ class RnaHomeInterceptorService : AccessibilityService() {
             name.contains("textinput")
     }
 
+    private fun isSensitiveForegroundPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase(Locale.US)
+        return lower.contains("bitwarden") ||
+            lower.contains("1password") ||
+            lower.contains("keepass") ||
+            lower.contains("lastpass") ||
+            lower.contains("dashlane") ||
+            lower.contains("proton.android.pass") ||
+            lower.contains("authenticator") ||
+            lower.contains("authy")
+    }
+
+    private fun hasFocusedPasswordNode(): Boolean {
+        return try {
+            val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            focused?.isPassword == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun collectEditableNodes(
         node: AccessibilityNodeInfo?,
         out: MutableList<Pair<AccessibilityNodeInfo, Rect>>,
         depth: Int
     ) {
         if (node == null || depth > 28 || out.size >= 40) return
+        if (node.isPassword) return
         if (node.isVisibleToUser && node.isEnabled && (node.isEditable || isEditableClassName(node.className))) {
             val rect = Rect()
             node.getBoundsInScreen(rect)
@@ -1115,6 +1137,10 @@ class RnaHomeInterceptorService : AccessibilityService() {
     }
 
     suspend fun captureScreenshotPngBytes(): ByteArray? {
+        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
+        if (isSensitiveForegroundPackage(activePkg) || hasFocusedPasswordNode()) {
+            return null
+        }
         val bmp = captureAccessibilityScreenshot() ?: return null
         return kotlinx.coroutines.withContext(Dispatchers.Default) {
             runCatching {
@@ -1128,6 +1154,10 @@ class RnaHomeInterceptorService : AccessibilityService() {
 
     private suspend fun captureAccessibilityScreenshot(): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString().orEmpty() }.getOrDefault("")
+        if (isSensitiveForegroundPackage(activePkg) || hasFocusedPasswordNode()) {
+            return null
+        }
         return suspendCancellableCoroutine { cont ->
             try {
                 takeScreenshot(

@@ -947,8 +947,10 @@ internal fun UltraLiteBrowserTab(
                                 builtInZoomControls = false
                                 displayZoomControls = false
                                 setSupportMultipleWindows(false)
+                                allowFileAccess = false
+                                allowContentAccess = false
                                 cacheMode = WebSettings.LOAD_DEFAULT
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 mediaPlaybackRequiresUserGesture = false
                                 userAgentString = ULTRA_DESKTOP_UA
                                 textZoom = textZoomPercent
@@ -973,6 +975,14 @@ internal fun UltraLiteBrowserTab(
                                 }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun onReceivedSslError(
+                                    view: WebView?,
+                                    handler: android.webkit.SslErrorHandler?,
+                                    error: android.net.http.SslError?
+                                ) {
+                                    handler?.cancel()
+                                }
+
                                 override fun shouldInterceptRequest(
                                     view: WebView?,
                                     request: WebResourceRequest?

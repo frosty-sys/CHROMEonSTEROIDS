@@ -118,10 +118,30 @@ object TvBackupRestoreEngine {
         "rna_ai_manager_prefs"
     )
 
+    private val ALLOWED_PREF_NAMES = PREF_NAMES_TO_BACKUP.toSet()
+
+    private val SENSITIVE_ALWAYS_EXCLUDED_PREF_KEYS = setOf(
+        "trusted_controllers_json",
+        "trusted_controller_tokens_v2",
+        "paired_companion_token_hash",
+        "adb_private_key",
+        "adb_pairing_code"
+    )
+
     private val SENSITIVE_API_KEY_PREF_KEYS = setOf(
         "ai_router_user_gemini_api_key",
         "ai_router_sandbase_api_key",
         "ai_router_custom_openai_api_key"
+    )
+
+    private val ALLOWED_RESTORE_FILE_PREFIXES = listOf(
+        "profile_media/",
+        "web_apps/",
+        "rna_web_bundles/",
+        "rna_bundles/",
+        "slideshow_photos/",
+        "profiles_backup/",
+        "imported_"
     )
 
     private fun sha256Hex(bytes: ByteArray): String {
@@ -197,27 +217,15 @@ object TvBackupRestoreEngine {
                     zos.closeEntry()
                 }
 
-                // 1. Export all SharedPreferences (discover dynamically + known list)
-                val sharedPrefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
-                val discoveredPrefNames = linkedSetOf<String>().apply {
-                    addAll(PREF_NAMES_TO_BACKUP)
-                    sharedPrefsDir.listFiles()?.forEach { f ->
-                        if (f.isFile && f.name.endsWith(".xml")) {
-                            val name = f.name.removeSuffix(".xml")
-                            if (!name.startsWith("com.google.") && !name.startsWith("WebViewChromium")) {
-                                add(name)
-                            }
-                        }
-                    }
-                }
-
+                // 1. Export allowlisted SharedPreferences only (never dump arbitrary XMLs or auth tokens)
                 val allPrefsJson = JSONObject()
-                discoveredPrefNames.forEach { prefName ->
+                PREF_NAMES_TO_BACKUP.forEach { prefName ->
                     val prefs = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)
                     val allMap = prefs.all
                     if (allMap.isNotEmpty()) {
                         val prefObj = JSONObject()
                         allMap.forEach { (k, v) ->
+                            if (k in SENSITIVE_ALWAYS_EXCLUDED_PREF_KEYS) return@forEach
                             if (excludeApiKeys && k in SENSITIVE_API_KEY_PREF_KEYS) return@forEach
                             val typed = JSONObject()
                             when (v) {
@@ -418,24 +426,33 @@ object TvBackupRestoreEngine {
                 }
             }
 
-            // 2. Restore SharedPreferences
+            // 2. Restore allowlisted SharedPreferences only (never overwrite auth tokens or arbitrary XMLs)
             entries["prefs/shared_prefs.json"]?.let { prefBytes ->
                 val allPrefs = JSONObject(String(prefBytes, Charsets.UTF_8))
                 val pNames = allPrefs.keys()
                 while (pNames.hasNext()) {
                     val prefName = pNames.next()
+                    if (prefName !in ALLOWED_PREF_NAMES) continue
                     val prefObj = allPrefs.optJSONObject(prefName) ?: continue
                     val editor = context.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit()
                     val keys = prefObj.keys()
                     while (keys.hasNext()) {
                         val k = keys.next()
+                        if (k in SENSITIVE_ALWAYS_EXCLUDED_PREF_KEYS) continue
                         val typed = prefObj.optJSONObject(k) ?: continue
                         when (typed.optString("t")) {
                             "B" -> editor.putBoolean(k, typed.optBoolean("v"))
                             "I" -> editor.putInt(k, typed.optInt("v"))
                             "L" -> editor.putLong(k, typed.optLong("v"))
                             "F" -> editor.putFloat(k, typed.optDouble("v").toFloat())
-                            "S" -> editor.putString(k, typed.optString("v"))
+                            "S" -> {
+                                val strVal = typed.optString("v")
+                                if (k in SENSITIVE_API_KEY_PREF_KEYS && strVal.isNotBlank()) {
+                                    com.frostysys.util.RnaKeystoreCrypto.putEncrypted(context, editor, k, strVal)
+                                } else {
+                                    editor.putString(k, strVal)
+                                }
+                            }
                             "SS" -> {
                                 val arr = typed.optJSONArray("v")
                                 val set = linkedSetOf<String>()
@@ -506,11 +523,13 @@ object TvBackupRestoreEngine {
                 }
             }
 
-            // 4. Restore internal media/web bundle files (with canonical path Zip-Slip check)
+            // 4. Restore internal media/web bundle files (strict allowlist + canonical Zip Slip check)
             val filesRootCanonical = context.filesDir.canonicalPath
             entries.forEach { (name, bytes) ->
                 if (name.startsWith("files/")) {
-                    val rel = name.removePrefix("files/")
+                    val rel = name.removePrefix("files/").replace('\\', '/').trimStart('/')
+                    if (rel.contains("..") || rel.contains('\u0000')) return@forEach
+                    if (ALLOWED_RESTORE_FILE_PREFIXES.none { rel.startsWith(it) }) return@forEach
                     val dest = File(context.filesDir, rel)
                     if (dest.canonicalPath.startsWith(filesRootCanonical + File.separator)) {
                         dest.parentFile?.mkdirs()

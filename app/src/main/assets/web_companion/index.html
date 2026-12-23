@@ -76,7 +76,7 @@
           <section id="tab-install" class="tab-panel" aria-label="Install">
             <div class="page-header-row">
               <h1 class="page-title">Install</h1>
-              <span id="install-version-badge" class="mono-pill accent">v4.1.4</span>
+              <span id="install-version-badge" class="mono-pill accent">v4.1.5</span>
             </div>
 
             <!-- F-Droid Card (shown only for F-Droid flavor) -->
@@ -85,7 +85,7 @@
                 <div class="install-icon-box" id="fdroid-icon-box"></div>
                 <div>
                   <div class="install-app-title">F-Droid</div>
-                  <div id="fdroid-version-sub" class="install-app-sub">v4.1.4</div>
+                  <div id="fdroid-version-sub" class="install-app-sub">v4.1.5</div>
                 </div>
               </div>
               <a id="btn-open-fdroid" class="primary-btn full" target="_blank" rel="noopener">
@@ -100,7 +100,7 @@
                 <div class="install-icon-box" id="install-status-icon-box"></div>
                 <div>
                   <div class="install-app-title">RNA. TV</div>
-                  <div id="install-status-sub" class="install-app-sub">Installed v4.1.4</div>
+                  <div id="install-status-sub" class="install-app-sub">Installed v4.1.5</div>
                 </div>
               </div>
 
@@ -282,7 +282,7 @@
                     <span class="row-icon muted" id="set-icon-version"></span>
                     <span class="row-title">Version</span>
                   </div>
-                  <span id="setting-version-val" class="row-val mono">v4.1.4</span>
+                  <span id="setting-version-val" class="row-val mono">v4.1.5</span>
                 </div>
               </div>
             </div>
@@ -343,15 +343,17 @@
 
           <div class="pin-card">
             <div class="pin-wifi-icon" id="icon-pin-wifi"></div>
-            <div class="pin-heading">Enter 4-Digit TV Code</div>
-            <div class="pin-desc">On RNA TV, open Devices (top bar) → RNA Controller to view the 4-digit pairing code.</div>
+            <div class="pin-heading">Enter 6-Character TV Code</div>
+            <div class="pin-desc">On RNA TV, open Devices (top bar) → RNA Controller. Local HTTP — avoid sensitive passwords.</div>
 
             <div class="pin-boxes-wrap" id="pin-boxes-trigger">
-              <input id="pin-hidden-input" type="tel" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-label="4-Digit TV Code" />
+              <input id="pin-hidden-input" type="text" inputmode="text" autocapitalize="characters" maxlength="6" autocomplete="one-time-code" aria-label="6-Character TV Code" />
               <div class="pin-slot active" data-slot="0"><span class="pin-cursor"></span></div>
               <div class="pin-slot" data-slot="1">•</div>
               <div class="pin-slot" data-slot="2">•</div>
               <div class="pin-slot" data-slot="3">•</div>
+              <div class="pin-slot" data-slot="4">•</div>
+              <div class="pin-slot" data-slot="5">•</div>
             </div>
 
             <button type="button" id="btn-toggle-manual-ip" class="text-link-cyan">Optional: Enter TV IP Address Manually</button>

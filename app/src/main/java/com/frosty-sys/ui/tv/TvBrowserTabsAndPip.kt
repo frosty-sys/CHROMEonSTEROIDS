@@ -878,10 +878,20 @@ private fun RnaFloatingWebPipCard(
                                 domStorageEnabled = true
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
+                                allowFileAccess = false
+                                allowContentAccess = false
                                 mediaPlaybackRequiresUserGesture = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun onReceivedSslError(
+                                    view: WebView?,
+                                    handler: android.webkit.SslErrorHandler?,
+                                    error: android.net.http.SslError?
+                                ) {
+                                    handler?.cancel()
+                                }
+
                                 override fun shouldInterceptRequest(
                                     view: WebView?,
                                     request: WebResourceRequest?

@@ -125,6 +125,7 @@
 
   const state = {
     deviceId: getOrCreateDeviceId(),
+    authToken: localStorage.getItem("rna_web_auth_token") || "",
     controllerName: localStorage.getItem("rna_web_name") || "RNA Phone",
     savedTvIp: localStorage.getItem("rna_web_tv_ip") || "",
     activeTab: 0,
@@ -140,8 +141,8 @@
     pinnedPackages: loadJsonArray("rna_web_pinned_apps", []),
 
     // Live bootstrap / TV state
-    versionName: "4.1.4",
-    versionCode: 414,
+    versionName: "4.1.5",
+    versionCode: 415,
     isFdroid: false,
     tvModel: "",
     fonts: [{ id: "default", name: "RNA Default" }],
@@ -193,7 +194,7 @@
     dlState: "idle", // "idle" | "downloading" | "ready" | "error"
     dlAbortController: null,
     dlBlobUrl: null,
-    dlFileName: "RNA-v4.1.4.apk",
+    dlFileName: "RNA-v4.1.5.apk",
     dlErrorMsg: "",
 
     // Tools Workspace state
@@ -454,8 +455,26 @@
     state.toastTimer = setTimeout(() => bar.classList.add("hidden"), 2600);
   }
 
+  function authHeaders(extra) {
+    const h = Object.assign({}, extra || {});
+    if (state.authToken) {
+      h["Authorization"] = `Bearer ${state.authToken}`;
+    }
+    return h;
+  }
+
+  function clearStaleAuthIfUnauthorized(res) {
+    if (res && res.status === 401 && state.authToken) {
+      state.authToken = "";
+      localStorage.removeItem("rna_web_auth_token");
+      state.isConnected = false;
+      syncGlobalUI();
+    }
+  }
+
   async function apiGet(path) {
-    const res = await fetch(path, { cache: "no-store" });
+    const res = await fetch(path, { cache: "no-store", headers: authHeaders() });
+    clearStaleAuthIfUnauthorized(res);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
@@ -463,9 +482,17 @@
   async function apiPost(path, bodyObj) {
     const res = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(bodyObj || {})
     });
+    if (path !== "/api/pair") clearStaleAuthIfUnauthorized(res);
+    if (res.status === 429) {
+      let msg = "Too many failed attempts. Try again later.";
+      try { const j = await res.json(); msg = j.error || msg; } catch (_) {}
+      const err = new Error(msg);
+      err.status = 429;
+      throw err;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
@@ -975,11 +1002,12 @@
 
   // ── WEBSOCKET + FALLBACK POLLING ────────────────────────────────────────────────────
   function connectWebSocket() {
+    if (!state.authToken) return;
     if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${proto}//${location.host}/ws`;
+    const wsUrl = `${proto}//${location.host}/ws?token=${encodeURIComponent(state.authToken)}`;
     try {
       const ws = new WebSocket(wsUrl);
       state.ws = ws;
@@ -1191,7 +1219,7 @@
   }
 
   function updatePinSlots(val) {
-    const clean = String(val || "").replace(/\D/g, "").slice(0, 4);
+    const clean = String(val || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6);
     const inp = $("pin-hidden-input");
     if (inp && inp.value !== clean) inp.value = clean;
     document.querySelectorAll(".pin-slot").forEach((slot) => {
@@ -1208,7 +1236,7 @@
       }
     });
     const btn = $("btn-pair-connect");
-    if (btn) btn.disabled = clean.length !== 4;
+    if (btn) btn.disabled = clean.length !== 6;
   }
 
   async function pairWithPin(pin) {
@@ -1217,7 +1245,7 @@
     const btnLbl = $("pair-btn-label");
     if (statusEl) statusEl.classList.add("hidden");
     if (btn) btn.disabled = true;
-    if (btnLbl) btnLbl.textContent = "Connecting...";
+    if (btnLbl) btnLbl.textContent = "Approve on TV...";
 
     try {
       const manualIp = ($("input-manual-tv-ip") && $("input-manual-tv-ip").value.trim()) || "";
@@ -1228,26 +1256,37 @@
         ? (state.ppssppMode ? "PPSSPP" : "XBOX")
         : "REMOTE";
       const res = await apiPost("/api/pair", {
-        pin: pin,
+        pin: String(pin || "").trim().toUpperCase(),
         deviceId: state.deviceId,
         deviceName: state.controllerName,
         mode: modeStr
       });
 
       if (res.status === "SUCCESS" || res.status === "OK") {
+        if (res.token) {
+          state.authToken = res.token;
+          localStorage.setItem("rna_web_auth_token", res.token);
+        }
         applyConnectedSession(res);
+        connectWebSocket();
         showConnectedRemoteSurface();
+      } else if (res.status === "LOCKED_OUT") {
+        showPairingError(res.error || "Too many failed attempts. Try again in 5 minutes.");
       } else if (res.status === "FULL") {
         showPairingError("Both TV controller slots are occupied.");
       } else {
-        showPairingError("Invalid 4-digit PIN. Check your TV screen.");
+        showPairingError("Pairing denied, expired, or invalid 6-character code.");
       }
-    } catch (_) {
-      showPairingError("Unable to reach RNA. TV on local network.");
+    } catch (err) {
+      if (err && err.status === 429) {
+        showPairingError(err.message);
+      } else {
+        showPairingError("Unable to reach RNA. TV on local network.");
+      }
     } finally {
       if (btnLbl) btnLbl.textContent = "Pair & Open Remote";
       const cur = ($("pin-hidden-input") && $("pin-hidden-input").value) || "";
-      if (btn) btn.disabled = cur.length !== 4;
+      if (btn) btn.disabled = cur.length !== 6;
     }
   }
 
@@ -1261,7 +1300,7 @@
 
   function applyConnectedSession(res) {
     state.isConnected = true;
-    state.assignedSlot = res.assignedSlot || 1;
+    state.assignedSlot = res.slot || res.assignedSlot || 1;
     if (typeof res.volumePercent === "number") updateVolumeUI(res.volumePercent);
     if (Array.isArray(res.apps)) state.tvApps = res.apps;
     if (state.savedTvIp) localStorage.setItem("rna_web_tv_ip", state.savedTvIp);
@@ -1279,6 +1318,9 @@
     } catch (_) {}
     state.isConnected = false;
     state.assignedSlot = 0;
+    state.authToken = "";
+    localStorage.removeItem("rna_web_auth_token");
+    if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
     syncGlobalUI();
     if (state.remoteOpen) showPairingView();
     showToast("Disconnected from TV");
@@ -2199,6 +2241,9 @@
     const xhr = new XMLHttpRequest();
     const q = `fileName=${encodeURIComponent(file.name)}&autoInstall=${autoInstall ? "true" : "false"}`;
     xhr.open("POST", `/api/bridge/push-file?${q}`, true);
+    if (state.authToken) {
+      xhr.setRequestHeader("Authorization", `Bearer ${state.authToken}`);
+    }
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
@@ -2250,7 +2295,7 @@
     saveBtn.disabled = true;
 
     try {
-      const res = await fetch("/api/bridge/screenshot", { method: "POST" });
+      const res = await fetch("/api/bridge/screenshot", { method: "POST", headers: authHeaders() });
       if (!res.ok) {
         let msg = "Screenshot capture failed";
         try { const err = await res.json(); msg = err.error || msg; } catch (_) {}
@@ -2334,7 +2379,7 @@
       clearInterval(state.recTimerHandle);
       state.isRecording = false;
       try {
-        const res = await fetch("/api/bridge/record/stop", { method: "POST" });
+        const res = await fetch("/api/bridge/record/stop", { method: "POST", headers: authHeaders() });
         if (!res.ok) {
           let errMsg = "Recording was empty";
           try { const j = await res.json(); errMsg = j.error || errMsg; } catch (_) {}
@@ -3221,7 +3266,8 @@
       banner.classList.remove("hidden");
       banner.textContent = "Creating .data backup...";
       try {
-        const res = await fetch(`/api/bridge/backup/export?excludeKeys=${exclude}`);
+        const confirmParam = exclude === "0" ? "&confirmIncludeKeys=1" : "";
+        const res = await fetch(`/api/bridge/backup/export?excludeKeys=${exclude}${confirmParam}`, { headers: authHeaders() });
         if (!res.ok) throw new Error("Export failed");
         const blob = await res.blob();
         const cd = res.headers.get("Content-Disposition") || "";
@@ -3250,7 +3296,7 @@
       try {
         const res = await fetch("/api/bridge/backup/import", {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
+          headers: authHeaders({ "Content-Type": "application/octet-stream" }),
           body: f
         });
         const data = await res.json();
@@ -3274,7 +3320,7 @@
       try {
         const res = await fetch("/api/bridge/push-bookmark", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ url, title })
         });
         const data = await res.json();
@@ -3298,7 +3344,7 @@
       try {
         const res = await fetch("/api/bridge/push-rna-bundle", {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
+          headers: authHeaders({ "Content-Type": "application/octet-stream" }),
           body: f
         });
         const data = await res.json();
@@ -3626,19 +3672,19 @@
     connectWebSocket();
     startPollLoop();
 
-    // Auto-pair if opened via QR code `/?pin=XXXX`, otherwise try silent trusted reconnect
+    // Auto-pair if opened via QR code `/?pin=XXXXXX`, otherwise try silent token reconnect
     const params = new URLSearchParams(window.location.search);
-    const urlPin = (params.get("pin") || "").replace(/\D/g, "").slice(0, 4);
+    const urlPin = (params.get("pin") || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6);
     const modeStr = state.ppssppDefault ? "PPSSPP" : "XBOX";
 
-    if (urlPin.length === 4) {
+    if (urlPin.length === 6) {
       updatePinSlots(urlPin);
       openRemoteModal("REMOTE");
       await pairWithPin(urlPin);
       try {
         window.history.replaceState({}, document.title, window.location.pathname);
       } catch (_) {}
-    } else {
+    } else if (state.authToken) {
       try {
         const rec = await apiPost("/api/reconnect", {
           deviceId: state.deviceId,

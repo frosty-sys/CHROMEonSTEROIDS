@@ -1,17 +1,25 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="sharedpref" path="."/>
-        <include domain="file" path="."/>
-        <include domain="database" path="."/>
+        <exclude domain="sharedpref" path="rna_tv_launcher_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_controller_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_adb_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_ai_manager_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_adb_agent_chats_prefs.xml" />
+        <exclude domain="file" path="rna_adb_keys" />
+        <exclude domain="file" path="updates" />
+        <exclude domain="file" path="external_opened_files" />
+        <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
-        <include domain="sharedpref" path="."/>
-        <include domain="file" path="."/>
-        <include domain="database" path="."/>
+        <exclude domain="sharedpref" path="rna_tv_launcher_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_controller_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_adb_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_ai_manager_prefs.xml" />
+        <exclude domain="sharedpref" path="rna_adb_agent_chats_prefs.xml" />
+        <exclude domain="file" path="rna_adb_keys" />
+        <exclude domain="file" path="updates" />
+        <exclude domain="file" path="external_opened_files" />
+        <exclude domain="database" path="." />
     </device-transfer>
 </data-extraction-rules>

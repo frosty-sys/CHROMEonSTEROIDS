@@ -523,7 +523,9 @@ internal suspend fun downloadRnaApkUpdate(
                 } else {
                     conn.contentLength.toLong()
                 }
-                val destFile = resolveDeviceDownloadsFile(context, targetFileName)
+                val destFile = com.frostysys.util.RnaApkVerifier.stagedApkFile(context, targetFileName)
+                val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
+                if (tmpFile.exists()) runCatching { tmpFile.delete() }
 
                 var downloadedBytes = 0L
                 val buffer = ByteArray(32 * 1024)
@@ -543,7 +545,7 @@ internal suspend fun downloadRnaApkUpdate(
                         magic[3] == 0x04.toByte()
                     ) {
                         verifiedMagicHeader = true
-                        FileOutputStream(destFile).use { output ->
+                        FileOutputStream(tmpFile).use { output ->
                             output.write(magic, 0, 4)
                             downloadedBytes += 4
                             var read: Int
@@ -577,16 +579,38 @@ internal suspend fun downloadRnaApkUpdate(
                         }
                     }
                 }
+                val finalUrl = conn.url?.toString().orEmpty()
                 conn.disconnect()
 
                 if (!isActive) {
-                    runCatching { if (destFile.exists()) destFile.delete() }
+                    runCatching { if (tmpFile.exists()) tmpFile.delete() }
                     return@withContext
                 }
 
                 if (!verifiedMagicHeader) {
-                    runCatching { if (destFile.exists()) destFile.delete() }
+                    runCatching { if (tmpFile.exists()) tmpFile.delete() }
                     continue
+                }
+                if (destFile.exists()) runCatching { destFile.delete() }
+                if (!tmpFile.renameTo(destFile)) {
+                    tmpFile.copyTo(destFile, overwrite = true)
+                    runCatching { tmpFile.delete() }
+                }
+                val assetName = finalUrl.substringAfterLast('/').substringBefore('?').ifBlank { destFile.name }
+                val expectedSha = com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(finalUrl, assetName)
+                val verify = com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
+                    context = context,
+                    apkFile = destFile,
+                    expectedPackageName = context.packageName,
+                    requireUpgradeVersion = true,
+                    expectedSha256Hex = expectedSha
+                )
+                if (!verify.ok) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, verify.reason.ifBlank { "Update verification failed" }, Toast.LENGTH_LONG).show()
+                    }
+                    onStatusChange(ApkDownloadStatus.Error(verify.reason.ifBlank { "Update verification failed" }))
+                    return@withContext
                 }
 
                 val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
@@ -693,6 +717,8 @@ fun TvUpdatesSideDrawer(
         fallbackUrl: String? = null,
         targetFileName: String,
         missingMessage: String = "No app file found in server",
+        isSelfUpdate: Boolean = true,
+        expectedPackageName: String? = null,
         onStatusChange: (ApkDownloadStatus) -> Unit
     ): Job {
         if (BuildConfig.IS_FDROID) {
@@ -735,7 +761,9 @@ fun TvUpdatesSideDrawer(
                         } else {
                             conn.contentLength.toLong()
                         }
-                        val destFile = resolveDeviceDownloadsFile(context, targetFileName)
+                        val destFile = com.frostysys.util.RnaApkVerifier.stagedApkFile(context, targetFileName)
+                        val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
+                        if (tmpFile.exists()) runCatching { tmpFile.delete() }
 
                         var downloadedBytes = 0L
                         val buffer = ByteArray(32 * 1024)
@@ -756,7 +784,7 @@ fun TvUpdatesSideDrawer(
                                 magic[3] == 0x04.toByte()
                             ) {
                                 verifiedMagicHeader = true
-                                FileOutputStream(destFile).use { output ->
+                                FileOutputStream(tmpFile).use { output ->
                                     output.write(magic, 0, 4)
                                     downloadedBytes += 4
                                     var read: Int
@@ -790,11 +818,41 @@ fun TvUpdatesSideDrawer(
                                 }
                             }
                         }
+                        val finalUrl = conn.url?.toString().orEmpty()
                         conn.disconnect()
 
                         if (!verifiedMagicHeader) {
-                            runCatching { if (destFile.exists()) destFile.delete() }
+                            runCatching { if (tmpFile.exists()) tmpFile.delete() }
                             continue
+                        }
+                        if (destFile.exists()) runCatching { destFile.delete() }
+                        if (!tmpFile.renameTo(destFile)) {
+                            tmpFile.copyTo(destFile, overwrite = true)
+                            runCatching { tmpFile.delete() }
+                        }
+                        val assetName = finalUrl.substringAfterLast('/').substringBefore('?').ifBlank { destFile.name }
+                        val expectedSha = com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(finalUrl, assetName)
+                        val verify = if (isSelfUpdate || !expectedPackageName.isNullOrBlank()) {
+                            com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
+                                context = context,
+                                apkFile = destFile,
+                                expectedPackageName = expectedPackageName ?: context.packageName,
+                                requireUpgradeVersion = isSelfUpdate,
+                                expectedSha256Hex = expectedSha
+                            )
+                        } else {
+                            com.frostysys.util.RnaApkVerifier.verifyDownloadedStoreApk(
+                                context = context,
+                                apkFile = destFile,
+                                expectedSha256Hex = expectedSha
+                            )
+                        }
+                        if (!verify.ok) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, verify.reason.ifBlank { "Update verification failed" }, Toast.LENGTH_LONG).show()
+                            }
+                            onStatusChange(ApkDownloadStatus.Error(verify.reason.ifBlank { "Update verification failed" }))
+                            return@withContext
                         }
 
                         val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
@@ -808,7 +866,7 @@ fun TvUpdatesSideDrawer(
                         withContext(Dispatchers.Main) {
                             Toast.makeText(
                                 context,
-                                "Saved ${destFile.name} to Downloads folder (${String.format(Locale.US, "%.1f", finalMb)} MB)",
+                                "Verified ${destFile.name} (${String.format(Locale.US, "%.1f", finalMb)} MB)",
                                 Toast.LENGTH_LONG
                             ).show()
                             promptInstallApkFile(context, destFile)
@@ -1272,6 +1330,8 @@ fun TvUpdatesSideDrawer(
                                                                 fallbackUrl = null,
                                                                 targetFileName = app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" },
                                                                 missingMessage = "RNA Plugin APK unavailable on GitHub Releases",
+                                                                isSelfUpdate = false,
+                                                                expectedPackageName = "com.frostysys.rnaplugin",
                                                                 onStatusChange = { storeAppDownloadStatus = it }
                                                             ).join()
                                                         }
@@ -1287,6 +1347,7 @@ fun TvUpdatesSideDrawer(
                                                         fallbackUrl = app.fallbackApkUrl,
                                                         targetFileName = app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" },
                                                         missingMessage = missingMsg,
+                                                        isSelfUpdate = false,
                                                         onStatusChange = { storeAppDownloadStatus = it }
                                                     )
                                                 }

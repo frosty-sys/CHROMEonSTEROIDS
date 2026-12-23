@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +59,7 @@ import com.frostysys.ui.theme.DisplayFontFamily
 import com.frostysys.ui.theme.EmeraldSuccess
 import com.frostysys.ui.theme.MonoFontFamily
 import com.frostysys.ui.theme.VioletSecondary
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -412,6 +414,14 @@ private fun AdbSetupAndConnectPane(
                     color = Color(0xFF94A3B8),
                     fontSize = 13.sp
                 )
+                if (!debugState.supportsWirelessDebugging) {
+                    Text(
+                        text = "⚠ Port 5555 is unencrypted on LAN — disable when finished.",
+                        color = AmberAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
             AdbActionChip(
                 label = "Continue to Tools",
@@ -1119,6 +1129,7 @@ private fun AdbTvShellTab(
     var isAgentWorking by remember { mutableStateOf(false) }
     var agentStatusText by remember { mutableStateOf("") }
     var showMemoryDialog by remember { mutableStateOf(false) }
+    var pendingAiShellCmd by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
 
     val memoryRevision by RnaAdbAiMemoryStore.revision.collectAsState()
     val savedMemories = remember(memoryRevision) { RnaAdbAiMemoryStore.getMemories(context) }
@@ -1137,16 +1148,7 @@ private fun AdbTvShellTab(
         return if (adbConnected) {
             RnaAdbEngine.executeShell(cmd)
         } else {
-            withContext(Dispatchers.IO) {
-                try {
-                    val proc = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
-                    val out = proc.inputStream.bufferedReader().use { it.readText() }.trim()
-                    proc.waitFor()
-                    AdbCommandResult(proc.exitValue() == 0, out.ifBlank { "(exit ${proc.exitValue()}, no output)" })
-                } catch (e: Exception) {
-                    AdbCommandResult(false, "", e.message ?: "Shell error")
-                }
-            }
+            AdbCommandResult(false, "", "Connect Wireless ADB before running shell commands.")
         }
     }
 
@@ -1180,7 +1182,20 @@ private fun AdbTvShellTab(
                 context = context,
                 existingHistory = agentMessages,
                 userPrompt = clean,
-                shellExecutor = { cmd -> runShellRaw(cmd) },
+                shellExecutor = { cmd ->
+                    if (!adbConnected) {
+                        AdbCommandResult(false, "", "Connect Wireless ADB before running shell commands.")
+                    } else {
+                        val decision = CompletableDeferred<Boolean>()
+                        pendingAiShellCmd = cmd to decision
+                        val approved = decision.await()
+                        if (approved) {
+                            runShellRaw(cmd)
+                        } else {
+                            AdbCommandResult(false, "", "Command cancelled on TV.")
+                        }
+                    }
+                },
                 onMessageAppended = { appended ->
                     val updated = agentMessages + appended
                     agentMessages = updated
@@ -1595,6 +1610,104 @@ private fun AdbTvShellTab(
         AdbAiMemoryManagerDialog(
             onDismiss = { showMemoryDialog = false }
         )
+    }
+
+    pendingAiShellCmd?.let { (cmd, decision) ->
+        AdbAiConfirmCommandDialog(
+            command = cmd,
+            onDecision = { approved ->
+                pendingAiShellCmd = null
+                decision.complete(approved)
+            }
+        )
+    }
+}
+
+@Composable
+private fun AdbAiConfirmCommandDialog(
+    command: String,
+    onDecision: (Boolean) -> Unit
+) {
+    val denyFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(60L)
+        runCatching { denyFocus.requestFocus() }
+    }
+    Dialog(
+        onDismissRequest = { onDecision(false) },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val dialogView = LocalView.current
+        DisposableEffect(dialogView) {
+            dialogView.filterTouchesWhenObscured = true
+            onDispose { }
+        }
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFF0E1526),
+            border = BorderStroke(1.5.dp, AmberAccent.copy(alpha = 0.7f)),
+            modifier = Modifier
+                .widthIn(min = 420.dp, max = 640.dp)
+                .padding(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = AmberAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Confirm AI ADB Command",
+                        color = Color.White,
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF070A12),
+                    border = BorderStroke(1.dp, AdbCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = command,
+                        color = CyanPrimary,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
+                ) {
+                    AdbActionChip(
+                        label = "Deny",
+                        icon = Icons.Default.Close,
+                        accent = Color(0xFFEF4444),
+                        testTag = "adb_ai_confirm_deny_btn",
+                        onClick = { onDecision(false) },
+                        modifier = Modifier.focusRequester(denyFocus)
+                    )
+                    AdbActionChip(
+                        label = "Allow & Run",
+                        icon = Icons.Default.PlayArrow,
+                        accent = EmeraldSuccess,
+                        testTag = "adb_ai_confirm_allow_btn",
+                        onClick = { onDecision(true) }
+                    )
+                }
+            }
+        }
     }
 }
 

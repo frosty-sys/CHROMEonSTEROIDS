@@ -562,7 +562,20 @@ object RnaAutonomousAgentController {
                 }
 
                 is AgenticCommand.OpenApp -> {
-                    if (isExternalBrowserNameOrPackage(cmd.packageOrName)) {
+                    val lowerTarget = cmd.packageOrName.trim().lowercase(Locale.US)
+                    val isSensitiveTarget = lowerTarget == "com.android.settings" ||
+                        lowerTarget.contains("packageinstaller") ||
+                        lowerTarget.contains("rnaadbtools") ||
+                        lowerTarget.contains("rnafileexplorer") ||
+                        lowerTarget == "settings" ||
+                        lowerTarget == "adb tools" ||
+                        lowerTarget == "file explorer"
+                    if (isSensitiveTarget) {
+                        _statusText.value = "Skipped sensitive app — open manually on TV."
+                        notifySystemOverlay()
+                        conversationHistory.add("APP BLOCKED (sensitive target requires manual TV action): ${cmd.packageOrName}")
+                        delay(600L)
+                    } else if (isExternalBrowserNameOrPackage(cmd.packageOrName)) {
                         // Never open an external browser app on the device; always open the RNA Browser tab inside RNA!
                         _statusText.value = "Opening RNA Browser..."
                         notifySystemOverlay()

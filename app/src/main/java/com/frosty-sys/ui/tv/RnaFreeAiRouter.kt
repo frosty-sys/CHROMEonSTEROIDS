@@ -1375,12 +1375,22 @@ object RnaFreeAiRouter {
     }
 
     fun getUserGeminiApiKey(context: Context): String {
-        return prefs(context).getString(KEY_USER_GEMINI_API_KEY, "")?.trim().orEmpty()
+        return com.frostysys.util.RnaKeystoreCrypto.getDecryptedOrMigrate(
+            context = context,
+            prefs = prefs(context),
+            prefKey = KEY_USER_GEMINI_API_KEY
+        )
     }
 
     fun saveUserGeminiApiKey(context: Context, apiKey: String, autoActivate: Boolean = true) {
         val clean = apiKey.trim()
-        val editor = prefs(context).edit().putString(KEY_USER_GEMINI_API_KEY, clean)
+        val editor = prefs(context).edit()
+        com.frostysys.util.RnaKeystoreCrypto.putEncrypted(
+            context = context,
+            editor = editor,
+            prefKey = KEY_USER_GEMINI_API_KEY,
+            plaintext = clean
+        )
         if (clean.isNotEmpty() && autoActivate) {
             editor.putBoolean(KEY_USE_USER_GEMINI_KEY, true)
         } else if (clean.isEmpty()) {
@@ -1459,7 +1469,11 @@ object RnaFreeAiRouter {
     // ── BYO Providers: Google, SandBase, Custom OpenAI Endpoint ────────────────────────
 
     fun getSandBaseApiKey(context: Context): String =
-        prefs(context).getString(KEY_SANDBASE_API_KEY, "")?.trim().orEmpty()
+        com.frostysys.util.RnaKeystoreCrypto.getDecryptedOrMigrate(
+            context = context,
+            prefs = prefs(context),
+            prefKey = KEY_SANDBASE_API_KEY
+        )
 
     fun saveSandBaseApiKey(
         context: Context,
@@ -1468,7 +1482,13 @@ object RnaFreeAiRouter {
     ) {
         val clean = apiKey.trim()
         val p = prefs(context)
-        val editor = p.edit().putString(KEY_SANDBASE_API_KEY, clean)
+        val editor = p.edit()
+        com.frostysys.util.RnaKeystoreCrypto.putEncrypted(
+            context = context,
+            editor = editor,
+            prefKey = KEY_SANDBASE_API_KEY,
+            plaintext = clean
+        )
         if (clean.isBlank()) {
             editor.remove(KEY_SANDBASE_FETCHED_MODELS_JSON)
             val disabled = p.getStringSet(KEY_DISABLED_MODELS_SET, emptySet()).orEmpty().toMutableSet()
@@ -1508,7 +1528,11 @@ object RnaFreeAiRouter {
         prefs(context).getString(KEY_CUSTOM_OPENAI_ENDPOINT, "")?.trim().orEmpty()
 
     fun getCustomOpenAiApiKey(context: Context): String =
-        prefs(context).getString(KEY_CUSTOM_OPENAI_API_KEY, "")?.trim().orEmpty()
+        com.frostysys.util.RnaKeystoreCrypto.getDecryptedOrMigrate(
+            context = context,
+            prefs = prefs(context),
+            prefKey = KEY_CUSTOM_OPENAI_API_KEY
+        )
 
     fun isCustomOpenAiConfigured(context: Context): Boolean =
         getCustomOpenAiEndpoint(context).isNotBlank() && getCustomOpenAiModels(context).isNotEmpty()
@@ -1558,8 +1582,13 @@ object RnaFreeAiRouter {
                 )
             }
             editor.putString(KEY_CUSTOM_OPENAI_ENDPOINT, cleanUrl)
-                .putString(KEY_CUSTOM_OPENAI_API_KEY, cleanKey)
                 .putString(KEY_CUSTOM_OPENAI_MODELS_JSON, serializeModelSpecs(specs))
+            com.frostysys.util.RnaKeystoreCrypto.putEncrypted(
+                context = context,
+                editor = editor,
+                prefKey = KEY_CUSTOM_OPENAI_API_KEY,
+                plaintext = cleanKey
+            )
             val disabledProvs = p.getStringSet(KEY_DISABLED_PROVIDERS_SET, emptySet()).orEmpty().toMutableSet()
             disabledProvs.remove("custom_openai")
             editor.putStringSet(KEY_DISABLED_PROVIDERS_SET, disabledProvs)

@@ -26,6 +26,7 @@ class RnaAdbToolsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window?.decorView?.filterTouchesWhenObscured = true
         enableEdgeToEdge()
         TvPerformanceMode.syncFromPrefs(this)
         RnaAdbEngine.syncPreferences(this)

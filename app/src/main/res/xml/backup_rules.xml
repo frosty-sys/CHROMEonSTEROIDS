@@ -1,12 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <include domain="sharedpref" path="."/>
-    <include domain="file" path="."/>
-    <include domain="database" path="."/>
+    <exclude domain="sharedpref" path="rna_tv_launcher_prefs.xml" />
+    <exclude domain="sharedpref" path="rna_controller_prefs.xml" />
+    <exclude domain="sharedpref" path="rna_adb_prefs.xml" />
+    <exclude domain="sharedpref" path="rna_ai_manager_prefs.xml" />
+    <exclude domain="sharedpref" path="rna_adb_agent_chats_prefs.xml" />
+    <exclude domain="file" path="rna_adb_keys" />
+    <exclude domain="file" path="updates" />
+    <exclude domain="file" path="external_opened_files" />
+    <exclude domain="database" path="." />
 </full-backup-content>

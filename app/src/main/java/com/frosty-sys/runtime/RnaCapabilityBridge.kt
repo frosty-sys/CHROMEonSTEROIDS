@@ -34,7 +34,7 @@ class RnaCapabilityBridge(
     private fun isOriginAllowed(): Boolean {
         val current = currentOriginProvider().trim()
         if (current.isBlank()) return false
-        if (manifest.isWasmBundle) {
+        if (manifest.isWasmBundle || RnaAssetServer.isVirtualOriginUrl(manifest.entry)) {
             return RnaAssetServer.isVirtualOriginUrl(current)
         }
         val entryUri = runCatching { android.net.Uri.parse(manifest.entry) }.getOrNull() ?: return false
@@ -45,7 +45,7 @@ class RnaCapabilityBridge(
         val entryHost = entryUri.host?.lowercase() ?: return false
         val currentHost = currentUri.host?.lowercase() ?: return false
         if (entryHost.isBlank() || currentHost.isBlank()) return false
-        return currentHost == entryHost || currentHost.endsWith(".$entryHost")
+        return currentHost == entryHost
     }
 
     @JavascriptInterface

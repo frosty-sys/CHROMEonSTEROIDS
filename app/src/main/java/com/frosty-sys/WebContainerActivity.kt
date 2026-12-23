@@ -776,11 +776,7 @@ class WebContainerActivity : ComponentActivity() {
                                                 setSupportZoom(true)
                                                 builtInZoomControls = true
                                                 displayZoomControls = false
-                                                mixedContentMode = if (activeManifest?.isWasmBundle == true) {
-                                                    WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                                } else {
-                                                    WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                                }
+                                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                                 setSupportMultipleWindows(false)
                                                 userAgentString = RnaAppManifest.resolveUserAgent(
                                                     activeUserAgentMode,
@@ -788,7 +784,9 @@ class WebContainerActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            activeManifest?.let { manifest ->
+                                            activeManifest?.takeIf {
+                                                it.isWasmBundle || RnaAssetServer.isVirtualOriginUrl(it.entry)
+                                            }?.let { manifest ->
                                                 addJavascriptInterface(
                                                     RnaCapabilityBridge(
                                                         context = ctx,
@@ -817,6 +815,14 @@ class WebContainerActivity : ComponentActivity() {
                                             }
 
                                             webViewClient = object : WebViewClient() {
+                                                override fun onReceivedSslError(
+                                                    view: WebView?,
+                                                    handler: android.webkit.SslErrorHandler?,
+                                                    error: android.net.http.SslError?
+                                                ) {
+                                                    handler?.cancel()
+                                                }
+
                                                 override fun shouldInterceptRequest(
                                                     view: WebView?,
                                                     request: WebResourceRequest?

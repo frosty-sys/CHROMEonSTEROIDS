@@ -812,16 +812,21 @@ object RnaUpdateManager {
             return false
         }
         val (dlUrl, assetName, _) = asset
+        if (!com.frostysys.util.RnaNetworkPolicy.isStrictHttpsUrl(dlUrl)) {
+            onStatus("Insecure plugin download URL blocked")
+            return false
+        }
         onStatus("Downloading $assetName...")
         return withContext(Dispatchers.IO) {
             try {
+                val expectedSha = com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(dlUrl, assetName)
                 val conn = openResilientConnection(dlUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
                 if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                     conn.disconnect()
                     withContext(Dispatchers.Main) { onStatus("Download failed (HTTP ${conn.responseCode})") }
                     return@withContext false
                 }
-                val dest = resolveDeviceDownloadsFile(context, assetName)
+                val dest = com.frostysys.util.RnaApkVerifier.stagedApkFile(context, assetName)
                 val tmp = java.io.File(dest.parentFile, "${dest.name}.tmp")
                 if (tmp.exists()) runCatching { tmp.delete() }
                 var written = 0L
@@ -846,6 +851,17 @@ object RnaUpdateManager {
                 if (!tmp.renameTo(dest)) {
                     tmp.copyTo(dest, overwrite = true)
                     runCatching { tmp.delete() }
+                }
+                val verify = com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
+                    context = context,
+                    apkFile = dest,
+                    expectedPackageName = RNA_PLUGIN_PACKAGE,
+                    requireUpgradeVersion = false,
+                    expectedSha256Hex = expectedSha
+                )
+                if (!verify.ok) {
+                    withContext(Dispatchers.Main) { onStatus(verify.reason.ifBlank { "APK verification failed" }) }
+                    return@withContext false
                 }
                 withContext(Dispatchers.Main) {
                     onStatus("Opening installer...")

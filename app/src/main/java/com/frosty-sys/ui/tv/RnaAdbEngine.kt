@@ -1023,33 +1023,58 @@ object RnaAdbEngine {
     // HIGH-LEVEL ADB SYSTEM & APP HELPERS
     // ══════════════════════════════════════════════════════════════════════════
 
+    private val SAFE_PACKAGE_NAME_REGEX = Regex("^[a-zA-Z0-9._-]+$")
+
+    private fun isSafePackageName(pkg: String): Boolean {
+        val clean = pkg.trim()
+        return clean.isNotEmpty() &&
+            clean.length <= 128 &&
+            SAFE_PACKAGE_NAME_REGEX.matches(clean) &&
+            !clean.contains("WebContainerActivity", ignoreCase = true)
+    }
+
     suspend fun disablePackage(packageName: String): AdbCommandResult {
-        val res = executeShell("pm disable-user --user 0 $packageName")
+        val pkg = packageName.trim()
+        if (!isSafePackageName(pkg)) return AdbCommandResult(false, "", "Invalid package name")
+        val res = executeShell("pm disable-user --user 0 $pkg")
         val ok = res.success && (res.output.contains("disabled", ignoreCase = true) || res.output.contains("new state", ignoreCase = true))
         return res.copy(success = ok, error = if (ok) "" else res.output.ifBlank { res.error })
     }
 
     suspend fun enablePackage(packageName: String): AdbCommandResult {
-        val res = executeShell("pm enable --user 0 $packageName || pm enable $packageName")
+        val pkg = packageName.trim()
+        if (!isSafePackageName(pkg)) return AdbCommandResult(false, "", "Invalid package name")
+        val res = executeShell("pm enable --user 0 $pkg || pm enable $pkg")
         val ok = res.success && res.output.contains("enabled", ignoreCase = true)
         return res.copy(success = ok, error = if (ok) "" else res.output.ifBlank { res.error })
     }
 
     suspend fun uninstallPackage(packageName: String, isSystemApp: Boolean): AdbCommandResult {
-        val cmd = if (isSystemApp) "pm uninstall -k --user 0 $packageName" else "pm uninstall $packageName"
+        val pkg = packageName.trim()
+        if (!isSafePackageName(pkg)) return AdbCommandResult(false, "", "Invalid package name")
+        val cmd = if (isSystemApp) "pm uninstall -k --user 0 $pkg" else "pm uninstall $pkg"
         val res = executeShell(cmd)
         val ok = res.success && res.output.contains("Success", ignoreCase = true)
         return res.copy(success = ok, error = if (ok) "" else res.output.ifBlank { res.error })
     }
 
-    suspend fun forceStopPackage(packageName: String): AdbCommandResult =
-        executeShell("am force-stop $packageName")
+    suspend fun forceStopPackage(packageName: String): AdbCommandResult {
+        val pkg = packageName.trim()
+        if (!isSafePackageName(pkg)) return AdbCommandResult(false, "", "Invalid package name")
+        return executeShell("am force-stop $pkg")
+    }
 
-    suspend fun clearPackageCache(packageName: String): AdbCommandResult =
-        executeShell("pm trim-caches 999999999999 && am force-stop $packageName")
+    suspend fun clearPackageCache(packageName: String): AdbCommandResult {
+        val pkg = packageName.trim()
+        if (!isSafePackageName(pkg)) return AdbCommandResult(false, "", "Invalid package name")
+        return executeShell("pm trim-caches 999999999999 && am force-stop $pkg")
+    }
 
-    suspend fun launchPackage(packageName: String): AdbCommandResult =
-        executeShell("monkey -p $packageName -c android.intent.category.LEANBACK_LAUNCHER 1 || monkey -p $packageName -c android.intent.category.LAUNCHER 1")
+    suspend fun launchPackage(packageName: String): AdbCommandResult {
+        val pkg = packageName.trim()
+        if (!isSafePackageName(pkg)) return AdbCommandResult(false, "", "Invalid package name")
+        return executeShell("monkey -p $pkg -c android.intent.category.LEANBACK_LAUNCHER 1 || monkey -p $pkg -c android.intent.category.LAUNCHER 1")
+    }
 
     fun isForceReplaceLauncherEnabled(context: Context): Boolean =
         context.getSharedPreferences(com.frostysys.RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
@@ -1408,6 +1433,10 @@ object RnaAdbEngine {
         val kp = kpg.generateKeyPair()
         runCatching {
             privFile.writeBytes(kp.private.encoded)
+            privFile.setReadable(false, false)
+            privFile.setReadable(true, true)
+            privFile.setWritable(false, false)
+            privFile.setWritable(true, true)
             pubFile.writeBytes(kp.public.encoded)
         }
         cachedKeyPair = kp

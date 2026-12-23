@@ -89,6 +89,7 @@ class PackageInstallerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         TvPerformanceMode.syncFromPrefs(this)
         enableEdgeToEdge()
+        window?.decorView?.filterTouchesWhenObscured = true
 
         val uri = intent.data
         if (uri != null) {

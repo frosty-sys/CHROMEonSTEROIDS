@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.LinkOff
@@ -60,9 +61,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -119,6 +122,7 @@ fun TvDevicesSideDrawer(
     val connectedControllers by RnaControllerNetworkBridge.connectedControllers.collectAsState()
     val tvLocalIp by RnaControllerNetworkBridge.tvLocalIp.collectAsState()
     val lastActionStatus by RnaControllerNetworkBridge.lastActionStatus.collectAsState()
+    val pendingApproval by RnaControllerNetworkBridge.pendingPairingApproval.collectAsState()
 
     LaunchedEffect(Unit) {
         RnaControllerNetworkBridge.ensureTvControllerServerStarted(context)
@@ -321,7 +325,7 @@ fun TvDevicesSideDrawer(
                                                     )
                                                     Spacer(modifier = Modifier.height(2.dp))
                                                     Text(
-                                                        text = "Open the RNA app on your phone, tap Remote above Create, and enter this 4-digit code:",
+                                                        text = "Open the RNA app on your phone, tap Remote above Create, and enter this 6-character code:",
                                                         color = Color(0xFFC5C7D6),
                                                         fontSize = 11.5.sp,
                                                         lineHeight = 15.sp
@@ -466,7 +470,7 @@ fun TvDevicesSideDrawer(
                                                         )
                                                     }
                                                     Text(
-                                                        text = "Once paired, your phone automatically reconnects on the same Wi-Fi or Hotspot without needing the 4-digit code again.",
+                                                        text = "Codes expire every 60s and require TV approval. Paired devices auto-reconnect securely with a token.",
                                                         color = Color(0xFF9E9FAF),
                                                         fontSize = 10.5.sp,
                                                         lineHeight = 14.sp
@@ -629,11 +633,111 @@ fun TvDevicesSideDrawer(
                                     )
                                 }
                             }
+
+                            item {
+                                var revokeFocused by remember { mutableStateOf(false) }
+                                OutlinedButton(
+                                    onClick = {
+                                        RnaControllerNetworkBridge.revokeAllPairedDevices(context)
+                                        Toast.makeText(context, "All paired devices revoked", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (revokeFocused) Color.White else CoralAccent.copy(alpha = 0.65f)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onFocusChanged { revokeFocused = it.isFocused }
+                                        .testTag("tv_devices_revoke_all_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteForever,
+                                        contentDescription = "Revoke All Paired Devices",
+                                        tint = CoralAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Revoke All Paired Devices",
+                                        color = CoralAccent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+
+    pendingApproval?.let { req ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { RnaControllerNetworkBridge.resolvePendingPairing(req.id, false) },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                view.filterTouchesWhenObscured = true
+                onDispose { }
+            }
+            val denyFocus = remember { FocusRequester() }
+            LaunchedEffect(req.id) {
+                delay(60L)
+                runCatching { denyFocus.requestFocus() }
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF121522),
+                border = BorderStroke(1.5.dp, CyanPrimary.copy(alpha = 0.8f)),
+                modifier = Modifier
+                    .width(420.dp)
+                    .padding(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Allow New Device?",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${req.deviceName} (${req.ipAddress}) is requesting Player ${req.targetSlot} access.",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 13.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
+                    ) {
+                        OutlinedButton(
+                            onClick = { RnaControllerNetworkBridge.resolvePendingPairing(req.id, false) },
+                            border = BorderStroke(1.dp, CoralAccent.copy(alpha = 0.8f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .focusRequester(denyFocus)
+                                .testTag("tv_pair_approve_deny_btn")
+                        ) {
+                            Text("Deny", color = CoralAccent, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { RnaControllerNetworkBridge.resolvePendingPairing(req.id, true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = Color(0xFF0A1018)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("tv_pair_approve_allow_btn")
+                        ) {
+                            Text("Allow", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     if (showWebQrZoomDialog) {
         val zoomSlotPin = if (qrSelectedSlot == 2 && (isSecondSlotPinVisible || connectedControllers.any { it.slotIndex == 2 })) {
@@ -902,22 +1006,22 @@ private fun PairingCodeDisplayCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val digits = pinCode.padEnd(4, '0').take(4).toList()
+                    val digits = pinCode.padEnd(6, '-').take(6).toList()
                     digits.forEach { digitChar ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = Color(0xFF1D2236),
                             border = BorderStroke(1.5.dp, accentColor),
-                            modifier = Modifier.size(width = 44.dp, height = 50.dp)
+                            modifier = Modifier.size(width = 36.dp, height = 46.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = digitChar.toString(),
                                     color = Color.White,
-                                    fontSize = 23.sp,
+                                    fontSize = 19.sp,
                                     fontWeight = FontWeight.Black,
                                     fontFamily = FontFamily.Monospace
                                 )

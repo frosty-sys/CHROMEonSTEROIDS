@@ -1092,11 +1092,10 @@ fun TvBrowserTab(
                                 if (window.__rnaSuppressInputPopupUntil && Date.now() < window.__rnaSuppressInputPopupUntil) {
                                     return;
                                 }
-                                var curVal = target.value !== undefined ? target.value : (target.innerText || '');
-                                var hint = target.getAttribute('placeholder') || target.getAttribute('aria-label') || target.getAttribute('name') || 'Web Text Field';
-                                if (window.RnaBrowserInputBridge && window.RnaBrowserInputBridge.onWebInputClicked) {
-                                    window.RnaBrowserInputBridge.onWebInputClicked(curVal + '', hint + '');
-                                }
+                                window.__rnaPendingInputMeta = {
+                                    value: (target.value !== undefined ? target.value : (target.innerText || '')) + '',
+                                    hint: (target.getAttribute('placeholder') || target.getAttribute('aria-label') || target.getAttribute('name') || 'Web Text Field') + ''
+                                };
                             }
                         }, true);
                     }
@@ -1524,15 +1523,30 @@ fun TvBrowserTab(
                     el.focus();
                     var curVal = el.value !== undefined ? el.value : (el.innerText || '');
                     var hint = el.getAttribute('placeholder') || el.getAttribute('aria-label') || el.getAttribute('name') || 'Web Text Field';
-                    if (window.RnaBrowserInputBridge && window.RnaBrowserInputBridge.onWebInputClicked) {
-                        window.RnaBrowserInputBridge.onWebInputClicked(curVal + '', hint + '');
-                    }
-                    return 'INPUT';
+                    return JSON.stringify({ kind: 'INPUT', value: curVal + '', hint: hint + '' });
                 }
                 return 'OTHER';
             })();
         """.trimIndent()
-        wv.evaluateJavascript(checkJs, null)
+        wv.evaluateJavascript(checkJs) { raw ->
+            if (shouldSuppressWebInputPopup() || raw.isNullOrBlank() || raw == "null") return@evaluateJavascript
+            val decoded = runCatching { org.json.JSONTokener(raw).nextValue().toString() }.getOrDefault(raw)
+            if (decoded.startsWith("{")) {
+                runCatching {
+                    val obj = org.json.JSONObject(decoded)
+                    if (obj.optString("kind") == "INPUT") {
+                        val curVal = obj.optString("value")
+                        val hint = obj.optString("hint").ifBlank { "Webpage Text Field" }
+                        scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                            if (shouldSuppressWebInputPopup()) return@launch
+                            activeWebFieldText = curVal
+                            activeWebFieldLabel = hint
+                            showWebTextFieldInputModal = true
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun simulateBrowserClick(x: Float, y: Float) {
@@ -2528,21 +2542,6 @@ fun TvBrowserTab(
                                 // Keep Compose's webCanvasFocusRequester in control of D-Pad events so native WebView focus never crashes Compose focus search
                                 isFocusable = false
                                 isFocusableInTouchMode = false
-                                addJavascriptInterface(
-                                    object {
-                                        @JavascriptInterface
-                                        fun onWebInputClicked(currentVal: String?, placeholder: String?) {
-                                            if (shouldSuppressWebInputPopup()) return
-                                            scope.launch(kotlinx.coroutines.Dispatchers.Main) {
-                                                if (shouldSuppressWebInputPopup()) return@launch
-                                                activeWebFieldText = currentVal.orEmpty()
-                                                activeWebFieldLabel = placeholder?.takeIf { it.isNotBlank() } ?: "Webpage Text Field"
-                                                showWebTextFieldInputModal = true
-                                            }
-                                        }
-                                    },
-                                    "RnaBrowserInputBridge"
-                                )
                                 CookieManager.getInstance().setAcceptCookie(true)
                                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                 settings.apply {
@@ -2551,8 +2550,12 @@ fun TvBrowserTab(
                                     databaseEnabled = true
                                     loadWithOverviewMode = true
                                     useWideViewPort = true
-                                    allowFileAccess = true
-                                    allowContentAccess = true
+                                    allowFileAccess = false
+                                    allowContentAccess = false
+                                    @Suppress("DEPRECATION")
+                                    allowFileAccessFromFileURLs = false
+                                    @Suppress("DEPRECATION")
+                                    allowUniversalAccessFromFileURLs = false
                                     mediaPlaybackRequiresUserGesture = browserFastPerformanceMode
                                     cacheMode = WebSettings.LOAD_DEFAULT
                                     setSupportZoom(true)
@@ -2561,11 +2564,19 @@ fun TvBrowserTab(
                                     textZoom = pageZoomPercent
                                     setSupportMultipleWindows(false)
                                     javaScriptCanOpenWindowsAutomatically = !adBlockEnabled
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                     userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 RNA/2.5"
                                 }
 
                                 webViewClient = object : WebViewClient() {
+                                    override fun onReceivedSslError(
+                                        view: WebView?,
+                                        handler: android.webkit.SslErrorHandler?,
+                                        error: android.net.http.SslError?
+                                    ) {
+                                        handler?.cancel()
+                                    }
+
                                     override fun onRenderProcessGone(
                                         view: WebView?,
                                         detail: RenderProcessGoneDetail?

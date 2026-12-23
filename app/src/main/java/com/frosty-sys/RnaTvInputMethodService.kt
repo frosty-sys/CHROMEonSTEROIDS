@@ -268,11 +268,15 @@ class RnaTvInputMethodService : InputMethodService() {
         }
 
         val hintFromEditor = info?.hintText?.toString()?.trim().orEmpty()
-        currentFieldHintState.value = hintFromEditor.ifEmpty { "Type with D-Pad..." }
+        currentFieldHintState.value = if (isPasswordField(info)) "Password field" else hintFromEditor.ifEmpty { "Type with D-Pad..." }
         hasUserMovedCursorInSession = false
         hasPlacedCursorAtEndInSession = false
-        syncTextFromInputConnection()
-        moveCursorToEndOfExistingText()
+        if (isPasswordField(info)) {
+            currentPreviewTextState.value = ""
+        } else {
+            syncTextFromInputConnection()
+            moveCursorToEndOfExistingText()
+        }
         // Some Android TV EditTexts reset selection to 0 shortly after focus; re-enforce once if untouched
         mainHandler.postDelayed({
             if (isInputViewShown && !hasUserMovedCursorInSession) {
@@ -322,7 +326,24 @@ class RnaTvInputMethodService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
+    private fun isPasswordField(info: EditorInfo?): Boolean {
+        if (info == null) return false
+        val inputType = info.inputType
+        val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+        return when (cls) {
+            android.text.InputType.TYPE_CLASS_TEXT ->
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            android.text.InputType.TYPE_CLASS_NUMBER ->
+                variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
     private fun readFullTextFromInputConnection(): String? {
+        if (isPasswordField(currentInputEditorInfo)) return null
         val ic = currentInputConnection ?: return null
         try {
             val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()
@@ -346,6 +367,10 @@ class RnaTvInputMethodService : InputMethodService() {
     }
 
     private fun syncTextFromInputConnection() {
+        if (isPasswordField(currentInputEditorInfo)) {
+            currentPreviewTextState.value = ""
+            return
+        }
         val textFromHost = readFullTextFromInputConnection()
         if (textFromHost != null) {
             currentPreviewTextState.value = textFromHost
@@ -357,6 +382,7 @@ class RnaTvInputMethodService : InputMethodService() {
      * never starts at position 0 (beginning of the field) unless the user moves it manually.
      */
     private fun moveCursorToEndOfExistingText() {
+        if (isPasswordField(currentInputEditorInfo)) return
         val ic = currentInputConnection ?: return
         try {
             val fullText = readFullTextFromInputConnection()
@@ -377,6 +403,7 @@ class RnaTvInputMethodService : InputMethodService() {
     }
 
     private fun copyTextFromInputConnection(): String? {
+        if (isPasswordField(currentInputEditorInfo)) return null
         val ic = currentInputConnection
         if (ic != null) {
             val selected = runCatching { ic.getSelectedText(0)?.toString()?.trim() }.getOrNull()
