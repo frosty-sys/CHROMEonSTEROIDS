@@ -400,7 +400,7 @@ fun TvSearchUtilityDialog(
                 val conn = (wikiUrl.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 3500
                     readTimeout = 3500
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.7")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.8")
                 }
                 if (conn.responseCode == 200) {
                     val body = conn.inputStream.bufferedReader().readText()
