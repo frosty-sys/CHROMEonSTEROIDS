@@ -10,7 +10,7 @@
     5. Include dedicated sections for Bug Fixes & Polish, Performance & Build Notes,
        Downloads, Quick Start / Setup Tips (when new workflows are introduced), and Upgrade Notes.
     6. Keep every claim strictly accurate to the actual code shipped in this version.
-    7. Match release download asset names (`RNA-v<VERSION>-github.apk`, `RNA-Plugin-v<PLUGIN_VERSION>-github.apk`, `RNA-v<VERSION>.source-code.zip`), update `website/update/plugin.txt` if the plugin version changed, and update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+    7. Match release download asset names (`RNA-v<VERSION>-github.apk`, `RNA-Plugin-v<PLUGIN_VERSION>-github.apk`, `RNA-v<VERSION>.source-code.zip`, `SHA256SUMS.txt`), update `website/update/plugin.txt` if the plugin version changed, and update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 -->
 
 # 🚀✨ RNA. TV — v<VERSION> "<CODENAME / THEME>" Release
@@ -25,11 +25,17 @@
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v<VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk) | Main launcher with in-app auto updates |
+| 📱 **GitHub Release APK** | [`RNA-v<VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk) | Main launcher with verified in-app auto updates |
 | 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v<PLUGIN_VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-Plugin-v<PLUGIN_VERSION>-github.apk) | Optional pure-Java failsafe HOME launcher |
 | 📂 **Source Code Archive** | [`RNA-v<VERSION>.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-Plugin-v<PLUGIN_VERSION>-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>.source-code.zip)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-Plugin-v<PLUGIN_VERSION>-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/SHA256SUMS.txt)**
+
+Verify downloads locally:
+```bash
+sha256sum -c SHA256SUMS.txt
+```
 
 ---
 
