@@ -272,7 +272,7 @@ private class ProviderHttpException(
 }
 
 /**
- * Central AI Router for RNA. TV, RNA AI App, EdVanced Voice Assistant, and Autonomous Screen Agent.
+ * Central AI Router for RNA. TV, RNA AI App, RNA Voice Assistant, and Autonomous Screen Agent.
  *
  * CRITICAL GUARANTEES:
  * - Never uses any developer-bundled Gemini API key (`BuildConfig.GEMINI_API_KEY`).
@@ -3019,7 +3019,7 @@ object RnaFreeAiRouter {
                             readTimeout = 3_500
                             setRequestProperty("Accept", "application/json")
                             setRequestProperty("Authorization", "Bearer anonymous")
-                            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.3")
+                            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.4")
                         }
                         if (conn.responseCode in 200..299) {
                             val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3123,7 +3123,7 @@ object RnaFreeAiRouter {
             setRequestProperty("Authorization", "Bearer anonymous")
             setRequestProperty("HTTP-Referer", "https://rnatv.app")
             setRequestProperty("X-Title", "RNA TV")
-            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.3")
+            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.4")
         }
 
         val payload = JSONObject().apply {
@@ -3176,7 +3176,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.3")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.4")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3261,7 +3261,7 @@ object RnaFreeAiRouter {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.3")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.4")
                 }
 
                 val payload = JSONObject().apply {
@@ -3324,7 +3324,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.3")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.4")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -3401,7 +3401,7 @@ object RnaFreeAiRouter {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.3 (${spec.id})")
+            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.1.4 (${spec.id})")
         }
 
         val payload = JSONObject().apply {
@@ -3453,7 +3453,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Client-Agent", "RNA-TV:4.1.3:android")
+                    setRequestProperty("Client-Agent", "RNA-TV:4.1.4:android")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3511,7 +3511,7 @@ object RnaFreeAiRouter {
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
             setRequestProperty("apikey", "0000000000")
-            setRequestProperty("Client-Agent", "RNA-TV:4.1.3:android")
+            setRequestProperty("Client-Agent", "RNA-TV:4.1.4:android")
         }
 
         val payload = JSONObject().apply {
@@ -3554,7 +3554,7 @@ object RnaFreeAiRouter {
                 connectTimeout = 5_000
                 readTimeout = 5_000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("Client-Agent", "RNA-TV:4.1.3:android")
+                setRequestProperty("Client-Agent", "RNA-TV:4.1.4:android")
             }
             if (pollConn.responseCode in 200..299) {
                 val pollBody = pollConn.inputStream.bufferedReader().use { it.readText() }

@@ -97,7 +97,7 @@ data class RnaPluginUpdateInfo(
  *
  * Primary update source: GitHub Releases API (frosty-sys/rnatv)
  *   Extracts tag_name, release description body, and preferred *-github.apk download asset.
- * Fallback update source: legacy edvanced.ct.ws description endpoint if GitHub is unreachable.
+ * Fallback update source: GitHub Pages description.txt if update.json and GitHub API are unreachable.
  *
  * Reminder backoff schedule on "Remind Me Later":
  *   1st dismiss -> 1 day
@@ -155,7 +155,7 @@ object RnaUpdateManager {
     fun parseDescription(
         rawText: String,
         installedVersion: String = BuildConfig.VERSION_NAME,
-        sourceLabel: String = "edvanced.ct.ws"
+        sourceLabel: String = "GitHub Pages"
     ): RnaParsedUpdateInfo {
         val rawNormalized = rawText.replace("\r\n", "\n").replace("\r", "\n")
         val cleaned = stripHtmlComments(rawNormalized).trim()
@@ -562,14 +562,21 @@ object RnaUpdateManager {
             }
         }
 
-        // 3. Seamless fallback: legacy edvanced.ct.ws description endpoint
+        // 3. Fallback: GitHub Pages description.txt endpoint
         val raw = fetchRemoteRawText(
-            url = RNA_UPDATE_DESC_URL,
-            fallbackUrl = "https://edvanced.ct.ws/update/description.txt"
+            url = RNA_UPDATE_DESC_URL
         ) ?: return@withContext cachedUpdateInfo
         if (raw.isBlank()) return@withContext cachedUpdateInfo
-        val parsed = parseDescription(raw, BuildConfig.VERSION_NAME, sourceLabel = "edvanced.ct.ws")
-            .copy(apkDownloadUrl = RNA_UPDATE_APK_URL, apkAssetName = "rna.apk")
+        val baseParsed = parseDescription(raw, BuildConfig.VERSION_NAME, sourceLabel = "GitHub Pages")
+        val parsed = if (baseParsed.remoteVersionNormalized.isNotBlank()) {
+            val ver = baseParsed.remoteVersionNormalized
+            baseParsed.copy(
+                apkDownloadUrl = "https://github.com/$GITHUB_REPO/releases/download/v$ver/RNA-v$ver-github.apk",
+                apkAssetName = "RNA-v$ver-github.apk"
+            )
+        } else {
+            baseParsed.copy(apkDownloadUrl = RNA_UPDATE_APK_URL, apkAssetName = "RNA-v${BuildConfig.VERSION_NAME}-github.apk")
+        }
         cachedUpdateInfo = parsed
         lastFetchedAtMs = System.currentTimeMillis()
         parsed

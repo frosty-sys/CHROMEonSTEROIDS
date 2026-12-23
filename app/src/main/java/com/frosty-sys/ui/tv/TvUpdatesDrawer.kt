@@ -135,93 +135,22 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
-import java.util.regex.Pattern
-import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.math.PI
 import kotlin.math.sin
 
-internal const val RNA_UPDATE_APK_URL = "https://edvanced.ct.ws/update/rna.apk"
-internal const val RNA_UPDATE_DESC_URL = "https://edvanced.ct.ws/update/description.html"
+internal const val RNA_WEBSITE_BASE_URL = "https://frosty-sys.github.io/rnatv"
+internal const val RNA_APPS_BASE_URL = "$RNA_WEBSITE_BASE_URL/apps"
+internal const val RNA_APPS_LIST_URL = "$RNA_APPS_BASE_URL/apps.txt"
+internal const val RNA_APPS_JSON_URL = "$RNA_APPS_BASE_URL/apps.json"
+internal const val RNA_UPDATE_DESC_URL = "$RNA_WEBSITE_BASE_URL/description.txt"
+internal val RNA_UPDATE_APK_URL: String
+    get() = "https://github.com/${RnaUpdateManager.GITHUB_REPO}/releases/download/v${BuildConfig.VERSION_NAME}/RNA-v${BuildConfig.VERSION_NAME}-github.apk"
 private const val BROWSER_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-@Volatile
-internal var cachedCtWsTestCookie: String? = null
-
-/**
- * Solves InfinityFree / ByetHost AES anti-bot challenge:
- * Extracts a (key), b (IV), c (ciphertext) from toNumbers("..."), decrypts via AES-128-CBC with NoPadding,
- * and sets the __test cookie so real files (such as rna.apk and description.html) can be downloaded.
- */
-internal fun solveInfinityFreeChallenge(html: String): String? {
-    return try {
-        val pattern = Pattern.compile("""toNumbers\(["']([a-fA-F0-9]{32})["']\)""")
-        val matcher = pattern.matcher(html)
-        val hexStrings = mutableListOf<String>()
-        while (matcher.find()) {
-            val h = matcher.group(1)
-            if (!h.isNullOrBlank()) hexStrings.add(h)
-        }
-        if (hexStrings.size < 3) return null
-        val keyBytes = hexToByteArray(hexStrings[0])
-        val ivBytes = hexToByteArray(hexStrings[1])
-        val cipherBytes = hexToByteArray(hexStrings[2])
-
-        val keySpec = SecretKeySpec(keyBytes, "AES")
-        val ivSpec = IvParameterSpec(ivBytes)
-        val cipher = Cipher.getInstance("AES/CBC/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, keySpec, ivSpec)
-        val decrypted = cipher.doFinal(cipherBytes)
-        val cookieHex = byteArrayToHex(decrypted)
-        cachedCtWsTestCookie = cookieHex
-        cookieHex
-    } catch (_: Exception) {
-        null
-    }
-}
-
-private fun hexToByteArray(hex: String): ByteArray {
-    val len = hex.length
-    val data = ByteArray(len / 2)
-    var i = 0
-    while (i < len) {
-        data[i / 2] = ((Character.digit(hex[i], 16) shl 4) + Character.digit(hex[i + 1], 16)).toByte()
-        i += 2
-    }
-    return data
-}
-
-private fun byteArrayToHex(bytes: ByteArray): String {
-    val sb = StringBuilder(bytes.size * 2)
-    for (b in bytes) {
-        sb.append(String.format(Locale.US, "%02x", b.toInt() and 0xFF))
-    }
-    return sb.toString()
-}
-
-internal fun ensureInfinityFreeBypass(targetUrl: String = RNA_UPDATE_APK_URL) {
-    if (!targetUrl.contains("edvanced.ct.ws", ignoreCase = true)) return
-    if (!cachedCtWsTestCookie.isNullOrBlank()) return
-    try {
-        val conn = openResilientConnection(targetUrl, connectTimeoutMs = 7000, readTimeoutMs = 9000, forceCookie = null)
-        val code = conn.responseCode
-        if (code == HttpURLConnection.HTTP_OK) {
-            val raw = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            if (raw.contains("toNumbers") && (raw.contains("slowAES") || raw.contains("aes.js"))) {
-                solveInfinityFreeChallenge(raw)
-            }
-        } else {
-            conn.disconnect()
-        }
-    } catch (_: Exception) {
-    }
-}
-
 data class StoreRemoteAppItem(
     val index: Int,
+    val folderId: String = "",
     val name: String,
     val logoUrl: String,
     val descriptionUrl: String,
@@ -271,29 +200,22 @@ internal fun hasActiveInternetConnection(context: Context): Boolean {
 }
 
 /**
- * Opens an HTTP/HTTPS connection following cross-protocol redirects, setting a browser User-Agent,
- * and automatically injecting the InfinityFree anti-bot __test cookie when communicating with edvanced.ct.ws.
+ * Opens an HTTP/HTTPS connection following redirects with a standard browser User-Agent.
  */
 internal fun openResilientConnection(
     urlString: String,
     connectTimeoutMs: Int = 10000,
-    readTimeoutMs: Int = 15000,
-    forceCookie: String? = null
+    readTimeoutMs: Int = 15000
 ): HttpURLConnection {
     var currentUrl = urlString
     var redirects = 0
-    val activeCookie = forceCookie ?: cachedCtWsTestCookie
     while (redirects < 8) {
-        val sendCtWsCookie = currentUrl.contains("edvanced.ct.ws", ignoreCase = true) && !activeCookie.isNullOrBlank()
         val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             setRequestProperty("User-Agent", BROWSER_USER_AGENT)
             setRequestProperty("Accept", "*/*")
-            if (sendCtWsCookie) {
-                setRequestProperty("Cookie", "__test=$activeCookie")
-            }
         }
         val code = conn.responseCode
         if (code in 300..399) {
@@ -312,53 +234,25 @@ internal fun openResilientConnection(
         readTimeout = readTimeoutMs
         setRequestProperty("User-Agent", BROWSER_USER_AGENT)
         setRequestProperty("Accept", "*/*")
-        if (currentUrl.contains("edvanced.ct.ws", ignoreCase = true) && !activeCookie.isNullOrBlank()) {
-            setRequestProperty("Cookie", "__test=$activeCookie")
-        }
     }
 }
 
 /**
- * Fetches raw text from an HTML/text endpoint, handling the InfinityFree anti-bot challenge
- * and cleaning out wrapper tags.
+ * Fetches raw text from a plain-text or HTML endpoint and cleans out wrapper tags.
  */
 internal suspend fun fetchRemoteRawText(url: String, fallbackUrl: String? = null): String? =
     withContext(Dispatchers.IO) {
-        ensureInfinityFreeBypass(url)
-        val candidates = listOfNotNull(
-            url,
-            url.replaceFirst("https://", "http://"),
-            fallbackUrl,
-            fallbackUrl?.replaceFirst("https://", "http://")
-        ).distinct()
-
+        val candidates = listOfNotNull(url, fallbackUrl).distinct()
         for (candidate in candidates) {
             try {
-                var conn = openResilientConnection(candidate, connectTimeoutMs = 8000, readTimeoutMs = 10000)
-                var code = conn.responseCode
-                var raw = if (code == HttpURLConnection.HTTP_OK) {
+                val conn = openResilientConnection(candidate, connectTimeoutMs = 8000, readTimeoutMs = 10000)
+                val code = conn.responseCode
+                val raw = if (code == HttpURLConnection.HTTP_OK) {
                     conn.inputStream.bufferedReader().use { it.readText() }.trim()
                 } else null
                 conn.disconnect()
 
-                if (raw != null && (raw.contains("toNumbers") || raw.contains("slowAES") || raw.contains("aes.js"))) {
-                    cachedCtWsTestCookie = null
-                    val solved = solveInfinityFreeChallenge(raw) ?: ensureInfinityFreeBypass(candidate)
-                    if (solved != null) {
-                        conn = openResilientConnection(candidate, connectTimeoutMs = 8000, readTimeoutMs = 10000)
-                        code = conn.responseCode
-                        raw = if (code == HttpURLConnection.HTTP_OK) {
-                            conn.inputStream.bufferedReader().use { it.readText() }.trim()
-                        } else null
-                        conn.disconnect()
-                    }
-                }
-
-                val finalHost = conn.url?.host?.lowercase(Locale.US).orEmpty()
-                if (code == HttpURLConnection.HTTP_OK &&
-                    (finalHost.contains("edvanced.ct.ws") || finalHost.isEmpty()) &&
-                    raw != null && isValidServerTextPayload(raw)
-                ) {
+                if (code == HttpURLConnection.HTTP_OK && raw != null && isValidServerTextPayload(raw)) {
                     return@withContext cleanRawDescriptionText(raw)
                 }
             } catch (_: Exception) {
@@ -373,10 +267,7 @@ private fun isValidServerTextPayload(raw: String): Boolean {
     if (lower.contains("404 not found") ||
         lower.contains("<title>404") ||
         lower.contains("error 404") ||
-        lower.contains("page not found") ||
-        lower.contains("/aes.js") ||
-        lower.contains("slowaes.decrypt") ||
-        lower.contains("infinityfree.net/errors")
+        lower.contains("page not found")
     ) {
         return false
     }
@@ -404,62 +295,30 @@ private fun cleanRawDescriptionText(raw: String): String {
  * Checks whether an image/logo URL exists on the server.
  */
 private fun checkRemoteAssetExists(url: String): Boolean {
-    val candidates = listOf(url, url.replaceFirst("https://", "http://")).distinct()
-    for (candidate in candidates) {
-        try {
-            val conn = openResilientConnection(candidate, connectTimeoutMs = 4500, readTimeoutMs = 4500)
-            val code = conn.responseCode
-            val contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-            val finalHost = conn.url?.host?.lowercase(Locale.US).orEmpty()
-            conn.disconnect()
-            if (code == HttpURLConnection.HTTP_OK &&
-                finalHost.contains("edvanced.ct.ws") &&
-                !contentType.contains("text/html")
-            ) {
-                return true
-            }
-        } catch (_: Exception) {
-        }
+    if (url.isBlank()) return false
+    return try {
+        val conn = openResilientConnection(url, connectTimeoutMs = 4500, readTimeoutMs = 4500)
+        val code = conn.responseCode
+        val contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
+        conn.disconnect()
+        code == HttpURLConnection.HTTP_OK && !contentType.contains("text/html")
+    } catch (_: Exception) {
+        false
     }
-    return false
 }
 
 /**
  * Strictly verifies whether a real APK file exists on the remote server by checking HTTP 200,
- * rejecting HTML/text challenge or 404 pages, and verifying the 4-byte ZIP/APK magic header (PK\x03\x04).
+ * rejecting HTML/text 404 pages, and verifying the 4-byte ZIP/APK magic header (PK\x03\x04).
  */
 internal fun checkRemoteApkExists(url: String, fallbackUrl: String? = null): Boolean {
-    ensureInfinityFreeBypass(url)
-    val candidates = listOfNotNull(
-        url,
-        url.replaceFirst("https://", "http://"),
-        fallbackUrl,
-        fallbackUrl?.replaceFirst("https://", "http://")
-    ).distinct()
+    val candidates = listOfNotNull(url.takeIf { it.isNotBlank() }, fallbackUrl?.takeIf { it.isNotBlank() }).distinct()
     for (candidate in candidates) {
         try {
-            var conn = openResilientConnection(candidate, connectTimeoutMs = 8000, readTimeoutMs = 10000)
-            var code = conn.responseCode
-            var contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-
-            if (code == HttpURLConnection.HTTP_OK && contentType.contains("text/html")) {
-                val html = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
-                if (html.contains("toNumbers") && (html.contains("slowAES") || html.contains("aes.js"))) {
-                    val solved = solveInfinityFreeChallenge(html)
-                    if (solved != null) {
-                        conn = openResilientConnection(candidate, connectTimeoutMs = 8000, readTimeoutMs = 10000)
-                        code = conn.responseCode
-                        contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-                    }
-                }
-            }
-
-            val finalHost = conn.url?.host?.lowercase(Locale.US).orEmpty()
-            if (code == HttpURLConnection.HTTP_OK &&
-                (finalHost.contains("edvanced.ct.ws") || finalHost.isEmpty()) &&
-                !contentType.contains("text/html")
-            ) {
+            val conn = openResilientConnection(candidate, connectTimeoutMs = 8000, readTimeoutMs = 10000)
+            val code = conn.responseCode
+            val contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
+            if (code == HttpURLConnection.HTTP_OK && !contentType.contains("text/html")) {
                 val magic = ByteArray(4)
                 val readBytes = conn.inputStream.use { stream ->
                     var offset = 0
@@ -642,39 +501,17 @@ internal suspend fun downloadRnaApkUpdate(
     )
 
     withContext(Dispatchers.IO) {
-        ensureInfinityFreeBypass(primaryUrl)
-        val urlsToTry = buildList {
-            add(primaryUrl)
-            if (primaryUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
-                add(primaryUrl.replaceFirst("https://", "http://"))
-            }
-            if (!fallbackUrl.isNullOrBlank()) {
-                add(fallbackUrl)
-                if (fallbackUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
-                    add(fallbackUrl.replaceFirst("https://", "http://"))
-                }
-            }
-        }.distinct()
+        val urlsToTry = listOfNotNull(
+            primaryUrl.takeIf { it.isNotBlank() },
+            fallbackUrl?.takeIf { it.isNotBlank() }
+        ).distinct()
 
         for (candidateUrl in urlsToTry) {
             if (!isActive) return@withContext
             try {
-                var conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
-                var responseCode = conn.responseCode
-                var contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-
-                if (responseCode == HttpURLConnection.HTTP_OK && contentType.contains("text/html")) {
-                    val html = conn.inputStream.bufferedReader().use { it.readText() }
-                    conn.disconnect()
-                    if (html.contains("toNumbers") && (html.contains("slowAES") || html.contains("aes.js"))) {
-                        val solved = solveInfinityFreeChallenge(html)
-                        if (solved != null) {
-                            conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
-                            responseCode = conn.responseCode
-                            contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-                        }
-                    }
-                }
+                val conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
+                val responseCode = conn.responseCode
+                val contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
 
                 if (responseCode != HttpURLConnection.HTTP_OK || contentType.contains("text/html")) {
                     conn.disconnect()
@@ -877,38 +714,16 @@ fun TvUpdatesSideDrawer(
             )
 
             withContext(Dispatchers.IO) {
-                ensureInfinityFreeBypass(primaryUrl)
-                val urlsToTry = buildList {
-                    add(primaryUrl)
-                    if (primaryUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
-                        add(primaryUrl.replaceFirst("https://", "http://"))
-                    }
-                    if (!fallbackUrl.isNullOrBlank()) {
-                        add(fallbackUrl)
-                        if (fallbackUrl.contains("edvanced.ct.ws", ignoreCase = true)) {
-                            add(fallbackUrl.replaceFirst("https://", "http://"))
-                        }
-                    }
-                }.distinct()
+                val urlsToTry = listOfNotNull(
+                    primaryUrl.takeIf { it.isNotBlank() },
+                    fallbackUrl?.takeIf { it.isNotBlank() }
+                ).distinct()
 
                 for (candidateUrl in urlsToTry) {
                     try {
-                        var conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
-                        var responseCode = conn.responseCode
-                        var contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-
-                        if (responseCode == HttpURLConnection.HTTP_OK && contentType.contains("text/html")) {
-                            val html = conn.inputStream.bufferedReader().use { it.readText() }
-                            conn.disconnect()
-                            if (html.contains("toNumbers") && (html.contains("slowAES") || html.contains("aes.js"))) {
-                                val solved = solveInfinityFreeChallenge(html)
-                                if (solved != null) {
-                                    conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
-                                    responseCode = conn.responseCode
-                                    contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
-                                }
-                            }
-                        }
+                        val conn = openResilientConnection(candidateUrl, connectTimeoutMs = 12000, readTimeoutMs = 25000)
+                        val responseCode = conn.responseCode
+                        val contentType = conn.contentType?.lowercase(Locale.US).orEmpty()
 
                         if (responseCode != HttpURLConnection.HTTP_OK || contentType.contains("text/html")) {
                             conn.disconnect()
@@ -1020,8 +835,8 @@ fun TvUpdatesSideDrawer(
                 return@launch
             }
 
-            // Fetch latest RNA. TV release from GitHub Releases API (falls back to edvanced.ct.ws automatically).
-            // Companion apps (app1..app20) continue to use edvanced.ct.ws directly.
+            // Fetch latest RNA. TV release from GitHub Pages update.json / GitHub Releases API.
+            // More Apps uses GitHub Pages apps/apps.txt so only listed folders are loaded.
             val latestInfo = RnaUpdateManager.fetchLatestUpdateInfo(context, forceRefresh = true)
             if (latestInfo != null) {
                 parsedUpdateInfo = latestInfo
@@ -1065,7 +880,11 @@ fun TvUpdatesSideDrawer(
         }
     }
 
-    fun buildHardcodedPluginItem(status: RnaPluginUpdateInfo? = null): StoreRemoteAppItem {
+    fun buildHardcodedPluginItem(
+        status: RnaPluginUpdateInfo? = null,
+        overrideName: String? = null,
+        overrideDescription: String? = null
+    ): StoreRemoteAppItem {
         val installed = status?.installedVersion ?: RnaUpdateManager.getInstalledPluginVersion(context)
         val badge = when {
             status?.updateAvailable == true -> "Update Available"
@@ -1074,13 +893,14 @@ fun TvUpdatesSideDrawer(
         }
         return StoreRemoteAppItem(
             index = 0,
-            name = "RNA Plugin",
+            folderId = "plugin",
+            name = overrideName?.takeIf { it.isNotBlank() } ?: "RNA Plugin",
             logoUrl = "",
-            descriptionUrl = "",
+            descriptionUrl = "$RNA_APPS_BASE_URL/plugin/description.txt",
             fallbackDescriptionUrl = "",
             apkUrl = status?.apkDownloadUrl.orEmpty(),
-            fallbackApkUrl = RnaUpdateManager.GITHUB_RELEASES_PAGE_URL,
-            initialDescription = RnaUpdateManager.RNA_PLUGIN_DESCRIPTION,
+            fallbackApkUrl = "$RNA_APPS_BASE_URL/plugin/plugin.apk",
+            initialDescription = overrideDescription?.takeIf { it.isNotBlank() } ?: RnaUpdateManager.RNA_PLUGIN_DESCRIPTION,
             isHardcodedPlugin = true,
             statusBadge = badge,
             targetFileName = status?.apkAssetName?.ifBlank { "RNA-Plugin-v0.01-github.apk" } ?: "RNA-Plugin-v0.01-github.apk"
@@ -1102,56 +922,92 @@ fun TvUpdatesSideDrawer(
             }
 
             val pluginStatus = RnaUpdateManager.fetchPluginStoreStatus(context)
-            val pluginItem = buildHardcodedPluginItem(pluginStatus)
 
             val discovered = withContext(Dispatchers.IO) {
-                // Warm up the InfinityFree AES cookie once before probing app slots in parallel
-                ensureInfinityFreeBypass(RNA_UPDATE_DESC_URL)
-                coroutineScope {
-                    (1..20).map { idx ->
-                        async {
-                            val nameUrl = "https://edvanced.ct.ws/update/app${idx}/app${idx}name.html"
-                            val nameUrlSpaced = "https://edvanced.ct.ws/update/app%20${idx}/app${idx}name.html"
-                            val logoUrl = "https://edvanced.ct.ws/update/app${idx}/app${idx}logo.png"
-                            val descUrlNoSpace = "https://edvanced.ct.ws/update/app${idx}/app${idx}description.html"
-                            val descUrlWithSpace = "https://edvanced.ct.ws/update/app%20${idx}/app${idx}description.html"
-                            val apkUrl = "https://edvanced.ct.ws/update/app${idx}/app${idx}.apk"
-                            val fallbackApkUrl = if (idx == 1) {
-                                "https://edvanced.ct.ws/update/app2/app2.apk"
-                            } else {
-                                "https://edvanced.ct.ws/update/app%20${idx}/app${idx}.apk"
-                            }
+                // Fast indexed discovery: read apps/apps.txt (comma-separated folder names)
+                val appsTxtRaw = fetchRemoteRawText(RNA_APPS_LIST_URL)
+                val folderIds = appsTxtRaw.orEmpty()
+                    .split(',', '\n')
+                    .map { it.trim().trim('/') }
+                    .filter { it.isNotBlank() && !it.contains("..") && !it.contains('/') && !it.contains('\\') }
+                    .distinctBy { it.lowercase(Locale.US) }
 
-                            val fetchedName = fetchRemoteRawText(nameUrl, nameUrlSpaced)
-                            if (!fetchedName.isNullOrBlank()) {
-                                StoreRemoteAppItem(
-                                    index = idx,
-                                    name = fetchedName.lines().firstOrNull()?.trim()?.take(48) ?: "App $idx",
-                                    logoUrl = logoUrl,
-                                    descriptionUrl = descUrlNoSpace,
-                                    fallbackDescriptionUrl = descUrlWithSpace,
-                                    apkUrl = apkUrl,
-                                    fallbackApkUrl = fallbackApkUrl
-                                )
-                            } else if (checkRemoteAssetExists(logoUrl)) {
-                                StoreRemoteAppItem(
-                                    index = idx,
-                                    name = "RNA Partner App $idx",
-                                    logoUrl = logoUrl,
-                                    descriptionUrl = descUrlNoSpace,
-                                    fallbackDescriptionUrl = descUrlWithSpace,
-                                    apkUrl = apkUrl,
-                                    fallbackApkUrl = fallbackApkUrl
-                                )
-                            } else {
-                                null
+                // Optional auto-generated apps/apps.json hint for exact APK & logo filenames
+                val indexHints = mutableMapOf<String, org.json.JSONObject>()
+                val appsJsonRaw = fetchRemoteRawText(RNA_APPS_JSON_URL)
+                if (!appsJsonRaw.isNullOrBlank()) {
+                    runCatching {
+                        val arr = org.json.JSONObject(appsJsonRaw).optJSONArray("apps")
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val obj = arr.optJSONObject(i) ?: continue
+                                val id = obj.optString("id").trim()
+                                if (id.isNotBlank()) indexHints[id.lowercase(Locale.US)] = obj
                             }
                         }
-                    }.awaitAll().filterNotNull().sortedBy { it.index }
+                    }
+                }
+
+                val effectiveFolders = if (folderIds.isNotEmpty()) {
+                    folderIds
+                } else {
+                    listOf("plugin")
+                }
+
+                coroutineScope {
+                    effectiveFolders.mapIndexed { idx, folder ->
+                        async {
+                            val key = folder.lowercase(Locale.US)
+                            val hint = indexHints[key]
+                            val folderBase = "$RNA_APPS_BASE_URL/$folder"
+                            val nameUrl = "$folderBase/name.txt"
+                            val descUrl = "$folderBase/description.txt"
+                            val fetchedName = fetchRemoteRawText(nameUrl)
+                                ?: hint?.optString("name")?.takeIf { it.isNotBlank() }
+                            val fetchedDesc = fetchRemoteRawText(descUrl)
+                                ?: hint?.optString("description")?.takeIf { it.isNotBlank() }
+
+                            if (key == "plugin") {
+                                return@async buildHardcodedPluginItem(
+                                    status = pluginStatus,
+                                    overrideName = fetchedName?.lines()?.firstOrNull()?.trim()?.take(48),
+                                    overrideDescription = fetchedDesc
+                                ).copy(index = idx)
+                            }
+
+                            val hintApkUrl = hint?.optString("apk_url")?.trim().orEmpty()
+                            val hintApkName = hint?.optString("apk_name")?.trim().orEmpty()
+                            val hintLogo = hint?.optString("logo")?.trim().orEmpty()
+                            val primaryApkUrl = hintApkUrl.ifBlank { "$folderBase/$folder.apk" }
+                            val fallbackApkUrl = if (hintApkUrl.isBlank()) "$folderBase/app.apk" else "$folderBase/$folder.apk"
+                            val targetFile = hintApkName.ifBlank { "$folder.apk" }
+                            val logoUrl = if (hintLogo.isNotBlank()) "$folderBase/$hintLogo" else "$folderBase/logo.png"
+
+                            StoreRemoteAppItem(
+                                index = idx,
+                                folderId = folder,
+                                name = fetchedName?.lines()?.firstOrNull()?.trim()?.take(48)
+                                    ?: folder.replace('-', ' ').replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                logoUrl = logoUrl,
+                                descriptionUrl = descUrl,
+                                fallbackDescriptionUrl = "",
+                                apkUrl = primaryApkUrl,
+                                fallbackApkUrl = fallbackApkUrl,
+                                initialDescription = fetchedDesc.orEmpty(),
+                                targetFileName = targetFile
+                            )
+                        }
+                    }.awaitAll()
                 }
             }
 
-            availableStoreApps = listOf(pluginItem) + discovered
+            // Guarantee RNA Plugin is always available even if removed from apps.txt
+            val hasPlugin = discovered.any { it.isHardcodedPlugin }
+            availableStoreApps = if (hasPlugin) {
+                discovered
+            } else {
+                listOf(buildHardcodedPluginItem(pluginStatus)) + discovered
+            }
             isLoadingMoreApps = false
             hasLoadedMoreAppsOnce = true
         }
@@ -1429,7 +1285,7 @@ fun TvUpdatesSideDrawer(
                                                     storeAppDownloadJob = startApkDownload(
                                                         primaryUrl = app.apkUrl,
                                                         fallbackUrl = app.fallbackApkUrl,
-                                                        targetFileName = "app${app.index}.apk",
+                                                        targetFileName = app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" },
                                                         missingMessage = missingMsg,
                                                         onStatusChange = { storeAppDownloadStatus = it }
                                                     )
@@ -2666,7 +2522,7 @@ private fun MoreAppDetailView(
         // Expressive Progress, Install Prompt & Delete File Button
         ExpressiveApkDownloadCard(
             context = context,
-            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" } else "${app.name} (app${app.index}.apk)",
+            title = if (app.isHardcodedPlugin) app.targetFileName.ifBlank { "RNA-Plugin-v0.01-github.apk" } else "${app.name} (${app.targetFileName.ifBlank { "${app.folderId.ifBlank { "app${app.index}" }}.apk" }})",
             downloadStatus = downloadStatus,
             onRetry = onDownloadClick,
             onDeleteFile = onDeleteDownloadedApk

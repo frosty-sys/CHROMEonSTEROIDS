@@ -1,0 +1,1 @@
+Rock-solid failsafe launcher written in pure Java and legacy XML Views. Protects your TV from boot loops with an automatic crash-loop circuit breaker, escalating recovery tools, and an emergency ADB console.

@@ -551,7 +551,7 @@ private fun ExploreDirectorySubScreen(
                         }
                     }
 
-                    loadUrl("http://edvanced.ct.ws/exp.html")
+                    loadUrl("https://frosty-sys.github.io/rnatv/#features")
                 }
             }
         )
@@ -566,7 +566,7 @@ private fun ExploreDirectorySubScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = CyanPrimary)
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Loading RNA Directory (edvanced.ct.ws)...", color = Color.White, fontSize = 13.sp)
+                    Text("Loading RNA Directory...", color = Color.White, fontSize = 13.sp)
                 }
             }
         }
@@ -719,7 +719,7 @@ private fun AboutSubScreen() {
             .fillMaxSize()
             .padding(bottom = 80.dp)
     ) {
-        // Embedded WebView for edvanced.ct.ws/about with fallback
+        // Embedded WebView for RNA. TV About page
         Box(modifier = Modifier.fillMaxSize()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -735,7 +735,7 @@ private fun AboutSubScreen() {
                                 isWebLoading = false
                             }
                         }
-                        loadUrl("http://edvanced.ct.ws/about")
+                        loadUrl("https://frosty-sys.github.io/rnatv/")
                     }
                 }
             )

@@ -51,10 +51,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.1.3 "Clean APK Update Feeds & Auto Plugin Sync" Release
+# 🚀✨ RNA. TV — v4.1.4 "Fast Indexed More Apps & Clean RNA Branding" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.1.3 fixes the update download bug where website, mobile, web companion, and TV updates could pick the RNA Plugin APK instead of RNA. TV, adds automatic latest-plugin feed generation (`update/plugin.json` and `update/plugin.txt`), and ensures release templates and notes always include direct plugin download links.**
+> **RNA. TV v4.1.4 completely removes all remaining legacy third-party branding, URLs, and anti-bot challenge code across the app, website, and docs, and upgrades More Apps to fast GitHub Pages discovery via `apps/apps.txt` so RNA. TV loads only the app folders that actually exist instead of probing 20 slots.**
 <!-- SUMMARY_END -->
 
 ---
@@ -63,11 +63,11 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.1.3-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3-github.apk) | Main launcher with in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
-| 📂 **Source Code Archive** | [`RNA-v4.1.3.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3.source-code.zip) | Full repository snapshot |
+| 📱 **GitHub Release APK** | [`RNA-v4.1.4-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4-github.apk) | Main launcher with in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.01-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-Plugin-v0.01-github.apk) | Optional pure-Java failsafe HOME launcher |
+| 📂 **Source Code Archive** | [`RNA-v4.1.4.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4.source-code.zip) | Full repository snapshot |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.3/RNA-v4.1.3.source-code.zip)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-Plugin-v0.01-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.1.4/RNA-v4.1.4.source-code.zip)**
 
 ---
 
@@ -75,17 +75,17 @@ object RnaWebCompanionServer {
 
 | Area | Headline Feature | Modes |
 | :--- | :--- | :--- |
-| 🐛 **Update APK Routing Fix** | Website, Mobile, Web Companion, and TV main updater now strictly download `RNA-v*.apk` only — never `RNA-Plugin-*.apk` | Web / Mobile / TV |
-| 🔄 **Auto Plugin Update Feed** | `generate_update_feed.py` now publishes `update/plugin.json` and `update/plugin.txt` from the latest available GitHub release with a plugin asset | GitHub Pages / TV |
-| 🛡️ **More Apps & ADB Downloads** | RNA Plugin stays available cleanly in **Updates → More Apps** and **RNA ADB** using the auto-synced plugin feed | TV |
-| 📝 **Template & Docs Polish** | Release template and notes include direct RNA Plugin download links and updated README documentation | Releases / Docs |
+| ⚡ **Fast More Apps (`apps/apps.txt`)** | Reads comma-separated folder names from `apps/apps.txt` and loads each folder's `name.txt`, `description.txt`, optional logo, and APK in parallel | TV / GitHub Pages |
+| 🧹 **Zero Legacy Branding** | Removed all remaining legacy names, comments, old host URLs, and anti-bot challenge/cookie code across app, website, and docs | App / Web / Docs |
+| 🔄 **Auto `apps/apps.json` Index** | `generate_update_feed.py` indexes folders listed in `apps/apps.txt` so any APK or logo filename resolves immediately with zero extra probes | GitHub Pages |
+| 🌐 **Updated Mobile Directory & About** | Mobile **Explore Directory** and **About** WebViews now load cleanly from `frosty-sys.github.io/rnatv/` | Mobile |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer.
-- **📱 Version Info**: `RNA. TV v4.1.3` (`versionCode 413`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
+- **📱 Version Info**: `RNA. TV v4.1.4` (`versionCode 414`) • `RNA Plugin v0.01` (`versionCode 1`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Issues**: Open an issue on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases).
     """
 

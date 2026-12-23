@@ -790,7 +790,7 @@ fun GoogleTvLauncherScreen(
     var showRnaAiFullScreenApp by remember { mutableStateOf(false) }
     var rnaAiInitialSection by remember { mutableIntStateOf(0) }
 
-    // EdVanced 1.1 Pro Voice Assistant & Performance Mode Settings ("Replace Google Assistant" & "Performance Mode" disabled by default)
+    // RNA. AI Voice Assistant & Performance Mode Settings ("Replace Google Assistant" & "Performance Mode" disabled by default)
     var replaceGoogleAssistantEnabled by remember {
         mutableStateOf(prefs.getBoolean(RnaHomeInterceptorService.KEY_REPLACE_GOOGLE_ASSISTANT, false))
     }
@@ -4312,7 +4312,7 @@ fun GoogleTvLauncherScreen(
             )
         }
 
-        // G. EdVanced 1.1 Pro Voice Assistant Overlay (Opened via top-bar AI button or replacing Google Assistant)
+        // G. RNA. AI Voice Assistant Overlay (Opened via top-bar AI button or replacing Google Assistant)
         TvVoiceAssistantOverlay(
             visible = showVoiceAssistantOverlay,
             initialWakeQuery = initialWakeWordCommand,
@@ -5248,7 +5248,7 @@ private fun GoogleTvTopBar(
                 }
             }
 
-            // Capsule 1: Search + EdVanced 1.1 Pro AI Voice Assistant + Home + Apps + Browser
+            // Capsule 1: Search + RNA. AI Voice Assistant + Home + Apps + Browser
             Surface(
                 shape = RoundedCornerShape(32.dp),
                 color = Color(0x77181B26),
@@ -5291,7 +5291,7 @@ private fun GoogleTvTopBar(
                         }
                     }
 
-                    // AI Voice Assistant Button right near Search ("Powered by EdVanced 1.1 Pro")
+                    // AI Voice Assistant Button right near Search
                     var aiFocused by remember { mutableStateOf(false) }
                     val aiScale by animateFloatPerf(
                         targetValue = if (aiFocused && !TvPerformanceMode.animationsDisabled) 1.12f else 1f,

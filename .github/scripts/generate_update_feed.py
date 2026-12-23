@@ -304,6 +304,67 @@ def generate_plugin_feed(out_dir: Path, latest_release: dict | None, main_tag_na
     return plugin_payload
 
 
+def generate_apps_index(out_dir: Path, plugin_payload: dict) -> dict:
+    """Scan folders listed in website/apps/apps.txt and write _site/apps/apps.json."""
+    src_apps_dir = ROOT / "website/apps"
+    out_apps_dir = out_dir / "apps"
+    out_apps_dir.mkdir(parents=True, exist_ok=True)
+
+    apps_txt_path = src_apps_dir / "apps.txt"
+    raw_list = apps_txt_path.read_text(encoding="utf-8") if apps_txt_path.exists() else "plugin"
+    folder_ids = []
+    seen = set()
+    for part in re.split(r"[,\n]+", raw_list):
+        fid = part.strip().strip("/")
+        if not fid or ".." in fid or "/" in fid or "\\" in fid:
+            continue
+        if fid.lower() in seen:
+            continue
+        seen.add(fid.lower())
+        folder_ids.append(fid)
+
+    entries = []
+    for fid in folder_ids:
+        fdir = src_apps_dir / fid
+        name_file = fdir / "name.txt"
+        desc_file = fdir / "description.txt"
+        name = name_file.read_text(encoding="utf-8").strip() if name_file.exists() else fid.replace("-", " ").replace("_", " ").title()
+        desc = desc_file.read_text(encoding="utf-8").strip() if desc_file.exists() else ""
+
+        apk_files = sorted([p.name for p in fdir.iterdir() if p.is_file() and p.suffix.lower() == ".apk"]) if fdir.exists() else []
+        logo_file = ""
+        if fdir.exists():
+            for cand in ("logo.png", "icon.png", "logo.webp", "icon.webp", "logo.jpg", "icon.jpg"):
+                if (fdir / cand).is_file():
+                    logo_file = cand
+                    break
+
+        apk_name = apk_files[0] if apk_files else ""
+        apk_url = ""
+        if apk_name:
+            apk_url = f"https://frosty-sys.github.io/rnatv/apps/{fid}/{apk_name}"
+        elif fid.lower() == "plugin":
+            apk_name = str(plugin_payload.get("apk_name") or "")
+            apk_url = str(plugin_payload.get("apk_url") or "")
+
+        entries.append({
+            "id": fid,
+            "name": name,
+            "description": desc,
+            "apk_name": apk_name,
+            "apk_url": apk_url,
+            "logo": logo_file,
+        })
+
+    payload = {"apps": entries}
+    (out_apps_dir / "apps.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(f"OK: Generated apps/apps.json for {len(entries)} app folder(s): {', '.join(folder_ids) or 'none'}")
+    return payload
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     gradle_ver, gradle_code = read_gradle_version()
@@ -369,7 +430,8 @@ def main() -> int:
     (OUT_DIR / "description.html").write_text(legacy_text, encoding="utf-8")
     print(f"OK: Generated update.json, description.txt, description.html for {tag_name} ({apk_name}) in {OUT_DIR}")
 
-    generate_plugin_feed(OUT_DIR, release, tag_name)
+    plugin_payload = generate_plugin_feed(OUT_DIR, release, tag_name)
+    generate_apps_index(OUT_DIR, plugin_payload)
     return 0
 
 

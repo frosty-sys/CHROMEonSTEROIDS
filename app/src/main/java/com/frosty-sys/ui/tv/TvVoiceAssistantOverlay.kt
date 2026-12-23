@@ -134,7 +134,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-private const val TAG = "EdVancedVoiceAssistant"
+private const val TAG = "RnaVoiceAssistant"
 private const val MODEL_NAME = "gemini-3.5-flash-lite"
 
 sealed interface ParsedAssistantCommand {
@@ -148,11 +148,11 @@ data class AssistantResponseResult(
 )
 
 /**
- * AI Engine powered by EdVanced 1.1 Pro (backed by RnaFreeAiRouter reliability-sorted free AI fallback chain
+ * AI Engine powered by RNA. AI (backed by RnaFreeAiRouter reliability-sorted free AI fallback chain
  * or optional user-provided Google Gemini API key).
  * Parses `$start [app] app;` and `$start [url] browser;` commands while stripping them from visible/spoken text.
  */
-internal object EdVancedAssistantEngine {
+internal object RnaVoiceAssistantEngine {
 
     private val commandRegex = Regex(
         pattern = "\\\$start\\s+([^\\s;]+(?:\\s+[^\\s;]+)*?)\\s+(app|browser)\\s*;?",
@@ -289,7 +289,7 @@ internal object WakeWordAudioSilencer {
 }
 
 /**
- * Google Assistant-style TV Voice & Type AI Overlay powered by EdVanced 1.1 Pro.
+ * Google Assistant-style TV Voice & Type AI Overlay powered by RNA. AI.
  * - Automatically starts speech recognition on open and plays the microphone ready chime.
  * - Features a Type button, Listen button, and a tiny Agent logo button right in the AI bar.
  * - Shows 3 suggested questions.
@@ -406,7 +406,7 @@ fun TvVoiceAssistantOverlay(
         RnaGoogleSttController.stopAndKeepWarm(alsoCancel = alsoCancel)
     }
 
-    fun submitQueryToEdVanced(queryText: String) {
+    fun submitQueryToAssistant(queryText: String) {
         val cleanedQuery = queryText.trim()
         if (cleanedQuery.isEmpty() || isThinking) return
 
@@ -422,7 +422,7 @@ fun TvVoiceAssistantOverlay(
         scope.launch {
             try {
                 val result = withTimeout(60_000L) {
-                    EdVancedAssistantEngine.generateAssistantReply(
+                    RnaVoiceAssistantEngine.generateAssistantReply(
                         context = context,
                         userQuery = cleanedQuery,
                         installedApps = allApps
@@ -503,7 +503,7 @@ fun TvVoiceAssistantOverlay(
         latestVoicePartial = ""
         stopActiveRecognizerSafely(alsoCancel = true)
         if (!chosen.isNullOrBlank()) {
-            submitQueryToEdVanced(chosen)
+            submitQueryToAssistant(chosen)
         } else if (liveTranscript.isBlank()) {
             assistantStatusText = "Ask RNA AI"
         }
@@ -518,7 +518,7 @@ fun TvVoiceAssistantOverlay(
         val spokenList = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
         val firstSpoken = spokenList?.firstOrNull()?.trim()
         if (!firstSpoken.isNullOrBlank()) {
-            submitQueryToEdVanced(firstSpoken)
+            submitQueryToAssistant(firstSpoken)
         }
     }
 
@@ -717,7 +717,7 @@ fun TvVoiceAssistantOverlay(
             savedAiReplyText = lastSavedReply
             micButtonFocus.safeRequestFocus()
             if (!initialWakeQuery.isNullOrBlank()) {
-                submitQueryToEdVanced(initialWakeQuery)
+                submitQueryToAssistant(initialWakeQuery)
             } else {
                 triggerVoiceCapture()
             }
@@ -1325,7 +1325,7 @@ fun TvVoiceAssistantOverlay(
                                             if (typedInput.isNotBlank()) {
                                                 val q = typedInput
                                                 typedInput = ""
-                                                submitQueryToEdVanced(q)
+                                                submitQueryToAssistant(q)
                                             }
                                         }
                                     ),
@@ -1362,7 +1362,7 @@ fun TvVoiceAssistantOverlay(
                                             if (typedInput.isNotBlank()) {
                                                 val q = typedInput
                                                 typedInput = ""
-                                                submitQueryToEdVanced(q)
+                                                submitQueryToAssistant(q)
                                             }
                                         }
                                         .focusable()

@@ -190,7 +190,7 @@
       html += tileHtml("YT", "SmartTube", "linear-gradient(135deg,#b91c1c,#ef4444)", "Opening SmartTube");
       html += tileHtml("KODI", "Media Player", "linear-gradient(135deg,#0369a1,#38bdf8)", "Opening Media Player");
       html += tileHtml("KEY", "Key Remapper", "linear-gradient(135deg,#4338ca,#818cf8)", "Opening Remote Key Remapper");
-      html += tileHtml("MORE", "More Apps", "linear-gradient(135deg,#334155,#64748b)", "Loading companion apps from edvanced.ct.ws");
+      html += tileHtml("MORE", "More Apps", "linear-gradient(135deg,#334155,#64748b)", "Loading apps from GitHub Pages apps/apps.txt");
       html += tileHtml("SET", "TV Settings", "linear-gradient(135deg,#1f2937,#4b5563)", "Opening system settings");
       html += tileHtml("UPD", "Updates", "linear-gradient(135deg,#047857,#34d399)", "Checking GitHub Pages update.json");
       html += tileHtml("CAST", "Local Share", "linear-gradient(135deg,#7e22ce,#c084fc)", "Ready to receive phone uploads");
@@ -825,8 +825,8 @@
 
   /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
   function normalizeTag(raw) {
-    var t = String(raw || "v4.1.3").trim();
-    if (!t) return "v4.1.3";
+    var t = String(raw || "v4.1.4").trim();
+    if (!t) return "v4.1.4";
     return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
   }
 
@@ -840,7 +840,7 @@
   }
 
   function applyReleaseData(data) {
-    var tag = normalizeTag(data.tag || data.versionName || "v4.1.3");
+    var tag = normalizeTag(data.tag || data.versionName || "v4.1.4");
     var title = data.title || ("RNA. TV " + tag);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
     var isValidMainApk = /\.apk(?:\?|$)/i.test(candidateDl) && !isPluginApk(candidateDl);
@@ -900,7 +900,7 @@
         return r.json();
       })
       .then(function (feed) {
-        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.1.3");
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.1.4");
         var feedApk = feed.apk_url || feed.downloadUrl || feed.apkUrl || "";
         var safeFeedApk = (feedApk && !isPluginApk(feedApk) && !isPluginApk(feed.apk_name)) ? feedApk : buildDirectApkUrl(feedTag);
         applyReleaseData({
@@ -920,7 +920,7 @@
             return r.json();
           })
           .then(function (rel) {
-            var relTag = normalizeTag(rel.tag_name || "v4.1.3");
+            var relTag = normalizeTag(rel.tag_name || "v4.1.4");
             applyReleaseData({
               tag: relTag,
               title: rel.name || ("RNA. TV " + relTag),
@@ -933,7 +933,7 @@
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled v4.1.3 notes • Offline fallback active";
+            if (relMeta) relMeta.textContent = "Showing bundled v4.1.4 notes • Offline fallback active";
           });
       });
   }

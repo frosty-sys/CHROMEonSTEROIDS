@@ -302,7 +302,7 @@ fun MobileCompanionScreen(
             downloadStatus = ApkDownloadStatus.Error("No internet connection")
             return
         }
-        // Resolve latest release metadata from GitHub Releases (fallback: edvanced.ct.ws),
+        // Resolve latest release metadata from GitHub Pages / GitHub Releases,
         // update changelog immediately, then download the exact release APK asset.
         downloadJob?.cancel()
         downloadJob = scope.launch {
