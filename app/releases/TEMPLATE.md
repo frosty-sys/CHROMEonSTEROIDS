@@ -10,7 +10,7 @@
     5. Include dedicated sections for Bug Fixes & Polish, Performance & Build Notes,
        Downloads, Quick Start / Setup Tips (when new workflows are introduced), and Upgrade Notes.
     6. Keep every claim strictly accurate to the actual code shipped in this version.
-    7. Match release download asset names (`RNA-v<VERSION>-github.apk`, `RNA-v<VERSION>.source-code.zip`) and update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+    7. Match release download asset names (`RNA-v<VERSION>-github.apk`, `RNA-Plugin-v<PLUGIN_VERSION>-github.apk`, `RNA-v<VERSION>.source-code.zip`), update `website/update/plugin.txt` if the plugin version changed, and update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 -->
 
 # 🚀✨ RNA. TV — v<VERSION> "<CODENAME / THEME>" Release
@@ -25,8 +25,11 @@
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v<VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk) | Supports in-app auto updates |
+| 📱 **GitHub Release APK** | [`RNA-v<VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk) | Main launcher with in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v<PLUGIN_VERSION>-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-Plugin-v<PLUGIN_VERSION>-github.apk) | Optional pure-Java failsafe HOME launcher |
 | 📂 **Source Code Archive** | [`RNA-v<VERSION>.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>.source-code.zip) | Full repository snapshot |
+
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-Plugin-v<PLUGIN_VERSION>-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v<VERSION>/RNA-v<VERSION>.source-code.zip)**
 
 ---
 
@@ -68,5 +71,5 @@
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Safe Direct Update**: Install directly over your existing RNA. TV app or update via the in-app **Updates** drawer. All saved chats, paired remotes, network shares, profiles, parental limits, triggers, bookmarks, fonts, and launcher layouts are preserved.
-- **📱 Version Info**: `v<VERSION>` (`versionCode <VERSION_CODE>`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
+- **📱 Version Info**: `RNA. TV v<VERSION>` (`versionCode <VERSION_CODE>`) • `RNA Plugin v<PLUGIN_VERSION>` (`versionCode <PLUGIN_VERSION_CODE>`) • Android 6.0+ (API 23+) • Standard & Ultra Performance Modes.
 - **💬 Feedback & Issues**: Found a bug or have an idea? Open an issue on GitHub with your TV model, Android version, and active permissions so we can squash it fast!
