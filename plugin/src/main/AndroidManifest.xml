@@ -29,10 +29,10 @@
     <application
         android:allowBackup="false"
         android:hardwareAccelerated="true"
-        android:icon="@drawable/ic_plugin_launcher"
+        android:icon="@mipmap/ic_plugin_launcher"
         android:banner="@drawable/ic_plugin_banner"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/ic_plugin_launcher"
+        android:roundIcon="@mipmap/ic_plugin_launcher_round"
         android:supportsRtl="false"
         android:theme="@style/PluginLegacyTheme"
         android:usesCleartextTraffic="false">

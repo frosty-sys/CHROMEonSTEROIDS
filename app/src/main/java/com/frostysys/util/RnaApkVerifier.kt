@@ -20,9 +20,10 @@ import java.util.Locale
  *   when installing RNA Plugin for the first time (API 23–36).
  * - Verifies against `SHA256SUMS.txt` using basename normalization over strict HTTPS with manual
  *   redirect host validation.
- * - Deletes the staged APK immediately on corrupt/package/cert/downgrade failures, while keeping
- *   the staged APK on disk when only the SHA-256 check fails or could not be fetched so the UI can
- *   prompt Cancel vs. Install Anyway.
+ * - Deletes the staged APK immediately on corrupt/package/cert/downgrade/SHA-256 mismatch failures,
+ *   while keeping the staged APK on disk only when the SHA-256 checksum could not be fetched
+ *   (after package name, versionCode, and signing certificate have already passed) so the UI can
+ *   prompt Cancel vs. optional Advanced Install Anyway.
  */
 object RnaApkVerifier {
 
@@ -49,6 +50,8 @@ object RnaApkVerifier {
         val sha256Hex: String = "",
         val checksumFailed: Boolean = false,
         val certFailed: Boolean = false,
+        val checksumMismatch: Boolean = false,
+        val checksumUnavailable: Boolean = false,
         val expectedSha256: String = "",
         val actualSha256: String = ""
     )
@@ -340,13 +343,13 @@ object RnaApkVerifier {
         val cleanExpected = expectedSha256Hex?.trim()?.lowercase(Locale.US).orEmpty()
 
         if (archiveCerts.isEmpty()) {
+            runCatching { apkFile.delete() }
             return VerificationResult(
                 ok = false,
                 reason = "APK has no valid signing certificate.",
                 versionCode = archiveVersionCode,
                 packageName = archivePkg,
                 sha256Hex = actualSha,
-                certFailed = true,
                 expectedSha256 = cleanExpected,
                 actualSha256 = actualSha
             )
@@ -366,13 +369,13 @@ object RnaApkVerifier {
             }
             val installedCerts = extractCertSha256Set(installedTargetInfo)
             if (installedCerts.isNotEmpty() && archiveCerts.intersect(installedCerts).isEmpty()) {
+                runCatching { apkFile.delete() }
                 return VerificationResult(
                     ok = false,
                     reason = "APK signing certificate does not match the installed app.",
                     versionCode = archiveVersionCode,
                     packageName = archivePkg,
                     sha256Hex = actualSha,
-                    certFailed = true,
                     expectedSha256 = cleanExpected,
                     actualSha256 = actualSha
                 )
@@ -382,20 +385,22 @@ object RnaApkVerifier {
             val hostInfo = getInstalledInfoCompat(pm, context.packageName)
             val hostCerts = hostInfo?.let { extractCertSha256Set(it) }.orEmpty()
             if (hostCerts.isNotEmpty() && archiveCerts.intersect(hostCerts).isEmpty()) {
+                runCatching { apkFile.delete() }
                 return VerificationResult(
                     ok = false,
                     reason = "RNA Plugin signing certificate does not match this RNA. TV build.",
                     versionCode = archiveVersionCode,
                     packageName = archivePkg,
                     sha256Hex = actualSha,
-                    certFailed = true,
                     expectedSha256 = cleanExpected,
                     actualSha256 = actualSha
                 )
             }
         }
 
-        // 3. SHA256SUMS.txt verification (keep staged APK on disk on failure so user can Cancel or Install Anyway)
+        // 3. SHA256SUMS.txt verification:
+        //    - Hash mismatch (actual != expected): delete immediately, NO override.
+        //    - Hash unavailable (missing/unreachable): keep staged APK for optional Advanced override.
         if (cleanExpected.isBlank()) {
             if (requireChecksum) {
                 return VerificationResult(
@@ -405,18 +410,21 @@ object RnaApkVerifier {
                     packageName = archivePkg,
                     sha256Hex = actualSha,
                     checksumFailed = true,
+                    checksumUnavailable = true,
                     expectedSha256 = "",
                     actualSha256 = actualSha
                 )
             }
         } else if (actualSha.isBlank() || !RnaKeystoreCrypto.constantTimeEquals(actualSha, cleanExpected)) {
+            runCatching { apkFile.delete() }
             return VerificationResult(
                 ok = false,
-                reason = "SHA-256 checksum mismatch",
+                reason = "SHA-256 checksum mismatch — file deleted.",
                 versionCode = archiveVersionCode,
                 packageName = archivePkg,
                 sha256Hex = actualSha,
-                checksumFailed = true,
+                checksumFailed = false,
+                checksumMismatch = true,
                 expectedSha256 = cleanExpected,
                 actualSha256 = actualSha
             )
@@ -450,26 +458,28 @@ object RnaApkVerifier {
         val actualSha = runCatching { computeFileSha256Hex(apkFile) }.getOrDefault("").lowercase(Locale.US)
         val cleanExpected = expectedSha256Hex?.trim()?.lowercase(Locale.US).orEmpty()
         if (archiveCerts.isEmpty()) {
+            runCatching { apkFile.delete() }
             return VerificationResult(
                 ok = false,
                 reason = "APK has no valid signing certificate.",
                 versionCode = getVersionCodeCompat(archiveInfo),
                 packageName = archiveInfo.packageName.orEmpty(),
                 sha256Hex = actualSha,
-                certFailed = true,
                 expectedSha256 = cleanExpected,
                 actualSha256 = actualSha
             )
         }
         if (cleanExpected.isNotBlank()) {
             if (actualSha.isBlank() || !RnaKeystoreCrypto.constantTimeEquals(actualSha, cleanExpected)) {
+                runCatching { apkFile.delete() }
                 return VerificationResult(
                     ok = false,
-                    reason = "SHA-256 checksum mismatch",
+                    reason = "SHA-256 checksum mismatch — file deleted.",
                     versionCode = getVersionCodeCompat(archiveInfo),
                     packageName = archiveInfo.packageName.orEmpty(),
                     sha256Hex = actualSha,
-                    checksumFailed = true,
+                    checksumFailed = false,
+                    checksumMismatch = true,
                     expectedSha256 = cleanExpected,
                     actualSha256 = actualSha
                 )

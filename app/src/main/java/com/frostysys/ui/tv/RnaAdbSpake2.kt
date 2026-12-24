@@ -88,83 +88,107 @@ internal object RnaAdbSpake2 {
         val exported = exportKeyingMaterial(sslSocket, EXPORT_LABEL, EXPORTED_KEY_LENGTH)
         val codeBytes = pairingCode.toByteArray(StandardCharsets.UTF_8)
         val password = ByteArray(codeBytes.size + exported.size)
-        System.arraycopy(codeBytes, 0, password, 0, codeBytes.size)
-        System.arraycopy(exported, 0, password, codeBytes.size, exported.size)
+        var passwordHash: ByteArray? = null
+        var privBytes: ByteArray? = null
+        var spake2Key: ByteArray? = null
+        var aesKey: ByteArray? = null
+        var serverPeerInfo: ByteArray? = null
+        try {
+            System.arraycopy(codeBytes, 0, password, 0, codeBytes.size)
+            System.arraycopy(exported, 0, password, codeBytes.size, exported.size)
 
-        val sha512 = MessageDigest.getInstance("SHA-512")
-        val passwordHash = sha512.digest(password)
-        val passwordScalar = fromLittleEndian(passwordHash).mod(L)
+            val sha512 = MessageDigest.getInstance("SHA-512")
+            val hash = sha512.digest(password)
+            passwordHash = hash
+            val passwordScalar = fromLittleEndian(hash).mod(L)
 
-        // Generate clamped Alice ephemeral scalar (kills small-subgroup torsion)
-        val privBytes = ByteArray(32)
-        SecureRandom().nextBytes(privBytes)
-        privBytes[0] = (privBytes[0].toInt() and 248).toByte()
-        privBytes[31] = ((privBytes[31].toInt() and 63) or 64).toByte()
-        val x = fromLittleEndian(privBytes)
+            // Generate clamped Alice ephemeral scalar (kills small-subgroup torsion)
+            val priv = ByteArray(32)
+            privBytes = priv
+            SecureRandom().nextBytes(priv)
+            priv[0] = (priv[0].toInt() and 248).toByte()
+            priv[31] = ((priv[31].toInt() and 63) or 64).toByte()
+            val x = fromLittleEndian(priv)
 
-        // Alice message: X = x*B + w*M
-        val alicePoint = pointAdd(scalarMul(x, BASE_POINT), scalarMul(passwordScalar, POINT_M))
-        val aliceMsg = encodePoint(alicePoint)
+            // Alice message: X = x*B + w*M
+            val alicePoint = pointAdd(scalarMul(x, BASE_POINT), scalarMul(passwordScalar, POINT_M))
+            val aliceMsg = encodePoint(alicePoint)
 
-        val output = sslSocket.outputStream
-        val input = DataInputStream(sslSocket.inputStream)
+            val output = sslSocket.outputStream
+            val input = DataInputStream(sslSocket.inputStream)
 
-        // 1. Send SPAKE2_MSG
-        writePairingPacket(output, TYPE_SPAKE2_MSG, aliceMsg)
+            // 1. Send SPAKE2_MSG
+            writePairingPacket(output, TYPE_SPAKE2_MSG, aliceMsg)
 
-        // 2. Receive server SPAKE2_MSG
-        val (peerType, bobMsg) = readPairingPacket(input)
-        if (peerType != TYPE_SPAKE2_MSG || bobMsg.size != 32) {
-            throw IllegalStateException("Unexpected pairing response from TV (type=$peerType, len=${bobMsg.size})")
-        }
-        val bobPoint = decodePoint(bobMsg)
-            ?: throw IllegalStateException("Invalid SPAKE2 point received from TV")
+            // 2. Receive server SPAKE2_MSG
+            val (peerType, bobMsg) = readPairingPacket(input)
+            if (peerType != TYPE_SPAKE2_MSG || bobMsg.size != 32) {
+                throw IllegalStateException("Unexpected pairing response from TV (type=$peerType, len=${bobMsg.size})")
+            }
+            val bobPoint = decodePoint(bobMsg)
+                ?: throw IllegalStateException("Invalid SPAKE2 point received from TV")
 
-        // 3. Compute shared secret K = x * (Y - w*N)
-        val wn = scalarMul(passwordScalar, POINT_N)
-        val unblinded = pointAdd(bobPoint, pointNegate(wn))
-        val sharedPoint = scalarMul(x, unblinded)
-        val sharedBytes = encodePoint(sharedPoint)
+            // 3. Compute shared secret K = x * (Y - w*N)
+            val wn = scalarMul(passwordScalar, POINT_N)
+            val unblinded = pointAdd(bobPoint, pointNegate(wn))
+            val sharedPoint = scalarMul(x, unblinded)
+            val sharedBytes = encodePoint(sharedPoint)
 
-        // 4. Compute BoringSSL SPAKE2 transcript hash (SHA-512 with uint64-LE length prefixes)
-        val transcript = MessageDigest.getInstance("SHA-512")
-        updateWithLengthPrefix(transcript, CLIENT_NAME)
-        updateWithLengthPrefix(transcript, SERVER_NAME)
-        updateWithLengthPrefix(transcript, aliceMsg)
-        updateWithLengthPrefix(transcript, bobMsg)
-        updateWithLengthPrefix(transcript, sharedBytes)
-        updateWithLengthPrefix(transcript, passwordHash)
-        val spake2Key = transcript.digest()
+            // 4. Compute BoringSSL SPAKE2 transcript hash (SHA-512 with uint64-LE length prefixes)
+            val transcript = MessageDigest.getInstance("SHA-512")
+            updateWithLengthPrefix(transcript, CLIENT_NAME)
+            updateWithLengthPrefix(transcript, SERVER_NAME)
+            updateWithLengthPrefix(transcript, aliceMsg)
+            updateWithLengthPrefix(transcript, bobMsg)
+            updateWithLengthPrefix(transcript, sharedBytes)
+            updateWithLengthPrefix(transcript, hash)
+            val sKey = transcript.digest()
+            spake2Key = sKey
 
-        // 5. Derive AES-128-GCM session key via HKDF-SHA256
-        val aesKey = hkdfSha256(ikm = spake2Key, salt = ByteArray(0), info = HKDF_INFO, outLen = 16)
-        val secretKey = SecretKeySpec(aesKey, "AES")
+            // 5. Derive AES-128-GCM session key via HKDF-SHA256
+            val aKey = hkdfSha256(ikm = sKey, salt = ByteArray(0), info = HKDF_INFO, outLen = 16)
+            aesKey = aKey
+            val secretKey = SecretKeySpec(aKey, "AES")
 
-        // 6. Encrypt and send our RSA public key PeerInfo (8192 bytes)
-        val myPeerInfo = ByteArray(PEER_INFO_SIZE)
-        myPeerInfo[0] = PEER_INFO_TYPE_RSA_PUB_KEY
-        val copyLen = minOf(rsaPublicKeyPayload.size, PEER_INFO_SIZE - 1)
-        System.arraycopy(rsaPublicKeyPayload, 0, myPeerInfo, 1, copyLen)
+            // 6. Encrypt and send our RSA public key PeerInfo (8192 bytes)
+            val myPeerInfo = ByteArray(PEER_INFO_SIZE)
+            myPeerInfo[0] = PEER_INFO_TYPE_RSA_PUB_KEY
+            val copyLen = minOf(rsaPublicKeyPayload.size, PEER_INFO_SIZE - 1)
+            System.arraycopy(rsaPublicKeyPayload, 0, myPeerInfo, 1, copyLen)
 
-        val encCipher = Cipher.getInstance("AES/GCM/NoPadding")
-        encCipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, nonceForSequence(0L)))
-        val encPeerInfo = encCipher.doFinal(myPeerInfo)
-        writePairingPacket(output, TYPE_PEER_INFO, encPeerInfo)
+            val encCipher = Cipher.getInstance("AES/GCM/NoPadding")
+            encCipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, nonceForSequence(0L)))
+            val encPeerInfo = encCipher.doFinal(myPeerInfo)
+            writePairingPacket(output, TYPE_PEER_INFO, encPeerInfo)
 
-        // 7. Read and decrypt server PeerInfo (proves server derived the same pairing code key!)
-        val (infoType, encServerInfo) = readPairingPacket(input)
-        if (infoType != TYPE_PEER_INFO || encServerInfo.size < 16) {
-            throw IllegalStateException("Pairing rejected by TV — verify the 6-digit pairing code and port.")
-        }
-        val decCipher = Cipher.getInstance("AES/GCM/NoPadding")
-        decCipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, nonceForSequence(0L)))
-        val serverPeerInfo = try {
-            decCipher.doFinal(encServerInfo)
-        } catch (_: Exception) {
-            throw IllegalStateException("Wrong 6-digit pairing code or expired pairing dialog.")
-        }
-        if (serverPeerInfo.size != PEER_INFO_SIZE) {
-            throw IllegalStateException("Invalid peer info length received from TV (${serverPeerInfo.size}).")
+            // 7. Read and decrypt server PeerInfo (proves server derived the same pairing code key!)
+            val (infoType, encServerInfo) = readPairingPacket(input)
+            if (infoType != TYPE_PEER_INFO || encServerInfo.size < 16) {
+                throw IllegalStateException("Pairing rejected by TV — verify the 6-digit pairing code and port.")
+            }
+            val decCipher = Cipher.getInstance("AES/GCM/NoPadding")
+            decCipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, nonceForSequence(0L)))
+            val decrypted = try {
+                decCipher.doFinal(encServerInfo)
+            } catch (_: Exception) {
+                throw IllegalStateException("Wrong 6-digit pairing code or expired pairing dialog.")
+            }
+            serverPeerInfo = decrypted
+            if (decrypted.size != PEER_INFO_SIZE) {
+                throw IllegalStateException("Invalid peer info length received from TV (${decrypted.size}).")
+            }
+            if (decrypted[0] != PEER_INFO_TYPE_RSA_PUB_KEY) {
+                throw IllegalStateException("Unexpected server PeerInfo type (${decrypted[0]}).")
+            }
+        } finally {
+            java.util.Arrays.fill(codeBytes, 0.toByte())
+            java.util.Arrays.fill(exported, 0.toByte())
+            java.util.Arrays.fill(password, 0.toByte())
+            passwordHash?.let { java.util.Arrays.fill(it, 0.toByte()) }
+            privBytes?.let { java.util.Arrays.fill(it, 0.toByte()) }
+            spake2Key?.let { java.util.Arrays.fill(it, 0.toByte()) }
+            aesKey?.let { java.util.Arrays.fill(it, 0.toByte()) }
+            serverPeerInfo?.let { java.util.Arrays.fill(it, 0.toByte()) }
         }
     }
 

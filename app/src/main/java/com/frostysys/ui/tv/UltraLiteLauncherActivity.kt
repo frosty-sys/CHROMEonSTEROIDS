@@ -84,6 +84,7 @@ class UltraLiteLauncherActivity : Activity() {
     private lateinit var rootFrame: FrameLayout
     private lateinit var contentHost: FrameLayout
     private lateinit var overlayHost: FrameLayout
+    private var activeOverlayDismiss: (() -> Unit)? = null
 
     // Top bar widgets
     private lateinit var btnProfile: LinearLayout
@@ -401,14 +402,30 @@ class UltraLiteLauncherActivity : Activity() {
 
     private fun showDevicesDrawer() {
         lastFocusedBeforeOverlay = currentFocus
+        val dismiss: () -> Unit = {
+            overlayHost.removeAllViews()
+            overlayHost.visibility = View.GONE
+            activeOverlayDismiss = null
+            lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
+        }
+        activeOverlayDismiss = dismiss
         UltraSideDrawers.showDevicesDrawer(this, overlayHost, scope) {
+            activeOverlayDismiss = null
             lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
         }
     }
 
     private fun showUpdatesDrawer() {
         lastFocusedBeforeOverlay = currentFocus
+        val dismiss: () -> Unit = {
+            overlayHost.removeAllViews()
+            overlayHost.visibility = View.GONE
+            activeOverlayDismiss = null
+            lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
+        }
+        activeOverlayDismiss = dismiss
         UltraSideDrawers.showUpdatesDrawer(this, overlayHost, scope) {
+            activeOverlayDismiss = null
             lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
         }
     }
@@ -417,7 +434,17 @@ class UltraLiteLauncherActivity : Activity() {
         if (ambientShowing) return
         ambientShowing = true
         lastFocusedBeforeOverlay = currentFocus
+        val dismiss: () -> Unit = {
+            overlayHost.removeAllViews()
+            overlayHost.visibility = View.GONE
+            activeOverlayDismiss = null
+            ambientShowing = false
+            lastUserInteractionMs = System.currentTimeMillis()
+            lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
+        }
+        activeOverlayDismiss = dismiss
         UltraOverlaysAndDialogs.showAmbientOverlay(this, overlayHost) {
+            activeOverlayDismiss = null
             ambientShowing = false
             lastUserInteractionMs = System.currentTimeMillis()
             lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
@@ -778,7 +805,7 @@ class UltraLiteLauncherActivity : Activity() {
         val pending = RnaBackgroundUpdateManager.pendingUpdate.value ?: return
         val isFail = pending.isChecksumFailed
         val title = if (isFail) {
-            "SHA-256 checksum failed"
+            "SHA-256 checksum unavailable"
         } else {
             "${pending.displayTarget}${if (pending.version.isNotBlank()) " v${pending.version}" else ""} ready"
         }
@@ -843,10 +870,16 @@ class UltraLiteLauncherActivity : Activity() {
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (overlayHost.visibility == View.VISIBLE) {
-                overlayHost.removeAllViews()
-                overlayHost.visibility = View.GONE
-                ambientShowing = false
-                lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
+                val dismiss = activeOverlayDismiss
+                if (dismiss != null) {
+                    activeOverlayDismiss = null
+                    dismiss.invoke()
+                } else {
+                    overlayHost.removeAllViews()
+                    overlayHost.visibility = View.GONE
+                    ambientShowing = false
+                    lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
+                }
                 return true
             }
             if (homeController.exitMoveModeIfActive()) {

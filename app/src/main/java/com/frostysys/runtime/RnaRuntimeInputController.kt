@@ -47,11 +47,50 @@ class RnaRuntimeInputController(
     private var movementJob: Job? = null
     private var holdOkJob: Job? = null
     private var isOkDown = false
+    private var okDownTimeMs = 0L
     private var isLongPressTriggered = false
     private var holdBackJob: Job? = null
     private var isBackDown = false
     private var isBackLongPressTriggered = false
     private var lastHoverDispatchMs = 0L
+
+    private fun isOkKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_A
+
+    private fun ensureWebViewFocus(): WebView? {
+        val wv = webViewProvider() ?: return null
+        if (!wv.isFocusable) wv.isFocusable = true
+        if (!wv.isFocusableInTouchMode) wv.isFocusableInTouchMode = true
+        if (!wv.hasFocus()) wv.requestFocus()
+        return wv
+    }
+
+    private fun startOkHoldTimer(event: KeyEvent?, holdMs: Long = OK_LONG_PRESS_MS) {
+        if (!isOkDown) {
+            isOkDown = true
+            isLongPressTriggered = false
+            okDownTimeMs = event?.eventTime ?: SystemClock.uptimeMillis()
+            holdOkJob?.cancel()
+            holdOkJob = scope.launch {
+                delay(holdMs)
+                if (isOkDown && !isLongPressTriggered) {
+                    isLongPressTriggered = true
+                    cycleInputMode()
+                }
+            }
+        } else if (!isLongPressTriggered && event != null && okDownTimeMs > 0L) {
+            // Fallback for remotes that deliver repeated ACTION_DOWN events
+            if (event.eventTime - okDownTimeMs >= holdMs) {
+                isLongPressTriggered = true
+                holdOkJob?.cancel()
+                holdOkJob = null
+                cycleInputMode()
+            }
+        }
+    }
 
     fun cancelAllJobs() {
         movementJob?.cancel()
@@ -62,6 +101,7 @@ class RnaRuntimeInputController(
         holdBackJob = null
         setActiveDirection(0)
         isOkDown = false
+        okDownTimeMs = 0L
         isLongPressTriggered = false
         isBackDown = false
         isBackLongPressTriggered = false
@@ -97,41 +137,35 @@ class RnaRuntimeInputController(
 
         val mode = getInputMode()
 
-        // Passthrough mode routes gameplay/app keys straight to WebView (except Menu & long-press Back)
+        // Passthrough mode routes gameplay/app keys straight to WebView (except Menu, long-press Back, and hold OK to exit)
         if (mode == WebContainerActivity.MODE_PASSTHROUGH) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 startBackLongPressTimer()
                 return true
             }
-            return false
+            if (isOkKey(keyCode)) {
+                startOkHoldTimer(event, OK_LONG_PRESS_MS)
+                return true
+            }
+            val wv = ensureWebViewFocus()
+            return if (event != null) dispatchRawKeyToWebView(wv, event) else false
         }
 
-        when (keyCode) {
-            KeyEvent.KEYCODE_BACK -> {
+        when {
+            keyCode == KeyEvent.KEYCODE_BACK -> {
                 startBackLongPressTimer()
                 return true
             }
 
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (!isOkDown) {
-                    isOkDown = true
-                    isLongPressTriggered = false
-                    holdOkJob?.cancel()
-                    holdOkJob = scope.launch {
-                        delay(420L)
-                        if (isOkDown && !isLongPressTriggered) {
-                            isLongPressTriggered = true
-                            cycleInputMode()
-                        }
-                    }
-                }
+            isOkKey(keyCode) -> {
+                startOkHoldTimer(event, OK_LONG_PRESS_MS)
                 return true
             }
 
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (mode == WebContainerActivity.MODE_DPAD) {
                     val repeat = event?.repeatCount ?: 0
                     if (repeat == 0 || repeat % 2 == 0) {
@@ -159,7 +193,7 @@ class RnaRuntimeInputController(
         return false
     }
 
-    fun handleKeyUp(keyCode: Int, quickMenuOpen: Boolean): Boolean {
+    fun handleKeyUp(keyCode: Int, quickMenuOpen: Boolean, event: KeyEvent? = null): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             return true
         }
@@ -181,7 +215,25 @@ class RnaRuntimeInputController(
 
         val mode = getInputMode()
         if (mode == WebContainerActivity.MODE_PASSTHROUGH) {
-            return false
+            if (isOkKey(keyCode)) {
+                val longPressed = isLongPressTriggered
+                isOkDown = false
+                okDownTimeMs = 0L
+                holdOkJob?.cancel()
+                holdOkJob = null
+                isLongPressTriggered = false
+                if (!longPressed) {
+                    val wv = ensureWebViewFocus()
+                    val now = SystemClock.uptimeMillis()
+                    val downTap = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
+                    val upTap = KeyEvent(now, now + 20L, KeyEvent.ACTION_UP, keyCode, 0)
+                    dispatchRawKeyToWebView(wv, downTap)
+                    dispatchRawKeyToWebView(wv, upTap)
+                }
+                return true
+            }
+            val wv = ensureWebViewFocus()
+            return if (event != null) dispatchRawKeyToWebView(wv, event) else false
         }
 
         if (keyCode == getActiveDirection()) {
@@ -191,8 +243,9 @@ class RnaRuntimeInputController(
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+        if (isOkKey(keyCode)) {
             isOkDown = false
+            okDownTimeMs = 0L
             holdOkJob?.cancel()
             holdOkJob = null
             if (!isLongPressTriggered) {
@@ -267,10 +320,16 @@ class RnaRuntimeInputController(
         movementJob?.cancel()
         movementJob = null
         setActiveDirection(0)
+        val wv = webViewProvider()
         if (nextMode != WebContainerActivity.MODE_DPAD) {
-            RnaWebViewDpadHelper.clearFocus(webViewProvider())
-        } else {
-            webViewProvider()?.requestFocus()
+            RnaWebViewDpadHelper.clearFocus(wv)
+        }
+        if (nextMode == WebContainerActivity.MODE_DPAD || nextMode == WebContainerActivity.MODE_PASSTHROUGH) {
+            wv?.apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                requestFocus()
+            }
         }
         setInputMode(nextMode)
         onModeBannerRequested()
@@ -446,5 +505,9 @@ class RnaRuntimeInputController(
     fun dispatchRawKeyToWebView(view: View?, event: KeyEvent?): Boolean {
         if (view == null || event == null) return false
         return view.dispatchKeyEvent(event)
+    }
+
+    companion object {
+        const val OK_LONG_PRESS_MS = 600L
     }
 }

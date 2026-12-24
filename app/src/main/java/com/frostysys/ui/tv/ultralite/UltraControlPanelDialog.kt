@@ -157,7 +157,7 @@ class UltraControlPanelDialog(
             isClickable = true
         }
 
-        // Left Navigation Rail (252dp, #1A1D2B)
+        // Left Navigation Rail (252dp, ultra_sidebar_bg / #1A1C28)
         val sidebar = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(activity.ultraColor(R.color.ultra_sidebar_bg))
@@ -205,7 +205,7 @@ class UltraControlPanelDialog(
             val sizePx = activity.dpPx(34)
             layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
             background = roundRect(
-                fillColor = Color.parseColor("#FF222534"),
+                fillColor = activity.ultraColor(R.color.ultra_card_surface),
                 radiusDp = 999f,
                 strokeColor = Color.argb(56, 255, 255, 255),
                 strokeDp = 1f
@@ -213,18 +213,18 @@ class UltraControlPanelDialog(
             val closeTxt = TextView(activity).apply {
                 text = "✕"
                 textSize = 13f
-                setTextColor(Color.parseColor("#FFE4E1E9"))
+                setTextColor(activity.ultraColor(R.color.ultra_on_surface))
                 gravity = Gravity.CENTER
             }
             addView(closeTxt, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             setOnFocusChangeListener { v, focused ->
                 v.background = roundRect(
-                    fillColor = if (focused) Color.WHITE else Color.parseColor("#FF222534"),
+                    fillColor = if (focused) Color.WHITE else activity.ultraColor(R.color.ultra_card_surface),
                     radiusDp = 999f,
                     strokeColor = if (focused) Color.WHITE else Color.argb(56, 255, 255, 255),
                     strokeDp = if (focused) 2f else 1f
                 )
-                closeTxt.setTextColor(if (focused) Color.parseColor("#FF12131A") else Color.parseColor("#FFE4E1E9"))
+                closeTxt.setTextColor(if (focused) activity.ultraColor(R.color.ultra_on_focus_white) else activity.ultraColor(R.color.ultra_on_surface))
             }
             setOnClickListener { dlg.dismiss() }
         }
@@ -288,7 +288,7 @@ class UltraControlPanelDialog(
         sidebar.addView(View(activity), LinearLayout.LayoutParams(1, 0, 1f))
         sidebar.addView(TextView(activity).apply {
             text = "RNA. TV  v${BuildConfig.VERSION_NAME}"
-            setTextColor(Color.parseColor("#FF7B829C"))
+            setTextColor(activity.ultraColor(R.color.ultra_text_secondary))
             textSize = 11f
             tag = "font_mono"
             setPadding(activity.dpPx(8), activity.dpPx(8), activity.dpPx(8), 0)
@@ -388,23 +388,23 @@ class UltraControlPanelDialog(
             fillColor = when {
                 focused -> Color.argb(26, 18, 19, 26)
                 selected -> withAlpha(accent, 56)
-                else -> Color.parseColor("#FF222534")
+                else -> activity.ultraColor(R.color.ultra_card_surface)
             },
             radiusDp = 999f
         )
         ref.icon.setColorFilter(
             when {
-                focused -> Color.parseColor("#FF12131A")
+                focused -> activity.ultraColor(R.color.ultra_on_focus_white)
                 selected -> accent
-                else -> Color.parseColor("#FFA0A5BA")
+                else -> activity.ultraColor(R.color.ultra_text_secondary)
             },
             PorterDuff.Mode.SRC_IN
         )
         ref.label.setTextColor(
             when {
-                focused -> Color.parseColor("#FF12131A")
+                focused -> activity.ultraColor(R.color.ultra_on_focus_white)
                 selected -> Color.WHITE
-                else -> Color.parseColor("#FFB4B9CE")
+                else -> activity.ultraColor(R.color.ultra_text_secondary)
             }
         )
         ref.label.typeface = UltraFontApplier.bodyTypeface(activity, bold = selected || focused)
@@ -537,7 +537,7 @@ class UltraControlPanelDialog(
         val activeBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
             setPadding(activity.dpPx(18), activity.dpPx(12), activity.dpPx(18), activity.dpPx(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -590,7 +590,7 @@ class UltraControlPanelDialog(
                 isFocusable = true
                 isClickable = true
                 background = roundRect(
-                    fillColor = if (isSel) withAlpha(violet, 41) else Color.parseColor("#FF121726"),
+                    fillColor = if (isSel) withAlpha(violet, 41) else activity.ultraColor(R.color.ultra_tile_off),
                     radiusDp = 16f,
                     strokeColor = if (isSel) withAlpha(violet, 178) else Color.argb(18, 255, 255, 255),
                     strokeDp = 1f
@@ -605,7 +605,7 @@ class UltraControlPanelDialog(
             }
             val preview = UltraShapedAppIconView(activity).apply {
                 setShape(shape)
-                setTileFillColor(if (isSel) withAlpha(violet, 77) else Color.parseColor("#FF1E2538"))
+                setTileFillColor(if (isSel) withAlpha(violet, 77) else activity.ultraColor(R.color.ultra_card_surface))
                 setFocusVisual(focused = isSel, moveMode = false)
                 layoutParams = LinearLayout.LayoutParams(
                     activity.dpPx(if (shape.isWideBanner) 62 else 40),
@@ -637,7 +637,7 @@ class UltraControlPanelDialog(
                     fillColor = when {
                         focused -> Color.WHITE
                         isSel -> withAlpha(violet, 41)
-                        else -> Color.parseColor("#FF121726")
+                        else -> activity.ultraColor(R.color.ultra_tile_off)
                     },
                     radiusDp = 16f,
                     strokeColor = when {
@@ -649,12 +649,12 @@ class UltraControlPanelDialog(
                 )
                 preview.setTileFillColor(
                     when {
-                        focused -> Color.parseColor("#FF0E1424")
+                        focused -> activity.ultraColor(R.color.ultra_on_focus_white)
                         isSel -> withAlpha(violet, 77)
-                        else -> Color.parseColor("#FF1E2538")
+                        else -> activity.ultraColor(R.color.ultra_card_surface)
                     }
                 )
-                label.setTextColor(if (focused) Color.parseColor("#FF080B13") else Color.WHITE)
+                label.setTextColor(if (focused) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
                 UltraMotionEngine.animateFocusScale(v, focused, 1.03f)
             }
             card.setOnClickListener {
@@ -764,7 +764,7 @@ class UltraControlPanelDialog(
         // Expandable Ultra Settings Card
         val ultraBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
             setPadding(activity.dpPx(12), activity.dpPx(12), activity.dpPx(12), activity.dpPx(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -777,7 +777,7 @@ class UltraControlPanelDialog(
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
             isClickable = true
-            background = roundRect(Color.parseColor("#FF181F32"), 12f)
+            background = roundRect(activity.ultraColor(R.color.ultra_card_surface), 12f)
             setPadding(activity.dpPx(14), activity.dpPx(11), activity.dpPx(14), activity.dpPx(11))
             val ic = ImageView(activity).apply {
                 setImageResource(R.drawable.ic_ultra_tune)
@@ -798,10 +798,10 @@ class UltraControlPanelDialog(
             }
             addView(ic); addView(title); addView(action)
             setOnFocusChangeListener { v, f ->
-                v.background = roundRect(if (f) Color.WHITE else Color.parseColor("#FF181F32"), 12f)
-                ic.setColorFilter(if (f) Color.parseColor("#FF080B13") else emerald, PorterDuff.Mode.SRC_IN)
-                title.setTextColor(if (f) Color.parseColor("#FF080B13") else Color.WHITE)
-                action.setTextColor(if (f) Color.parseColor("#FF080B13") else emerald)
+                v.background = roundRect(if (f) Color.WHITE else activity.ultraColor(R.color.ultra_card_surface), 12f)
+                ic.setColorFilter(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else emerald, PorterDuff.Mode.SRC_IN)
+                title.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
+                action.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else emerald)
             }
             setOnClickListener {
                 showUltraSettings = !showUltraSettings
@@ -948,7 +948,7 @@ class UltraControlPanelDialog(
         val netCard = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
             setPadding(activity.dpPx(18), activity.dpPx(14), activity.dpPx(18), activity.dpPx(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -970,7 +970,7 @@ class UltraControlPanelDialog(
         })
         netCol.addView(TextView(activity).apply {
             text = "IP: $localIpCache"
-            setTextColor(Color.parseColor("#FF64748B"))
+            setTextColor(activity.ultraColor(R.color.ultra_text_secondary))
             textSize = 11.5f
             tag = "font_mono"
         })
@@ -987,7 +987,7 @@ class UltraControlPanelDialog(
             setPadding(activity.dpPx(16), activity.dpPx(10), activity.dpPx(16), activity.dpPx(10))
             setOnFocusChangeListener { v, f ->
                 v.background = roundRect(if (f) Color.WHITE else withAlpha(primary, 41), 12f, if (f) Color.WHITE else withAlpha(primary, 128), 1f)
-                (v as TextView).setTextColor(if (f) Color.parseColor("#FF080B13") else primary)
+                (v as TextView).setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else primary)
             }
             setOnClickListener { runRealSpeedTest() }
         }
@@ -1110,7 +1110,7 @@ class UltraControlPanelDialog(
                 gravity = Gravity.CENTER_VERTICAL
                 isFocusable = true
                 isClickable = true
-                background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+                background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
                 setPadding(activity.dpPx(14), activity.dpPx(12), activity.dpPx(14), activity.dpPx(12))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
@@ -1145,7 +1145,7 @@ class UltraControlPanelDialog(
 
             card.setOnFocusChangeListener { v, focused ->
                 v.background = roundRect(
-                    fillColor = if (focused) Color.WHITE else Color.parseColor("#FF121726"),
+                    fillColor = if (focused) Color.WHITE else activity.ultraColor(R.color.ultra_tile_off),
                     radiusDp = 16f,
                     strokeColor = if (focused) Color.WHITE else Color.argb(18, 255, 255, 255),
                     strokeDp = if (focused) 2f else 1f
@@ -1154,8 +1154,8 @@ class UltraControlPanelDialog(
                     fillColor = if (focused) Color.argb(26, 8, 11, 19) else withAlpha(accent, 41),
                     radiusDp = 10f
                 )
-                icon.setColorFilter(if (focused) Color.parseColor("#FF080B13") else accent, PorterDuff.Mode.SRC_IN)
-                title.setTextColor(if (focused) Color.parseColor("#FF080B13") else Color.WHITE)
+                icon.setColorFilter(if (focused) activity.ultraColor(R.color.ultra_on_focus_white) else accent, PorterDuff.Mode.SRC_IN)
+                title.setTextColor(if (focused) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
                 UltraMotionEngine.animateFocusScale(v, focused, 1.03f)
             }
             card.setOnClickListener { spec.onClick() }
@@ -1213,7 +1213,7 @@ class UltraControlPanelDialog(
             isFocusable = true
             isClickable = true
             background = roundRect(
-                fillColor = Color.parseColor("#FF1E2130"),
+                fillColor = activity.ultraColor(R.color.ultra_card_surface),
                 radiusDp = 18f,
                 strokeColor = if (spec.checked) withAlpha(accent, 90) else Color.argb(40, 255, 255, 255),
                 strokeDp = 1f
@@ -1228,14 +1228,14 @@ class UltraControlPanelDialog(
         val iconBg = FrameLayout(activity).apply {
             val sz = activity.dpPx(34)
             background = roundRect(
-                if (spec.checked) withAlpha(accent, 52) else Color.parseColor("#FF2A2E42"),
+                if (spec.checked) withAlpha(accent, 52) else activity.ultraColor(R.color.ultra_surface_container_high),
                 999f
             )
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = activity.dpPx(12) }
         }
         val icon = ImageView(activity).apply {
             setImageResource(spec.iconRes)
-            setColorFilter(if (spec.checked) accent else Color.parseColor("#FFB4B9CE"), PorterDuff.Mode.SRC_IN)
+            setColorFilter(if (spec.checked) accent else activity.ultraColor(R.color.ultra_text_secondary), PorterDuff.Mode.SRC_IN)
             scaleType = ImageView.ScaleType.FIT_CENTER
             val ic = activity.dpPx(18)
             layoutParams = FrameLayout.LayoutParams(ic, ic, Gravity.CENTER)
@@ -1256,7 +1256,7 @@ class UltraControlPanelDialog(
             val w = activity.dpPx(44)
             val h = activity.dpPx(24)
             background = roundRect(
-                fillColor = if (spec.checked) accent else Color.parseColor("#FF33374B"),
+                fillColor = if (spec.checked) accent else activity.ultraColor(R.color.ultra_switch_track_off),
                 radiusDp = 999f
             )
             layoutParams = LinearLayout.LayoutParams(w, h)
@@ -1264,7 +1264,7 @@ class UltraControlPanelDialog(
         val switchThumb = View(activity).apply {
             val sz = activity.dpPx(18)
             background = roundRect(
-                fillColor = if (spec.checked) Color.parseColor("#FF080B13") else Color.parseColor("#FFB4B9CE"),
+                fillColor = if (spec.checked) activity.ultraColor(R.color.ultra_on_focus_white) else activity.ultraColor(R.color.ultra_text_secondary),
                 radiusDp = 999f
             )
             layoutParams = FrameLayout.LayoutParams(
@@ -1284,7 +1284,7 @@ class UltraControlPanelDialog(
 
         tile.setOnFocusChangeListener { v, focused ->
             v.background = roundRect(
-                fillColor = if (focused) Color.WHITE else Color.parseColor("#FF1E2130"),
+                fillColor = if (focused) Color.WHITE else activity.ultraColor(R.color.ultra_card_surface),
                 radiusDp = 18f,
                 strokeColor = when {
                     focused -> Color.WHITE
@@ -1297,34 +1297,34 @@ class UltraControlPanelDialog(
                 when {
                     focused -> Color.argb(24, 8, 11, 19)
                     spec.checked -> withAlpha(accent, 52)
-                    else -> Color.parseColor("#FF2A2E42")
+                    else -> activity.ultraColor(R.color.ultra_surface_container_high)
                 },
                 999f
             )
             icon.setColorFilter(
                 when {
-                    focused -> Color.parseColor("#FF080B13")
+                    focused -> activity.ultraColor(R.color.ultra_on_focus_white)
                     spec.checked -> accent
-                    else -> Color.parseColor("#FFB4B9CE")
+                    else -> activity.ultraColor(R.color.ultra_text_secondary)
                 },
                 PorterDuff.Mode.SRC_IN
             )
-            title.setTextColor(if (focused) Color.parseColor("#FF080B13") else Color.WHITE)
+            title.setTextColor(if (focused) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
             switchTrack.background = roundRect(
                 fillColor = when {
-                    spec.checked && focused -> Color.parseColor("#FF080B13")
+                    spec.checked && focused -> activity.ultraColor(R.color.ultra_on_focus_white)
                     spec.checked -> accent
-                    focused -> Color.parseColor("#FFCBD5E1")
-                    else -> Color.parseColor("#FF33374B")
+                    focused -> activity.ultraColor(R.color.ultra_on_surface)
+                    else -> activity.ultraColor(R.color.ultra_switch_track_off)
                 },
                 radiusDp = 999f
             )
             switchThumb.background = roundRect(
                 fillColor = when {
                     spec.checked && focused -> Color.WHITE
-                    spec.checked -> Color.parseColor("#FF080B13")
-                    focused -> Color.parseColor("#FF334155")
-                    else -> Color.parseColor("#FFB4B9CE")
+                    spec.checked -> activity.ultraColor(R.color.ultra_on_focus_white)
+                    focused -> activity.ultraColor(R.color.ultra_switch_track_off)
+                    else -> activity.ultraColor(R.color.ultra_text_secondary)
                 },
                 radiusDp = 999f
             )
@@ -1347,7 +1347,7 @@ class UltraControlPanelDialog(
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
             isClickable = true
-            background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
             setPadding(activity.dpPx(18), 0, activity.dpPx(18), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1372,10 +1372,10 @@ class UltraControlPanelDialog(
         }
         row.addView(icon); row.addView(label); row.addView(valueTv)
         row.setOnFocusChangeListener { v, f ->
-            v.background = roundRect(if (f) Color.WHITE else Color.parseColor("#FF121726"), 16f, if (f) Color.WHITE else Color.argb(18, 255, 255, 255), if (f) 2f else 1f)
-            icon.setColorFilter(if (f) Color.parseColor("#FF080B13") else accent, PorterDuff.Mode.SRC_IN)
-            label.setTextColor(if (f) Color.parseColor("#FF080B13") else Color.WHITE)
-            valueTv.setTextColor(if (f) Color.parseColor("#FF080B13") else accent)
+            v.background = roundRect(if (f) Color.WHITE else activity.ultraColor(R.color.ultra_tile_off), 16f, if (f) Color.WHITE else Color.argb(18, 255, 255, 255), if (f) 2f else 1f)
+            icon.setColorFilter(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else accent, PorterDuff.Mode.SRC_IN)
+            label.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
+            valueTv.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else accent)
             UltraMotionEngine.animateFocusScale(v, f, 1.015f)
         }
         row.setOnClickListener { onClick() }
@@ -1397,17 +1397,17 @@ class UltraControlPanelDialog(
             isFocusable = true
             isClickable = enabled
             isEnabled = enabled
-            background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
             setPadding(activity.dpPx(16), 0, activity.dpPx(16), 0)
         }
         val icon = ImageView(activity).apply {
             setImageResource(iconRes)
-            setColorFilter(if (enabled) accent else Color.parseColor("#FF64748B"), PorterDuff.Mode.SRC_IN)
+            setColorFilter(if (enabled) accent else activity.ultraColor(R.color.ultra_text_secondary), PorterDuff.Mode.SRC_IN)
             layoutParams = LinearLayout.LayoutParams(activity.dpPx(20), activity.dpPx(20)).apply { marginEnd = activity.dpPx(12) }
         }
         val label = TextView(activity).apply {
             text = title
-            setTextColor(if (enabled) Color.WHITE else Color.parseColor("#FF64748B"))
+            setTextColor(if (enabled) Color.WHITE else activity.ultraColor(R.color.ultra_text_secondary))
             textSize = 13.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -1423,9 +1423,9 @@ class UltraControlPanelDialog(
             })
         }
         row.setOnFocusChangeListener { v, f ->
-            v.background = roundRect(if (f) Color.WHITE else Color.parseColor("#FF121726"), 16f, if (f) Color.WHITE else Color.argb(18, 255, 255, 255), if (f) 2f else 1f)
-            icon.setColorFilter(if (f) Color.parseColor("#FF080B13") else if (enabled) accent else Color.parseColor("#FF64748B"), PorterDuff.Mode.SRC_IN)
-            label.setTextColor(if (f) Color.parseColor("#FF080B13") else if (enabled) Color.WHITE else Color.parseColor("#FF64748B"))
+            v.background = roundRect(if (f) Color.WHITE else activity.ultraColor(R.color.ultra_tile_off), 16f, if (f) Color.WHITE else Color.argb(18, 255, 255, 255), if (f) 2f else 1f)
+            icon.setColorFilter(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else if (enabled) accent else activity.ultraColor(R.color.ultra_text_secondary), PorterDuff.Mode.SRC_IN)
+            label.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else if (enabled) Color.WHITE else activity.ultraColor(R.color.ultra_text_secondary))
         }
         row.setOnClickListener { if (enabled) onClick() }
         return row
@@ -1463,7 +1463,7 @@ class UltraControlPanelDialog(
         val accent = activity.ultraColor(accentColorRes)
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(Color.parseColor("#FF121726"), 16f, Color.argb(18, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_tile_off), 16f, Color.argb(18, 255, 255, 255), 1f)
             setPadding(activity.dpPx(16), activity.dpPx(14), activity.dpPx(16), activity.dpPx(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1506,9 +1506,9 @@ class UltraControlPanelDialog(
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
-                setTextColor(if (sel) accent else Color.parseColor("#FFC8CEE0"))
+                setTextColor(if (sel) accent else activity.ultraColor(R.color.ultra_on_surface))
                 background = roundRect(
-                    fillColor = if (sel) withAlpha(accent, 46) else Color.parseColor("#FF1A2133"),
+                    fillColor = if (sel) withAlpha(accent, 46) else activity.ultraColor(R.color.ultra_card_surface),
                     radiusDp = 12f,
                     strokeColor = if (sel) withAlpha(accent, 165) else Color.argb(15, 255, 255, 255),
                     strokeDp = 1f
@@ -1518,12 +1518,12 @@ class UltraControlPanelDialog(
                 }
                 setOnFocusChangeListener { v, f ->
                     v.background = roundRect(
-                        fillColor = if (f) Color.WHITE else if (sel) withAlpha(accent, 46) else Color.parseColor("#FF1A2133"),
+                        fillColor = if (f) Color.WHITE else if (sel) withAlpha(accent, 46) else activity.ultraColor(R.color.ultra_card_surface),
                         radiusDp = 12f,
                         strokeColor = if (f) Color.WHITE else if (sel) withAlpha(accent, 165) else Color.argb(15, 255, 255, 255),
                         strokeDp = if (f) 2f else 1f
                     )
-                    (v as TextView).setTextColor(if (f) Color.parseColor("#FF080B13") else if (sel) accent else Color.parseColor("#FFC8CEE0"))
+                    (v as TextView).setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else if (sel) accent else activity.ultraColor(R.color.ultra_on_surface))
                 }
                 setOnClickListener { onSelect(key) }
             }
@@ -1536,7 +1536,7 @@ class UltraControlPanelDialog(
     private fun addSectionLabel(text: String) {
         contentContainer.addView(TextView(activity).apply {
             this.text = text
-            setTextColor(Color.parseColor("#FF64748B"))
+            setTextColor(activity.ultraColor(R.color.ultra_text_secondary))
             textSize = 11f
             letterSpacing = 0.08f
             tag = "font_mono"
@@ -1597,7 +1597,7 @@ class UltraControlPanelDialog(
         }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(Color.parseColor("#FF141620"), 24f, Color.argb(40, 255, 255, 255), 1f)
+            background = roundRect(activity.ultraColor(R.color.ultra_control_panel_bg), 24f, Color.argb(40, 255, 255, 255), 1f)
             setPadding(activity.dpPx(22), activity.dpPx(20), activity.dpPx(22), activity.dpPx(18))
             isClickable = true
         }
@@ -1692,11 +1692,11 @@ class UltraControlPanelDialog(
     private fun makeRowFocusDrawable(): StateListDrawable = StateListDrawable().apply {
         addState(
             intArrayOf(android.R.attr.state_focused),
-            roundRect(Color.parseColor("#FF283048"), 14f, Color.WHITE, 1.5f)
+            roundRect(activity.ultraColor(R.color.ultra_surface_container_high), 14f, Color.WHITE, 1.5f)
         )
         addState(
             intArrayOf(),
-            roundRect(Color.parseColor("#FF121726"), 14f, Color.argb(18, 255, 255, 255), 1f)
+            roundRect(activity.ultraColor(R.color.ultra_tile_off), 14f, Color.argb(18, 255, 255, 255), 1f)
         )
     }
 

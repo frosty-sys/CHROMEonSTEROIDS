@@ -80,7 +80,7 @@ object UltraOverlaysAndDialogs {
         }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(activity, Color.parseColor("#FF1A1C26"), 28f, Color.argb(56, 255, 255, 255), 1.5f)
+            background = roundRect(activity, activity.ultraColor(R.color.ultra_dialog_surface), 28f, Color.argb(56, 255, 255, 255), 1.5f)
             setPadding(activity.dpPx(24), activity.dpPx(22), activity.dpPx(24), activity.dpPx(20))
             isClickable = true
         }
@@ -238,7 +238,7 @@ object UltraOverlaysAndDialogs {
                         orientation = LinearLayout.VERTICAL
                         isFocusable = true
                         isClickable = true
-                        background = roundRect(activity, Color.parseColor("#FF222532"), 16f, Color.argb(38, 255, 255, 255), 1f)
+                        background = roundRect(activity, activity.ultraColor(R.color.ultra_card_surface), 16f, Color.argb(38, 255, 255, 255), 1f)
                         setPadding(activity.dpPx(16), activity.dpPx(12), activity.dpPx(16), activity.dpPx(12))
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dpPx(8) }
                     }
@@ -252,7 +252,7 @@ object UltraOverlaysAndDialogs {
                     val rawTv = if (showRawIds && !opt.label.equals(opt.id, ignoreCase = true)) {
                         TextView(activity).apply {
                             text = opt.id
-                            setTextColor(Color.parseColor("#FF94A3B8"))
+                            setTextColor(activity.ultraColor(R.color.ultra_text_secondary))
                             textSize = 11f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
@@ -262,13 +262,13 @@ object UltraOverlaysAndDialogs {
                     mainCard.setOnFocusChangeListener { v, f ->
                         v.background = roundRect(
                             activity,
-                            if (f) Color.parseColor("#FFE8EAED") else Color.parseColor("#FF222532"),
+                            if (f) activity.ultraColor(R.color.ultra_white) else activity.ultraColor(R.color.ultra_card_surface),
                             16f,
                             if (f) activity.ultraColor(R.color.ultra_primary) else Color.argb(38, 255, 255, 255),
                             if (f) 2f else 1f
                         )
-                        lbl.setTextColor(if (f) Color.parseColor("#FF111318") else Color.WHITE)
-                        rawTv?.setTextColor(if (f) Color.parseColor("#FF475569") else Color.parseColor("#FF94A3B8"))
+                        lbl.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
+                        rawTv?.setTextColor(if (f) activity.ultraColor(R.color.ultra_text_secondary) else activity.ultraColor(R.color.ultra_text_secondary))
                     }
                     mainCard.setOnClickListener {
                         dlg.dismiss()
@@ -278,21 +278,21 @@ object UltraOverlaysAndDialogs {
                     val editBtn = TextView(activity).apply {
                         text = "Edit"
                         textSize = 12f
-                        setTextColor(Color.parseColor("#FFD0D4E6"))
+                        setTextColor(activity.ultraColor(R.color.ultra_on_surface))
                         gravity = Gravity.CENTER
                         isFocusable = true
                         isClickable = true
-                        background = roundRect(activity, Color.parseColor("#FF222532"), 14f, Color.argb(38, 255, 255, 255), 1f)
+                        background = roundRect(activity, activity.ultraColor(R.color.ultra_card_surface), 14f, Color.argb(38, 255, 255, 255), 1f)
                         layoutParams = LinearLayout.LayoutParams(activity.dpPx(58), activity.dpPx(48))
                         setOnFocusChangeListener { v, f ->
                             v.background = roundRect(
                                 activity,
-                                if (f) Color.WHITE else Color.parseColor("#FF222532"),
+                                if (f) Color.WHITE else activity.ultraColor(R.color.ultra_card_surface),
                                 14f,
                                 if (f) activity.ultraColor(R.color.ultra_primary) else Color.argb(38, 255, 255, 255),
                                 if (f) 2f else 1f
                             )
-                            (v as TextView).setTextColor(if (f) Color.parseColor("#FF111318") else Color.parseColor("#FFD0D4E6"))
+                            (v as TextView).setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else activity.ultraColor(R.color.ultra_on_surface))
                         }
                         setOnClickListener {
                             showCustomizeInputDialog(activity, opt) { populate() }
@@ -340,7 +340,7 @@ object UltraOverlaysAndDialogs {
             setTextColor(Color.WHITE)
             textSize = 14f
             isSingleLine = true
-            background = roundRect(activity, Color.parseColor("#FF121726"), 14f, Color.argb(40, 255, 255, 255), 1f)
+            background = roundRect(activity, activity.ultraColor(R.color.ultra_tile_off), 14f, Color.argb(40, 255, 255, 255), 1f)
             setPadding(activity.dpPx(14), activity.dpPx(12), activity.dpPx(14), activity.dpPx(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -362,12 +362,12 @@ object UltraOverlaysAndDialogs {
         }
         val hideBtn = TextView(activity).apply {
             text = "Hide"
-            setTextColor(Color.parseColor("#FFFCA5A5"))
+            setTextColor(activity.ultraColor(R.color.ultra_status_error))
             textSize = 13f
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
-            background = roundRect(activity, Color.parseColor("#FF2D161A"), 999f, Color.argb(140, 239, 68, 68), 1f)
+            background = roundRect(activity, activity.ultraColor(R.color.ultra_card_subtle), 999f, Color.argb(140, 239, 68, 68), 1f)
             setPadding(activity.dpPx(16), activity.dpPx(10), activity.dpPx(16), activity.dpPx(10))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, activity.dpPx(40))
             setOnClickListener {
@@ -382,7 +382,7 @@ object UltraOverlaysAndDialogs {
         }
         val saveBtn = TextView(activity).apply {
             text = "Save"
-            setTextColor(Color.parseColor("#FF080B13"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_focus_white))
             textSize = 13f
             gravity = Gravity.CENTER
             isFocusable = true
@@ -608,7 +608,7 @@ object UltraOverlaysAndDialogs {
             isClickable = true
             val sz = activity.dpPx(48)
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = activity.dpPx(14) }
-            background = roundRect(activity, Color.parseColor("#FF171C28"), 999f, Color.argb(46, 255, 255, 255), 1f)
+            background = roundRect(activity, activity.ultraColor(R.color.ultra_card_surface), 999f, Color.argb(46, 255, 255, 255), 1f)
             val ic = ImageView(activity).apply {
                 setImageResource(R.drawable.ic_ultra_back)
                 setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
@@ -617,8 +617,8 @@ object UltraOverlaysAndDialogs {
             }
             addView(ic)
             setOnFocusChangeListener { v, f ->
-                v.background = roundRect(activity, if (f) Color.WHITE else Color.parseColor("#FF171C28"), 999f, if (f) Color.WHITE else Color.argb(46, 255, 255, 255), if (f) 2f else 1f)
-                ic.setColorFilter(if (f) Color.parseColor("#FF070A12") else Color.WHITE, PorterDuff.Mode.SRC_IN)
+                v.background = roundRect(activity, if (f) Color.WHITE else activity.ultraColor(R.color.ultra_card_surface), 999f, if (f) Color.WHITE else Color.argb(46, 255, 255, 255), if (f) 2f else 1f)
+                ic.setColorFilter(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE, PorterDuff.Mode.SRC_IN)
                 UltraMotionEngine.animateFocusScale(v, f, 1.04f)
             }
             setOnClickListener { dlg.dismiss() }
@@ -636,14 +636,14 @@ object UltraOverlaysAndDialogs {
         }
         titleCol.addView(TextView(activity).apply {
             text = "RNA. TV"
-            setTextColor(Color.parseColor("#FFF2F4FC"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 28f
             tag = "font_display"
             typeface = UltraFontApplier.displayTypeface(context, bold = true)
         })
         titleCol.addView(TextView(activity).apply {
             text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • $flavorLabel • frosty-sys"
-            setTextColor(Color.parseColor("#FFBAC3FF"))
+            setTextColor(activity.ultraColor(R.color.ultra_primary))
             textSize = 13f
         })
         header.addView(titleCol)
@@ -700,7 +700,7 @@ object UltraOverlaysAndDialogs {
             }
             val d = TextView(activity).apply {
                 text = link.detail
-                setTextColor(Color.parseColor("#FF9AA3B5"))
+                setTextColor(activity.ultraColor(R.color.ultra_text_secondary))
                 textSize = 11f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -709,9 +709,9 @@ object UltraOverlaysAndDialogs {
             card.addView(ic); card.addView(txtCol)
             card.setOnFocusChangeListener { v, f ->
                 v.background = roundRect(activity, if (f) Color.WHITE else activity.ultraColor(R.color.ultra_about_link_bg), 16f, if (f) Color.WHITE else withAlpha(accent, 90), if (f) 2f else 1f)
-                ic.setColorFilter(if (f) Color.parseColor("#FF070A12") else accent, PorterDuff.Mode.SRC_IN)
-                t.setTextColor(if (f) Color.parseColor("#FF070A12") else Color.WHITE)
-                d.setTextColor(if (f) Color.parseColor("#FF334155") else Color.parseColor("#FF9AA3B5"))
+                ic.setColorFilter(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else accent, PorterDuff.Mode.SRC_IN)
+                t.setTextColor(if (f) activity.ultraColor(R.color.ultra_on_focus_white) else Color.WHITE)
+                d.setTextColor(if (f) activity.ultraColor(R.color.ultra_switch_track_off) else activity.ultraColor(R.color.ultra_text_secondary))
                 UltraMotionEngine.animateFocusScale(v, f, 1.02f)
             }
             card.setOnClickListener { openAboutUrl(activity, link.url) }
@@ -800,23 +800,23 @@ object UltraOverlaysAndDialogs {
             setOnFocusChangeListener { v, f ->
                 v.background = roundRect(
                     activity,
-                    if (f) Color.parseColor("#FF162038") else activity.ultraColor(R.color.ultra_about_info_bg),
+                    if (f) activity.ultraColor(R.color.ultra_surface_container_high) else activity.ultraColor(R.color.ultra_about_info_bg),
                     18f,
-                    if (f) Color.parseColor("#FFBAC3FF") else Color.argb(32, 255, 255, 255),
+                    if (f) activity.ultraColor(R.color.ultra_primary) else Color.argb(32, 255, 255, 255),
                     if (f) 2f else 1f
                 )
             }
         }
         card.addView(TextView(activity).apply {
             text = title
-            setTextColor(Color.parseColor("#FFBAC3FF"))
+            setTextColor(activity.ultraColor(R.color.ultra_primary))
             textSize = 14f
             typeface = UltraFontApplier.bodyTypeface(activity, bold = true)
             setPadding(0, 0, 0, activity.dpPx(8))
         })
         card.addView(TextView(activity).apply {
             text = body
-            setTextColor(Color.parseColor("#FFCBD5E1"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 12.5f
             setLineSpacing(0f, 1.32f)
         })

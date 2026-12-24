@@ -4224,7 +4224,7 @@ fun AiUsageInfoDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xE8060811))
+                .background(Color(0xE810131C))
                 .padding(horizontal = 34.dp, vertical = 22.dp)
                 .onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -4281,15 +4281,15 @@ fun AiUsageInfoDialog(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
-                                            color = Color(0xFFF59E0B).copy(alpha = 0.2f),
-                                            border = BorderStroke(1.5.dp, Color(0xFFF59E0B)),
+                                            color = Color(0xFF1C2030),
+                                            border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                                             modifier = Modifier.size(40.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = Icons.Default.Analytics,
                                                     contentDescription = null,
-                                                    tint = Color(0xFFF59E0B),
+                                                    tint = Color.White,
                                                     modifier = Modifier.size(22.dp)
                                                 )
                                             }
@@ -4330,7 +4330,7 @@ fun AiUsageInfoDialog(
                                             Icon(
                                                 imageVector = Icons.Default.Close,
                                                 contentDescription = "Close AI Usage Info",
-                                                tint = Color.White,
+                                                tint = if (topCloseFocused) Color(0xFF10131C) else Color.White,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -4344,7 +4344,7 @@ fun AiUsageInfoDialog(
                                     title = "Request History",
                                     subtitle = "${usageLogs.size} Logged Calls",
                                     icon = Icons.Default.History,
-                                    accentColor = Color(0xFF38BDF8),
+                                    accentColor = Color.White,
                                     selected = selectedSidebarTab == 0,
                                     onClick = { selectedSidebarTab = 0 },
                                     modifier = Modifier
@@ -4358,7 +4358,7 @@ fun AiUsageInfoDialog(
                                     title = "Model Reliability",
                                     subtitle = "${allModels.size} Models & Rates",
                                     icon = Icons.Default.Verified,
-                                    accentColor = Color(0xFF34D399),
+                                    accentColor = Color.White,
                                     selected = selectedSidebarTab == 1,
                                     onClick = { selectedSidebarTab = 1 },
                                     modifier = Modifier
@@ -4375,7 +4375,7 @@ fun AiUsageInfoDialog(
                                     UsageSidebarActionButton(
                                         label = "Clear All History",
                                         icon = Icons.Default.DeleteSweep,
-                                        accentColor = Color(0xFFF59E0B),
+                                        accentColor = Color.White,
                                         onClick = {
                                             RnaFreeAiRouter.clearAllUsageLogs(context)
                                             Toast.makeText(context, "Cleared all AI usage history", Toast.LENGTH_SHORT).show()
@@ -4386,7 +4386,7 @@ fun AiUsageInfoDialog(
                                     UsageSidebarActionButton(
                                         label = "Reset Scores",
                                         icon = Icons.Default.Refresh,
-                                        accentColor = Color(0xFFF59E0B),
+                                        accentColor = Color.White,
                                         onClick = {
                                             RnaFreeAiRouter.resetReliabilityMetricsAndOrder(context)
                                             Toast.makeText(context, "Reset model reliability scores to defaults", Toast.LENGTH_SHORT).show()
@@ -4441,7 +4441,7 @@ fun AiUsageInfoDialog(
                                     )
                                     Text(
                                         text = "Press OK on any call for full details (Tokens, TTFT, Full Prompt & Reply) • Press & Hold OK to delete specific item",
-                                        color = Color(0xFF94A3B8),
+                                        color = Color(0xFF9E9FAF),
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp,
                                         maxLines = 1,
@@ -4453,7 +4453,7 @@ fun AiUsageInfoDialog(
                                     ExpressiveAiOptionChip(
                                         title = "Clear All (${usageLogs.size})",
                                         selected = false,
-                                        accentColor = Color(0xFFEF4444),
+                                        accentColor = Color.White,
                                         onClick = {
                                             RnaFreeAiRouter.clearAllUsageLogs(context)
                                             Toast.makeText(context, "Cleared all AI usage history", Toast.LENGTH_SHORT).show()
@@ -4472,21 +4472,21 @@ fun AiUsageInfoDialog(
                                     label = "Total AI Calls",
                                     value = "${usageLogs.size}",
                                     subvalue = "${usageLogs.count { it.success }} Succeeded",
-                                    accent = Color(0xFF38BDF8),
+                                    accent = Color(0xFF9E9FAF),
                                     modifier = Modifier.weight(1f)
                                 )
                                 UsageStatPillCard(
                                     label = "Total Tokens Processed",
                                     value = "$totalTokensAll tok",
                                     subvalue = "Prompt + Completion",
-                                    accent = Color(0xFFA855F7),
+                                    accent = Color(0xFF9E9FAF),
                                     modifier = Modifier.weight(1f)
                                 )
                                 UsageStatPillCard(
                                     label = "Avg Time to First Token",
                                     value = if (avgTtftMs > 0L) "${avgTtftMs} ms" else "—",
                                     subvalue = "TTFT Responsiveness",
-                                    accent = Color(0xFF34D399),
+                                    accent = Color(0xFF9E9FAF),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -4568,7 +4568,7 @@ fun AiUsageInfoDialog(
                                     )
                                     Text(
                                         text = "Prefers Kilo Gateway by default, then adapts per user/device to prefer models with the highest real-use reliability.",
-                                        color = Color(0xFF94A3B8),
+                                        color = Color(0xFF9E9FAF),
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp,
                                         maxLines = 1,
@@ -4579,7 +4579,7 @@ fun AiUsageInfoDialog(
                                 ExpressiveAiOptionChip(
                                     title = "Reset Scores",
                                     selected = false,
-                                    accentColor = Color(0xFFF59E0B),
+                                    accentColor = Color.White,
                                     onClick = {
                                         RnaFreeAiRouter.resetReliabilityMetricsAndOrder(context)
                                         Toast.makeText(context, "Model reliability scores reset to defaults", Toast.LENGTH_SHORT).show()
@@ -4596,21 +4596,21 @@ fun AiUsageInfoDialog(
                                     label = "#1 Most Reliable Model",
                                     value = topModel?.spec?.displayName ?: "Kilo Auto",
                                     subvalue = "${topModel?.effectiveReliability ?: 92}% Reliability (${topModel?.spec?.provider ?: "kilo"} • ${if (topModel?.isDeviceLearned == true) "Device Learned" else "Kilo Default"})",
-                                    accent = Color(0xFF34D399),
+                                    accent = Color(0xFF9E9FAF),
                                     modifier = Modifier.weight(1.2f)
                                 )
                                 UsageStatPillCard(
                                     label = "Recorded Model Successes",
                                     value = "$totalSuccessCalls OK",
                                     subvalue = "$totalFailureCalls Failover Switches",
-                                    accent = Color(0xFF38BDF8),
+                                    accent = Color(0xFF9E9FAF),
                                     modifier = Modifier.weight(1f)
                                 )
                                 UsageStatPillCard(
                                     label = "Active Fallback Pool",
                                     value = "${allModels.count { it.enabled }} / ${allModels.size}",
                                     subvalue = "Per-Device Adaptive Ranking",
-                                    accent = Color(0xFFA855F7),
+                                    accent = Color(0xFF9E9FAF),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -4619,16 +4619,16 @@ fun AiUsageInfoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFF151C30), RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF1A1C28), RoundedCornerShape(12.dp))
                                     .padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("#", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp))
-                                Text("Model Name & Provider", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.75f))
-                                Text("Success Rate", color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
-                                Text("Calls (OK / Fail)", color = Color(0xFFCBD5E1), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.95f))
-                                Text("Reliability Score", color = Color(0xFF34D399), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.15f))
-                                Text("Avg Latency", color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(96.dp))
+                                Text("#", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp))
+                                Text("Model Name & Provider", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.75f))
+                                Text("Success Rate", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
+                                Text("Calls (OK / Fail)", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.95f))
+                                Text("Reliability Score", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.15f))
+                                Text("Avg Latency", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(96.dp))
                             }
 
                             LazyColumn(
@@ -4668,7 +4668,7 @@ fun AiUsageInfoDialog(
                                         ) {
                                             Text(
                                                 text = "#${idx + 1}",
-                                                color = if (idx == 0) Color(0xFF34D399) else Color(0xFF94A3B8),
+                                                color = if (idx == 0) Color.White else Color(0xFF9E9FAF),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 12.sp,
                                                 modifier = Modifier.width(34.dp)
@@ -4693,20 +4693,20 @@ fun AiUsageInfoDialog(
                                                 )
                                                 ModelTinyBadge(
                                                     text = state.spec.provider,
-                                                    bg = Color(0xFF1E293B),
-                                                    fg = Color(0xFF38BDF8)
+                                                    bg = Color(0xFF1C2030),
+                                                    fg = Color(0xFF9E9FAF)
                                                 )
                                                 if (state.isInCooldown) {
                                                     ModelTinyBadge(
                                                         text = "Cooldown",
-                                                        bg = Color(0xFF3B1A1E),
-                                                        fg = Color(0xFFF87171)
+                                                        bg = Color(0xFF1C2030),
+                                                        fg = Color(0xFFF59E0B)
                                                     )
                                                 } else if (state.isDeviceLearned) {
                                                     ModelTinyBadge(
                                                         text = "Learned",
-                                                        bg = Color(0xFF0F2E26),
-                                                        fg = Color(0xFF34D399)
+                                                        bg = Color(0xFF1C2030),
+                                                        fg = Color(0xFF22C55E)
                                                     )
                                                 }
                                             }
@@ -4714,7 +4714,7 @@ fun AiUsageInfoDialog(
                                             // Success Rate Bar & %
                                             MetricBarCell(
                                                 score = successRatePct,
-                                                barColor = if (totalCalls > 0) Color(0xFF38BDF8) else Color(0xFF64748B),
+                                                barColor = if (totalCalls > 0) Color.White else Color(0xFF9E9FAF),
                                                 modifier = Modifier.weight(1.1f)
                                             )
 
@@ -4727,7 +4727,7 @@ fun AiUsageInfoDialog(
                                                 } else {
                                                     "Standby (0)"
                                                 },
-                                                color = if (totalCalls > 0) Color(0xFFE2E8F0) else Color(0xFF64748B),
+                                                color = if (totalCalls > 0) Color.White else Color(0xFF9E9FAF),
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
@@ -4746,7 +4746,7 @@ fun AiUsageInfoDialog(
                                             val shownLat = if (state.avgLatencyMs > 0L) state.avgLatencyMs else state.lastLatencyMs
                                             Text(
                                                 text = if (shownLat > 0L) "${shownLat} ms" else "—",
-                                                color = if (shownLat > 0L) Color(0xFFF59E0B) else Color(0xFF64748B),
+                                                color = if (shownLat > 0L) Color.White else Color(0xFF9E9FAF),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 12.sp,
                                                 modifier = Modifier.width(96.dp)
@@ -4780,14 +4780,14 @@ fun AiUsageInfoDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color(0xD904060C))
+                            .background(Color(0xD910131C))
                             .padding(horizontal = 64.dp, vertical = 32.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = Color(0xFF0F1422),
-                            border = BorderStroke(1.dp, Color(0x2AFFFFFF)),
+                            color = Color(0xFF141620),
+                            border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                             shadowElevation = 0.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -4813,18 +4813,16 @@ fun AiUsageInfoDialog(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
-                                            color = if (detail.success) Color(0xFF10B981).copy(alpha = 0.2f) else Color(0xFFEF4444).copy(alpha = 0.2f),
-                                            border = BorderStroke(
-                                                1.5.dp,
-                                                if (detail.success) Color(0xFF10B981) else Color(0xFFEF4444)
-                                            ),
+                                            color = Color(0xFF1C2030),
+                                            border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                                             modifier = Modifier.size(44.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Info,
-                                                    contentDescription = null,
-                                                    tint = if (detail.success) Color(0xFF10B981) else Color(0xFFEF4444)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(12.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (detail.success) Color(0xFF22C55E) else Color(0xFFEF4444))
                                                 )
                                             }
                                         }
@@ -4850,7 +4848,7 @@ fun AiUsageInfoDialog(
                                         ExpressiveAiOptionChip(
                                             title = "Delete This Entry",
                                             selected = false,
-                                            accentColor = Color(0xFFEF4444),
+                                            accentColor = Color.White,
                                             onClick = {
                                                 RnaFreeAiRouter.deleteUsageLogById(context, detail.id)
                                                 selectedLogForDetail = null
@@ -4878,21 +4876,21 @@ fun AiUsageInfoDialog(
                                         label = "Time to First Token (TTFT)",
                                         value = "${detail.timeToFirstTokenMs} ms",
                                         subvalue = "Total Latency: ${detail.totalLatencyMs} ms",
-                                        accent = Color(0xFF34D399),
+                                        accent = Color(0xFF9E9FAF),
                                         modifier = Modifier.weight(1f)
                                     )
                                     UsageStatPillCard(
                                         label = "Tokens Used",
                                         value = "${detail.totalTokens} total",
                                         subvalue = "${detail.promptTokens} prompt + ${detail.completionTokens} reply",
-                                        accent = Color(0xFFA855F7),
+                                        accent = Color(0xFF9E9FAF),
                                         modifier = Modifier.weight(1f)
                                     )
                                     UsageStatPillCard(
                                         label = "Throughput & Chain",
                                         value = String.format(Locale.US, "%.1f tok/s", detail.tokensPerSecond),
                                         subvalue = "Attempt #${detail.fallbackAttemptsCount} • ${detail.reliabilityScoreAfter}% Rel",
-                                        accent = Color(0xFFF59E0B),
+                                        accent = Color(0xFF9E9FAF),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -4922,7 +4920,7 @@ fun AiUsageInfoDialog(
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
                                                     text = detail.fallbackModelsTried,
-                                                    color = Color(0xFFE2E8F0),
+                                                    color = Color.White,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
@@ -4932,14 +4930,14 @@ fun AiUsageInfoDialog(
 
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = Color(0xFF151C30),
-                                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                                        color = Color(0xFF1A1C28),
+                                        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp)) {
                                             Text(
                                                 text = "FULL QUESTION / PROMPT SENT (Source: ${detail.source}${if (detail.hasVisionAttachment) " • +Vision Image" else ""})",
-                                                color = Color(0xFFF59E0B),
+                                                color = Color(0xFF9E9FAF),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 11.sp
                                             )
@@ -4955,21 +4953,21 @@ fun AiUsageInfoDialog(
 
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = Color(0xFF121A2B),
-                                        border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.4f)),
+                                        color = Color(0xFF1A1C28),
+                                        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp)) {
                                             Text(
                                                 text = "FULL AI MODEL RESPONSE (${detail.completionTokens} tokens)",
-                                                color = Color(0xFF34D399),
+                                                color = Color(0xFF9E9FAF),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 11.sp
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
                                                 text = detail.responseText.ifBlank { "(Empty response)" },
-                                                color = Color(0xFFE2E8F0),
+                                                color = Color.White,
                                                 fontSize = 13.5.sp
                                             )
                                         }
@@ -5003,16 +5001,16 @@ private fun UsageSidebarTabButton(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = when {
-            focused -> accentColor
-            selected -> accentColor.copy(alpha = 0.22f)
-            else -> Color(0xFF192136)
+            focused -> Color.White
+            selected -> Color(0xFF1C2030)
+            else -> Color(0xFF141620)
         },
         border = BorderStroke(
             width = if (focused || selected) 2.dp else 1.dp,
             color = when {
                 focused -> Color.White
-                selected -> accentColor
-                else -> Color(0x24FFFFFF)
+                selected -> Color(0x66FFFFFF)
+                else -> Color(0x28FFFFFF)
             }
         ),
         modifier = modifier
@@ -5039,13 +5037,13 @@ private fun UsageSidebarTabButton(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = if (focused) Color(0xFF090D16) else accentColor,
+                tint = if (focused) Color(0xFF10131C) else Color.White,
                 modifier = Modifier.size(22.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = if (focused) Color(0xFF090D16) else Color.White,
+                    color = if (focused) Color(0xFF10131C) else Color.White,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 13.5.sp,
                     maxLines = 1,
@@ -5053,7 +5051,7 @@ private fun UsageSidebarTabButton(
                 )
                 Text(
                     text = subtitle,
-                    color = if (focused) Color(0xFF1E293B) else Color(0xFF94A3B8),
+                    color = if (focused) Color(0xFF10131C).copy(alpha = 0.72f) else Color(0xFF9E9FAF),
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.5.sp,
                     maxLines = 1,
@@ -5075,10 +5073,10 @@ private fun UsageSidebarActionButton(
     var focused by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (focused) accentColor else accentColor.copy(alpha = 0.16f),
+        color = if (focused) Color.White else Color(0xFF1C2030),
         border = BorderStroke(
             width = if (focused) 2.dp else 1.dp,
-            color = if (focused) Color.White else accentColor.copy(alpha = 0.6f)
+            color = if (focused) Color.White else Color(0x28FFFFFF)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -5105,13 +5103,13 @@ private fun UsageSidebarActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (focused) Color(0xFF090D16) else accentColor,
+                tint = if (focused) Color(0xFF10131C) else Color.White,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = label,
-                color = if (focused) Color(0xFF090D16) else Color.White,
+                color = if (focused) Color(0xFF10131C) else Color.White,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.5.sp,
                 maxLines = 1
@@ -5130,8 +5128,8 @@ private fun UsageStatPillCard(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF141B2E),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        color = Color(0xFF1A1C28),
+        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
         modifier = modifier
     ) {
         Column(
@@ -5140,7 +5138,7 @@ private fun UsageStatPillCard(
         ) {
             Text(
                 text = label,
-                color = Color(0xFF94A3B8),
+                color = Color(0xFF9E9FAF),
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -5156,7 +5154,7 @@ private fun UsageStatPillCard(
             )
             Text(
                 text = subvalue,
-                color = accent,
+                color = Color(0xFF9E9FAF),
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -5242,7 +5240,7 @@ private fun UsageHistoryRowCard(
                 modifier = Modifier
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(if (log.success) Color(0xFF34D399) else Color(0xFFEF4444))
+                    .background(if (log.success) Color(0xFF22C55E) else Color(0xFFEF4444))
             )
 
             // Left Column: Model Name + Provider + Source + Question Snippet (Truncated to fit cleanly)
@@ -5267,16 +5265,16 @@ private fun UsageHistoryRowCard(
                     ModelTinyBadge(
                         text = log.provider,
                         bg = Color(0xFF1C2030),
-                        fg = Color(0xFFE2E8F0)
+                        fg = Color(0xFF9E9FAF)
                     )
                     ModelTinyBadge(
                         text = log.source,
-                        bg = Color(0xFF2B1F47),
-                        fg = Color(0xFFD8B4FE)
+                        bg = Color(0xFF1C2030),
+                        fg = Color(0xFF9E9FAF)
                     )
                     Text(
                         text = formattedTime,
-                        color = Color(0xFF94A3B8),
+                        color = Color(0xFF9E9FAF),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
@@ -5285,7 +5283,7 @@ private fun UsageHistoryRowCard(
 
                 Text(
                     text = "Q: ${log.promptText.replace("\n", " ").ifBlank { "(Voice / System Request)" }}",
-                    color = if (focused) Color(0xFFE2E8F0) else Color(0xFF94A3B8),
+                    color = if (focused) Color.White else Color(0xFF9E9FAF),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -5300,13 +5298,13 @@ private fun UsageHistoryRowCard(
             ) {
                 ModelTinyBadge(
                     text = "${log.totalTokens} tok",
-                    bg = Color(0xFF1E1B3A),
-                    fg = Color(0xFFC084FC)
+                    bg = Color(0xFF1C2030),
+                    fg = Color(0xFF9E9FAF)
                 )
                 ModelTinyBadge(
                     text = "TTFT ${log.timeToFirstTokenMs}ms",
-                    bg = Color(0xFF0F2E26),
-                    fg = Color(0xFF34D399)
+                    bg = Color(0xFF1C2030),
+                    fg = Color.White
                 )
                 SmallOrderMoveButton(
                     icon = Icons.Default.Delete,
@@ -5406,7 +5404,7 @@ fun FreeAiFallbackManagerDialog(
                             ExpressiveAiOptionChip(
                                 title = "Auto-Sort by Reliability",
                                 selected = orderMode == AiFallbackOrderMode.AUTO_RELIABILITY,
-                                accentColor = Color(0xFF22C55E),
+                                accentColor = Color.White,
                                 onClick = {
                                     orderMode = AiFallbackOrderMode.AUTO_RELIABILITY
                                     RnaFreeAiRouter.setFallbackOrderMode(context, AiFallbackOrderMode.AUTO_RELIABILITY)
@@ -5424,7 +5422,7 @@ fun FreeAiFallbackManagerDialog(
                             ExpressiveAiOptionChip(
                                 title = "Reset Scores",
                                 selected = false,
-                                accentColor = Color(0xFFF59E0B),
+                                accentColor = Color.White,
                                 onClick = {
                                     RnaFreeAiRouter.resetReliabilityMetricsAndOrder(context)
                                     Toast.makeText(context, "Reliability scores & order reset to defaults", Toast.LENGTH_SHORT).show()
@@ -5433,7 +5431,7 @@ fun FreeAiFallbackManagerDialog(
                             ExpressiveAiOptionChip(
                                 title = "Close",
                                 selected = false,
-                                accentColor = Color(0xFFEF4444),
+                                accentColor = Color.White,
                                 onClick = onDismiss,
                                 modifier = Modifier.focusRequester(closeBtnFocus),
                                 testTag = "free_ai_fallback_dialog_close_btn"
@@ -5483,14 +5481,14 @@ fun FreeAiFallbackManagerDialog(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("#", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp))
-                        Text("Model & Provider", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(2.8f))
-                        Text("Rel", color = Color(0xFF22C55E), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
-                        Text("Spd", color = Color(0xFF3B82F6), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
-                        Text("Int", color = Color(0xFFA855F7), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
-                        Text("Score", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
-                        Text("Order", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(74.dp))
-                        Text("On", color = Color(0xFF94A3B8), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
+                        Text("#", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp))
+                        Text("Model & Provider", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(2.8f))
+                        Text("Rel", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                        Text("Spd", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                        Text("Int", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                        Text("Score", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
+                        Text("Order", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(74.dp))
+                        Text("On", color = Color(0xFF9E9FAF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
                     }
 
                     // Scrollable Models List
@@ -5565,27 +5563,21 @@ fun FreeAiFallbackManagerDialog(
                                         )
                                         Text(
                                             text = spec.provider,
-                                            color = when (spec.provider.lowercase(Locale.US)) {
-                                                "kilo" -> Color(0xFF38BDF8)
-                                                "pollinations" -> Color(0xFF34D399)
-                                                "ovh" -> Color(0xFFC084FC)
-                                                "aihorde" -> Color(0xFFFBBF24)
-                                                else -> Color(0xFF94A3B8)
-                                            },
+                                            color = Color(0xFF9E9FAF),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        ModelTinyBadge(text = spec.contextBadge, bg = Color(0xFF1E2433), fg = Color(0xFFCBD5E1))
+                                        ModelTinyBadge(text = spec.contextBadge, bg = Color(0xFF1C2030), fg = Color(0xFF9E9FAF))
                                         if (state.disabledByProvider) {
-                                            ModelTinyBadge(text = "Off", bg = Color(0xFF3B1A1E), fg = Color(0xFFF87171))
+                                            ModelTinyBadge(text = "Off", bg = Color(0xFF1C2030), fg = Color(0xFFEF4444))
                                         } else if (state.isInCooldown) {
-                                            ModelTinyBadge(text = "Wait", bg = Color(0xFF3B1A1E), fg = Color(0xFFF87171))
+                                            ModelTinyBadge(text = "Wait", bg = Color(0xFF1C2030), fg = Color(0xFFF59E0B))
                                         }
                                         if (spec.hasVision) {
-                                            ModelTinyBadge(text = "V", bg = Color(0xFF0D3B3E), fg = Color(0xFF2DD4BF))
+                                            ModelTinyBadge(text = "V", bg = Color(0xFF1C2030), fg = Color.White)
                                         }
                                         if (spec.hasTools) {
-                                            ModelTinyBadge(text = "T", bg = Color(0xFF2D1F4A), fg = Color(0xFFC084FC))
+                                            ModelTinyBadge(text = "T", bg = Color(0xFF1C2030), fg = Color.White)
                                         }
                                     }
 
@@ -5599,14 +5591,14 @@ fun FreeAiFallbackManagerDialog(
                                     )
                                     Text(
                                         text = "${spec.speedScore}",
-                                        color = Color(0xFF3B82F6),
+                                        color = Color(0xFF9E9FAF),
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 12.5.sp,
                                         modifier = Modifier.width(46.dp)
                                     )
                                     Text(
                                         text = "${spec.intelligenceScore}",
-                                        color = Color(0xFFA855F7),
+                                        color = Color(0xFF9E9FAF),
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 12.5.sp,
                                         modifier = Modifier.width(46.dp)
@@ -5709,7 +5701,7 @@ private fun AiProviderToggleBar(
             ExpressiveAiOptionChip(
                 title = "${provider.displayName} ($count) ${if (enabled) "ON" else "OFF"}",
                 selected = enabled,
-                accentColor = if (enabled) accent else Color(0xFFEF4444),
+                accentColor = Color.White,
                 onClick = {
                     val nextEnabled = !enabled
                     RnaFreeAiRouter.setProviderEnabled(context, provider.id, nextEnabled)

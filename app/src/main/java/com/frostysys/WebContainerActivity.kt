@@ -1676,7 +1676,7 @@ class WebContainerActivity : ComponentActivity() {
         if (outOfMemoryMessage != null || appLoadError != null || currentApp == null) {
             return super.onKeyUp(keyCode, event)
         }
-        if (runtimeInputController.handleKeyUp(keyCode, showRuntimeQuickMenu)) {
+        if (runtimeInputController.handleKeyUp(keyCode, showRuntimeQuickMenu, event)) {
             return true
         }
         return super.onKeyUp(keyCode, event)

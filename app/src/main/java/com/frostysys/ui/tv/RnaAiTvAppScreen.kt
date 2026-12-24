@@ -544,9 +544,7 @@ fun RnaAiTvAppScreen(
         RnaAutonomousAgentController.applyCustomizationSettings(customSettings)
     }
 
-    val accentColor = remember(customSettings.appThemeColorHex) {
-        parseComposeColor(customSettings.appThemeColorHex, Color(0xFFF8FAFC))
-    }
+    val accentColor = Color.White
 
     var savedSessions by remember { mutableStateOf(loadRnaAiChatSessions(prefs)) }
     val historySyncVersion by RnaAiHistorySync.version.collectAsState()

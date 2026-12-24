@@ -1180,7 +1180,7 @@ private fun MobileUpdatesTab(
                                                 "Ready · %.1f MB",
                                                 downloadStatus.downloadedMb
                                             )
-                                            is ApkDownloadStatus.ChecksumFailed -> if (downloadStatus.certFailed) "Signing certificate warning" else "SHA-256 checksum failed"
+                                            is ApkDownloadStatus.ChecksumFailed -> "SHA-256 checksum unavailable"
                                             is ApkDownloadStatus.Error -> downloadStatus.message
                                         },
                                         color = when (downloadStatus) {

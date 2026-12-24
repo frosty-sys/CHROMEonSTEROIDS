@@ -266,7 +266,7 @@ class RnaCapabilityBridge(
                   var m = mode.trim().toLowerCase();
                   if (m === 'mouse') m = 'cursor';
                   if (m === 'gamepad' || m === 'raw') m = 'passthrough';
-                  if (m !== 'dpad' && m !== 'cursor' && m !== 'passthrough') return false;
+                  if (m !== 'dpad' && m !== 'cursor' && m !== 'scroll' && m !== 'passthrough') return false;
                   _navMode = m;
                   return _post({ op: 'requestNavMode', mode: m });
                 },

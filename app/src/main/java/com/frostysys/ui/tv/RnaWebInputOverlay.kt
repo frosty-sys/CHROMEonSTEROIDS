@@ -450,7 +450,7 @@ fun RnaWebInputOverlay(
                 when (inputMode) {
                     WebContainerActivity.MODE_DPAD -> "D-Pad • Hold OK for Cursor"
                     WebContainerActivity.MODE_MOUSE -> "Cursor (${String.format("%.1f", mouseSpeed)}x) • Hold OK for Scroll"
-                    WebContainerActivity.MODE_PASSTHROUGH -> "Passthrough • Press Menu for Options"
+                    WebContainerActivity.MODE_PASSTHROUGH -> "Passthrough • Hold OK to Switch • Hold Back for Menu"
                     else -> "Scroll • Back for Cursor"
                 }
             }

@@ -1044,9 +1044,9 @@ object RnaUpdateManager {
                         requireChecksum = true
                     )
                     val finalMb = (written.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                    if (!verify.ok && verify.checksumFailed) {
-                        val reason = verify.reason.ifBlank { "SHA-256 checksum failed" }
-                        emitStatus("SHA-256 checksum failed")
+                    if (!verify.ok && verify.checksumFailed && verify.checksumUnavailable) {
+                        val reason = verify.reason.ifBlank { "SHA-256 checksum unavailable" }
+                        emitStatus("SHA-256 checksum unavailable")
                         emitProgress(
                             ApkDownloadStatus.ChecksumFailed(
                                 apkFile = dest,
@@ -1218,13 +1218,12 @@ fun RnaPluginDownloadProgressDialog(
                         }
                         is ApkDownloadStatus.ChecksumFailed -> {
                             Text(
-                                text = if (status.certFailed) "Signing certificate warning" else "SHA-256 checksum failed",
+                                text = "SHA-256 checksum unavailable",
                                 color = Color(0xFFF59E0B),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             val detail = when {
-                                status.certFailed -> status.reason.ifBlank { status.apkFile.name }
                                 status.expectedSha.isNotBlank() && status.actualSha.isNotBlank() ->
                                     "exp ${status.expectedSha.take(10)}… · got ${status.actualSha.take(10)}…"
                                 status.reason.isNotBlank() -> status.reason

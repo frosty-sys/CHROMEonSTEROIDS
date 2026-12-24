@@ -188,8 +188,7 @@ sealed interface ApkDownloadStatus {
         val expectedSha: String,
         val actualSha: String,
         val reason: String,
-        val downloadedMb: Float = 0f,
-        val certFailed: Boolean = false
+        val downloadedMb: Float = 0f
     ) : ApkDownloadStatus
     data class Error(val message: String) : ApkDownloadStatus
 }
@@ -723,17 +722,14 @@ internal suspend fun downloadRnaApkUpdate(
                     requireChecksum = !sha256Disabled
                 )
                 val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                if (!verify.ok && (verify.checksumFailed || verify.certFailed)) {
+                if (!verify.ok && verify.checksumFailed && verify.checksumUnavailable) {
                     emitStatus(
                         ApkDownloadStatus.ChecksumFailed(
                             apkFile = destFile,
                             expectedSha = verify.expectedSha256,
                             actualSha = verify.actualSha256,
-                            reason = verify.reason.ifBlank {
-                                if (verify.certFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
-                            },
-                            downloadedMb = finalMb,
-                            certFailed = verify.certFailed
+                            reason = verify.reason.ifBlank { "SHA-256 checksum unavailable" },
+                            downloadedMb = finalMb
                         )
                     )
                     return@withContext
@@ -1032,17 +1028,14 @@ fun TvUpdatesSideDrawer(
                             )
                         }
                         val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                        if (!verify.ok && (verify.checksumFailed || verify.certFailed)) {
+                        if (!verify.ok && verify.checksumFailed && verify.checksumUnavailable) {
                             emitStatus(
                                 ApkDownloadStatus.ChecksumFailed(
                                     apkFile = destFile,
                                     expectedSha = verify.expectedSha256,
                                     actualSha = verify.actualSha256,
-                                    reason = verify.reason.ifBlank {
-                                        if (verify.certFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
-                                    },
-                                    downloadedMb = finalMb,
-                                    certFailed = verify.certFailed
+                                    reason = verify.reason.ifBlank { "SHA-256 checksum unavailable" },
+                                    downloadedMb = finalMb
                                 )
                             )
                             return@withContext
@@ -2524,12 +2517,14 @@ private fun ExpressiveApkDownloadCard(
         }
 
         is ApkDownloadStatus.ChecksumFailed -> {
-            val installAnywayFocus = remember { FocusRequester() }
-            var installAnywayFocused by remember { mutableStateOf(false) }
+            val cancelFocus = remember { FocusRequester() }
             var cancelFocused by remember { mutableStateOf(false) }
+            var advancedExpanded by remember { mutableStateOf(false) }
+            var advancedFocused by remember { mutableStateOf(false) }
+            var installAnywayFocused by remember { mutableStateOf(false) }
 
             LaunchedEffect(downloadStatus.apkFile.absolutePath) {
-                runCatching { installAnywayFocus.requestFocus() }
+                runCatching { cancelFocus.requestFocus() }
             }
 
             Surface(
@@ -2548,23 +2543,20 @@ private fun ExpressiveApkDownloadCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = Color(0xFFF59E0B),
-                            modifier = Modifier.size(22.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF59E0B))
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (downloadStatus.certFailed) "Signing certificate warning" else "SHA-256 checksum failed",
-                                color = Color(0xFFF59E0B),
+                                text = "SHA-256 checksum unavailable",
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp
                             )
                             val detail = when {
-                                downloadStatus.certFailed -> downloadStatus.reason.ifBlank { downloadStatus.apkFile.name }
-                                downloadStatus.expectedSha.isNotBlank() && downloadStatus.actualSha.isNotBlank() ->
-                                    "exp ${downloadStatus.expectedSha.take(10)}… · got ${downloadStatus.actualSha.take(10)}…"
                                 downloadStatus.reason.isNotBlank() -> downloadStatus.reason
                                 else -> downloadStatus.apkFile.name
                             }
@@ -2580,24 +2572,48 @@ private fun ExpressiveApkDownloadCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        Button(
                             onClick = { onDeleteFile(downloadStatus.apkFile) },
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, if (cancelFocused) Color.White else Color(0x28FFFFFF)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (cancelFocused) Color.White else Color.Transparent,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (cancelFocused) Color.White else Color(0xFF1C2030),
                                 contentColor = if (cancelFocused) Color(0xFF10131C) else Color.White
                             ),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .focusRequester(cancelFocus)
                                 .onFocusChanged { cancelFocused = it.isFocused }
                                 .focusable()
                                 .testTag("tv_checksum_cancel_btn")
                         ) {
-                            Text("Cancel", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("Cancel", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
 
+                        OutlinedButton(
+                            onClick = { advancedExpanded = !advancedExpanded },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (advancedFocused) Color.White else Color(0x28FFFFFF)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (advancedFocused) Color.White else Color.Transparent,
+                                contentColor = if (advancedFocused) Color(0xFF10131C) else Color(0xFF9E9FAF)
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .onFocusChanged { advancedFocused = it.isFocused }
+                                .focusable()
+                                .testTag("tv_checksum_advanced_btn")
+                        ) {
+                            Text(
+                                text = if (advancedExpanded) "Hide Advanced" else "Advanced",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    if (advancedExpanded) {
                         Button(
                             onClick = {
                                 if (promptInstallApkFile(context, downloadStatus.apkFile)) {
@@ -2614,13 +2630,12 @@ private fun ExpressiveApkDownloadCard(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, if (installAnywayFocused) Color.White else Color(0x28FFFFFF)),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (installAnywayFocused) Color.White else Color(0xFF1C2030),
+                                containerColor = if (installAnywayFocused) Color.White else Color(0xFF1A1C28),
                                 contentColor = if (installAnywayFocused) Color(0xFF10131C) else Color.White
                             ),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .height(48.dp)
-                                .focusRequester(installAnywayFocus)
                                 .onFocusChanged { installAnywayFocused = it.isFocused }
                                 .focusable()
                                 .testTag("tv_checksum_install_anyway_btn")

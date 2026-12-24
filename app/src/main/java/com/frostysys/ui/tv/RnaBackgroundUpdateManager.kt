@@ -34,6 +34,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +82,6 @@ object RnaBackgroundUpdateManager {
 
     const val STATE_READY = "READY"
     const val STATE_CHECKSUM_FAILED = "CHECKSUM_FAILED"
-    const val STATE_CERT_FAILED = "CERT_FAILED"
     const val TARGET_TV = "TV"
     const val TARGET_PLUGIN = "PLUGIN"
 
@@ -93,8 +95,7 @@ object RnaBackgroundUpdateManager {
         val reason: String,
         val sizeMb: Float
     ) {
-        val isChecksumFailed: Boolean get() = state == STATE_CHECKSUM_FAILED || state == STATE_CERT_FAILED
-        val isCertFailed: Boolean get() = state == STATE_CERT_FAILED
+        val isChecksumFailed: Boolean get() = state == STATE_CHECKSUM_FAILED
         val displayTarget: String get() = if (target == TARGET_PLUGIN) "RNA Plugin" else "RNA. TV"
     }
 
@@ -124,6 +125,13 @@ object RnaBackgroundUpdateManager {
     private val _pendingUpdate = MutableStateFlow<PendingUpdate?>(null)
     val pendingUpdate: StateFlow<PendingUpdate?> = _pendingUpdate.asStateFlow()
 
+    private val _bannerDismissedForSession = MutableStateFlow(false)
+    val bannerDismissedForSession: StateFlow<Boolean> = _bannerDismissedForSession.asStateFlow()
+
+    fun dismissBannerForSession() {
+        _bannerDismissedForSession.value = true
+    }
+
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
@@ -146,7 +154,7 @@ object RnaBackgroundUpdateManager {
         val path = p.getString(KEY_PENDING_PATH, "").orEmpty()
         val state = p.getString(KEY_PENDING_STATE, "").orEmpty()
         val target = p.getString(KEY_PENDING_TARGET, "").orEmpty()
-        if (path.isBlank() || (state != STATE_READY && state != STATE_CHECKSUM_FAILED && state != STATE_CERT_FAILED)) {
+        if (path.isBlank() || (state != STATE_READY && state != STATE_CHECKSUM_FAILED)) {
             _pendingUpdate.value = null
             return
         }
@@ -172,11 +180,8 @@ object RnaBackgroundUpdateManager {
                 apkFile = pending.apkFile,
                 expectedSha = pending.expectedSha,
                 actualSha = pending.actualSha,
-                reason = pending.reason.ifBlank {
-                    if (pending.isCertFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
-                },
-                downloadedMb = pending.sizeMb,
-                certFailed = pending.isCertFailed
+                reason = pending.reason.ifBlank { "SHA-256 checksum unavailable" },
+                downloadedMb = pending.sizeMb
             )
         } else {
             ApkDownloadStatus.Completed(pending.apkFile, pending.sizeMb)
@@ -199,6 +204,7 @@ object RnaBackgroundUpdateManager {
             .putString(KEY_PENDING_REASON, pending.reason)
             .putFloat(KEY_PENDING_SIZE_MB, pending.sizeMb)
             .apply()
+        _bannerDismissedForSession.value = false
         _pendingUpdate.value = pending
     }
 
@@ -525,13 +531,11 @@ object RnaBackgroundUpdateManager {
                 )
                 val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
 
-                if (!verify.ok && (verify.checksumFailed || verify.certFailed)) {
-                    val reason = verify.reason.ifBlank {
-                        if (verify.certFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
-                    }
+                if (!verify.ok && verify.checksumFailed && verify.checksumUnavailable) {
+                    val reason = verify.reason.ifBlank { "SHA-256 checksum unavailable" }
                     val pending = PendingUpdate(
                         apkFile = destFile,
-                        state = if (verify.certFailed) STATE_CERT_FAILED else STATE_CHECKSUM_FAILED,
+                        state = STATE_CHECKSUM_FAILED,
                         target = target,
                         version = versionLabel,
                         expectedSha = verify.expectedSha256,
@@ -540,14 +544,13 @@ object RnaBackgroundUpdateManager {
                         sizeMb = finalMb
                     )
                     savePending(context, pending)
-                    statusTextFlow?.value = if (verify.certFailed) "Signing certificate warning" else "SHA-256 checksum failed"
+                    statusTextFlow?.value = "SHA-256 checksum unavailable"
                     statusFlow.value = ApkDownloadStatus.ChecksumFailed(
                         apkFile = destFile,
                         expectedSha = verify.expectedSha256,
                         actualSha = verify.actualSha256,
                         reason = reason,
-                        downloadedMb = finalMb,
-                        certFailed = verify.certFailed
+                        downloadedMb = finalMb
                     )
                     return
                 }
@@ -605,7 +608,9 @@ object RnaBackgroundUpdateManager {
 fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val pending by RnaBackgroundUpdateManager.pendingUpdate.collectAsState()
+    val dismissed by RnaBackgroundUpdateManager.bannerDismissedForSession.collectAsState()
     val item = pending ?: return
+    if (dismissed) return
     val isChecksumFail = item.isChecksumFailed
     val primaryFocus = remember { FocusRequester() }
     var primaryFocused by remember { mutableStateOf(false) }
@@ -618,8 +623,8 @@ fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        contentAlignment = Alignment.TopCenter
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -632,6 +637,16 @@ fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown &&
+                        keyEvent.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK
+                    ) {
+                        RnaBackgroundUpdateManager.dismissBannerForSession()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .testTag("pending_update_banner")
         ) {
             Row(
@@ -647,10 +662,10 @@ fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = when {
-                            item.isCertFailed -> "Signing certificate warning"
-                            isChecksumFail -> "SHA-256 checksum failed"
-                            else -> "${item.displayTarget}${if (item.version.isNotBlank()) " v${item.version}" else ""} ready"
+                        text = if (isChecksumFail) {
+                            "SHA-256 checksum unavailable"
+                        } else {
+                            "${item.displayTarget}${if (item.version.isNotBlank()) " v${item.version}" else ""} ready"
                         },
                         color = if (isChecksumFail) Color(0xFFF59E0B) else Color.White,
                         fontFamily = DisplayFontFamily,
@@ -661,7 +676,6 @@ fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
                     )
                     val detailLine = if (isChecksumFail) {
                         when {
-                            item.isCertFailed -> item.reason.ifBlank { item.apkFile.name }
                             item.expectedSha.isNotBlank() && item.actualSha.isNotBlank() ->
                                 "exp ${item.expectedSha.take(10)}… · got ${item.actualSha.take(10)}…"
                             item.reason.isNotBlank() -> item.reason
