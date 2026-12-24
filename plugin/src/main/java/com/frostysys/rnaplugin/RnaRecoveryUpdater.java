@@ -37,9 +37,13 @@ import java.util.Set;
 public final class RnaRecoveryUpdater {
 
     public static final String RNA_TV_PACKAGE = "com.frostysys.rnatv";
+    public static final String WEBSITE_CHECKSUMS_URL = "https://frosty-sys.github.io/rnatv/update/SHA256SUMS.txt";
     private static final String UPDATE_JSON_URL = "https://frosty-sys.github.io/rnatv/update.json";
     private static final String GITHUB_LATEST_URL = "https://api.github.com/repos/frosty-sys/rnatv/releases/latest";
     private static final String USER_AGENT = "RNA-Plugin/0.04";
+    private static final java.util.concurrent.ExecutorService BG_DOWNLOAD_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile boolean sDownloadRunning = false;
 
     /**
      * Optional pinned release signing cert SHA-256 hex allowlist (lowercase, no colons).
@@ -82,8 +86,85 @@ public final class RnaRecoveryUpdater {
         }
     }
 
+    public static final class DownloadResult {
+        public final boolean checksumFailed;
+        public final File apkFile;
+        public final String version;
+        public final String expectedSha;
+        public final String actualSha;
+        public final String reason;
+
+        public DownloadResult(
+                boolean checksumFailed,
+                File apkFile,
+                String version,
+                String expectedSha,
+                String actualSha,
+                String reason
+        ) {
+            this.checksumFailed = checksumFailed;
+            this.apkFile = apkFile;
+            this.version = version == null ? "" : version;
+            this.expectedSha = expectedSha == null ? "" : expectedSha;
+            this.actualSha = actualSha == null ? "" : actualSha;
+            this.reason = reason == null ? "" : reason;
+        }
+    }
+
     public interface DownloadProgressListener {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
+    }
+
+    public interface BackgroundDownloadCallback {
+        void onStatus(String message);
+        void onProgress(int percent);
+        void onComplete(DownloadResult result);
+        void onError(String message);
+    }
+
+    public static boolean isDownloadRunning() {
+        return sDownloadRunning;
+    }
+
+    public static void startBackgroundRecoveryDownload(
+            final Context context,
+            final BackgroundDownloadCallback callback
+    ) {
+        final Context appCtx = context.getApplicationContext();
+        if (sDownloadRunning) {
+            if (callback != null) callback.onStatus("Download already in progress...");
+            return;
+        }
+        sDownloadRunning = true;
+        BG_DOWNLOAD_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (callback != null) callback.onStatus("Checking latest release...");
+                    final ReleaseInfo info = fetchLatestRnaRelease();
+                    if (callback != null) callback.onStatus("Downloading v" + info.version + "...");
+                    final DownloadResult result = downloadApkWithResult(
+                            appCtx,
+                            info,
+                            new DownloadProgressListener() {
+                                @Override
+                                public void onProgress(int percent, long downloadedBytes, long totalBytes) {
+                                    if (callback != null) {
+                                        callback.onProgress(percent);
+                                        callback.onStatus("Downloading v" + info.version + " (" + percent + "%)");
+                                    }
+                                }
+                            }
+                    );
+                    if (callback != null) callback.onComplete(result);
+                } catch (Throwable t) {
+                    String msg = t.getMessage() != null ? t.getMessage() : "Download failed";
+                    if (callback != null) callback.onError(msg);
+                } finally {
+                    sDownloadRunning = false;
+                }
+            }
+        });
     }
 
     private static void requireTrustedHttpsUrl(String rawUrl) throws Exception {
@@ -182,6 +263,14 @@ public final class RnaRecoveryUpdater {
             ReleaseInfo info,
             DownloadProgressListener listener
     ) throws Exception {
+        return downloadApkWithResult(context, info, listener).apkFile;
+    }
+
+    public static DownloadResult downloadApkWithResult(
+            Context context,
+            ReleaseInfo info,
+            DownloadProgressListener listener
+    ) throws Exception {
         requireTrustedHttpsUrl(info.apkUrl);
         File dir = PluginApkFileProvider.getUpdatesDir(context);
         String safeName = sanitizeFileName(info.apkName != null && !info.apkName.isEmpty()
@@ -233,8 +322,9 @@ public final class RnaRecoveryUpdater {
                 throw new IllegalStateException("Downloaded APK is unexpectedly small (" + downloaded + " bytes).");
             }
 
-            // Verify package name, signing certificate allowlist, anti-downgrade, and SHA256SUMS.txt
-            verifyDownloadedApk(context, tmpFile, safeName, info.version, info.checksumsUrl);
+            // Verify package name, signing certificate allowlist, anti-downgrade (hard fail & delete),
+            // then SHA256SUMS.txt (keep staged APK on disk so user can Cancel or Install Anyway).
+            DownloadResult verify = verifyDownloadedApk(context, tmpFile, safeName, info.version, info.checksumsUrl);
 
             if (finalFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
@@ -244,7 +334,27 @@ public final class RnaRecoveryUpdater {
                 throw new IllegalStateException("Failed to finalize downloaded APK.");
             }
             PluginPrefs.saveDownloadedApk(context, info.version, finalFile.getName());
-            return finalFile;
+            String pendingState = verify.checksumFailed
+                    ? PluginPrefs.PENDING_STATE_CHECKSUM_FAILED
+                    : PluginPrefs.PENDING_STATE_READY;
+            PluginPrefs.savePendingUpdateSync(
+                    context,
+                    finalFile.getAbsolutePath(),
+                    pendingState,
+                    PluginPrefs.PENDING_TARGET_TV,
+                    info.version,
+                    verify.expectedSha,
+                    verify.actualSha,
+                    verify.reason
+            );
+            return new DownloadResult(
+                    verify.checksumFailed,
+                    finalFile,
+                    info.version,
+                    verify.expectedSha,
+                    verify.actualSha,
+                    verify.reason
+            );
         } catch (Exception e) {
             if (tmpFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
@@ -264,7 +374,7 @@ public final class RnaRecoveryUpdater {
         }
     }
 
-    private static void verifyDownloadedApk(
+    private static DownloadResult verifyDownloadedApk(
             Context context,
             File apkFile,
             String expectedAssetName,
@@ -316,18 +426,33 @@ public final class RnaRecoveryUpdater {
             // Normal during full recovery when RNA TV is uninstalled
         }
 
-        // Fail closed on missing/unparseable/mismatched SHA256SUMS.txt for release versions >= 4.1.5
+        // Check SHA256SUMS.txt (with GitHub Pages mirror fallback). Never delete staged APK on SHA-256 failure.
+        String actualSha = computeFileSha256Hex(apkFile);
         String expectedSha = fetchExpectedSha256(checksumsUrl, expectedAssetName);
         if (expectedSha == null || expectedSha.isEmpty()) {
             if (isAtLeastVersion415(releaseVersion) || isAtLeastVersion415(archiveInfo.versionName)) {
-                throw new SecurityException("Missing SHA-256 checksum entry for " + expectedAssetName + " in SHA256SUMS.txt.");
+                return new DownloadResult(
+                        true,
+                        apkFile,
+                        releaseVersion,
+                        "",
+                        actualSha,
+                        "SHA-256 checksum unavailable in SHA256SUMS.txt"
+                );
             }
-        } else {
-            String actualSha = computeFileSha256Hex(apkFile);
-            if (!expectedSha.equalsIgnoreCase(actualSha)) {
-                throw new SecurityException("APK SHA-256 checksum mismatch.");
-            }
+            return new DownloadResult(false, apkFile, releaseVersion, "", actualSha, "");
         }
+        if (!expectedSha.equalsIgnoreCase(actualSha)) {
+            return new DownloadResult(
+                    true,
+                    apkFile,
+                    releaseVersion,
+                    expectedSha,
+                    actualSha,
+                    "SHA-256 checksum mismatch"
+            );
+        }
+        return new DownloadResult(false, apkFile, releaseVersion, expectedSha, actualSha, "");
     }
 
     private static boolean isAtLeastVersion415(String rawVersion) {
@@ -393,28 +518,36 @@ public final class RnaRecoveryUpdater {
     }
 
     private static String fetchExpectedSha256(String checksumsUrl, String assetName) {
-        if (checksumsUrl == null || checksumsUrl.trim().isEmpty()) return null;
-        try {
-            requireTrustedHttpsUrl(checksumsUrl);
-            String body = httpGetString(checksumsUrl, 8000);
-            BufferedReader br = new BufferedReader(new StringReader(body));
-            String line;
-            String lowerTarget = assetName.toLowerCase(Locale.US);
-            while ((line = br.readLine()) != null) {
-                String trimmed = line.trim();
-                if (trimmed.isEmpty()) continue;
-                String[] parts = trimmed.split("\\s+");
-                if (parts.length < 2) continue;
-                String hash = parts[0].trim();
-                String filePart = parts[parts.length - 1].replace("*", "").trim();
-                int slash = filePart.lastIndexOf('/');
-                if (slash >= 0) filePart = filePart.substring(slash + 1);
-                if (filePart.toLowerCase(Locale.US).equals(lowerTarget) && hash.matches("^[0-9a-fA-F]{64}$")) {
-                    return hash.toLowerCase(Locale.US);
+        if (assetName == null || assetName.trim().isEmpty()) return null;
+        String[] candidates = new String[] { checksumsUrl, WEBSITE_CHECKSUMS_URL };
+        String lowerTarget = assetName.toLowerCase(Locale.US);
+        String lastTried = null;
+        for (String url : candidates) {
+            if (url == null || url.trim().isEmpty()) continue;
+            String trimmedUrl = url.trim();
+            if (trimmedUrl.equalsIgnoreCase(lastTried)) continue;
+            lastTried = trimmedUrl;
+            try {
+                requireTrustedHttpsUrl(trimmedUrl);
+                String body = httpGetString(trimmedUrl, 8000);
+                BufferedReader br = new BufferedReader(new StringReader(body));
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+                    String[] parts = trimmed.split("\\s+");
+                    if (parts.length < 2) continue;
+                    String hash = parts[0].trim();
+                    String filePart = parts[parts.length - 1].replace("*", "").trim();
+                    int slash = filePart.lastIndexOf('/');
+                    if (slash >= 0) filePart = filePart.substring(slash + 1);
+                    if (filePart.toLowerCase(Locale.US).equals(lowerTarget) && hash.matches("^[0-9a-fA-F]{64}$")) {
+                        return hash.toLowerCase(Locale.US);
+                    }
                 }
+            } catch (Throwable ignored) {
+                // Fall through to GitHub Pages mirror
             }
-        } catch (Throwable ignored) {
-            // If SHA256SUMS.txt isn't published for an older release, cert + package checks still enforce integrity
         }
         return null;
     }

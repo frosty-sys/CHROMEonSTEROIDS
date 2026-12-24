@@ -135,16 +135,16 @@ const val KEY_RNAAI_ENABLED_IN_CONTROL_PANEL = "rna_ai_app_enabled_in_control_pa
 private const val PREF_KEY_RNAAI_SESSIONS = "rna_ai_saved_chat_sessions_v1"
 private const val PREF_KEY_RNAAI_SETTINGS = "rna_ai_custom_settings_v1"
 
-// Clean obsidian surface tokens — zero neon halos or radial blobs
-private val AiCanvas = Color(0xFF070A12)
-private val AiRail = Color(0xFF0B0F1A)
-private val AiSurface = Color(0xFF101624)
-private val AiSurfaceElevated = Color(0xFF161E31)
-private val AiBorder = Color(0x1EFFFFFF)
-private val AiBorderSubtle = Color(0x14FFFFFF)
-private val AiInkPrimary = Color(0xFFF8FAFC)
-private val AiInkSecondary = Color(0xFF94A3B8)
-private val AiInkMuted = Color(0xFF5D6B82)
+// Control Panel / AI Manage surface tokens — crisp neutral charcoal with white focus pills
+private val AiCanvas = Color(0xFF10131C)
+private val AiRail = Color(0xFF1A1C28)
+private val AiSurface = Color(0xFF141620)
+private val AiSurfaceElevated = Color(0xFF1C2030)
+private val AiBorder = Color(0x28FFFFFF)
+private val AiBorderSubtle = Color(0x1FFFFFFF)
+private val AiInkPrimary = Color.White
+private val AiInkSecondary = Color(0xFF9E9FAF)
+private val AiInkMuted = Color(0xFF6B7280)
 
 data class RnaAiChatMessage(
     val id: String,
@@ -190,7 +190,7 @@ data class RnaAiCustomizationSettings(
     val agentCustomInstructions: String = "",
     val agentSpeedMode: String = "Balanced", // "Fast", "Balanced", "Careful"
     val agentAutoScreenshot: Boolean = true,
-    val appThemeColorHex: String = "#38BDF8",
+    val appThemeColorHex: String = "#F8FAFC",
     val agentGlowColorHex: String = "#38BDF8",
     val agentSecondaryGlowHex: String = "#2563EB",
     val youtubeLinkBehavior: String = YT_BEHAVIOR_YOUTUBE_APP
@@ -242,7 +242,7 @@ internal fun launchYouTubeAppForUrl(context: Context, rawUrl: String): Boolean {
     }.getOrDefault(false)
 }
 
-fun parseComposeColor(hex: String, fallback: Color = Color(0xFF38BDF8)): Color {
+fun parseComposeColor(hex: String, fallback: Color = Color(0xFFF8FAFC)): Color {
     return try {
         Color(android.graphics.Color.parseColor(hex))
     } catch (_: Exception) {
@@ -260,7 +260,7 @@ fun loadRnaAiSettings(prefs: SharedPreferences): RnaAiCustomizationSettings {
             agentCustomInstructions = obj.optString("agentCustomInstructions", ""),
             agentSpeedMode = obj.optString("agentSpeedMode", "Balanced"),
             agentAutoScreenshot = obj.optBoolean("agentAutoScreenshot", true),
-            appThemeColorHex = obj.optString("appThemeColorHex", "#38BDF8"),
+            appThemeColorHex = obj.optString("appThemeColorHex", "#F8FAFC"),
             agentGlowColorHex = obj.optString("agentGlowColorHex", "#38BDF8"),
             agentSecondaryGlowHex = obj.optString("agentSecondaryGlowHex", "#2563EB"),
             youtubeLinkBehavior = obj.optString("youtubeLinkBehavior", YT_BEHAVIOR_YOUTUBE_APP)
@@ -545,7 +545,7 @@ fun RnaAiTvAppScreen(
     }
 
     val accentColor = remember(customSettings.appThemeColorHex) {
-        parseComposeColor(customSettings.appThemeColorHex, Color(0xFF38BDF8))
+        parseComposeColor(customSettings.appThemeColorHex, Color(0xFFF8FAFC))
     }
 
     var savedSessions by remember { mutableStateOf(loadRnaAiChatSessions(prefs)) }
@@ -1186,7 +1186,8 @@ fun RnaAiTvAppScreen(
                     var newChatFocused by remember { mutableStateOf(false) }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (newChatFocused) Color.White else accentColor,
+                        color = if (newChatFocused) Color.White else AiSurfaceElevated,
+                        border = BorderStroke(1.dp, if (newChatFocused) Color.White else AiBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
@@ -1202,7 +1203,7 @@ fun RnaAiTvAppScreen(
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = null,
-                                tint = AiCanvas,
+                                tint = if (newChatFocused) AiCanvas else AiInkPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -2174,7 +2175,7 @@ private fun AiRailNavItem(
                 contentDescription = label,
                 tint = when {
                     focused -> AiCanvas
-                    selected -> accentColor
+                    selected -> AiInkPrimary
                     else -> AiInkSecondary
                 },
                 modifier = Modifier.size(18.dp)
@@ -2209,14 +2210,14 @@ private fun AiCompactIconChip(
         shape = RoundedCornerShape(10.dp),
         color = when {
             focused -> Color.White
-            active -> accentColor.copy(alpha = 0.16f)
+            active -> AiSurfaceElevated
             else -> AiSurface
         },
         border = BorderStroke(
             1.dp,
             when {
                 focused -> Color.White
-                active -> accentColor.copy(alpha = 0.55f)
+                active -> AiBorder
                 else -> AiBorderSubtle
             }
         ),
@@ -2236,7 +2237,7 @@ private fun AiCompactIconChip(
                 contentDescription = label,
                 tint = when {
                     focused -> AiCanvas
-                    active -> accentColor
+                    active -> AiInkPrimary
                     else -> AiInkSecondary
                 },
                 modifier = Modifier.size(16.dp)
@@ -2246,7 +2247,7 @@ private fun AiCompactIconChip(
                 text = label,
                 color = when {
                     focused -> AiCanvas
-                    active -> accentColor
+                    active -> AiInkPrimary
                     else -> AiInkSecondary
                 },
                 fontFamily = BodyFontFamily,

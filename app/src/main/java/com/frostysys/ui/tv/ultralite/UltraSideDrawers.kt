@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.frostysys.BuildConfig
 import com.frostysys.R
+import com.frostysys.ui.tv.RnaBackgroundUpdateManager
 import com.frostysys.ui.tv.RnaControllerNetworkBridge
 import com.frostysys.ui.tv.RnaQrCodeGenerator
 import com.frostysys.ui.tv.RnaUpdateManager
@@ -347,16 +348,15 @@ object UltraSideDrawers {
                             plugVal?.setTextColor(activity.ultraColor(R.color.ultra_outline))
                             if (plugStatus != null && plugStatus.apkDownloadUrl.isNotBlank()) {
                                 val btn = makeDrawerBtn(activity, "Install RNA Plugin v${plugStatus.remoteVersion}") {
-                                    scope.launch {
-                                        RnaUpdateManager.downloadAndInstallPluginApk(
-                                            context = activity,
-                                            preferredUrl = plugStatus.apkDownloadUrl,
-                                            preferredAssetName = plugStatus.apkAssetName,
-                                            expectedSha256Hint = plugStatus.expectedSha256,
-                                            checksumsUrlHint = plugStatus.checksumsUrl,
-                                            onStatus = { msg -> Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
-                                        )
-                                    }
+                                    RnaBackgroundUpdateManager.startPluginUpdateDownload(
+                                        context = activity,
+                                        preferredUrl = plugStatus.apkDownloadUrl,
+                                        preferredAssetName = plugStatus.apkAssetName,
+                                        versionLabel = plugStatus.remoteVersion,
+                                        expectedSha256Hint = plugStatus.expectedSha256,
+                                        checksumsUrlHint = plugStatus.checksumsUrl
+                                    )
+                                    Toast.makeText(activity, "Downloading RNA Plugin in background...", Toast.LENGTH_SHORT).show()
                                 }
                                 body.addView(btn)
                             }
@@ -365,16 +365,15 @@ object UltraSideDrawers {
                             plugVal?.text = "v$installedPluginVer → v${plugStatus.remoteVersion}"
                             plugVal?.setTextColor(activity.ultraColor(R.color.ultra_amber))
                             val btn = makeDrawerBtn(activity, "Update Plugin v${plugStatus.remoteVersion}") {
-                                scope.launch {
-                                    RnaUpdateManager.downloadAndInstallPluginApk(
-                                        context = activity,
-                                        preferredUrl = plugStatus.apkDownloadUrl,
-                                        preferredAssetName = plugStatus.apkAssetName,
-                                        expectedSha256Hint = plugStatus.expectedSha256,
-                                        checksumsUrlHint = plugStatus.checksumsUrl,
-                                        onStatus = { msg -> Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
-                                    )
-                                }
+                                RnaBackgroundUpdateManager.startPluginUpdateDownload(
+                                    context = activity,
+                                    preferredUrl = plugStatus.apkDownloadUrl,
+                                    preferredAssetName = plugStatus.apkAssetName,
+                                    versionLabel = plugStatus.remoteVersion,
+                                    expectedSha256Hint = plugStatus.expectedSha256,
+                                    checksumsUrlHint = plugStatus.checksumsUrl
+                                )
+                                Toast.makeText(activity, "Downloading RNA Plugin in background...", Toast.LENGTH_SHORT).show()
                             }
                             body.addView(btn)
                         }

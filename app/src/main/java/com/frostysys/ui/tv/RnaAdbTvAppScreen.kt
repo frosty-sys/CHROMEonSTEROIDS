@@ -1974,33 +1974,18 @@ private fun AdbTvNormalSettingsTab(
         var pluginInstalledVersion by remember { mutableStateOf(RnaUpdateManager.getInstalledPluginVersion(context)) }
         var showPluginMissingDialog by remember { mutableStateOf(false) }
         var showStockActionDialog by remember { mutableStateOf(false) }
-        var isInstallingPlugin by remember { mutableStateOf(false) }
-        var pluginInstallStatus by remember { mutableStateOf("") }
         var showPluginDownloadDialog by remember { mutableStateOf(false) }
-        var pluginDownloadState by remember { mutableStateOf<ApkDownloadStatus>(ApkDownloadStatus.Idle) }
+        val pluginInstallStatus by RnaBackgroundUpdateManager.pluginStatusText.collectAsState()
+        val pluginDownloadState by RnaBackgroundUpdateManager.pluginStatus.collectAsState()
+        val isInstallingPlugin = pluginDownloadState is ApkDownloadStatus.Downloading
 
         LaunchedEffect(showPluginMissingDialog, showStockActionDialog, isInstallingPlugin, showPluginDownloadDialog) {
             pluginInstalledVersion = RnaUpdateManager.getInstalledPluginVersion(context)
         }
 
         fun triggerInstallPlugin() {
-            if (isInstallingPlugin) {
-                showPluginDownloadDialog = true
-                return
-            }
-            isInstallingPlugin = true
             showPluginDownloadDialog = true
-            pluginInstallStatus = "Preparing download..."
-            pluginDownloadState = ApkDownloadStatus.Downloading(0f, 0f, 0f, 0.02f)
-            scope.launch {
-                RnaUpdateManager.downloadAndInstallPluginApk(
-                    context = context,
-                    onStatus = { status -> pluginInstallStatus = status },
-                    onProgress = { progress -> pluginDownloadState = progress }
-                )
-                isInstallingPlugin = false
-                pluginInstalledVersion = RnaUpdateManager.getInstalledPluginVersion(context)
-            }
+            RnaBackgroundUpdateManager.startPluginUpdateDownload(context = context)
         }
 
         RnaPluginDownloadProgressDialog(

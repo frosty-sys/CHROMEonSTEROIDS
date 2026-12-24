@@ -3053,7 +3053,7 @@ object RnaFreeAiRouter {
                             readTimeout = 3_500
                             setRequestProperty("Accept", "application/json")
                             setRequestProperty("Authorization", "Bearer anonymous")
-                            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.1")
+                            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.2")
                         }
                         if (conn.responseCode in 200..299) {
                             val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3157,7 +3157,7 @@ object RnaFreeAiRouter {
             setRequestProperty("Authorization", "Bearer anonymous")
             setRequestProperty("HTTP-Referer", "https://rnatv.app")
             setRequestProperty("X-Title", "RNA TV")
-            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.1")
+            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.2")
         }
 
         val payload = JSONObject().apply {
@@ -3210,7 +3210,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.1")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.2")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3295,7 +3295,7 @@ object RnaFreeAiRouter {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.1")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.2")
                 }
 
                 val payload = JSONObject().apply {
@@ -3358,7 +3358,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.1")
+                    setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.2")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -3435,7 +3435,7 @@ object RnaFreeAiRouter {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.1 (${spec.id})")
+            setRequestProperty("User-Agent", "RNA-TV-Launcher/4.2.2 (${spec.id})")
         }
 
         val payload = JSONObject().apply {
@@ -3487,7 +3487,7 @@ object RnaFreeAiRouter {
                     connectTimeout = 3_000
                     readTimeout = 3_500
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Client-Agent", "RNA-TV:4.2.1:android")
+                    setRequestProperty("Client-Agent", "RNA-TV:4.2.2:android")
                 }
                 if (conn.responseCode in 200..299) {
                     val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -3545,7 +3545,7 @@ object RnaFreeAiRouter {
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
             setRequestProperty("apikey", "0000000000")
-            setRequestProperty("Client-Agent", "RNA-TV:4.2.1:android")
+            setRequestProperty("Client-Agent", "RNA-TV:4.2.2:android")
         }
 
         val payload = JSONObject().apply {
@@ -3588,7 +3588,7 @@ object RnaFreeAiRouter {
                 connectTimeout = 5_000
                 readTimeout = 5_000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("Client-Agent", "RNA-TV:4.2.1:android")
+                setRequestProperty("Client-Agent", "RNA-TV:4.2.2:android")
             }
             if (pollConn.responseCode in 200..299) {
                 val pollBody = pollConn.inputStream.bufferedReader().use { it.readText() }
@@ -4099,10 +4099,10 @@ fun ControlPanelAiRouterSection(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (btnFocused) Color(0xFF1E293B) else Color(0xFF121724),
+        color = if (btnFocused) Color.White else Color(0xFF1C2030),
         border = BorderStroke(
             width = if (btnFocused) 2.dp else 1.dp,
-            color = if (btnFocused) Color(0xFF38BDF8) else Color(0x28FFFFFF)
+            color = if (btnFocused) Color.White else Color(0x28FFFFFF)
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -4125,15 +4125,15 @@ fun ControlPanelAiRouterSection(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF0EA5E9).copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, Color(0xFF38BDF8)),
+                    color = if (btnFocused) Color(0xFF10131C).copy(alpha = 0.08f) else Color(0xFF141620),
+                    border = BorderStroke(1.dp, if (btnFocused) Color(0xFF10131C).copy(alpha = 0.16f) else Color(0x28FFFFFF)),
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = null,
-                            tint = Color(0xFF38BDF8),
+                            tint = if (btnFocused) Color(0xFF10131C) else Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -4141,13 +4141,13 @@ fun ControlPanelAiRouterSection(
                 Column {
                     Text(
                         text = "Manage AI Models",
-                        color = Color.White,
+                        color = if (btnFocused) Color(0xFF10131C) else Color.White,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp
                     )
                     Text(
                         text = activeBadgeDisplay,
-                        color = Color(0xFF34D399),
+                        color = if (btnFocused) Color(0xFF334155) else Color(0xFF9E9FAF),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -4158,7 +4158,7 @@ fun ControlPanelAiRouterSection(
             Icon(
                 imageVector = Icons.Default.Tune,
                 contentDescription = "Open AI Manager",
-                tint = Color(0xFF38BDF8),
+                tint = if (btnFocused) Color(0xFF10131C) else Color(0xFF9E9FAF),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -4241,7 +4241,7 @@ fun AiUsageInfoDialog(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF0D111C),
+                color = Color(0xFF141620),
                 border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -4253,7 +4253,7 @@ fun AiUsageInfoDialog(
                     // LEFT SIDEBAR (Profile Edit Menu Style: Title, 2 Tabs, Clear, 'X' Close)
                     // ══════════════════════════════════════════════════════════════════
                     Surface(
-                        color = Color(0xFF13192B),
+                        color = Color(0xFF1A1C28),
                         modifier = Modifier
                             .width(268.dp)
                             .fillMaxHeight()
@@ -4304,7 +4304,7 @@ fun AiUsageInfoDialog(
                                             )
                                             Text(
                                                 text = "LOGS & RELIABILITY",
-                                                color = Color(0xFF38BDF8),
+                                                color = Color(0xFF9E9FAF),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 9.5.sp,
                                                 maxLines = 1
@@ -4314,10 +4314,10 @@ fun AiUsageInfoDialog(
 
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (topCloseFocused) Color(0xFFEF4444) else Color(0xFF1E263B),
+                                        color = if (topCloseFocused) Color.White else Color(0xFF1C2030),
                                         border = BorderStroke(
                                             width = if (topCloseFocused) 2.dp else 1.dp,
-                                            color = if (topCloseFocused) Color.White else Color(0x38FFFFFF)
+                                            color = if (topCloseFocused) Color.White else Color(0x28FFFFFF)
                                         ),
                                         modifier = Modifier
                                             .size(32.dp)
@@ -4649,10 +4649,10 @@ fun AiUsageInfoDialog(
 
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
-                                        color = if (rowFocused) Color(0xFF1E2942) else Color(0xFF13192B),
+                                        color = if (rowFocused) Color(0xFF1C2030) else Color(0xFF1A1C28),
                                         border = BorderStroke(
                                             width = if (rowFocused) 2.dp else 1.dp,
-                                            color = if (rowFocused) Color(0xFF38BDF8) else Color(0x22FFFFFF)
+                                            color = if (rowFocused) Color.White else Color(0x28FFFFFF)
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -4839,7 +4839,7 @@ fun AiUsageInfoDialog(
                                             )
                                             Text(
                                                 text = "Source: ${detail.source}  •  Called at ${fullTimeFmt.format(Date(detail.timestampMs))}",
-                                                color = Color(0xFF38BDF8),
+                                                color = Color(0xFF9E9FAF),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 12.sp
                                             )
@@ -4861,7 +4861,7 @@ fun AiUsageInfoDialog(
                                         ExpressiveAiOptionChip(
                                             title = "Close Details",
                                             selected = true,
-                                            accentColor = Color(0xFF38BDF8),
+                                            accentColor = Color.White,
                                             onClick = { selectedLogForDetail = null },
                                             modifier = Modifier.focusRequester(closeDetailFocus),
                                             testTag = "ai_usage_detail_close_btn"
@@ -4908,14 +4908,14 @@ fun AiUsageInfoDialog(
                                     if (detail.fallbackModelsTried.isNotBlank()) {
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
-                                            color = Color(0xFF161F36),
-                                            border = BorderStroke(1.dp, Color(0x3338BDF8)),
+                                            color = Color(0xFF1A1C28),
+                                            border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Column(modifier = Modifier.padding(12.dp)) {
                                                 Text(
                                                     text = "FALLBACK ROUTER EXECUTION PATH",
-                                                    color = Color(0xFF38BDF8),
+                                                    color = Color(0xFF9E9FAF),
                                                     fontWeight = FontWeight.ExtraBold,
                                                     fontSize = 10.5.sp
                                                 )
@@ -5185,10 +5185,10 @@ private fun UsageHistoryRowCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (focused) Color(0xFF1F2B46) else Color(0xFF13192B),
+        color = if (focused) Color(0xFF1C2030) else Color(0xFF1A1C28),
         border = BorderStroke(
             width = if (focused) 2.2.dp else 1.dp,
-            color = if (focused) Color(0xFF38BDF8) else Color(0x22FFFFFF)
+            color = if (focused) Color.White else Color(0x28FFFFFF)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -5266,8 +5266,8 @@ private fun UsageHistoryRowCard(
                     )
                     ModelTinyBadge(
                         text = log.provider,
-                        bg = Color(0xFF1E293B),
-                        fg = Color(0xFF38BDF8)
+                        bg = Color(0xFF1C2030),
+                        fg = Color(0xFFE2E8F0)
                     )
                     ModelTinyBadge(
                         text = log.source,
@@ -5368,13 +5368,13 @@ fun FreeAiFallbackManagerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xD905070D))
+                .background(Color(0xD910131C))
                 .padding(horizontal = 32.dp, vertical = 22.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF0D111C),
+                color = Color(0xFF141620),
                 border = BorderStroke(1.dp, Color(0x28FFFFFF)),
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -5415,7 +5415,7 @@ fun FreeAiFallbackManagerDialog(
                             ExpressiveAiOptionChip(
                                 title = "Custom Order",
                                 selected = orderMode == AiFallbackOrderMode.CUSTOM_ORDER,
-                                accentColor = Color(0xFF38BDF8),
+                                accentColor = Color.White,
                                 onClick = {
                                     orderMode = AiFallbackOrderMode.CUSTOM_ORDER
                                     RnaFreeAiRouter.setFallbackOrderMode(context, AiFallbackOrderMode.CUSTOM_ORDER)
@@ -5464,8 +5464,8 @@ fun FreeAiFallbackManagerDialog(
                         },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF38BDF8),
-                            unfocusedBorderColor = Color(0xFF262F45),
+                            focusedBorderColor = Color.White,
+                            unfocusedBorderColor = Color(0x28FFFFFF),
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White
                         ),
@@ -5479,7 +5479,7 @@ fun FreeAiFallbackManagerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF151926), RoundedCornerShape(10.dp))
+                            .background(Color(0xFF1A1C28), RoundedCornerShape(10.dp))
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -5508,13 +5508,13 @@ fun FreeAiFallbackManagerDialog(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = when {
-                                    rowFocused -> Color(0xFF1F273D)
-                                    state.enabled -> Color(0xFF121622)
-                                    else -> Color(0xFF0C0E16)
+                                    rowFocused -> Color(0xFF1C2030)
+                                    state.enabled -> Color(0xFF1A1C28)
+                                    else -> Color(0xFF10131C)
                                 },
                                 border = BorderStroke(
                                     width = if (rowFocused) 2.dp else 1.dp,
-                                    color = if (rowFocused) Color(0xFF38BDF8) else Color(0x1FFFFFFF)
+                                    color = if (rowFocused) Color.White else Color(0x28FFFFFF)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -5791,8 +5791,8 @@ private fun SmallOrderMoveButton(
     var focused by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (focused) Color.White else Color(0xFF1E263B),
-        border = BorderStroke(1.dp, if (focused) Color(0xFF38BDF8) else Color(0x33FFFFFF)),
+        color = if (focused) Color.White else Color(0xFF1C2030),
+        border = BorderStroke(1.dp, if (focused) Color.White else Color(0x28FFFFFF)),
         modifier = Modifier
             .size(28.dp)
             .onFocusChanged { focused = it.isFocused }
@@ -5803,7 +5803,7 @@ private fun SmallOrderMoveButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (focused) Color(0xFF0F172A) else Color.White,
+                tint = if (focused) Color(0xFF10131C) else Color.White,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -5829,15 +5829,15 @@ private fun ExpressiveAiOptionChip(
         shape = RoundedCornerShape(14.dp),
         color = when {
             focused -> Color.White
-            selected -> accentColor.copy(alpha = 0.22f)
-            else -> Color(0xFF141826)
+            selected -> Color(0xFF1C2030)
+            else -> Color(0xFF1A1C28)
         },
         border = BorderStroke(
             width = if (focused) 2.dp else 1.dp,
             color = when {
                 focused -> Color.White
-                selected -> accentColor
-                else -> Color(0x2EFFFFFF)
+                selected -> Color(0x55FFFFFF)
+                else -> Color(0x28FFFFFF)
             }
         ),
         modifier = modifier
@@ -5856,14 +5856,14 @@ private fun ExpressiveAiOptionChip(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = if (focused) Color(0xFF0F172A) else accentColor,
+                    tint = if (focused) Color(0xFF10131C) else accentColor,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
             Text(
                 text = title,
-                color = if (focused) Color(0xFF0F172A) else Color.White,
+                color = if (focused) Color(0xFF10131C) else Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.5.sp,
                 maxLines = 1,

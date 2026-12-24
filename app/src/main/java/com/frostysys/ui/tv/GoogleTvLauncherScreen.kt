@@ -4598,25 +4598,20 @@ fun GoogleTvLauncherScreen(
         }
 
         var showPluginDlDialog by remember { mutableStateOf(false) }
-        var pluginDlStatus by remember { mutableStateOf<ApkDownloadStatus>(ApkDownloadStatus.Idle) }
-        var pluginDlText by remember { mutableStateOf("") }
+        val pluginDlStatus by RnaBackgroundUpdateManager.pluginStatus.collectAsState()
+        val pluginDlText by RnaBackgroundUpdateManager.pluginStatusText.collectAsState()
         var lastPluginUpdateInfo by remember { mutableStateOf<RnaPluginUpdateInfo?>(null) }
 
         fun startPluginUpdateWithUi(info: RnaPluginUpdateInfo?) {
             showPluginDlDialog = true
-            pluginDlText = "Preparing download..."
-            pluginDlStatus = ApkDownloadStatus.Downloading(0f, 0f, 0f, 0.02f)
-            scope.launch {
-                RnaUpdateManager.downloadAndInstallPluginApk(
-                    context = context,
-                    preferredUrl = info?.apkDownloadUrl.orEmpty(),
-                    preferredAssetName = info?.apkAssetName.orEmpty(),
-                    expectedSha256Hint = info?.expectedSha256.orEmpty(),
-                    checksumsUrlHint = info?.checksumsUrl.orEmpty(),
-                    onStatus = { msg -> pluginDlText = msg },
-                    onProgress = { progress -> pluginDlStatus = progress }
-                )
-            }
+            RnaBackgroundUpdateManager.startPluginUpdateDownload(
+                context = context,
+                preferredUrl = info?.apkDownloadUrl.orEmpty(),
+                preferredAssetName = info?.apkAssetName.orEmpty(),
+                versionLabel = info?.remoteVersion.orEmpty(),
+                expectedSha256Hint = info?.expectedSha256.orEmpty(),
+                checksumsUrlHint = info?.checksumsUrl.orEmpty()
+            )
         }
 
         RnaPluginDownloadProgressDialog(
@@ -4706,6 +4701,9 @@ fun GoogleTvLauncherScreen(
         RnaAgentGlowAndHudOverlay(
             performanceMode = performanceModeEnabled
         )
+
+        // I2. Persistent Background Update Ready / SHA-256 Failed Banner
+        PendingUpdateBannerHost()
 
         // J. "Who is watching?" Startup / Boot Profile Selector Overlay (Uses the unified Who is Watching UI with small Edit button underneath)
         if (!showFirstRunSetupWizard && showWhoIsWatchingBootOverlay) {

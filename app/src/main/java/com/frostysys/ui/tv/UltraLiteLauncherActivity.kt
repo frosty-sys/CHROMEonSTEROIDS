@@ -191,6 +191,7 @@ class UltraLiteLauncherActivity : Activity() {
             loadContinueWatchingAsync()
         }
         scheduleUpdateCheck()
+        checkPendingBackgroundUpdate()
     }
 
     override fun onPause() {
@@ -768,6 +769,40 @@ class UltraLiteLauncherActivity : Activity() {
         runCatching { updateConnectivityManager?.unregisterNetworkCallback(updateNetCallback) }
         updateNetCallbackRegistered = false
         updateConnectivityManager = null
+    }
+
+    private fun checkPendingBackgroundUpdate() {
+        if (BuildConfig.IS_FDROID || isFinishing || isDestroyed) return
+        if (updateDialog?.isShowing == true) return
+        RnaBackgroundUpdateManager.reloadPendingFromPrefs(this)
+        val pending = RnaBackgroundUpdateManager.pendingUpdate.value ?: return
+        val isFail = pending.isChecksumFailed
+        val title = if (isFail) {
+            "SHA-256 checksum failed"
+        } else {
+            "${pending.displayTarget}${if (pending.version.isNotBlank()) " v${pending.version}" else ""} ready"
+        }
+        val message = if (isFail) {
+            when {
+                pending.expectedSha.isNotBlank() && pending.actualSha.isNotBlank() ->
+                    "Expected: ${pending.expectedSha.take(12)}…\nGot: ${pending.actualSha.take(12)}…"
+                pending.reason.isNotBlank() -> pending.reason
+                else -> pending.apkFile.name
+            }
+        } else {
+            pending.apkFile.name
+        }
+        updateDialog = AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle(title)
+            .setMessage(message)
+            .setCancelable(false)
+            .setPositiveButton(if (isFail) "Install Anyway" else "Install") { _, _ ->
+                RnaBackgroundUpdateManager.installPendingUpdate(this)
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                RnaBackgroundUpdateManager.cancelPendingUpdate(this, deleteFile = true)
+            }
+            .show()
     }
 
     private fun scheduleUpdateCheck() {

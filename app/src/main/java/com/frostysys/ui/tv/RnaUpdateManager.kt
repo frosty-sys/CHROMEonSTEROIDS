@@ -951,11 +951,12 @@ object RnaUpdateManager {
                     emitStatus("Verifying $assetName...")
                     val fallbackSums = buildList {
                         if (sumsHint.isNotBlank()) add(sumsHint)
+                        com.frostysys.util.RnaApkVerifier.deriveChecksumsUrl(candidateUrl)?.let { add(it) }
                         add(com.frostysys.util.RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
-                    }
+                    }.distinct()
                     val expectedSha = shaHint.ifBlank {
                         com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(
-                            originalReleaseUrl = candidateUrl,
+                            originalReleaseUrl = originalUrl,
                             assetFileName = assetName,
                             fallbackSumsUrls = fallbackSums
                         ).orEmpty()
@@ -965,15 +966,30 @@ object RnaUpdateManager {
                         apkFile = dest,
                         expectedPackageName = RNA_PLUGIN_PACKAGE,
                         requireUpgradeVersion = false,
-                        expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() }
+                        expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() },
+                        requireChecksum = true
                     )
+                    val finalMb = (written.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
+                    if (!verify.ok && verify.checksumFailed) {
+                        val reason = verify.reason.ifBlank { "SHA-256 checksum failed" }
+                        emitStatus("SHA-256 checksum failed")
+                        emitProgress(
+                            ApkDownloadStatus.ChecksumFailed(
+                                apkFile = dest,
+                                expectedSha = verify.expectedSha256,
+                                actualSha = verify.actualSha256,
+                                reason = reason,
+                                downloadedMb = finalMb
+                            )
+                        )
+                        return@withContext false
+                    }
                     if (!verify.ok) {
                         val reason = verify.reason.ifBlank { "RNA Plugin APK verification failed." }
                         emitStatus(reason)
                         emitProgress(ApkDownloadStatus.Error(reason))
                         return@withContext false
                     }
-                    val finalMb = (written.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
                     emitProgress(ApkDownloadStatus.Completed(dest, finalMb))
                     withContext(Dispatchers.Main) {
                         onStatus("Opening installer...")
@@ -1124,6 +1140,60 @@ fun RnaPluginDownloadProgressDialog(
                                     .testTag("plugin_dl_install_now_btn")
                             ) {
                                 Text("Install APK Now", fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        is ApkDownloadStatus.ChecksumFailed -> {
+                            Text(
+                                text = "SHA-256 checksum failed",
+                                color = Color(0xFFF59E0B),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            val detail = when {
+                                status.expectedSha.isNotBlank() && status.actualSha.isNotBlank() ->
+                                    "exp ${status.expectedSha.take(10)}… · got ${status.actualSha.take(10)}…"
+                                status.reason.isNotBlank() -> status.reason
+                                else -> status.apkFile.name
+                            }
+                            Text(
+                                text = detail,
+                                color = Color(0xFF9E9FAF),
+                                fontSize = 11.5.sp
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        RnaBackgroundUpdateManager.clearTargetState(
+                                            context,
+                                            RnaBackgroundUpdateManager.TARGET_PLUGIN,
+                                            status.apkFile
+                                        )
+                                        onDismiss()
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("plugin_dl_checksum_cancel_btn")
+                                ) {
+                                    Text("Cancel", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
+                                Button(
+                                    onClick = { onInstallNow(status.apkFile) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF10131C)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .focusRequester(closeFocus)
+                                        .testTag("plugin_dl_checksum_install_anyway_btn")
+                                ) {
+                                    Text("Install Anyway", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                         is ApkDownloadStatus.Error -> {

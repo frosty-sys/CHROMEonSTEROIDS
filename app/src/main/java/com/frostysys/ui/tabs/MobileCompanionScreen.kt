@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -328,6 +329,8 @@ fun MobileCompanionScreen(
                 primaryUrl = primaryApkUrl,
                 fallbackUrl = fallbackApkUrl,
                 targetFileName = targetApkName,
+                expectedSha256Hint = info?.expectedSha256.orEmpty(),
+                checksumsUrlHint = info?.checksumsUrl.orEmpty(),
                 missingMessage = "No update file found in release",
                 onStatusChange = { downloadStatus = it }
             )
@@ -1146,12 +1149,14 @@ private fun MobileUpdatesTab(
                                     Icon(
                                         imageVector = when (downloadStatus) {
                                             is ApkDownloadStatus.Completed -> Icons.Default.CheckCircle
+                                            is ApkDownloadStatus.ChecksumFailed -> Icons.Default.Warning
                                             is ApkDownloadStatus.Error -> Icons.Default.CloudOff
                                             else -> Icons.Default.CloudDownload
                                         },
                                         contentDescription = null,
                                         tint = when (downloadStatus) {
                                             is ApkDownloadStatus.Completed -> EmeraldSuccess
+                                            is ApkDownloadStatus.ChecksumFailed -> Color(0xFFF59E0B)
                                             is ApkDownloadStatus.Error -> palette.danger
                                             else -> palette.accent
                                         },
@@ -1175,10 +1180,12 @@ private fun MobileUpdatesTab(
                                                 "Ready · %.1f MB",
                                                 downloadStatus.downloadedMb
                                             )
+                                            is ApkDownloadStatus.ChecksumFailed -> "SHA-256 checksum failed"
                                             is ApkDownloadStatus.Error -> downloadStatus.message
                                         },
                                         color = when (downloadStatus) {
                                             is ApkDownloadStatus.Completed -> EmeraldSuccess
+                                            is ApkDownloadStatus.ChecksumFailed -> Color(0xFFF59E0B)
                                             is ApkDownloadStatus.Error -> palette.danger
                                             else -> palette.textSecondary
                                         },
@@ -1334,6 +1341,64 @@ private fun MobileUpdatesTab(
                                             fontFamily = BodyFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 13.sp
+                                        )
+                                    }
+                                }
+                            }
+
+                            is ApkDownloadStatus.ChecksumFailed -> {
+                                val detail = when {
+                                    downloadStatus.expectedSha.isNotBlank() && downloadStatus.actualSha.isNotBlank() ->
+                                        "exp ${downloadStatus.expectedSha.take(10)}… · got ${downloadStatus.actualSha.take(10)}…"
+                                    downloadStatus.reason.isNotBlank() -> downloadStatus.reason
+                                    else -> downloadStatus.apkFile.name
+                                }
+                                Text(
+                                    text = detail,
+                                    color = palette.textSecondary,
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 11.5.sp
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onDeleteApk(downloadStatus.apkFile) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, palette.border),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = palette.textPrimary
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("mobile_checksum_cancel_btn")
+                                    ) {
+                                        Text(
+                                            text = "Cancel",
+                                            fontFamily = BodyFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { onInstallApk(downloadStatus.apkFile) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = palette.accent,
+                                            contentColor = palette.onAccent
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("mobile_checksum_install_anyway_btn")
+                                    ) {
+                                        Text(
+                                            text = "Install Anyway",
+                                            fontFamily = DisplayFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp
                                         )
                                     }
                                 }

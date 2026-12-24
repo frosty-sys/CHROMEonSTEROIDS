@@ -80,6 +80,8 @@ public class PluginHomeActivity extends Activity {
     private Button btnInstallDownloaded;
     private View firstRestoreTile;
     private File downloadedApkFile;
+    private boolean isForeground = false;
+    private AlertDialog pendingUpdateDialog;
 
     private final Runnable clockTicker = new Runnable() {
         @Override
@@ -133,9 +135,11 @@ public class PluginHomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        isForeground = true;
         updateClock();
         mainHandler.removeCallbacks(clockTicker);
         mainHandler.postDelayed(clockTicker, 30000L);
+        refreshPendingUpdatePrompt();
         if (activeTab == 0 && firstRestoreTile != null) {
             firstRestoreTile.requestFocus();
         }
@@ -143,6 +147,7 @@ public class PluginHomeActivity extends Activity {
 
     @Override
     protected void onPause() {
+        isForeground = false;
         super.onPause();
         mainHandler.removeCallbacks(clockTicker);
     }
@@ -682,48 +687,123 @@ public class PluginHomeActivity extends Activity {
         setRecoveryStatus("Checking latest release...");
         progressDownload.setVisibility(View.VISIBLE);
         progressDownload.setProgress(0);
-        bgExecutor.execute(new Runnable() {
+        RnaRecoveryUpdater.startBackgroundRecoveryDownload(this, new RnaRecoveryUpdater.BackgroundDownloadCallback() {
             @Override
-            public void run() {
-                try {
-                    final RnaRecoveryUpdater.ReleaseInfo info = RnaRecoveryUpdater.fetchLatestRnaRelease();
-                    setRecoveryStatus("Downloading v" + info.version + "...");
-                    final File apk = RnaRecoveryUpdater.downloadApkAtomic(
-                            PluginHomeActivity.this,
-                            info,
-                            new RnaRecoveryUpdater.DownloadProgressListener() {
-                                @Override
-                                public void onProgress(final int percent, long downloadedBytes, long totalBytes) {
-                                    mainHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            progressDownload.setProgress(percent);
-                                            setRecoveryStatus("Downloading v" + info.version + " (" + percent + "%)");
-                                        }
-                                    });
-                                }
-                            }
-                    );
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            downloadedApkFile = apk;
-                            progressDownload.setProgress(100);
-                            updateInstallButtonState();
-                            setRecoveryStatus("Ready: " + apk.getName());
+            public void onStatus(final String message) {
+                setRecoveryStatus(message);
+            }
+
+            @Override
+            public void onProgress(final int percent) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (progressDownload != null) {
+                            progressDownload.setVisibility(View.VISIBLE);
+                            progressDownload.setProgress(percent);
                         }
-                    });
-                } catch (final Throwable t) {
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            progressDownload.setVisibility(View.GONE);
-                            setRecoveryStatus("Failed: " + t.getMessage());
+                    }
+                });
+            }
+
+            @Override
+            public void onComplete(final RnaRecoveryUpdater.DownloadResult result) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        downloadedApkFile = result.apkFile;
+                        if (progressDownload != null) progressDownload.setProgress(100);
+                        updateInstallButtonState();
+                        if (result.checksumFailed) {
+                            setRecoveryStatus("SHA-256 checksum failed");
+                        } else {
+                            setRecoveryStatus("Ready: " + result.apkFile.getName());
                         }
-                    });
-                }
+                        if (isForeground && !isFinishing()) {
+                            refreshPendingUpdatePrompt();
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onError(final String message) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (progressDownload != null) progressDownload.setVisibility(View.GONE);
+                        setRecoveryStatus("Failed: " + message);
+                    }
+                });
             }
         });
+    }
+
+    private void refreshPendingUpdatePrompt() {
+        final String state = PluginPrefs.getPendingUpdateState(this);
+        final String path = PluginPrefs.getPendingUpdatePath(this);
+        if (state == null || state.isEmpty() || path == null || path.isEmpty()) return;
+        final File apk = new File(path);
+        if (!apk.exists() || apk.length() < 10_000L) {
+            PluginPrefs.clearPendingUpdateSync(this);
+            return;
+        }
+        downloadedApkFile = apk;
+        updateInstallButtonState();
+        if (pendingUpdateDialog != null && pendingUpdateDialog.isShowing()) return;
+
+        final boolean checksumFailed = PluginPrefs.PENDING_STATE_CHECKSUM_FAILED.equals(state);
+        final String ver = PluginPrefs.getPendingUpdateVersion(this);
+        final String expectedSha = PluginPrefs.getPendingUpdateExpectedSha(this);
+        final String actualSha = PluginPrefs.getPendingUpdateActualSha(this);
+        final String reason = PluginPrefs.getPendingUpdateReason(this);
+
+        String title = checksumFailed
+                ? "SHA-256 checksum failed"
+                : ("Update ready" + (ver.isEmpty() ? "" : (" (v" + ver + ")")));
+        StringBuilder msg = new StringBuilder();
+        if (checksumFailed) {
+            if (!reason.isEmpty()) msg.append(reason).append("\n");
+            if (!expectedSha.isEmpty()) {
+                msg.append("Expected: ").append(expectedSha.substring(0, Math.min(12, expectedSha.length()))).append("…\n");
+            }
+            if (!actualSha.isEmpty()) {
+                msg.append("Actual: ").append(actualSha.substring(0, Math.min(12, actualSha.length()))).append("…\n");
+            }
+            msg.append("File: ").append(apk.getName());
+        } else {
+            msg.append(apk.getName());
+        }
+
+        pendingUpdateDialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(msg.toString())
+                .setCancelable(false)
+                .setPositiveButton(checksumFailed ? "Install Anyway" : "Install", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        PluginPrefs.clearPendingUpdateSync(PluginHomeActivity.this);
+                        downloadedApkFile = apk;
+                        installDownloadedApk();
+                    }
+                })
+                .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            if (apk.exists()) {
+                                //noinspection ResultOfMethodCallIgnored
+                                apk.delete();
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        PluginPrefs.clearPendingUpdateSync(PluginHomeActivity.this);
+                        downloadedApkFile = null;
+                        updateInstallButtonState();
+                        setRecoveryStatus("Update cancelled");
+                    }
+                })
+                .show();
     }
 
     private void uninstallRnaTv() {

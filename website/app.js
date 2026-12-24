@@ -305,7 +305,7 @@
     if (q.indexOf("mic") !== -1 || q.indexOf("remap") !== -1 || q.indexOf("button") !== -1) {
       return prefix + "Go to Remote Key Remapper, pick Single/Double/Long press, and bind MIC to RNA. AI Voice or Universal Search.";
     }
-    return prefix + "Got it! On RNA. TV v4.2.1 I can help configure Ultra Lite Mode, key mappings, adblock tabs, or your local LAN remote.";
+    return prefix + "Got it! On RNA. TV v4.2.2 I can help configure Ultra Lite Mode, key mappings, adblock tabs, or your local LAN remote.";
   }
 
   function renderAiPane() {
@@ -827,8 +827,8 @@
   var PLUGIN_VERSION_URL = "./update/plugin.txt";
 
   function normalizeTag(raw) {
-    var t = String(raw || "v4.2.1").trim();
-    if (!t) return "v4.2.1";
+    var t = String(raw || "v4.2.2").trim();
+    if (!t) return "v4.2.2";
     return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
   }
 
@@ -882,7 +882,7 @@
   }
 
   function applyReleaseData(data) {
-    var tag = normalizeTag(data.tag || data.versionName || "v4.2.1");
+    var tag = normalizeTag(data.tag || data.versionName || "v4.2.2");
     var title = data.title || ("RNA. TV " + tag);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
     var isValidMainApk = /\.apk(?:\?|$)/i.test(candidateDl) && !isPluginApk(candidateDl);
@@ -960,7 +960,7 @@
         return r.json();
       })
       .then(function (feed) {
-        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.2.1");
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.2.2");
         var feedApk = feed.apk_url || feed.downloadUrl || feed.apkUrl || "";
         var safeFeedApk = (feedApk && !isPluginApk(feedApk) && !isPluginApk(feed.apk_name)) ? feedApk : buildDirectApkUrl(feedTag);
         var feedPluginUrl = feed.plugin_url || feed.pluginUrl || "";
@@ -984,7 +984,7 @@
             return r.json();
           })
           .then(function (rel) {
-            var relTag = normalizeTag(rel.tag_name || "v4.2.1");
+            var relTag = normalizeTag(rel.tag_name || "v4.2.2");
             var pluginUrl = pickPluginApk(rel.assets);
             applyReleaseData({
               tag: relTag,
@@ -1000,8 +1000,8 @@
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled v4.2.1 notes • Offline fallback active";
-            syncPluginFromMeta("v4.2.1");
+            if (relMeta) relMeta.textContent = "Showing bundled v4.2.2 notes • Offline fallback active";
+            syncPluginFromMeta("v4.2.2");
           });
       });
   }

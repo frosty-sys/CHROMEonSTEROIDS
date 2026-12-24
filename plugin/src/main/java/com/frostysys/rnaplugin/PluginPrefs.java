@@ -19,6 +19,18 @@ public final class PluginPrefs {
     private static final String KEY_LAST_APK_NAME = "last_apk_name";
     private static final String KEY_ADB_HOST = "last_adb_host";
     private static final String KEY_ADB_PORT = "last_adb_port";
+    private static final String KEY_PENDING_UPDATE_PATH = "pending_update_path";
+    private static final String KEY_PENDING_UPDATE_STATE = "pending_update_state";
+    private static final String KEY_PENDING_UPDATE_TARGET = "pending_update_target";
+    private static final String KEY_PENDING_UPDATE_VERSION = "pending_update_version";
+    private static final String KEY_PENDING_UPDATE_EXPECTED_SHA = "pending_update_expected_sha";
+    private static final String KEY_PENDING_UPDATE_ACTUAL_SHA = "pending_update_actual_sha";
+    private static final String KEY_PENDING_UPDATE_REASON = "pending_update_reason";
+
+    public static final String PENDING_STATE_READY = "READY";
+    public static final String PENDING_STATE_CHECKSUM_FAILED = "CHECKSUM_FAILED";
+    public static final String PENDING_TARGET_TV = "TV";
+    public static final String PENDING_TARGET_PLUGIN = "PLUGIN";
 
     public static final long CRASH_BOUNCE_WINDOW_MS = 5000L;
     public static final long HEALTHY_RESET_WINDOW_MS = 15000L;
@@ -149,6 +161,73 @@ public final class PluginPrefs {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    public static void savePendingUpdateSync(
+            Context context,
+            String path,
+            String state,
+            String target,
+            String version,
+            String expectedSha,
+            String actualSha,
+            String reason
+    ) {
+        try {
+            prefs(context).edit()
+                    .putString(KEY_PENDING_UPDATE_PATH, path == null ? "" : path)
+                    .putString(KEY_PENDING_UPDATE_STATE, state == null ? "" : state)
+                    .putString(KEY_PENDING_UPDATE_TARGET, target == null ? "" : target)
+                    .putString(KEY_PENDING_UPDATE_VERSION, version == null ? "" : version)
+                    .putString(KEY_PENDING_UPDATE_EXPECTED_SHA, expectedSha == null ? "" : expectedSha)
+                    .putString(KEY_PENDING_UPDATE_ACTUAL_SHA, actualSha == null ? "" : actualSha)
+                    .putString(KEY_PENDING_UPDATE_REASON, reason == null ? "" : reason)
+                    .commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void clearPendingUpdateSync(Context context) {
+        try {
+            prefs(context).edit()
+                    .remove(KEY_PENDING_UPDATE_PATH)
+                    .remove(KEY_PENDING_UPDATE_STATE)
+                    .remove(KEY_PENDING_UPDATE_TARGET)
+                    .remove(KEY_PENDING_UPDATE_VERSION)
+                    .remove(KEY_PENDING_UPDATE_EXPECTED_SHA)
+                    .remove(KEY_PENDING_UPDATE_ACTUAL_SHA)
+                    .remove(KEY_PENDING_UPDATE_REASON)
+                    .commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static String getPendingUpdatePath(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_PATH, ""); } catch (Throwable t) { return ""; }
+    }
+
+    public static String getPendingUpdateState(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_STATE, ""); } catch (Throwable t) { return ""; }
+    }
+
+    public static String getPendingUpdateTarget(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_TARGET, ""); } catch (Throwable t) { return ""; }
+    }
+
+    public static String getPendingUpdateVersion(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_VERSION, ""); } catch (Throwable t) { return ""; }
+    }
+
+    public static String getPendingUpdateExpectedSha(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_EXPECTED_SHA, ""); } catch (Throwable t) { return ""; }
+    }
+
+    public static String getPendingUpdateActualSha(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_ACTUAL_SHA, ""); } catch (Throwable t) { return ""; }
+    }
+
+    public static String getPendingUpdateReason(Context context) {
+        try { return prefs(context).getString(KEY_PENDING_UPDATE_REASON, ""); } catch (Throwable t) { return ""; }
     }
 
     private static final String KEY_FAVORITES = "favorite_packages";

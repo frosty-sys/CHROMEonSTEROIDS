@@ -14,6 +14,7 @@ import coil.memory.MemoryCache
 import com.frostysys.data.RnaDatabase
 import com.frostysys.data.RnaRepository
 import com.frostysys.ui.tv.RnaAutonomousAgentController
+import com.frostysys.ui.tv.RnaBackgroundUpdateManager
 import com.frostysys.ui.tv.RnaControllerNetworkBridge
 import com.frostysys.ui.tv.TvCustomDisplayPrefs
 import com.frostysys.ui.tv.TvPerformanceMode
@@ -40,6 +41,7 @@ class RnaApplication : Application(), ImageLoaderFactory {
         TvCustomDisplayPrefs.init(this)
         TvSlideshowManager.init(this)
         TvProfilePersistenceStore.ensureProfilesSyncedOnBootOrUpdate(this)
+        RnaBackgroundUpdateManager.init(this)
         database = RnaDatabase.getDatabase(this)
         repository = RnaRepository(this, database.rnaAppDao())
 
@@ -48,7 +50,9 @@ class RnaApplication : Application(), ImageLoaderFactory {
                 RnaAutonomousAgentController.activeActivityRef = WeakReference(activity)
             }
 
-            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityStarted(activity: Activity) {
+                RnaBackgroundUpdateManager.onActivityStarted()
+            }
 
             override fun onActivityResumed(activity: Activity) {
                 RnaAutonomousAgentController.activeActivityRef = WeakReference(activity)
@@ -61,7 +65,9 @@ class RnaApplication : Application(), ImageLoaderFactory {
                 }
             }
 
-            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {
+                RnaBackgroundUpdateManager.onActivityStopped()
+            }
 
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 

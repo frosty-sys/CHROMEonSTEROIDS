@@ -59,10 +59,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.2.1 "Ultra-Lite XML Parity & Reliability" Release
+# 🚀✨ RNA. TV — v4.2.2 "SHA-256 Verification, Background Updates & Unified AI Palette" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.2.1 resolves all 10 Ultra-Lite XML UI bugs and design irregularities (UL-01 through UL-10), including the Web Companion port mismatch, backdrop scrim and Night Warmth z-order, SharedPreferences sync with Compose Mode, Devices drawer QR/PIN pairing, live wallpaper aspect ratio scaling, static slideshow LRU caching, icon shape geometry polish, Browser Private Mode/intent hardening, and full color/dimen token centralization (while keeping RNA Plugin at v0.04).**
+> **RNA. TV v4.2.2 fixes SHA-256 checksum verification across fallback mirrors, moves RNA. TV and RNA Plugin downloads to an application-scoped background updater with persistent ready/checksum-failed prompts, and aligns the AI UI palette with the Control Panel and AI Manage theme (while keeping RNA Plugin at v0.04).**
 <!-- SUMMARY_END -->
 
 ---
@@ -71,12 +71,12 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.2.1-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/RNA-v4.2.1-github.apk) | Main launcher with verified in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.04-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/RNA-Plugin-v0.04-github.apk) | Optional pure-Java failsafe HOME launcher (v0.04) |
-| 📂 **Source Code Archive** | [`RNA-v4.2.1.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/RNA-v4.2.1.source-code.zip) | Full repository snapshot |
-| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/SHA256SUMS.txt) | Verify APK & archive integrity |
+| 📱 **GitHub Release APK** | [`RNA-v4.2.2-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2-github.apk) | Main launcher with verified in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.04-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-Plugin-v0.04-github.apk) | Optional pure-Java failsafe HOME launcher (v0.04) |
+| 📂 **Source Code Archive** | [`RNA-v4.2.2.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/RNA-v4.2.1-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/RNA-Plugin-v0.04-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/RNA-v4.2.1.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.2.1/SHA256SUMS.txt)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-Plugin-v0.04-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/SHA256SUMS.txt)**
 
 ---
 
@@ -84,17 +84,17 @@ object RnaWebCompanionServer {
 
 | Area | Headline Fix | Modes |
 | :--- | :--- | :--- |
-| 🔗 **Devices & Remote Drawer** | Correct port `49215`, QR code, 6-char pairing PIN, approvals & Disconnect | Ultra-Lite TV |
-| 🖼️ **Backdrop & Live Wallpaper** | Fixed scrim/Night Warmth z-order, center-crop scaling, quality cap & LRU cache | Ultra-Lite TV |
-| 🔄 **Compose Prefs Parity** | Unified wallpaper, Night Warmth, widgets, sleep timer, labels & hidden apps keys | Ultra-Lite TV |
-| 🎨 **Shape, Browser & Tokens** | Golden Move Mode ring, rounded icon paths, Private Mode & zero hardcoded hex | Ultra-Lite TV |
+| 🔐 **SHA-256 Checksum Lookup** | Always looks up metadata `targetFileName` first + Pages mirror fallback in `:plugin` | TV, Mobile, Plugin |
+| ⬇️ **Background Updater** | Downloads survive drawer/app exit; silent completion with persistent reopen banner | Compose TV, Ultra-Lite, Plugin |
+| ⚠️ **Checksum Failed Prompt** | Keeps staged APK on SHA-256 mismatch with **Install Anyway** & **Cancel** controls | TV, Mobile, Plugin |
+| 🎨 **Unified AI Palette** | Aligns RNA AI & AI Manager dialogs with Control Panel neutral charcoal tokens | Compose TV |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Direct Upgrade**: Install over your existing RNA. TV installation. All profiles, layouts, bookmarks, paired remotes, and settings are preserved.
-- **📱 Version Info**: `RNA. TV v4.2.1` (`versionCode 421`) • `RNA Plugin v0.04` (`versionCode 4`) • Android 6.0+ (API 23+).
+- **📱 Version Info**: `RNA. TV v4.2.2` (`versionCode 422`) • `RNA Plugin v0.04` (`versionCode 4`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Security**: Report issues privately via [GitHub Security Advisories](https://github.com/frosty-sys/rnatv/security/advisories).
     """
 
