@@ -260,7 +260,7 @@ object XboxButtonBits {
  * Central Network Bridge & Xbox Controller Spoofer for RNA TV & Mobile.
  * Supports:
  * - Up to 2 simultaneous phones connected over the same Wi-Fi network or mobile hotspot.
- * - 4-digit PIN pairing for Controller 1 and a separate 4-digit PIN for Controller 2.
+ * - 6-character alphanumeric PIN pairing for Controller 1 and a separate code for Controller 2.
  * - Automatic zero-PIN reconnection when a previously paired phone opens the Controller screen on the same network.
  * - Zero-lag UDP gamepad streaming + Android KeyEvent/MotionEvent Xbox Controller spoofing (Device IDs 1001 & 1002).
  * - Exporting TV app names, package names, and icon logos to the phone so the phone can add TV apps as remote buttons.
@@ -3275,9 +3275,9 @@ object RnaControllerNetworkBridge {
         val topology = inspectPhoneLanTopology()
         val allSubnets = topology.activeSubnets + topology.fallbackSubnets
 
-        // 0. Pin-encoded direct host octet lookup (last 3 digits of 4-digit PIN encode TV's IPv4 octet)
-        val cleanPin = pinHint?.trim().orEmpty()
-        val encodedOctet = if (cleanPin.length == 4) cleanPin.takeLast(3).toIntOrNull()?.takeIf { it in 1..254 } else null
+        // 0. Normalize alphanumeric 6-character pairing PIN for UDP discovery hints
+        val cleanPin = pinHint?.trim()?.uppercase(java.util.Locale.US).orEmpty()
+        val encodedOctet: Int? = if (cleanPin.length == 4) cleanPin.takeLast(3).toIntOrNull()?.takeIf { it in 1..254 } else null
         if (encodedOctet != null) {
             val octetCandidates = allSubnets.map { "$it.$encodedOctet" }
                 .filter { it !in topology.ownLocalIps }
@@ -3368,7 +3368,7 @@ object RnaControllerNetworkBridge {
             ?: return@withContext PhoneHandshakeResult(
                 success = false,
                 needsPin = true,
-                errorMessage = "Enter the 4-digit code from TV Devices > RNA Controller."
+                errorMessage = "Enter the 6-character code from TV Devices > RNA Controller."
             )
 
         val deviceId = getOrCreatePhoneDeviceId(prefs)
@@ -3402,7 +3402,7 @@ object RnaControllerNetworkBridge {
         explicitTargetIp: String? = null
     ): PhoneHandshakeResult = withContext(Dispatchers.IO) {
         savePhoneControllerName(prefs, controllerName)
-        val cleanPin = pin.trim()
+        val cleanPin = pin.trim().uppercase(java.util.Locale.US)
         val deviceId = getOrCreatePhoneDeviceId(prefs)
         val ecdhKp = RnaKeystoreCrypto.generateEcdhKeyPair()
         pendingPhoneEcdhKeyPair = ecdhKp
@@ -3491,7 +3491,7 @@ object RnaControllerNetworkBridge {
 
         lastTvError ?: PhoneHandshakeResult(
             success = false,
-            errorMessage = "Could not find RNA TV on Wi-Fi / Hotspot. Make sure both devices are on the same network and check the 4-digit code."
+            errorMessage = "Could not find RNA TV on Wi-Fi / Hotspot. Make sure both devices are on the same network and check the 6-character code."
         )
     }
 
@@ -3579,7 +3579,7 @@ object RnaControllerNetworkBridge {
                         success = false,
                         tvIp = tvIp,
                         needsPin = true,
-                        errorMessage = json.optString("message", "Enter 4-digit PIN.")
+                        errorMessage = json.optString("message", "Enter 6-character code.")
                     )
                     else -> PhoneHandshakeResult(
                         success = false,
@@ -3817,6 +3817,10 @@ object RnaControllerNetworkBridge {
                 mainHandler.post { onComplete(false, res.errorMessage) }
             }
         }
+    }
+
+    fun getActivePhoneTvIp(context: Context): String {
+        return activePhoneTvIp.ifBlank { getSavedTvIp(getPhonePrefs(context)).orEmpty() }
     }
 
     fun updatePhoneModeAndName(

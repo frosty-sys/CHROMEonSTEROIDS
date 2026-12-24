@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
@@ -85,6 +86,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -179,15 +182,30 @@ internal fun MobileAdbScreen(
     val scope = rememberCoroutineScope()
 
     val directState by RnaAdbEngine.connectionState.collectAsState()
+    val liveRemoteConnected by RnaControllerNetworkBridge.phoneConnectedState.collectAsState()
+    val effectiveRemoteConnected = isTvCompanionConnected || liveRemoteConnected
     var interactionMode by remember { mutableStateOf(RnaAdbEngine.getMobileInteractionMode(context)) }
     var useAdbForRemote by remember { mutableStateOf(RnaAdbEngine.isMobileRemoteUsingAdb(context)) }
 
     var tvIpInput by remember(savedTvIp) {
-        mutableStateOf(savedTvIp.ifBlank { RnaAdbEngine.getLastHost(context) })
+        mutableStateOf(
+            savedTvIp
+                .ifBlank { RnaControllerNetworkBridge.getActivePhoneTvIp(context) }
+                .ifBlank { RnaAdbEngine.getLastHost(context) }
+        )
     }
     var adbPortInput by remember {
         mutableStateOf(RnaAdbEngine.getLastPort(context).takeIf { it in 1..65535 }?.toString() ?: "5555")
     }
+    var adbPairingPortInput by remember { mutableStateOf("") }
+    var adbPairingCodeInput by remember { mutableStateOf("") }
+    var isPairingDirectAdb by remember { mutableStateOf(false) }
+    var directPairStatusMessage by remember { mutableStateOf("") }
+    var directPairSucceeded by remember { mutableStateOf(false) }
+    var showDirectAdbPanel by remember { mutableStateOf(interactionMode == MobileAdbInteractionMode.DIRECT_PHONE) }
+    var showAdvancedDropdown by remember { mutableStateOf(false) }
+    var directAdbIsModern by remember { mutableStateOf(true) } // true = Android 11+/13+ two-step, false = Legacy/5555
+    var showTvBridgePairingDialog by remember { mutableStateOf(false) }
 
     var bridgeStatus by remember { mutableStateOf(TvAdbBridgeStatus()) }
     var isRefreshingBridge by remember { mutableStateOf(false) }
@@ -249,22 +267,17 @@ internal fun MobileAdbScreen(
     var adbRequiredPromptFeature by remember { mutableStateOf<String?>(null) }
 
     val directConnected = directState.status == AdbConnectionStatus.CONNECTED
-    val tvAppReachable = bridgeStatus.reachable || (isTvCompanionConnected && tvIpInput.isNotBlank())
+    val tvAppReachable = bridgeStatus.reachable || effectiveRemoteConnected
     val bridgeReady = bridgeStatus.reachable && bridgeStatus.bridgeAllowed && bridgeStatus.tvAdbConnected
     val hasAdbConnected = !manualDisconnected && (bridgeReady || directConnected)
-    val useBridgeActive = when (interactionMode) {
-        MobileAdbInteractionMode.TV_BRIDGE -> true
-        MobileAdbInteractionMode.DIRECT_PHONE -> false
-        MobileAdbInteractionMode.AUTO -> bridgeReady || !directConnected
-    }
+    val useBridgeActive = interactionMode != MobileAdbInteractionMode.DIRECT_PHONE
     val activeTransportLabel = when {
-        useBridgeActive && bridgeReady -> "ADB + TV"
-        !useBridgeActive && directConnected -> "DIRECT ADB"
+        interactionMode == MobileAdbInteractionMode.DIRECT_PHONE && directConnected -> "DIRECT ADB"
+        bridgeReady -> "TV BRIDGE + ADB"
+        effectiveRemoteConnected || bridgeStatus.reachable -> "TV BRIDGE"
         directConnected -> "DIRECT ADB"
-        bridgeReady -> "ADB + TV"
-        tvAppReachable -> "RNA TV"
-        tvIpInput.isNotBlank() -> "TV SAVED"
-        else -> "NO TV IP"
+        tvIpInput.isNotBlank() -> "DISCONNECTED"
+        else -> "OFFLINE"
     }
 
     fun requireAdbOrPrompt(featureLabel: String): Boolean {
@@ -307,7 +320,14 @@ internal fun MobileAdbScreen(
         }
     }
 
-    LaunchedEffect(tvIpInput, isTvCompanionConnected) {
+    LaunchedEffect(tvIpInput, effectiveRemoteConnected) {
+        if (effectiveRemoteConnected) {
+            val activeIp = RnaControllerNetworkBridge.getActivePhoneTvIp(context)
+            if (activeIp.isNotBlank() && activeIp != tvIpInput) {
+                tvIpInput = activeIp
+            }
+            manualDisconnected = false
+        }
         if (tvIpInput.isNotBlank() && !manualDisconnected) {
             refreshBridgeStatus(autoEnterWorkspace = true)
         }
@@ -317,22 +337,11 @@ internal fun MobileAdbScreen(
         val ip = tvIpInput.trim()
         return when (interactionMode) {
             MobileAdbInteractionMode.TV_BRIDGE -> {
-                if (ip.isBlank()) AdbCommandResult(false, "", "Enter TV IP first")
+                if (ip.isBlank()) AdbCommandResult(false, "", "Connect TV Bridge first")
                 else RnaControllerNetworkBridge.executeTvAdbBridgeShell(ip, command)
             }
             MobileAdbInteractionMode.DIRECT_PHONE -> {
                 RnaAdbEngine.executeShell(command)
-            }
-            MobileAdbInteractionMode.AUTO -> {
-                if (bridgeReady && ip.isNotBlank()) {
-                    RnaControllerNetworkBridge.executeTvAdbBridgeShell(ip, command)
-                } else if (directConnected) {
-                    RnaAdbEngine.executeShell(command)
-                } else if (ip.isNotBlank()) {
-                    RnaControllerNetworkBridge.executeTvAdbBridgeShell(ip, command)
-                } else {
-                    AdbCommandResult(false, "", "Not connected")
-                }
             }
         }
     }
@@ -1054,42 +1063,79 @@ internal fun MobileAdbScreen(
                                 onTvIpChange = { tvIpInput = it },
                                 adbPortInput = adbPortInput,
                                 onAdbPortChange = { adbPortInput = it.filter { ch -> ch.isDigit() }.take(5) },
+                                adbPairingPortInput = adbPairingPortInput,
+                                onAdbPairingPortChange = { adbPairingPortInput = it.filter { ch -> ch.isDigit() }.take(5) },
+                                adbPairingCodeInput = adbPairingCodeInput,
+                                onAdbPairingCodeChange = { adbPairingCodeInput = it.filter { ch -> ch.isDigit() }.take(6) },
                                 activeTransportLabel = activeTransportLabel,
                                 tvModel = bridgeStatus.tvModel.ifBlank { directState.deviceBanner },
-                                hasAdbConnected = hasAdbConnected,
+                                isBridgeConnected = effectiveRemoteConnected || bridgeStatus.reachable,
+                                isBridgeAdbActive = bridgeReady,
+                                isDirectConnected = directConnected,
                                 isRefreshingBridge = isRefreshingBridge,
+                                isPairingDirectAdb = isPairingDirectAdb,
                                 isDirectConnecting = directState.status == AdbConnectionStatus.DISCOVERING,
                                 isScanningMdns = isScanningMdns,
                                 discoveredServices = discoveredServices,
+                                directPairStatusMessage = directPairStatusMessage,
+                                directPairSucceeded = directPairSucceeded,
                                 statusFeedback = when {
                                     directState.status == AdbConnectionStatus.AWAITING_AUTHORIZATION -> "Approve USB Debugging prompt on TV"
                                     directState.status == AdbConnectionStatus.ERROR && directState.statusMessage.isNotBlank() -> directState.statusMessage
-                                    bridgeStatus.reachable && !bridgeStatus.tvAdbConnected -> "RNA TV connected. Connect ADB on TV for shell features."
+                                    bridgeReady -> "ADB enabled on TV"
+                                    (effectiveRemoteConnected || bridgeStatus.reachable) && !bridgeStatus.tvAdbConnected -> "TV Bridge connected"
                                     bridgeStatus.message.isNotBlank() && !bridgeStatus.reachable -> bridgeStatus.message
                                     else -> ""
                                 },
-                                interactionMode = interactionMode,
-                                onSelectMode = { mode ->
-                                    interactionMode = mode
-                                    RnaAdbEngine.setMobileInteractionMode(context, mode)
+                                showDirectAdbPanel = showDirectAdbPanel,
+                                showAdvancedDropdown = showAdvancedDropdown,
+                                onToggleAdvancedDropdown = { showAdvancedDropdown = !showAdvancedDropdown },
+                                onSelectDirectAdbFromMenu = {
+                                    showAdvancedDropdown = false
+                                    showDirectAdbPanel = true
                                 },
-                                onConnectAdb = {
+                                onUseTvBridgeMode = {
+                                    showDirectAdbPanel = false
+                                    interactionMode = MobileAdbInteractionMode.TV_BRIDGE
+                                    RnaAdbEngine.setMobileInteractionMode(context, MobileAdbInteractionMode.TV_BRIDGE)
+                                },
+                                directAdbIsModern = directAdbIsModern,
+                                onSelectDirectAdbType = { isModern ->
+                                    directAdbIsModern = isModern
+                                    if (!isModern && adbPortInput.isBlank()) adbPortInput = "5555"
+                                },
+                                onOpenBridgePairing = {
+                                    manualDisconnected = false
+                                    showTvBridgePairingDialog = true
+                                },
+                                onRefreshBridge = {
+                                    manualDisconnected = false
+                                    refreshBridgeStatus(autoEnterWorkspace = true)
+                                },
+                                onPairDirectAdb = {
+                                    val host = tvIpInput.trim()
+                                    val pairPort = adbPairingPortInput.toIntOrNull() ?: 0
+                                    val pairCode = adbPairingCodeInput.trim()
+                                    scope.launch {
+                                        isPairingDirectAdb = true
+                                        directPairStatusMessage = ""
+                                        directPairSucceeded = false
+                                        val res = RnaAdbEngine.pairWirelessDebugging(context, host, pairPort, pairCode)
+                                        isPairingDirectAdb = false
+                                        directPairSucceeded = res.success
+                                        directPairStatusMessage = if (res.success) res.output else res.error
+                                    }
+                                },
+                                onConnectDirectAdb = {
                                     manualDisconnected = false
                                     val host = tvIpInput.trim()
                                     val port = adbPortInput.toIntOrNull() ?: 5555
                                     if (host.isBlank()) {
-                                        Toast.makeText(context, "Enter TV IP", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Enter device IP", Toast.LENGTH_SHORT).show()
                                     } else {
+                                        interactionMode = MobileAdbInteractionMode.DIRECT_PHONE
+                                        RnaAdbEngine.setMobileInteractionMode(context, MobileAdbInteractionMode.DIRECT_PHONE)
                                         scope.launch {
-                                            if (interactionMode == MobileAdbInteractionMode.TV_BRIDGE || interactionMode == MobileAdbInteractionMode.AUTO) {
-                                                isRefreshingBridge = true
-                                                val b = RnaControllerNetworkBridge.queryTvAdbBridgeStatus(host)
-                                                bridgeStatus = b
-                                                isRefreshingBridge = false
-                                                if (interactionMode == MobileAdbInteractionMode.TV_BRIDGE || (b.reachable && b.bridgeAllowed && b.tvAdbConnected)) {
-                                                    return@launch
-                                                }
-                                            }
                                             RnaAdbEngine.connect(context, host, port, isLocalTv = false)
                                         }
                                     }
@@ -1103,9 +1149,12 @@ internal fun MobileAdbScreen(
                                 },
                                 onSelectDiscovered = { svc ->
                                     tvIpInput = svc.host
-                                    adbPortInput = svc.port.toString()
-                                    manualDisconnected = false
-                                    scope.launch { RnaAdbEngine.connect(context, svc.host, svc.port, isLocalTv = false) }
+                                    if (svc.isPairingService) {
+                                        directAdbIsModern = true
+                                        adbPairingPortInput = svc.port.toString()
+                                    } else {
+                                        adbPortInput = svc.port.toString()
+                                    }
                                 },
                                 useAdbForRemote = useAdbForRemote,
                                 onToggleAdbRemote = { enabled ->
@@ -1114,8 +1163,12 @@ internal fun MobileAdbScreen(
                                 },
                                 showSetupGuide = showSetupGuide,
                                 onToggleGuide = { showSetupGuide = !showSetupGuide },
-                                onDisconnect = {
+                                onDisconnectBridge = {
                                     manualDisconnected = true
+                                    bridgeStatus = TvAdbBridgeStatus()
+                                    RnaControllerNetworkBridge.disconnectPhoneFromTv()
+                                },
+                                onDisconnectDirectAdb = {
                                     scope.launch { RnaAdbEngine.disconnect() }
                                 }
                             )
@@ -1223,6 +1276,24 @@ internal fun MobileAdbScreen(
         )
     }
 
+    if (showTvBridgePairingDialog) {
+        RnaTvBridgePairingDialog(
+            palette = palette,
+            initialTvIp = tvIpInput,
+            onDismiss = { showTvBridgePairingDialog = false },
+            onConnected = { connectedIp ->
+                showTvBridgePairingDialog = false
+                manualDisconnected = false
+                interactionMode = MobileAdbInteractionMode.TV_BRIDGE
+                RnaAdbEngine.setMobileInteractionMode(context, MobileAdbInteractionMode.TV_BRIDGE)
+                if (connectedIp.isNotBlank()) {
+                    tvIpInput = connectedIp
+                }
+                refreshBridgeStatus(autoEnterWorkspace = true)
+            }
+        )
+    }
+
     val pendingAdbFeature = adbRequiredPromptFeature
     if (pendingAdbFeature != null) {
         AlertDialog(
@@ -1230,18 +1301,25 @@ internal fun MobileAdbScreen(
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            title = { Text("ADB Connection Required", fontWeight = FontWeight.Bold) },
-            text = { Text("$pendingAdbFeature needs an ADB connection. Connect ADB on the 4th tab (ADB & Setup).") },
+            title = { Text("Connection Required", fontWeight = FontWeight.Bold) },
+            text = { Text("$pendingAdbFeature requires TV Bridge with ADB enabled.") },
             confirmButton = {
                 Button(
                     onClick = {
                         adbRequiredPromptFeature = null
-                        activeToolWindow = null
-                        activeTab = MobileAdbWorkspaceTab.SETTINGS
+                        if (!effectiveRemoteConnected && !bridgeStatus.reachable) {
+                            showTvBridgePairingDialog = true
+                        } else {
+                            activeToolWindow = null
+                            activeTab = MobileAdbWorkspaceTab.SETTINGS
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
                 ) {
-                    Text("Open ADB & Setup", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (!effectiveRemoteConnected && !bridgeStatus.reachable) "Connect" else "Open Setup",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {
@@ -2417,24 +2495,42 @@ private fun MobileSettingsTab(
     onTvIpChange: (String) -> Unit,
     adbPortInput: String,
     onAdbPortChange: (String) -> Unit,
+    adbPairingPortInput: String,
+    onAdbPairingPortChange: (String) -> Unit,
+    adbPairingCodeInput: String,
+    onAdbPairingCodeChange: (String) -> Unit,
     activeTransportLabel: String,
     tvModel: String,
-    hasAdbConnected: Boolean,
+    isBridgeConnected: Boolean,
+    isBridgeAdbActive: Boolean,
+    isDirectConnected: Boolean,
     isRefreshingBridge: Boolean,
+    isPairingDirectAdb: Boolean,
     isDirectConnecting: Boolean,
     isScanningMdns: Boolean,
     discoveredServices: List<DiscoveredAdbService>,
+    directPairStatusMessage: String,
+    directPairSucceeded: Boolean,
     statusFeedback: String,
-    interactionMode: MobileAdbInteractionMode,
-    onSelectMode: (MobileAdbInteractionMode) -> Unit,
-    onConnectAdb: () -> Unit,
+    showDirectAdbPanel: Boolean,
+    showAdvancedDropdown: Boolean,
+    onToggleAdvancedDropdown: () -> Unit,
+    onSelectDirectAdbFromMenu: () -> Unit,
+    onUseTvBridgeMode: () -> Unit,
+    directAdbIsModern: Boolean,
+    onSelectDirectAdbType: (Boolean) -> Unit,
+    onOpenBridgePairing: () -> Unit,
+    onRefreshBridge: () -> Unit,
+    onPairDirectAdb: () -> Unit,
+    onConnectDirectAdb: () -> Unit,
     onScanMdns: () -> Unit,
     onSelectDiscovered: (DiscoveredAdbService) -> Unit,
     useAdbForRemote: Boolean,
     onToggleAdbRemote: (Boolean) -> Unit,
     showSetupGuide: Boolean,
     onToggleGuide: () -> Unit,
-    onDisconnect: () -> Unit
+    onDisconnectBridge: () -> Unit,
+    onDisconnectDirectAdb: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -2443,6 +2539,7 @@ private fun MobileSettingsTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Primary card: TV Bridge only
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = palette.surface,
@@ -2458,68 +2555,25 @@ private fun MobileSettingsTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("TV & Optional ADB", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("TV Bridge", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text(
                         text = listOfNotNull(
                             activeTransportLabel,
                             tvModel.ifBlank { null }
                         ).joinToString(" • "),
-                        color = if (hasAdbConnected) EmeraldSuccess else palette.accent,
+                        color = if (isBridgeConnected || isDirectConnected) EmeraldSuccess else palette.accent,
                         fontFamily = MonoFontFamily,
                         fontSize = 11.sp
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(
-                        MobileAdbInteractionMode.AUTO to "Auto",
-                        MobileAdbInteractionMode.TV_BRIDGE to "TV Bridge",
-                        MobileAdbInteractionMode.DIRECT_PHONE to "Direct ADB"
-                    ).forEach { (mode, label) ->
-                        val selected = interactionMode == mode
-                        Surface(
-                            onClick = { onSelectMode(mode) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.surfaceElevated,
-                            border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
-                            modifier = Modifier.weight(1f).height(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = label,
-                                    color = if (selected) palette.accent else palette.textPrimary,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = tvIpInput,
-                        onValueChange = onTvIpChange,
-                        singleLine = true,
-                        label = { Text("TV IP Address", fontSize = 12.sp) },
-                        placeholder = { Text("192.168.1.50", fontSize = 13.sp) },
-                        modifier = Modifier.weight(1.65f).testTag("mobile_adb_ip_input"),
-                        colors = adbTextFieldColors(palette)
+                if (tvIpInput.isNotBlank()) {
+                    Text(
+                        text = tvIpInput,
+                        color = palette.textSecondary,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 12.sp
                     )
-                    if (interactionMode != MobileAdbInteractionMode.TV_BRIDGE) {
-                        OutlinedTextField(
-                            value = adbPortInput,
-                            onValueChange = onAdbPortChange,
-                            singleLine = true,
-                            label = { Text("Port", fontSize = 12.sp) },
-                            placeholder = { Text("5555", fontSize = 13.sp) },
-                            modifier = Modifier.weight(0.85f).testTag("mobile_adb_port_input"),
-                            colors = adbTextFieldColors(palette)
-                        )
-                    }
                 }
 
                 Row(
@@ -2527,34 +2581,30 @@ private fun MobileSettingsTab(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = onConnectAdb,
-                        enabled = !isRefreshingBridge && !isDirectConnecting && tvIpInput.isNotBlank(),
+                        onClick = onOpenBridgePairing,
+                        enabled = !isRefreshingBridge,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
-                        modifier = Modifier.weight(1.4f).height(48.dp).testTag("mobile_adb_connect_direct_btn")
+                        modifier = Modifier.weight(1.4f).height(48.dp).testTag("tools_bridge_connect_btn")
                     ) {
-                        if (isRefreshingBridge || isDirectConnecting) {
+                        if (isRefreshingBridge) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.onAccent)
                         } else {
                             Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(if (hasAdbConnected) "Reconnect ADB" else "Connect ADB", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(if (isBridgeConnected) "Reconnect" else "Connect", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
-                    OutlinedButton(
-                        onClick = onScanMdns,
-                        enabled = !isScanningMdns,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, palette.border),
-                        modifier = Modifier.weight(0.9f).height(48.dp).testTag("mobile_adb_scan_btn")
-                    ) {
-                        if (isScanningMdns) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = palette.accent)
-                        } else {
-                            Icon(Icons.Default.WifiFind, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                    if (isBridgeConnected) {
+                        OutlinedButton(
+                            onClick = onRefreshBridge,
+                            enabled = !isRefreshingBridge,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, palette.border),
+                            modifier = Modifier.weight(0.9f).height(48.dp).testTag("tools_bridge_refresh_btn")
+                        ) {
+                            Text("Refresh", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text("Scan", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
 
@@ -2567,52 +2617,29 @@ private fun MobileSettingsTab(
                     ) {
                         Text(
                             text = statusFeedback,
-                            color = palette.textSecondary,
+                            color = if (isBridgeAdbActive) EmeraldSuccess else palette.textSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
                 }
-            }
-        }
 
-        if (discoveredServices.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = palette.surface,
-                border = BorderStroke(1.dp, palette.border),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Discovered Devices", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    discoveredServices.forEach { svc ->
-                        Surface(
-                            onClick = { onSelectDiscovered(svc) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.surfaceElevated,
-                            border = BorderStroke(1.dp, palette.border),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(svc.serviceName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("${svc.host}:${svc.port}", color = palette.accent, fontFamily = MonoFontFamily, fontSize = 11.sp)
-                                }
-                                Icon(Icons.Default.Link, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                if (isBridgeConnected) {
+                    OutlinedButton(
+                        onClick = onDisconnectBridge,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tools_bridge_disconnect_btn")
+                    ) {
+                        Icon(Icons.Default.LinkOff, contentDescription = null, tint = palette.danger, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Disconnect TV Bridge", color = palette.danger, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }
         }
 
+        // Use ADB for TV Remote switch
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = palette.surface,
@@ -2633,6 +2660,259 @@ private fun MobileSettingsTab(
             }
         }
 
+        // Advanced Dropdown Button -> Direct ADB (not recommended)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onToggleAdvancedDropdown,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tools_advanced_dropdown_btn")
+            ) {
+                Text("Advanced", color = palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.ArrowDropDown, contentDescription = "Advanced options", tint = palette.textSecondary)
+            }
+            DropdownMenu(
+                expanded = showAdvancedDropdown,
+                onDismissRequest = onToggleAdvancedDropdown
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Direct ADB (not recommended)") },
+                    onClick = onSelectDirectAdbFromMenu,
+                    modifier = Modifier.testTag("tools_advanced_direct_adb_item")
+                )
+                if (showDirectAdbPanel) {
+                    DropdownMenuItem(
+                        text = { Text("Use TV Bridge") },
+                        onClick = {
+                            onToggleAdvancedDropdown()
+                            onUseTvBridgeMode()
+                        }
+                    )
+                }
+            }
+        }
+
+        // Direct ADB expanded section
+        if (showDirectAdbPanel) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.fillMaxWidth().testTag("tools_direct_adb_panel")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Direct ADB", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        if (isDirectConnected) {
+                            Text("CONNECTED", color = EmeraldSuccess, fontFamily = MonoFontFamily, fontSize = 11.sp)
+                        }
+                    }
+
+                    // Device type selector: Android 11+/13+ TV vs Legacy
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            true to "Android 11+ / TV 13+",
+                            false to "Older Android"
+                        ).forEach { (isModern, label) ->
+                            val selected = directAdbIsModern == isModern
+                            Surface(
+                                onClick = { onSelectDirectAdbType(isModern) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.surfaceElevated,
+                                border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) palette.accent else palette.textPrimary,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = tvIpInput,
+                        onValueChange = onTvIpChange,
+                        singleLine = true,
+                        label = { Text("IP Address", fontSize = 12.sp) },
+                        placeholder = { Text("192.168.1.50", fontSize = 13.sp) },
+                        modifier = Modifier.fillMaxWidth().testTag("mobile_adb_ip_input"),
+                        colors = adbTextFieldColors(palette)
+                    )
+
+                    if (directAdbIsModern) {
+                        // Step 1: Pair (IP + Pairing Port + 6-digit Pairing Code)
+                        Text("1. Pair", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = adbPairingPortInput,
+                                onValueChange = onAdbPairingPortChange,
+                                singleLine = true,
+                                label = { Text("Pairing Port", fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f).testTag("mobile_adb_pairing_port_input"),
+                                colors = adbTextFieldColors(palette)
+                            )
+                            OutlinedTextField(
+                                value = adbPairingCodeInput,
+                                onValueChange = onAdbPairingCodeChange,
+                                singleLine = true,
+                                label = { Text("6-Digit Code", fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f).testTag("mobile_adb_pairing_code_input"),
+                                colors = adbTextFieldColors(palette)
+                            )
+                        }
+
+                        Button(
+                            onClick = onPairDirectAdb,
+                            enabled = !isPairingDirectAdb && tvIpInput.isNotBlank() && adbPairingPortInput.isNotBlank() && adbPairingCodeInput.length == 6,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceElevated, contentColor = palette.textPrimary),
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("mobile_adb_pair_btn")
+                        ) {
+                            if (isPairingDirectAdb) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = palette.accent)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text("Pair", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+
+                        if (directPairStatusMessage.isNotBlank()) {
+                            Text(
+                                text = directPairStatusMessage,
+                                color = if (directPairSucceeded) EmeraldSuccess else palette.danger,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        HorizontalDivider(color = palette.border)
+                        Text("2. Connect", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+
+                    OutlinedTextField(
+                        value = adbPortInput,
+                        onValueChange = onAdbPortChange,
+                        singleLine = true,
+                        label = { Text("Connection Port", fontSize = 12.sp) },
+                        placeholder = { Text(if (directAdbIsModern) "e.g. 37123" else "5555", fontSize = 13.sp) },
+                        modifier = Modifier.fillMaxWidth().testTag("mobile_adb_port_input"),
+                        colors = adbTextFieldColors(palette)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onConnectDirectAdb,
+                            enabled = !isDirectConnecting && tvIpInput.isNotBlank() && adbPortInput.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+                            modifier = Modifier.weight(1.4f).height(48.dp).testTag("mobile_adb_connect_direct_btn")
+                        ) {
+                            if (isDirectConnecting) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.onAccent)
+                            } else {
+                                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isDirectConnected) "Reconnect" else "Connect", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        OutlinedButton(
+                            onClick = onScanMdns,
+                            enabled = !isScanningMdns,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, palette.border),
+                            modifier = Modifier.weight(0.9f).height(48.dp).testTag("mobile_adb_scan_btn")
+                        ) {
+                            if (isScanningMdns) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = palette.accent)
+                            } else {
+                                Icon(Icons.Default.WifiFind, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text("Scan", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                    }
+
+                    if (isDirectConnected) {
+                        Button(
+                            onClick = onDisconnectDirectAdb,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.danger, contentColor = Color.White),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("mobile_adb_disconnect_btn")
+                        ) {
+                            Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Disconnect Direct ADB", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (discoveredServices.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Discovered Services", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        discoveredServices.forEach { svc ->
+                            Surface(
+                                onClick = { onSelectDiscovered(svc) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(1.dp, palette.border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = if (svc.isPairingService) "Pairing • ${svc.serviceName}" else svc.serviceName,
+                                            color = palette.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text("${svc.host}:${svc.port}", color = palette.accent, fontFamily = MonoFontFamily, fontSize = 11.sp)
+                                    }
+                                    Icon(Icons.Default.Link, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         OutlinedButton(
             onClick = onToggleGuide,
             shape = RoundedCornerShape(14.dp),
@@ -2646,20 +2926,6 @@ private fun MobileSettingsTab(
 
         if (showSetupGuide) {
             AdbSetupGuideCard(palette = palette)
-        }
-
-        if (hasAdbConnected) {
-            HorizontalDivider(color = palette.border)
-            Button(
-                onClick = onDisconnect,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.danger, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("mobile_adb_disconnect_btn")
-            ) {
-                Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Disconnect ADB", fontWeight = FontWeight.Bold)
-            }
         }
     }
 }

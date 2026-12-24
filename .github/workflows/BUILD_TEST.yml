@@ -202,28 +202,35 @@ jobs:
           name: RNA-v${{ steps.version.outputs.version_name }}-source-code
           path: release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
 
-      - name: Check If Release Already Has Changelog
+      - name: Snapshot Existing Release State
         id: check_notes
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
-          BODY=$(gh release view "$TAG" --json body --jq '.body // ""' 2>/dev/null || echo "")
-          if echo "$BODY" | grep -qE '(\*\*Full Changelog\*\*:|Full Changelog)'; then
-            echo "Release ${TAG} already contains a changelog — skipping duplicate generation."
-            echo "should_generate_notes=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Release ${TAG} does not yet contain a changelog — generating release notes."
-            echo "should_generate_notes=true" >> "$GITHUB_OUTPUT"
-          fi
+          python3 .github/scripts/append_release_changelog.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${RELEASE_TAG}" \
+            --snapshot /tmp/release_snapshot.json
 
       - name: Attach GitHub APK & Source Code to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          draft: true
-          generate_release_notes: ${{ steps.check_notes.outputs.should_generate_notes == 'true' }}
+          draft: ${{ steps.check_notes.outputs.is_draft == 'true' }}
+          generate_release_notes: false
           files: |
             release-apks/RNA-v${{ steps.version.outputs.version_name }}-github.apk
             release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
+
+      - name: Append Auto-Generated Changelog Safely
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 .github/scripts/append_release_changelog.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --tag "${RELEASE_TAG}" \
+            --verify-snapshot /tmp/release_snapshot.json

@@ -64,13 +64,12 @@ enum class AdbConnectionStatus {
 }
 
 enum class MobileAdbInteractionMode(val id: String, val label: String) {
-    AUTO("AUTO", "Auto (Bridge if TV Connected)"),
     TV_BRIDGE("TV_BRIDGE", "RNA TV Bridge"),
     DIRECT_PHONE("DIRECT_PHONE", "Direct Phone ADB");
 
     companion object {
         fun fromId(id: String?): MobileAdbInteractionMode =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: AUTO
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: TV_BRIDGE
     }
 }
 
@@ -220,8 +219,12 @@ object RnaAdbEngine {
     }
 
     fun getMobileInteractionMode(context: Context): MobileAdbInteractionMode {
-        val id = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_MOBILE_ADB_MODE, MobileAdbInteractionMode.AUTO.id)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val id = prefs.getString(KEY_MOBILE_ADB_MODE, MobileAdbInteractionMode.TV_BRIDGE.id)
+        if (id.equals("AUTO", ignoreCase = true)) {
+            prefs.edit().putString(KEY_MOBILE_ADB_MODE, MobileAdbInteractionMode.TV_BRIDGE.id).apply()
+            return MobileAdbInteractionMode.TV_BRIDGE
+        }
         return MobileAdbInteractionMode.fromId(id)
     }
 
@@ -434,6 +437,73 @@ object RnaAdbEngine {
             rsaFingerprint = fp
         )
         AdbCommandResult(success = false, output = "", error = lastErr)
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ANDROID 11+ / TV 13+ WIRELESS DEBUGGING PAIRING (SPAKE2 + TLSv1.3)
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Pairs this device's ADB RSA key with an Android 11+ phone or Android 13+ TV using the
+     * Wireless Debugging IP, Pairing Port, and 6-digit Pairing Code (`adb pair`).
+     * After pairing succeeds, call [connect] with the device's separate Connection Port.
+     */
+    suspend fun pairWirelessDebugging(
+        context: Context,
+        host: String,
+        pairingPort: Int,
+        pairingCode: String
+    ): AdbCommandResult = withContext(Dispatchers.IO) {
+        val cleanHost = host.trim()
+        val cleanCode = pairingCode.filter { it.isDigit() }
+        if (cleanHost.isBlank()) {
+            return@withContext AdbCommandResult(false, "", "Enter device IP address.")
+        }
+        if (pairingPort !in 1..65535) {
+            return@withContext AdbCommandResult(false, "", "Enter a valid pairing port (1–65535).")
+        }
+        if (cleanCode.length != 6) {
+            return@withContext AdbCommandResult(false, "", "Enter the 6-digit pairing code.")
+        }
+
+        val keyPair = getOrCreateKeyPair(context)
+        val rawSocket = Socket()
+        var sslSocket: SSLSocket? = null
+        try {
+            rawSocket.connect(InetSocketAddress(cleanHost, pairingPort), 5_000)
+            rawSocket.tcpNoDelay = true
+            rawSocket.soTimeout = 15_000
+
+            val sslCtx = createAdbTlsContext(keyPair)
+            val created = sslCtx.socketFactory.createSocket(
+                rawSocket,
+                cleanHost,
+                pairingPort,
+                true
+            ) as SSLSocket
+            sslSocket = created
+            created.useClientMode = true
+            if (created.supportedProtocols.contains("TLSv1.3")) {
+                created.enabledProtocols = arrayOf("TLSv1.3")
+            }
+            created.startHandshake()
+
+            val pubPayload = buildAdbPublicKeyPayload(keyPair.public as RSAPublicKey)
+            RnaAdbSpake2.performPairingHandshake(created, cleanCode, pubPayload)
+            AdbCommandResult(
+                success = true,
+                output = "Paired with $cleanHost:$pairingPort. Now connect using the Connection Port."
+            )
+        } catch (e: Exception) {
+            AdbCommandResult(
+                success = false,
+                output = "",
+                error = e.message?.takeIf { it.isNotBlank() } ?: "Pairing failed (${e.javaClass.simpleName})."
+            )
+        } finally {
+            runCatching { sslSocket?.close() }
+            runCatching { rawSocket.close() }
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -1514,7 +1584,9 @@ object RnaAdbEngine {
             override fun getCertificateChain(alias: String?): Array<X509Certificate> = arrayOf(cert)
             override fun getPrivateKey(alias: String?): PrivateKey = keyPair.private
         }
-        return SSLContext.getInstance("TLS").apply {
+        val sslContext = runCatching { SSLContext.getInstance("TLSv1.3") }
+            .getOrElse { SSLContext.getInstance("TLS") }
+        return sslContext.apply {
             init(arrayOf<KeyManager>(keyManager), trustAll, SecureRandom())
         }
     }

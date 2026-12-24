@@ -59,10 +59,10 @@ object RnaWebCompanionServer {
 
     private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     private val BUNDLED_LATEST_RELEASE_NOTES = """
-# 🚀✨ RNA. TV — v4.2.2 "SHA-256 Verification, Background Updates & Unified AI Palette" Release
+# 🚀✨ RNA. TV — v4.2.3 "6-Character Pairing PIN, Unified TV Bridge, Direct ADB Pairing & Safe Release Notes CI" Release
 
 <!-- SUMMARY_START -->
-> **RNA. TV v4.2.2 fixes SHA-256 checksum verification across fallback mirrors, moves RNA. TV and RNA Plugin downloads to an application-scoped background updater with persistent ready/checksum-failed prompts, and aligns the AI UI palette with the Control Panel and AI Manage theme (while keeping RNA Plugin at v0.04).**
+> **RNA. TV v4.2.3 updates Mobile pairing to the 6-character alphanumeric code (2 rows of 3), unifies Tools TV Bridge with the Remote connection (removing Auto mode and staying in Tools after connecting), adds an Advanced Direct ADB menu supporting both Android 11+/13+ wireless pairing (`adb pair` + `adb connect`) and legacy port 5555, and fixes CI release workflows so auto-generated changelogs only append safely to the bottom (while keeping RNA Plugin at v0.04).**
 <!-- SUMMARY_END -->
 
 ---
@@ -71,12 +71,12 @@ object RnaWebCompanionServer {
 
 | Asset | File | Notes |
 | :--- | :--- | :--- |
-| 📱 **GitHub Release APK** | [`RNA-v4.2.2-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2-github.apk) | Main launcher with verified in-app auto updates |
-| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.04-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-Plugin-v0.04-github.apk) | Optional pure-Java failsafe HOME launcher (v0.04) |
-| 📂 **Source Code Archive** | [`RNA-v4.2.2.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2.source-code.zip) | Full repository snapshot |
-| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/SHA256SUMS.txt) | Verify APK & archive integrity |
+| 📱 **GitHub Release APK** | [`RNA-v4.2.3-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/RNA-v4.2.3-github.apk) | Main launcher with verified in-app auto updates |
+| 🛡️ **RNA Plugin APK** | [`RNA-Plugin-v0.04-github.apk`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/RNA-Plugin-v0.04-github.apk) | Optional pure-Java failsafe HOME launcher (v0.04) |
+| 📂 **Source Code Archive** | [`RNA-v4.2.3.source-code.zip`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/RNA-v4.2.3.source-code.zip) | Full repository snapshot |
+| 🔐 **SHA-256 Checksums** | [`SHA256SUMS.txt`](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/SHA256SUMS.txt) | Verify APK & archive integrity |
 
-**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-Plugin-v0.04-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/RNA-v4.2.2.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.2.2/SHA256SUMS.txt)**
+**[⬇️ Download RNA. TV APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/RNA-v4.2.3-github.apk)** · **[🛡️ Download RNA Plugin APK](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/RNA-Plugin-v0.04-github.apk)** · **[📂 Source Code](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/RNA-v4.2.3.source-code.zip)** · **[🔐 Checksums](https://github.com/frosty-sys/rnatv/releases/download/v4.2.3/SHA256SUMS.txt)**
 
 ---
 
@@ -84,17 +84,17 @@ object RnaWebCompanionServer {
 
 | Area | Headline Fix | Modes |
 | :--- | :--- | :--- |
-| 🔐 **SHA-256 Checksum Lookup** | Always looks up metadata `targetFileName` first + Pages mirror fallback in `:plugin` | TV, Mobile, Plugin |
-| ⬇️ **Background Updater** | Downloads survive drawer/app exit; silent completion with persistent reopen banner | Compose TV, Ultra-Lite, Plugin |
-| ⚠️ **Checksum Failed Prompt** | Keeps staged APK on SHA-256 mismatch with **Install Anyway** & **Cancel** controls | TV, Mobile, Plugin |
-| 🎨 **Unified AI Palette** | Aligns RNA AI & AI Manager dialogs with Control Panel neutral charcoal tokens | Compose TV |
+| 🔑 **6-Char Pairing PIN** | Supports uppercase alphanumeric 6-character TV codes in a 2×3 layout | Mobile Remote & Tools |
+| 🔗 **Unified TV Bridge** | Connecting Remote connects TV Bridge automatically; removes Auto mode; Tools stays in Tools | Mobile Tools |
+| 🛠️ **Advanced Direct ADB** | Dropdown adds Direct ADB with two-step Android 11+/13+ SPAKE2 pairing and legacy 5555 connect | Mobile Tools |
+| 📝 **Safe Changelog CI** | Snapshots release state and appends auto-generated changelogs with prefix & draft checks | GitHub Actions |
 
 ---
 
 ## 📋 Upgrade & Compatibility Notes
 
 - **✅ Direct Upgrade**: Install over your existing RNA. TV installation. All profiles, layouts, bookmarks, paired remotes, and settings are preserved.
-- **📱 Version Info**: `RNA. TV v4.2.2` (`versionCode 422`) • `RNA Plugin v0.04` (`versionCode 4`) • Android 6.0+ (API 23+).
+- **📱 Version Info**: `RNA. TV v4.2.3` (`versionCode 423`) • `RNA Plugin v0.04` (`versionCode 4`) • Android 6.0+ (API 23+).
 - **💬 Feedback & Security**: Report issues privately via [GitHub Security Advisories](https://github.com/frosty-sys/rnatv/security/advisories).
     """
 

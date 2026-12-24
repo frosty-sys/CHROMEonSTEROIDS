@@ -222,7 +222,7 @@ fun RnaPhoneControllerModal(
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
 
-    // Pairing 4-digit PIN & Optional Manual TV IP
+    // Pairing 6-character alphanumeric PIN & Optional Manual TV IP
     var pinInput by remember { mutableStateOf("") }
     var manualTvIp by remember {
         mutableStateOf(RnaControllerNetworkBridge.getSavedTvIp(prefs).orEmpty())
@@ -370,15 +370,13 @@ fun RnaPhoneControllerModal(
                 .testTag("rna_phone_controller_modal")
         ) {
             if (!isConnected) {
-                // ── PAIRING SCREEN (4-DIGIT PIN + CONTROLLER NAME + AUTO-RECONNECT) ──
+                // ── PAIRING SCREEN (6-CHAR ALPHANUMERIC PIN + CONTROLLER NAME + AUTO-RECONNECT) ──
                 PhoneControllerPairingView(
                     controllerName = controllerName,
                     onEditControllerName = { showEditNameDialog = true },
                     pinInput = pinInput,
                     onPinChange = { next ->
-                        if (next.length <= 4 && next.all { it.isDigit() }) {
-                            pinInput = next
-                        }
+                        pinInput = sanitizeRnaPairingCode(next)
                     },
                     manualTvIp = manualTvIp,
                     showManualIpField = showManualIpField,
@@ -387,7 +385,7 @@ fun RnaPhoneControllerModal(
                     statusMessage = statusMsg,
                     isConnecting = isConnecting,
                     onConnectClick = {
-                        if (pinInput.length == 4) {
+                        if (pinInput.length == RNA_PAIRING_CODE_LENGTH) {
                             isConnecting = true
                             RnaControllerNetworkBridge.pairPhoneWithPin(
                                 context = context,
@@ -978,7 +976,7 @@ private fun PhoneControllerPairingView(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // 4-Digit Code Card
+        // 6-Character Alphanumeric Code Card
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = Color(0xFF151929),
@@ -1000,128 +998,24 @@ private fun PhoneControllerPairingView(
                 )
 
                 Text(
-                    text = "Enter 4-Digit TV Code",
+                    text = "Enter TV Code",
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
 
-                Text(
-                    text = "On RNA TV, open Devices (top bar) → RNA Controller to view the 4-digit pairing code.",
-                    color = Color(0xFFB5B7C8),
-                    fontSize = 12.5.sp,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 17.sp
-                )
-
-                // Directly Typeable 4-Digit Number Boxes (single unified input — no duplicate text box)
-                val pinFocusRequester = remember { FocusRequester() }
-                val keyboardController = LocalSoftwareKeyboardController.current
-                var isPinFocused by remember { mutableStateOf(false) }
-
-                BasicTextField(
-                    value = TextFieldValue(
-                        text = pinInput,
-                        selection = TextRange(pinInput.length)
-                    ),
-                    onValueChange = { updated ->
-                        val digitsOnly = updated.text.filter { it.isDigit() }.take(4)
-                        onPinChange(digitsOnly)
-                    },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
-                    cursorBrush = SolidColor(Color.Transparent),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.NumberPassword,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (pinInput.length == 4 && !isConnecting) {
-                                keyboardController?.hide()
-                                onConnectClick()
-                            }
-                        }
-                    ),
-                    modifier = Modifier
-                        .focusRequester(pinFocusRequester)
-                        .onFocusChanged { isPinFocused = it.isFocused }
-                        .testTag("phone_controller_pin_input"),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(modifier = Modifier.size(1.dp)) {
-                                innerTextField()
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    pinFocusRequester.requestFocus()
-                                    keyboardController?.show()
-                                }
-                            ) {
-                                for (i in 0 until 4) {
-                                    val digit = pinInput.getOrNull(i)?.toString()
-                                    val isFilled = digit != null
-                                    val isActiveSlot = isPinFocused && (
-                                        i == pinInput.length || (pinInput.length == 4 && i == 3)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = when {
-                                            isFilled -> Color(0xFF222A44)
-                                            isActiveSlot -> Color(0xFF192038)
-                                            else -> Color(0xFF101320)
-                                        },
-                                        border = BorderStroke(
-                                            width = if (isFilled || isActiveSlot) 2.dp else 1.dp,
-                                            color = when {
-                                                isActiveSlot -> CyanPrimary
-                                                isFilled -> CyanPrimary.copy(alpha = 0.75f)
-                                                else -> Color(0x44FFFFFF)
-                                            }
-                                        ),
-                                        modifier = Modifier.size(width = 58.dp, height = 68.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            if (isFilled) {
-                                                Text(
-                                                    text = digit ?: "",
-                                                    color = Color.White,
-                                                    fontSize = 28.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    fontFamily = FontFamily.Monospace
-                                                )
-                                            } else if (isActiveSlot) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(2.5.dp)
-                                                        .height(28.dp)
-                                                        .background(CyanPrimary, RoundedCornerShape(2.dp))
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = "•",
-                                                    color = Color(0xFF5D627A),
-                                                    fontSize = 28.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    fontFamily = FontFamily.Monospace
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                RnaSixCharPinBoxes(
+                    pinInput = pinInput,
+                    onPinChange = onPinChange,
+                    isSubmitting = isConnecting,
+                    accentColor = CyanPrimary,
+                    testTag = "phone_controller_pin_input",
+                    onSubmit = onConnectClick
                 )
 
                 // Optional Direct IP Override for complex routers
                 Text(
-                    text = if (showManualIpField) "Hide Manual TV IP" else "Optional: Enter TV IP Address Manually",
+                    text = if (showManualIpField) "Hide Manual TV IP" else "Enter TV IP Manually",
                     color = CyanPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1146,7 +1040,7 @@ private fun PhoneControllerPairingView(
 
                 Button(
                     onClick = onConnectClick,
-                    enabled = pinInput.length == 4 && !isConnecting,
+                    enabled = pinInput.length == RNA_PAIRING_CODE_LENGTH && !isConnecting,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = CyanPrimary,
                         contentColor = Color(0xFF0E1324)
