@@ -43,7 +43,7 @@ object UltraOverlaysAndDialogs {
         val dlg = Dialog(activity, R.style.UltraDialogTheme)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#A6000000"))
+            setBackgroundColor(activity.ultraColor(R.color.ultra_scrim_modal))
             setOnClickListener { dlg.dismiss() }
         }
         val panel = LinearLayout(activity).apply {
@@ -83,7 +83,7 @@ object UltraOverlaysAndDialogs {
         }
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-        val activeUri = prefs.getString(UltraLauncherPrefs.KEY_WALLPAPER_URI, RnaWallpaperRepository.DEFAULT_WALLPAPER_URI)
+        val activeUri = UltraLauncherPrefs.readWallpaperUri(prefs, RnaWallpaperRepository.DEFAULT_WALLPAPER_URI)
         val mode = prefs.getString(KEY_WALLPAPER_MODE_TYPE, "STATIC") ?: "STATIC"
 
         val staticHeader = sectionText(activity, "Static Wallpapers")
@@ -94,10 +94,8 @@ object UltraOverlaysAndDialogs {
         entries.forEach { wp ->
             val selected = mode == "STATIC" && wp.uri == activeUri
             val row = makeRow(activity, if (selected) "✓  ${wp.fileName}" else wp.fileName) {
-                prefs.edit()
-                    .putString(KEY_WALLPAPER_MODE_TYPE, "STATIC")
-                    .putString(UltraLauncherPrefs.KEY_WALLPAPER_URI, wp.uri)
-                    .apply()
+                prefs.edit().putString(KEY_WALLPAPER_MODE_TYPE, "STATIC").apply()
+                UltraLauncherPrefs.writeWallpaperUri(prefs, wp.uri)
                 onApplied()
                 dlg.dismiss()
             }.apply {
@@ -171,8 +169,8 @@ object UltraOverlaysAndDialogs {
 
         val input = EditText(activity).apply {
             hint = "Search apps, web, or YouTube"
-            setHintTextColor(Color.parseColor("#8F909E"))
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setHintTextColor(activity.ultraColor(R.color.ultra_outline))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 14f
             isSingleLine = true
             setBackgroundResource(R.drawable.ultra_card_selector)
@@ -235,7 +233,7 @@ object UltraOverlaysAndDialogs {
         ).forEach { (label, mins) ->
             panel.addView(makeRow(activity, label) {
                 val endMs = if (mins <= 0) 0L else System.currentTimeMillis() + mins * 60_000L
-                prefs.edit().putLong(UltraLauncherPrefs.KEY_SLEEP_TIMER_END_MS, endMs).apply()
+                UltraLauncherPrefs.writeSleepTimerEndMs(prefs, endMs)
                 onTimerUpdated()
                 dlg.dismiss()
             })
@@ -249,7 +247,7 @@ object UltraOverlaysAndDialogs {
         overlayHost.visibility = View.VISIBLE
 
         val container = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#EE080A10"))
+            setBackgroundColor(activity.ultraColor(R.color.ultra_ambient_bg))
             isFocusable = true
             isFocusableInTouchMode = true
             setOnClickListener {
@@ -272,14 +270,14 @@ object UltraOverlaysAndDialogs {
         }
         clockBox.addView(TextView(activity).apply {
             text = SimpleDateFormat("h:mm", Locale.getDefault()).format(Date())
-            setTextColor(Color.parseColor("#F2F3FA"))
+            setTextColor(activity.ultraColor(R.color.ultra_focus_white))
             textSize = 92f
             tag = "font_display"
             typeface = UltraFontApplier.displayTypeface(context, bold = true)
         })
         clockBox.addView(TextView(activity).apply {
             text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date())
-            setTextColor(Color.parseColor("#8F909E"))
+            setTextColor(activity.ultraColor(R.color.ultra_outline))
             textSize = 20f
             tag = "font_display"
         })
@@ -324,7 +322,7 @@ object UltraOverlaysAndDialogs {
                 "Open-source Android TV launcher built with Kotlin, Android Views, " +
                 "and Material 3 Expressive design tokens.\n\n" +
                 "Licenses: Apache 2.0, MIT (OkHttp, Retrofit, Moshi, Coil, SMBJ)"
-            setTextColor(Color.parseColor("#C6C5D4"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface_variant))
             textSize = 13.5f
             setLineSpacing(0f, 1.3f)
             setPadding(activity.dpPx(4), 0, activity.dpPx(4), activity.dpPx(16))
@@ -353,7 +351,7 @@ object UltraOverlaysAndDialogs {
 
     private fun titleText(activity: Activity, t: String) = TextView(activity).apply {
         text = t
-        setTextColor(Color.parseColor("#E3E1EC"))
+        setTextColor(activity.ultraColor(R.color.ultra_on_surface))
         textSize = 20f
         tag = "font_display"
         typeface = UltraFontApplier.displayTypeface(context, bold = true)
@@ -362,7 +360,7 @@ object UltraOverlaysAndDialogs {
 
     private fun sectionText(activity: Activity, t: String) = TextView(activity).apply {
         text = t
-        setTextColor(Color.parseColor("#BAC3FF"))
+        setTextColor(activity.ultraColor(R.color.ultra_primary))
         textSize = 12.5f
         tag = "font_display"
         typeface = UltraFontApplier.displayTypeface(context, bold = true)
@@ -371,7 +369,7 @@ object UltraOverlaysAndDialogs {
 
     private fun makeRow(activity: Activity, label: String, onClick: () -> Unit) = TextView(activity).apply {
         text = label
-        setTextColor(Color.parseColor("#E3E1EC"))
+        setTextColor(activity.ultraColor(R.color.ultra_on_surface))
         textSize = 13.5f
         isFocusable = true
         isClickable = true
@@ -387,7 +385,7 @@ object UltraOverlaysAndDialogs {
 
     private fun makePill(activity: Activity, label: String, onClick: () -> Unit) = TextView(activity).apply {
         text = label
-        setTextColor(Color.parseColor("#E3E1EC"))
+        setTextColor(activity.ultraColor(R.color.ultra_on_surface))
         textSize = 13f
         isFocusable = true
         isClickable = true
@@ -396,7 +394,9 @@ object UltraOverlaysAndDialogs {
         setPadding(activity.dpPx(18), activity.dpPx(10), activity.dpPx(18), activity.dpPx(10))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, activity.dpPx(40))
         setOnFocusChangeListener { v, f ->
-            (v as TextView).setTextColor(if (f) Color.parseColor("#12131A") else Color.parseColor("#E3E1EC"))
+            (v as TextView).setTextColor(
+                if (f) v.ultraColor(R.color.ultra_on_focus_white) else v.ultraColor(R.color.ultra_on_surface)
+            )
             UltraMotionEngine.animateFocusScale(v, f, 1.05f)
         }
         setOnClickListener { onClick() }

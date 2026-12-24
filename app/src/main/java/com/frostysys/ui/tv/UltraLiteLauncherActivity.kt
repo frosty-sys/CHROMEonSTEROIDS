@@ -51,6 +51,7 @@ import com.frostysys.ui.tv.ultralite.UltraOverlaysAndDialogs
 import com.frostysys.ui.tv.ultralite.UltraSideDrawers
 import com.frostysys.ui.tv.ultralite.UltraVirtualAction
 import com.frostysys.ui.tv.ultralite.applyUltraCapsuleFocusStyle
+import com.frostysys.ui.tv.ultralite.ultraColor
 import com.frostysys.util.RealWatchNextProgram
 import com.frostysys.util.TvWatchNextHelper
 import kotlinx.coroutines.CoroutineScope
@@ -155,7 +156,7 @@ class UltraLiteLauncherActivity : Activity() {
             window.setWindowAnimations(0)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#0C0E14")))
+        window.setBackgroundDrawable(ColorDrawable(ultraColor(R.color.ultra_surface_dim)))
 
         setContentView(R.layout.activity_ultra_lite)
         bindViews()
@@ -399,7 +400,7 @@ class UltraLiteLauncherActivity : Activity() {
 
     private fun showDevicesDrawer() {
         lastFocusedBeforeOverlay = currentFocus
-        UltraSideDrawers.showDevicesDrawer(this, overlayHost) {
+        UltraSideDrawers.showDevicesDrawer(this, overlayHost, scope) {
             lastFocusedBeforeOverlay?.post { lastFocusedBeforeOverlay?.requestFocus() }
         }
     }
@@ -495,14 +496,14 @@ class UltraLiteLauncherActivity : Activity() {
     }
 
     private fun updateSleepTimerPill() {
-        val endMs = prefs.getLong(UltraLauncherPrefs.KEY_SLEEP_TIMER_END_MS, 0L)
+        val endMs = UltraLauncherPrefs.readSleepTimerEndMs(prefs)
         if (endMs <= 0L) {
             sleepTimerPill.visibility = View.GONE
             return
         }
         val remMs = endMs - System.currentTimeMillis()
         if (remMs <= 0L) {
-            prefs.edit().putLong(UltraLauncherPrefs.KEY_SLEEP_TIMER_END_MS, 0L).apply()
+            UltraLauncherPrefs.writeSleepTimerEndMs(prefs, 0L)
             sleepTimerPill.visibility = View.GONE
             showAmbientOverlay()
             return
@@ -523,12 +524,12 @@ class UltraLiteLauncherActivity : Activity() {
     }
 
     private fun getHiddenPackages(): Set<String> =
-        prefs.getStringSet(UltraLauncherPrefs.KEY_HIDDEN_PACKAGES, emptySet()).orEmpty()
+        UltraLauncherPrefs.readHiddenPackages(prefs)
 
     private fun setHiddenPackage(pkg: String, hidden: Boolean) {
         val next = getHiddenPackages().toMutableSet()
         if (hidden) next.add(pkg) else next.remove(pkg)
-        prefs.edit().putStringSet(UltraLauncherPrefs.KEY_HIDDEN_PACKAGES, next).apply()
+        UltraLauncherPrefs.writeHiddenPackages(prefs, next)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

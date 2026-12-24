@@ -42,4 +42,17 @@
     <color name="ultra_focus_tint">#E8EAFA</color>
     <color name="ultra_on_focus_white">#12131A</color>
     <color name="ultra_scrim_modal">#A6000000</color>
+    <color name="ultra_scrim_drawer">#88000000</color>
+    <color name="ultra_ambient_bg">#EE080A10</color>
+    <color name="ultra_label_muted">#D5D4E2</color>
+    <color name="ultra_night_warmth_amber">#FFFF8C2B</color>
+    <color name="ultra_qr_module">#0A0D14</color>
+
+    <!-- Shaped Tile Fallback Accent Palette -->
+    <color name="ultra_tile_accent_1">#303F9F</color>
+    <color name="ultra_tile_accent_2">#5D3C56</color>
+    <color name="ultra_tile_accent_3">#1D4E55</color>
+    <color name="ultra_tile_accent_4">#2B4C3B</color>
+    <color name="ultra_tile_accent_5">#5C4422</color>
+    <color name="ultra_tile_accent_6">#2D3548</color>
 </resources>

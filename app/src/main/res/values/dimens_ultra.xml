@@ -22,4 +22,6 @@
     <dimen name="ultra_text_body">14sp</dimen>
     <dimen name="ultra_text_label">12sp</dimen>
     <dimen name="ultra_text_clock">15sp</dimen>
+    <dimen name="ultra_text_fallback_letter">22sp</dimen>
+    <dimen name="ultra_text_move_badge">9sp</dimen>
 </resources>

@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.ColorRes
 import com.frostysys.R
 import com.frostysys.RnaAdbToolsActivity
 import com.frostysys.RnaAiActivity
@@ -72,12 +73,12 @@ class UltraControlPanelDialog(
     private val onOpenAbout: () -> Unit,
     private val onOpenScreenTimeInfo: () -> Unit
 ) {
-    private enum class Tab(val label: String, val accentHex: String) {
-        HOME("Home & Layout", "#BAC3FF"),
-        SHAPES("Icon Shapes", "#E6BADA"),
-        WALLPAPER("Wallpapers", "#A6F2D1"),
-        SYSTEM("System & AI", "#80DEEA"),
-        FUNCTIONS("Functions", "#FFD584")
+    private enum class Tab(val label: String, @ColorRes val accentColorRes: Int) {
+        HOME("Home & Layout", R.color.ultra_primary),
+        SHAPES("Icon Shapes", R.color.ultra_tertiary),
+        WALLPAPER("Wallpapers", R.color.ultra_emerald),
+        SYSTEM("System & AI", R.color.ultra_cyan),
+        FUNCTIONS("Functions", R.color.ultra_amber)
     }
 
     private var activeTab = Tab.HOME
@@ -96,7 +97,7 @@ class UltraControlPanelDialog(
         val panelH = (dm.heightPixels * 0.90f).toInt()
 
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#A6000000"))
+            setBackgroundColor(activity.ultraColor(R.color.ultra_scrim_modal))
             setOnClickListener { dlg.dismiss() }
         }
 
@@ -109,13 +110,13 @@ class UltraControlPanelDialog(
         // Left Sidebar (276dp, #222534)
         val sidebar = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#222534"))
+            setBackgroundColor(activity.ultraColor(R.color.ultra_sidebar_bg))
             setPadding(activity.dpPx(18), activity.dpPx(22), activity.dpPx(18), activity.dpPx(18))
             layoutParams = LinearLayout.LayoutParams(activity.dpPx(276), ViewGroup.LayoutParams.MATCH_PARENT)
         }
         sidebar.addView(TextView(activity).apply {
             text = "Control Center"
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 20f
             tag = "font_display"
             typeface = UltraFontApplier.displayTypeface(context, bold = true)
@@ -142,9 +143,9 @@ class UltraControlPanelDialog(
                     val sel = activeTab == tab
                     (v as TextView).setTextColor(
                         when {
-                            f -> Color.parseColor("#12131A")
-                            sel -> Color.parseColor(tab.accentHex)
-                            else -> Color.parseColor("#C6C5D4")
+                            f -> v.ultraColor(R.color.ultra_on_focus_white)
+                            sel -> v.ultraColor(tab.accentColorRes)
+                            else -> v.ultraColor(R.color.ultra_on_surface_variant)
                         }
                     )
                     UltraMotionEngine.animateFocusScale(v, f, 1.03f)
@@ -206,14 +207,14 @@ class UltraControlPanelDialog(
             val sel = tab == activeTab
             btn.isSelected = sel
             if (!btn.isFocused) {
-                btn.setTextColor(if (sel) Color.parseColor(tab.accentHex) else Color.parseColor("#C6C5D4"))
+                btn.setTextColor(if (sel) activity.ultraColor(tab.accentColorRes) else activity.ultraColor(R.color.ultra_on_surface_variant))
             }
         }
     }
 
     private fun renderActiveTab() {
         contentTitle.text = activeTab.label
-        contentTitle.setTextColor(Color.parseColor(activeTab.accentHex))
+        contentTitle.setTextColor(activity.ultraColor(activeTab.accentColorRes))
         contentContainer.removeAllViews()
         when (activeTab) {
             Tab.HOME -> renderHomeTab()
@@ -252,13 +253,13 @@ class UltraControlPanelDialog(
             onHomeChanged()
             renderActiveTab()
         }
-        val widgetsOn = prefs.getBoolean(UltraLauncherPrefs.KEY_SHOW_WIDGETS_STRIP, true)
+        val widgetsOn = UltraLauncherPrefs.readShowWidgetsStrip(prefs)
         addToggleRow("Widgets Strip", widgetsOn) {
             prefs.edit().putBoolean(UltraLauncherPrefs.KEY_SHOW_WIDGETS_STRIP, !widgetsOn).apply()
             onHomeChanged()
             renderActiveTab()
         }
-        val labelsOn = prefs.getBoolean(UltraLauncherPrefs.KEY_SHOW_APP_LABELS, true)
+        val labelsOn = UltraLauncherPrefs.readShowAppLabels(prefs)
         addToggleRow("Dock App Labels", labelsOn) {
             prefs.edit().putBoolean(UltraLauncherPrefs.KEY_SHOW_APP_LABELS, !labelsOn).apply()
             onHomeChanged()
@@ -319,7 +320,10 @@ class UltraControlPanelDialog(
             }
             val preview = UltraShapedAppIconView(activity).apply {
                 setShape(shape)
-                setTileFillColor(if (selected) Color.parseColor("#303F9F") else Color.parseColor("#282A37"))
+                setTileFillColor(
+                    if (selected) activity.ultraColor(R.color.ultra_primary_container)
+                    else activity.ultraColor(R.color.ultra_surface_container_high)
+                )
                 setFocusVisual(focused = selected, moveMode = false)
                 layoutParams = LinearLayout.LayoutParams(
                     activity.dpPx(if (shape.isWideBanner) 84 else 50),
@@ -328,7 +332,10 @@ class UltraControlPanelDialog(
             }
             val label = TextView(activity).apply {
                 text = shape.displayName
-                setTextColor(if (selected) Color.parseColor("#E6BADA") else Color.parseColor("#E3E1EC"))
+                setTextColor(
+                    if (selected) activity.ultraColor(R.color.ultra_tertiary)
+                    else activity.ultraColor(R.color.ultra_on_surface)
+                )
                 textSize = 11.5f
                 gravity = Gravity.CENTER
                 maxLines = 1
@@ -357,7 +364,7 @@ class UltraControlPanelDialog(
             prefs.edit().putInt(KEY_CONTROL_AMBIENT_IDLE_MINUTES, next).apply()
             renderActiveTab()
         }
-        val warmth = prefs.getInt(UltraLauncherPrefs.KEY_NIGHT_WARMTH, 0)
+        val warmth = UltraLauncherPrefs.readNightWarmthPercent(prefs)
         addChoiceRow("Night Warmth Filter", if (warmth == 0) "Off" else "$warmth%") {
             val next = when {
                 warmth < 15 -> 15
@@ -366,7 +373,7 @@ class UltraControlPanelDialog(
                 warmth < 60 -> 60
                 else -> 0
             }
-            prefs.edit().putInt(UltraLauncherPrefs.KEY_NIGHT_WARMTH, next).apply()
+            UltraLauncherPrefs.writeNightWarmthPercent(prefs, next)
             onBackdropChanged()
             renderActiveTab()
         }
@@ -469,7 +476,7 @@ class UltraControlPanelDialog(
         funcs.forEach { (label, action) ->
             val card = TextView(activity).apply {
                 text = label
-                setTextColor(Color.parseColor("#E3E1EC"))
+                setTextColor(activity.ultraColor(R.color.ultra_on_surface))
                 textSize = 13f
                 gravity = Gravity.CENTER
                 isFocusable = true
@@ -495,7 +502,7 @@ class UltraControlPanelDialog(
         val dlg = Dialog(activity, R.style.UltraDialogTheme)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#A6000000"))
+            setBackgroundColor(activity.ultraColor(R.color.ultra_scrim_modal))
             setOnClickListener { dlg.dismiss() }
         }
         val panel = LinearLayout(activity).apply {
@@ -505,7 +512,7 @@ class UltraControlPanelDialog(
         }
         panel.addView(TextView(activity).apply {
             text = "Choose Font"
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 18f
             typeface = UltraFontApplier.displayTypeface(context, bold = true)
             setPadding(0, 0, 0, activity.dpPx(12))
@@ -518,7 +525,7 @@ class UltraControlPanelDialog(
             val sel = opt.id == AppFontManager.selectedFontId
             val row = TextView(activity).apply {
                 text = if (sel) "✓  ${opt.displayName}" else opt.displayName
-                setTextColor(if (sel) Color.parseColor("#80DEEA") else Color.parseColor("#E3E1EC"))
+                setTextColor(if (sel) activity.ultraColor(R.color.ultra_cyan) else activity.ultraColor(R.color.ultra_on_surface))
                 textSize = 14f
                 isFocusable = true
                 isClickable = true
@@ -547,13 +554,18 @@ class UltraControlPanelDialog(
     }
 
     private fun addToggleRow(label: String, enabled: Boolean, onClick: () -> Unit) {
-        addChoiceRow(label, if (enabled) "ON" else "OFF", if (enabled) "#A6F2D1" else "#8F909E", onClick)
+        addChoiceRow(
+            label,
+            if (enabled) "ON" else "OFF",
+            if (enabled) R.color.ultra_emerald else R.color.ultra_outline,
+            onClick
+        )
     }
 
     private fun addChoiceRow(
         label: String,
         value: String,
-        valueHex: String = "#BAC3FF",
+        @ColorRes valueColorRes: Int = R.color.ultra_primary,
         onClick: () -> Unit
     ) {
         val row = LinearLayout(activity).apply {
@@ -572,13 +584,13 @@ class UltraControlPanelDialog(
         }
         row.addView(TextView(activity).apply {
             text = label
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         row.addView(TextView(activity).apply {
             text = value
-            setTextColor(Color.parseColor(valueHex))
+            setTextColor(activity.ultraColor(valueColorRes))
             textSize = 13f
             tag = "font_mono"
         })
@@ -598,13 +610,13 @@ class UltraControlPanelDialog(
         }
         row.addView(TextView(activity).apply {
             text = label
-            setTextColor(Color.parseColor("#8F909E"))
+            setTextColor(activity.ultraColor(R.color.ultra_outline))
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         row.addView(TextView(activity).apply {
             text = value
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 13f
             tag = "font_mono"
         })
@@ -613,14 +625,16 @@ class UltraControlPanelDialog(
 
     private fun makeActionPill(ctx: Context, label: String, onClick: () -> Unit): TextView = TextView(ctx).apply {
         text = label
-        setTextColor(Color.parseColor("#E3E1EC"))
+        setTextColor(ctx.ultraColor(R.color.ultra_on_surface))
         textSize = 13f
         isFocusable = true
         isClickable = true
         gravity = Gravity.CENTER
         setBackgroundResource(R.drawable.ultra_pill_selector)
         setOnFocusChangeListener { v, f ->
-            (v as TextView).setTextColor(if (f) Color.parseColor("#12131A") else Color.parseColor("#E3E1EC"))
+            (v as TextView).setTextColor(
+                if (f) v.ultraColor(R.color.ultra_on_focus_white) else v.ultraColor(R.color.ultra_on_surface)
+            )
             UltraMotionEngine.animateFocusScale(v, f, 1.04f)
         }
         setOnClickListener { onClick() }

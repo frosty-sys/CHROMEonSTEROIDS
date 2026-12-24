@@ -4,17 +4,20 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.widget.ImageView
 import com.frostysys.R
 import com.frostysys.ui.tv.KEY_ACTIVE_LIVE_WALLPAPER_URI
+import com.frostysys.ui.tv.KEY_CONTROL_LIVE_WALLPAPER_RES
 import com.frostysys.ui.tv.KEY_WALLPAPER_MODE_TYPE
 import com.frostysys.ui.tv.RnaWallpaperRepository
 import com.frostysys.ui.tv.TvPerformanceMode
@@ -22,16 +25,17 @@ import com.frostysys.ui.tv.TvSlideshowManager
 import com.frostysys.ui.tv.ensureBundledLiveWallpapersExtracted
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * Pure Android View backdrop controller supporting:
- * - Solid #0C0E14 backdrop when `isUltraSolidBackdrop` is enabled
- * - Dual-ImageView crossfaded static wallpapers & slideshows (RGB_565 low-RAM decoding)
- * - Live MP4 video wallpaper playback via TextureView + MediaPlayer
- * - Night Warmth amber overlay tint
+ * - Solid backdrop when `isUltraSolidBackdrop` is enabled
+ * - Dual-ImageView crossfaded static wallpapers & slideshows with LRU cache & safe recycling
+ * - Live MP4 video wallpaper playback via TextureView + center-crop Matrix + quality cap
+ * - Night Warmth amber & dim overlays aligned 1:1 with GoogleTvLauncherScreen.kt
  */
 class UltraBackdropController(
     private val context: Context,
@@ -44,17 +48,36 @@ class UltraBackdropController(
     private val videoView: TextureView = root.findViewById(R.id.ultra_wp_video)
     private val scrimView: View = root.findViewById(R.id.ultra_wp_scrim)
     private val nightOverlay: View = root.findViewById(R.id.ultra_night_warmth_overlay)
+    private val nightDimOverlay: View = root.findViewById(R.id.ultra_night_warmth_dim)
+
+    private val overlaysOnTop: List<View> = listOf(scrimView, nightOverlay, nightDimOverlay)
 
     private val handler = Handler(Looper.getMainLooper())
     private var showingA = true
     private var lastLoadedUri: String? = null
+    private var lastLayerAUri: String? = null
+    private var lastLayerBUri: String? = null
+    private var activeDecodeJob: Job? = null
+
     private var mediaPlayer: MediaPlayer? = null
     private var videoSurface: Surface? = null
     private var currentVideoPath: String? = null
+    private var lastVideoWidth: Int = 0
+    private var lastVideoHeight: Int = 0
+    private var currentLiveRes: String = "720p"
 
     private var slideshowUris: List<String> = emptyList()
     private var slideshowIdx = 0
     private var slideshowIntervalMs = 15_000L
+
+    private val bitmapCache: LruCache<String, Bitmap> = run {
+        val maxMemKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
+        val cacheKb = (maxMemKb / 16).coerceIn(2_048, 12_288)
+        object : LruCache<String, Bitmap>(cacheKb) {
+            override fun sizeOf(key: String, value: Bitmap): Int =
+                (value.allocationByteCount / 1024).coerceAtLeast(1)
+        }
+    }
 
     private val slideshowRunnable = object : Runnable {
         override fun run() {
@@ -69,16 +92,25 @@ class UltraBackdropController(
     init {
         videoView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                applyBufferResolution(surface, width, height)
                 videoSurface = Surface(surface)
                 currentVideoPath?.let { startMediaPlayer(it) }
             }
-            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                applyBufferResolution(surface, width, height)
+                if (lastVideoWidth > 0 && lastVideoHeight > 0) {
+                    applyCenterCropTransform(lastVideoWidth, lastVideoHeight)
+                }
+            }
+
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
                 releaseMediaPlayer()
                 videoSurface?.release()
                 videoSurface = null
                 return true
             }
+
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
         }
     }
@@ -88,17 +120,29 @@ class UltraBackdropController(
         handler.removeCallbacks(slideshowRunnable)
 
         if (TvPerformanceMode.isUltraSolidBackdrop) {
+            activeDecodeJob?.cancel()
             stopVideo()
             layerA.visibility = View.GONE
             layerB.visibility = View.GONE
+            layerA.setImageDrawable(null)
+            layerB.setImageDrawable(null)
             scrimView.visibility = View.GONE
             lastLoadedUri = null
+            lastLayerAUri = null
+            lastLayerBUri = null
             return
         }
 
         scrimView.visibility = View.VISIBLE
         val mode = prefs.getString(KEY_WALLPAPER_MODE_TYPE, "STATIC") ?: "STATIC"
         if (mode.equals("LIVE", ignoreCase = true)) {
+            val nextRes = prefs.getString(KEY_CONTROL_LIVE_WALLPAPER_RES, "720p") ?: "720p"
+            currentLiveRes = nextRes
+            videoView.surfaceTexture?.let { st ->
+                if (videoView.width > 0 && videoView.height > 0) {
+                    applyBufferResolution(st, videoView.width, videoView.height)
+                }
+            }
             val liveUri = prefs.getString(KEY_ACTIVE_LIVE_WALLPAPER_URI, null).orEmpty()
             if (liveUri.isNotBlank()) {
                 startLiveWallpaper(liveUri)
@@ -123,21 +167,67 @@ class UltraBackdropController(
         }
 
         slideshowUris = emptyList()
-        val selected = prefs.getString(UltraLauncherPrefs.KEY_WALLPAPER_URI, null)
-            ?.takeIf { it.isNotBlank() }
-            ?: RnaWallpaperRepository.DEFAULT_WALLPAPER_URI
+        val selected = UltraLauncherPrefs.readWallpaperUri(prefs, RnaWallpaperRepository.DEFAULT_WALLPAPER_URI)
         loadStaticUri(selected, isSlideshow = false)
     }
 
     fun applyNightWarmth() {
-        val level = prefs.getInt(UltraLauncherPrefs.KEY_NIGHT_WARMTH, 0).coerceIn(0, 60)
-        if (level <= 0) {
+        val intensity = UltraLauncherPrefs.readNightWarmthIntensity(prefs)
+        if (intensity <= 0.01f) {
             nightOverlay.visibility = View.GONE
             nightOverlay.alpha = 0f
+            nightDimOverlay.visibility = View.GONE
+            nightDimOverlay.alpha = 0f
         } else {
             nightOverlay.visibility = View.VISIBLE
-            nightOverlay.alpha = (level / 100f) * 0.42f
+            nightOverlay.alpha = (intensity * 0.42f).coerceIn(0f, 0.45f)
+            nightDimOverlay.visibility = View.VISIBLE
+            nightDimOverlay.alpha = (intensity * 0.45f).coerceIn(0f, 0.50f)
+            nightOverlay.bringToFront()
+            nightDimOverlay.bringToFront()
         }
+    }
+
+    private fun resolveTargetVideoHeight(resId: String): Int = when (resId.lowercase()) {
+        "360p" -> 360
+        "480p" -> 480
+        "1080p" -> 1080
+        else -> 720
+    }
+
+    private fun applyBufferResolution(surfaceTexture: SurfaceTexture, viewW: Int, viewH: Int) {
+        if (viewW <= 0 || viewH <= 0) return
+        val maxH = resolveTargetVideoHeight(currentLiveRes)
+        if (viewH <= maxH) {
+            runCatching { surfaceTexture.setDefaultBufferSize(viewW, viewH) }
+            return
+        }
+        val aspect = viewW.toFloat() / viewH.toFloat()
+        val targetH = maxH
+        val targetW = (targetH * aspect).toInt().coerceAtLeast(16)
+        runCatching { surfaceTexture.setDefaultBufferSize(targetW, targetH) }
+    }
+
+    private fun applyCenterCropTransform(videoW: Int, videoH: Int) {
+        val viewW = videoView.width.toFloat()
+        val viewH = videoView.height.toFloat()
+        if (viewW <= 0f || viewH <= 0f || videoW <= 0 || videoH <= 0) return
+
+        val viewRatio = viewW / viewH
+        val videoRatio = videoW.toFloat() / videoH.toFloat()
+        val scaleX: Float
+        val scaleY: Float
+        if (videoRatio > viewRatio) {
+            scaleX = videoRatio / viewRatio
+            scaleY = 1f
+        } else {
+            scaleX = 1f
+            scaleY = viewRatio / videoRatio
+        }
+        val matrix = Matrix().apply {
+            setScale(scaleX, scaleY, viewW / 2f, viewH / 2f)
+        }
+        videoView.setTransform(matrix)
     }
 
     private fun startLiveWallpaper(uriOrAsset: String) {
@@ -160,6 +250,7 @@ class UltraBackdropController(
             }
             currentVideoPath = path
             videoView.visibility = View.VISIBLE
+            overlaysOnTop.forEach { it.bringToFront() }
             if (videoSurface != null) startMediaPlayer(path)
         }
     }
@@ -173,7 +264,21 @@ class UltraBackdropController(
                 setDataSource(path)
                 isLooping = true
                 setVolume(0f, 0f)
-                setOnPreparedListener { mp -> mp.start() }
+                setOnVideoSizeChangedListener { _, w, h ->
+                    if (w > 0 && h > 0) {
+                        lastVideoWidth = w
+                        lastVideoHeight = h
+                        handler.post { applyCenterCropTransform(w, h) }
+                    }
+                }
+                setOnPreparedListener { mp ->
+                    if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                        lastVideoWidth = mp.videoWidth
+                        lastVideoHeight = mp.videoHeight
+                        applyCenterCropTransform(mp.videoWidth, mp.videoHeight)
+                    }
+                    mp.start()
+                }
                 prepareAsync()
             }
         }
@@ -181,6 +286,8 @@ class UltraBackdropController(
 
     private fun stopVideo() {
         currentVideoPath = null
+        lastVideoWidth = 0
+        lastVideoHeight = 0
         releaseMediaPlayer()
         videoView.visibility = View.GONE
     }
@@ -202,17 +309,38 @@ class UltraBackdropController(
         val targetW = context.resources.displayMetrics.widthPixels.coerceIn(640, 1920)
         val targetH = context.resources.displayMetrics.heightPixels.coerceIn(360, 1080)
         val lowRam = TvPerformanceMode.isUltraLowMemBitmaps
+        val cacheKey = "$uriStr@${targetW}x$targetH@${if (lowRam) "565" else "8888"}"
 
-        scope.launch {
-            val bmp = withContext(Dispatchers.IO) {
+        activeDecodeJob?.cancel()
+        activeDecodeJob = scope.launch {
+            val cached = bitmapCache.get(cacheKey)?.takeUnless { it.isRecycled }
+            val bmp = cached ?: withContext(Dispatchers.IO) {
                 decodeWallpaperBitmap(uriStr, targetW, targetH, lowRam)
+            }?.also { decoded ->
+                if (!decoded.isRecycled) bitmapCache.put(cacheKey, decoded)
             } ?: return@launch
 
-            val incoming = if (showingA) layerB else layerA
-            val outgoing = if (showingA) layerA else layerB
+            val incomingIsB = showingA
+            val incoming = if (incomingIsB) layerB else layerA
+            val outgoing = if (incomingIsB) layerA else layerB
+            val outgoingOldUri = if (incomingIsB) lastLayerAUri else lastLayerBUri
+            if (incomingIsB) lastLayerBUri = cacheKey else lastLayerAUri = cacheKey
             showingA = !showingA
+
             incoming.setImageBitmap(bmp)
-            UltraMotionEngine.crossfadeBackdrop(incoming, outgoing, isSlideshow = isSlideshow)
+            UltraMotionEngine.crossfadeBackdrop(
+                incoming = incoming,
+                outgoing = outgoing,
+                isSlideshow = isSlideshow,
+                overlaysToKeepOnTop = overlaysOnTop,
+                onEnd = {
+                    // Release reference on the outgoing ImageView so uncached bitmaps can be GC'd promptly.
+                    if (outgoingOldUri != cacheKey) {
+                        outgoing.setImageDrawable(null)
+                        if (incomingIsB) lastLayerAUri = null else lastLayerBUri = null
+                    }
+                }
+            )
         }
     }
 
@@ -266,8 +394,12 @@ class UltraBackdropController(
     }
 
     fun onDestroy() {
+        activeDecodeJob?.cancel()
         handler.removeCallbacksAndMessages(null)
         stopVideo()
+        layerA.setImageDrawable(null)
+        layerB.setImageDrawable(null)
+        bitmapCache.evictAll()
         videoSurface?.release()
         videoSurface = null
     }

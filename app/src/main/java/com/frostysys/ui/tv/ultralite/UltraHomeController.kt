@@ -3,10 +3,10 @@ package com.frostysys.ui.tv.ultralite
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Environment
 import android.os.StatFs
+import androidx.annotation.ColorRes
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -124,7 +124,7 @@ class UltraHomeController(
         smartItems = smart
         continueItems = continueWatching
         val shape = getCurrentShape()
-        val showLabels = prefs.getBoolean(UltraLauncherPrefs.KEY_SHOW_APP_LABELS, true)
+        val showLabels = UltraLauncherPrefs.readShowAppLabels(prefs)
         favoritesAdapter?.submit(favorites, shape, showLabels)
         recentsAdapter?.submit(recents, shape, true)
         smartAdapter?.submit(smart, shape, true)
@@ -145,17 +145,17 @@ class UltraHomeController(
         val inner = bottomContent ?: return
         inner.removeAllViews()
         val shape = getCurrentShape()
-        val showLabels = prefs.getBoolean(UltraLauncherPrefs.KEY_SHOW_APP_LABELS, true)
+        val showLabels = UltraLauncherPrefs.readShowAppLabels(prefs)
 
         // Move mode banner
         val banner = TextView(context).apply {
             text = "Move Mode — Use ◄ / ► to reorder, OK to save, BACK to cancel"
-            setTextColor(Color.parseColor("#12131A"))
+            setTextColor(context.ultraColor(R.color.ultra_on_focus_white))
             textSize = 12f
             tag = "font_display"
             typeface = UltraFontApplier.displayTypeface(context, bold = true)
             setBackgroundResource(R.drawable.ultra_pill_selector)
-            background.setTint(Color.parseColor("#BAC3FF"))
+            background.setTint(context.ultraColor(R.color.ultra_amber))
             setPadding(context.dpPx(16), context.dpPx(8), context.dpPx(16), context.dpPx(8))
             visibility = if (favoritesAdapter?.moveModePackage != null) View.VISIBLE else View.GONE
         }
@@ -173,7 +173,7 @@ class UltraHomeController(
         }
 
         // 2. Home Widgets Strip
-        if (prefs.getBoolean(UltraLauncherPrefs.KEY_SHOW_WIDGETS_STRIP, true)) {
+        if (UltraLauncherPrefs.readShowWidgetsStrip(prefs)) {
             inner.addView(buildWidgetsStrip(), wrapLP(bottom = 12))
         }
 
@@ -284,7 +284,7 @@ class UltraHomeController(
             gravity = Gravity.CENTER_VERTICAL
         }
         val dateText = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
-        row.addView(makeWidgetChip(dateText, "#BAC3FF"))
+        row.addView(makeWidgetChip(dateText, R.color.ultra_primary))
 
         val ramText = runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -293,20 +293,20 @@ class UltraHomeController(
             val freeMb = mi.availMem / (1024 * 1024)
             "RAM ${freeMb} MB"
         }.getOrDefault("RAM")
-        row.addView(makeWidgetChip(ramText, "#A6F2D1"))
+        row.addView(makeWidgetChip(ramText, R.color.ultra_emerald))
 
         val storageText = runCatching {
             val stat = StatFs(Environment.getDataDirectory().path)
             val freeGb = (stat.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0))
             String.format(Locale.US, "%.1f GB Free", freeGb)
         }.getOrDefault("Storage")
-        row.addView(makeWidgetChip(storageText, "#FFD584"))
+        row.addView(makeWidgetChip(storageText, R.color.ultra_amber))
         return row
     }
 
-    private fun makeWidgetChip(label: String, accentHex: String): TextView = TextView(context).apply {
+    private fun makeWidgetChip(label: String, @ColorRes accentColorRes: Int): TextView = TextView(context).apply {
         text = label
-        setTextColor(Color.parseColor(accentHex))
+        setTextColor(context.ultraColor(accentColorRes))
         textSize = 11.5f
         tag = "font_mono"
         includeFontPadding = false
@@ -327,14 +327,14 @@ class UltraHomeController(
         }
         val dot = View(context).apply {
             setBackgroundResource(R.drawable.ultra_pill_selector)
-            background.setTint(Color.parseColor("#FF1F1F"))
+            background.setTint(context.ultraColor(R.color.ultra_youtube_red))
         }
         bar.addView(dot, LinearLayout.LayoutParams(context.dpPx(10), context.dpPx(10)).apply { marginEnd = context.dpPx(10) })
 
         val input = EditText(context).apply {
             hint = "Search YouTube"
-            setHintTextColor(Color.parseColor("#8F909E"))
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setHintTextColor(context.ultraColor(R.color.ultra_outline))
+            setTextColor(context.ultraColor(R.color.ultra_on_surface))
             background = null
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -355,7 +355,7 @@ class UltraHomeController(
 
         val goBtn = TextView(context).apply {
             text = "Search"
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(context.ultraColor(R.color.ultra_on_surface))
             textSize = 12f
             isFocusable = true
             isClickable = true
@@ -381,7 +381,7 @@ class UltraHomeController(
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(context.dpPx(10), context.dpPx(10), context.dpPx(10), context.dpPx(10))
             setBackgroundResource(R.drawable.ultra_glass_pill_selector)
-            setColorFilter(Color.parseColor("#E3E1EC"))
+            setColorFilter(context.ultraColor(R.color.ultra_on_surface))
             layoutParams = LinearLayout.LayoutParams(context.dpPx(42), context.dpPx(42))
             setOnFocusChangeListener { v, hasFocus -> applyUltraCapsuleFocusStyle(v, hasFocus) }
             setOnClickListener { onClick() }
@@ -399,7 +399,7 @@ class UltraHomeController(
 
     private fun sectionLabel(title: String): TextView = TextView(context).apply {
         text = title
-        setTextColor(Color.parseColor("#C6C5D4"))
+        setTextColor(context.ultraColor(R.color.ultra_on_surface_variant))
         textSize = 12.5f
         tag = "font_display"
         typeface = UltraFontApplier.displayTypeface(context, bold = true)
@@ -450,14 +450,14 @@ class UltraHomeController(
         override fun getItemCount(): Int = items.size
         inner class VH(val root: LinearLayout) : RecyclerView.ViewHolder(root) {
             val title = TextView(root.context).apply {
-                setTextColor(Color.parseColor("#E3E1EC"))
+                setTextColor(root.ultraColor(R.color.ultra_on_surface))
                 textSize = 13f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 typeface = UltraFontApplier.displayTypeface(context, bold = true)
             }
             val sub = TextView(root.context).apply {
-                setTextColor(Color.parseColor("#8F909E"))
+                setTextColor(root.ultraColor(R.color.ultra_outline))
                 textSize = 11f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END

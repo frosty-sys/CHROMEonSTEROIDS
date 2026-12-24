@@ -2,7 +2,6 @@ package com.frostysys.ui.tv.ultralite
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -73,7 +72,7 @@ class UltraAppsController(
                 tag = "font_display"
                 typeface = UltraFontApplier.displayTypeface(context, bold = true)
                 setBackgroundResource(R.drawable.ultra_pill_selector)
-                setTextColor(if (f == activeFilter) Color.parseColor("#BAC3FF") else Color.parseColor("#E3E1EC"))
+                setTextColor(if (f == activeFilter) context.ultraColor(R.color.ultra_primary) else context.ultraColor(R.color.ultra_on_surface))
                 setPadding(context.dpPx(16), context.dpPx(8), context.dpPx(16), context.dpPx(8))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -144,7 +143,7 @@ class UltraAppsController(
             val sel = f == activeFilter
             chip.isSelected = sel
             if (!chip.isFocused) {
-                chip.setTextColor(if (sel) Color.parseColor("#BAC3FF") else Color.parseColor("#E3E1EC"))
+                chip.setTextColor(if (sel) context.ultraColor(R.color.ultra_primary) else context.ultraColor(R.color.ultra_on_surface))
             }
         }
     }

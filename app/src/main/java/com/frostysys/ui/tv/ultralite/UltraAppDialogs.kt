@@ -44,7 +44,7 @@ object UltraAppDialogs {
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
 
         val backdrop = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#A6000000"))
+            setBackgroundColor(activity.ultraColor(R.color.ultra_scrim_modal))
             setOnClickListener { dlg.dismiss() }
         }
         val panel = LinearLayout(activity).apply {
@@ -96,7 +96,7 @@ object UltraAppDialogs {
 
         val header = TextView(activity).apply {
             text = item.title
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 18f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -166,13 +166,13 @@ object UltraAppDialogs {
             }
             line.addView(TextView(activity).apply {
                 text = k
-                setTextColor(Color.parseColor("#8F909E"))
+                setTextColor(activity.ultraColor(R.color.ultra_outline))
                 textSize = 13f
                 layoutParams = LinearLayout.LayoutParams(activity.dpPx(120), ViewGroup.LayoutParams.WRAP_CONTENT)
             })
             line.addView(TextView(activity).apply {
                 text = v
-                setTextColor(Color.parseColor("#E3E1EC"))
+                setTextColor(activity.ultraColor(R.color.ultra_on_surface))
                 textSize = 13f
                 tag = "font_mono"
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -218,8 +218,8 @@ object UltraAppDialogs {
         val nameInput = EditText(activity).apply {
             setText(existing?.customTitle ?: item.title)
             hint = item.title
-            setHintTextColor(Color.parseColor("#8F909E"))
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setHintTextColor(activity.ultraColor(R.color.ultra_outline))
+            setTextColor(activity.ultraColor(R.color.ultra_on_surface))
             textSize = 14f
             isSingleLine = true
             setBackgroundResource(R.drawable.ultra_card_selector)
@@ -318,7 +318,7 @@ object UltraAppDialogs {
 
     private fun modalTitle(ctx: Context, title: String) = TextView(ctx).apply {
         text = title
-        setTextColor(Color.parseColor("#E3E1EC"))
+        setTextColor(ctx.ultraColor(R.color.ultra_on_surface))
         textSize = 19f
         tag = "font_display"
         typeface = UltraFontApplier.displayTypeface(ctx, bold = true)
@@ -329,7 +329,7 @@ object UltraAppDialogs {
 
     private fun makeModalRow(ctx: Context, label: String, onClick: () -> Unit): TextView = TextView(ctx).apply {
         text = label
-        setTextColor(Color.parseColor("#E3E1EC"))
+        setTextColor(ctx.ultraColor(R.color.ultra_on_surface))
         textSize = 14f
         isFocusable = true
         isClickable = true
@@ -351,7 +351,7 @@ object UltraAppDialogs {
     private fun makeModalPill(ctx: Context, label: String, danger: Boolean = false, onClick: () -> Unit): TextView =
         TextView(ctx).apply {
             text = label
-            val defaultColor = if (danger) Color.parseColor("#FFB4AB") else Color.parseColor("#E3E1EC")
+            val defaultColor = if (danger) ctx.ultraColor(R.color.ultra_coral) else ctx.ultraColor(R.color.ultra_on_surface)
             setTextColor(defaultColor)
             textSize = 13f
             isFocusable = true
@@ -366,7 +366,7 @@ object UltraAppDialogs {
                 ctx.dpPx(42)
             )
             setOnFocusChangeListener { v, f ->
-                (v as TextView).setTextColor(if (f) Color.parseColor("#12131A") else defaultColor)
+                (v as TextView).setTextColor(if (f) v.ultraColor(R.color.ultra_on_focus_white) else defaultColor)
                 UltraMotionEngine.animateFocusScale(v, f, 1.06f)
             }
             setOnClickListener { onClick() }

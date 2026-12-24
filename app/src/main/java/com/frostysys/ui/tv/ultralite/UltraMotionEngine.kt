@@ -113,20 +113,30 @@ object UltraMotionEngine {
             .start()
     }
 
-    fun crossfadeBackdrop(incoming: View, outgoing: View, isSlideshow: Boolean) {
+    fun crossfadeBackdrop(
+        incoming: View,
+        outgoing: View,
+        isSlideshow: Boolean,
+        overlaysToKeepOnTop: List<View> = emptyList(),
+        onEnd: (() -> Unit)? = null
+    ) {
         incoming.animate().cancel()
         outgoing.animate().cancel()
         val dur = scaleDuration(if (isSlideshow) 550L else 420L)
         if (dur == 0L) {
             incoming.alpha = 1f
             incoming.visibility = View.VISIBLE
+            incoming.bringToFront()
+            overlaysToKeepOnTop.forEach { it.bringToFront() }
             outgoing.alpha = 0f
             outgoing.visibility = View.GONE
+            onEnd?.invoke()
             return
         }
         incoming.alpha = 0f
         incoming.visibility = View.VISIBLE
         incoming.bringToFront()
+        overlaysToKeepOnTop.forEach { it.bringToFront() }
         incoming.animate()
             .alpha(1f)
             .setDuration(dur)
@@ -134,6 +144,7 @@ object UltraMotionEngine {
             .withEndAction {
                 outgoing.alpha = 0f
                 outgoing.visibility = View.GONE
+                onEnd?.invoke()
             }
             .start()
     }

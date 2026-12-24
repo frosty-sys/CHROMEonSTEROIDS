@@ -1,0 +1,5 @@
+- Fixed Ultra-Lite Devices drawer Web Companion port (49215), QR code, pairing PIN, approvals, Disconnect, and Wi-Fi/Bluetooth shortcuts
+- Fixed backdrop scrim & Night Warmth z-order, live wallpaper center-crop scaling, quality cap, and slideshow LRU caching
+- Synced Ultra-Lite SharedPreferences keys and types with Compose Mode with automatic legacy migration
+- Fixed Updates drawer offline/not-installed status, golden Move Mode icon ring, rounded icon paths, Browser Private Mode, and safe external intents
+- Replaced all hardcoded hex colors in Ultra-Lite Kotlin files and icon text sizes with XML tokens; kept RNA Plugin at v0.04 (versionCode 4)

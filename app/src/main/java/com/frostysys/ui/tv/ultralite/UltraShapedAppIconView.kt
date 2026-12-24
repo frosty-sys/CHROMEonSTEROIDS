@@ -8,16 +8,18 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.widget.FrameLayout
+import com.frostysys.R
 import com.frostysys.ui.tv.TvAppIconShape
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
  * Pure Android View container that clips its child ImageView to any of the 19 [TvAppIconShape]
- * silhouettes and paints a crisp Material 3 Expressive focus ring & subtle surface fill.
- * Zero Jetpack Compose imports.
+ * silhouettes with smooth rounded polygon/scallop vertices, safe stroke inset (no edge clipping),
+ * and Material 3 Expressive focus / golden Move Mode ring.
  */
 class UltraShapedAppIconView @JvmOverloads constructor(
     context: Context,
@@ -29,12 +31,16 @@ class UltraShapedAppIconView @JvmOverloads constructor(
     private var ringColor: Int = Color.argb(56, 255, 255, 255)
     private var focusedRing: Boolean = false
     private var moveModeRing: Boolean = false
-    private var fillColor: Int = Color.parseColor("#1E202B")
+    private var fillColor: Int = context.ultraColor(R.color.ultra_surface_container)
 
     private val clipPath = Path()
     private val rectF = RectF()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
 
     init {
         setWillNotDraw(false)
@@ -61,8 +67,8 @@ class UltraShapedAppIconView @JvmOverloads constructor(
         focusedRing = focused
         moveModeRing = moveMode
         ringColor = when {
-            moveMode -> Color.parseColor("#BAC3FF")
-            focused -> Color.WHITE
+            moveMode -> ultraColor(R.color.ultra_amber)
+            focused -> ultraColor(R.color.ultra_white)
             else -> Color.argb(56, 255, 255, 255)
         }
         invalidate()
@@ -76,15 +82,17 @@ class UltraShapedAppIconView @JvmOverloads constructor(
     private fun rebuildPath(w: Int, h: Int) {
         clipPath.reset()
         if (w <= 0 || h <= 0) return
-        val inset = 2f * resources.displayMetrics.density
+        val dp = resources.displayMetrics.density
+        // Reserve room for max stroke (3dp move-mode ring -> 1.5dp outside path) + anti-aliasing margin.
+        val inset = 3.5f * dp
         val left = inset
         val top = inset
         val right = w - inset
         val bottom = h - inset
+        if (right <= left || bottom <= top) return
         val rw = right - left
         val rh = bottom - top
         rectF.set(left, top, right, bottom)
-        val dp = resources.displayMetrics.density
 
         when (iconShape) {
             TvAppIconShape.CIRCLE -> {
@@ -112,10 +120,10 @@ class UltraShapedAppIconView @JvmOverloads constructor(
             TvAppIconShape.ROUNDED_SQUARE -> {
                 clipPath.addRoundRect(rectF, 18f * dp, 18f * dp, Path.Direction.CW)
             }
-            TvAppIconShape.HEXAGON -> addPolygon(left, top, rw, rh, 6, -90f)
-            TvAppIconShape.OCTAGON -> addPolygon(left, top, rw, rh, 8, 22.5f)
-            TvAppIconShape.DIAMOND -> addPolygon(left, top, rw, rh, 4, 0f)
-            TvAppIconShape.PENTAGON -> addPolygon(left, top, rw, rh, 5, -90f)
+            TvAppIconShape.HEXAGON -> addRoundedPolygon(left, top, rw, rh, 6, -90f, cornerFrac = 0.22f)
+            TvAppIconShape.OCTAGON -> addRoundedPolygon(left, top, rw, rh, 8, 22.5f, cornerFrac = 0.20f)
+            TvAppIconShape.DIAMOND -> addRoundedPolygon(left, top, rw, rh, 4, 0f, cornerFrac = 0.24f)
+            TvAppIconShape.PENTAGON -> addRoundedPolygon(left, top, rw, rh, 5, -90f, cornerFrac = 0.22f)
             TvAppIconShape.SHIELD -> {
                 clipPath.moveTo(left + rw * 0.5f, top + rh * 0.03f)
                 clipPath.lineTo(left + rw * 0.93f, top + rh * 0.18f)
@@ -147,9 +155,9 @@ class UltraShapedAppIconView @JvmOverloads constructor(
                     Path.Direction.CW
                 )
             }
-            TvAppIconShape.CLOVER -> addStarScallop(left, top, rw, rh, 4, 0.78f)
-            TvAppIconShape.FLOWER -> addStarScallop(left, top, rw, rh, 6, 0.80f)
-            TvAppIconShape.STARBURST -> addStarScallop(left, top, rw, rh, 8, 0.82f)
+            TvAppIconShape.CLOVER -> addRoundedStarScallop(left, top, rw, rh, 4, 0.78f, cornerFrac = 0.42f)
+            TvAppIconShape.FLOWER -> addRoundedStarScallop(left, top, rw, rh, 6, 0.80f, cornerFrac = 0.42f)
+            TvAppIconShape.STARBURST -> addRoundedStarScallop(left, top, rw, rh, 8, 0.82f, cornerFrac = 0.38f)
             TvAppIconShape.CAPSULE -> {
                 val r = min(rw, rh) * 0.5f
                 clipPath.addRoundRect(rectF, r, r, Path.Direction.CW)
@@ -166,36 +174,86 @@ class UltraShapedAppIconView @JvmOverloads constructor(
                 clipPath.lineTo(left, top + c)
                 clipPath.close()
             }
-            TvAppIconShape.SCALLOPED_BADGE -> addStarScallop(left, top, rw, rh, 12, 0.88f)
+            TvAppIconShape.SCALLOPED_BADGE -> addRoundedStarScallop(left, top, rw, rh, 12, 0.88f, cornerFrac = 0.40f)
         }
     }
 
-    private fun addPolygon(left: Float, top: Float, rw: Float, rh: Float, sides: Int, rotDeg: Float) {
+    private fun addRoundedPolygon(
+        left: Float,
+        top: Float,
+        rw: Float,
+        rh: Float,
+        sides: Int,
+        rotDeg: Float,
+        cornerFrac: Float
+    ) {
         val cx = left + rw / 2f
         val cy = top + rh / 2f
         val r = min(rw, rh) / 2f * 0.98f
         val startRad = rotDeg * (PI.toFloat() / 180f)
-        for (i in 0 until sides) {
+        val pts = Array(sides) { i ->
             val angle = startRad + (2f * PI.toFloat() * i / sides)
-            val x = cx + r * cos(angle)
-            val y = cy + r * sin(angle)
-            if (i == 0) clipPath.moveTo(x, y) else clipPath.lineTo(x, y)
+            FloatArray(2).also {
+                it[0] = cx + r * cos(angle)
+                it[1] = cy + r * sin(angle)
+            }
         }
-        clipPath.close()
+        buildRoundedClosedPath(pts, cornerFrac)
     }
 
-    private fun addStarScallop(left: Float, top: Float, rw: Float, rh: Float, lobes: Int, innerRatio: Float) {
+    private fun addRoundedStarScallop(
+        left: Float,
+        top: Float,
+        rw: Float,
+        rh: Float,
+        lobes: Int,
+        innerRatio: Float,
+        cornerFrac: Float
+    ) {
         val cx = left + rw / 2f
         val cy = top + rh / 2f
         val outerR = min(rw, rh) / 2f * 0.98f
         val innerR = outerR * innerRatio
         val total = lobes * 2
-        for (i in 0 until total) {
+        val pts = Array(total) { i ->
             val r = if (i % 2 == 0) outerR else innerR
             val angle = (2f * PI.toFloat() * i / total) - (PI.toFloat() / 2f)
-            val x = cx + r * cos(angle)
-            val y = cy + r * sin(angle)
-            if (i == 0) clipPath.moveTo(x, y) else clipPath.lineTo(x, y)
+            FloatArray(2).also {
+                it[0] = cx + r * cos(angle)
+                it[1] = cy + r * sin(angle)
+            }
+        }
+        buildRoundedClosedPath(pts, cornerFrac)
+    }
+
+    private fun buildRoundedClosedPath(pts: Array<FloatArray>, cornerFrac: Float) {
+        val n = pts.size
+        if (n < 3) return
+        val frac = cornerFrac.coerceIn(0.05f, 0.48f)
+        for (i in 0 until n) {
+            val prev = pts[(i - 1 + n) % n]
+            val cur = pts[i]
+            val next = pts[(i + 1) % n]
+
+            val dx1 = prev[0] - cur[0]
+            val dy1 = prev[1] - cur[1]
+            val len1 = hypot(dx1, dy1).coerceAtLeast(0.001f)
+            val dx2 = next[0] - cur[0]
+            val dy2 = next[1] - cur[1]
+            val len2 = hypot(dx2, dy2).coerceAtLeast(0.001f)
+            val d = min(len1, len2) * frac
+
+            val pInX = cur[0] + (dx1 / len1) * d
+            val pInY = cur[1] + (dy1 / len1) * d
+            val pOutX = cur[0] + (dx2 / len2) * d
+            val pOutY = cur[1] + (dy2 / len2) * d
+
+            if (i == 0) {
+                clipPath.moveTo(pInX, pInY)
+            } else {
+                clipPath.lineTo(pInX, pInY)
+            }
+            clipPath.quadTo(cur[0], cur[1], pOutX, pOutY)
         }
         clipPath.close()
     }

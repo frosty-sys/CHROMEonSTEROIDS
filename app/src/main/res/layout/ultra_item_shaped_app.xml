@@ -32,7 +32,7 @@
             android:includeFontPadding="false"
             android:tag="font_display"
             android:textColor="@color/ultra_on_surface"
-            android:textSize="22sp"
+            android:textSize="@dimen/ultra_text_fallback_letter"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -50,7 +50,7 @@
             android:paddingBottom="2dp"
             android:text="◄►"
             android:textColor="@color/ultra_on_focus_white"
-            android:textSize="9sp"
+            android:textSize="@dimen/ultra_text_move_badge"
             android:textStyle="bold"
             android:visibility="gone" />
     </com.frostysys.ui.tv.ultralite.UltraShapedAppIconView>

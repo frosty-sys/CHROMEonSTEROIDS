@@ -19,14 +19,17 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.frostysys.R
+import com.frostysys.RnaHomeInterceptorService
 import com.frostysys.ui.tv.TvBrowserAdBlocker
 import com.frostysys.ui.tv.TvBrowserHistoryStore
+import com.frostysys.ui.tv.TvProfilePersistenceStore
 import com.frostysys.util.RnaWebSecurityPolicy
 import java.net.URLEncoder
 
 /**
  * Lazy pure-Android-View Browser tab reusing centralized [RnaWebSecurityPolicy.configureWebView],
- * [TvBrowserAdBlocker], and [TvBrowserHistoryStore].
+ * [RnaWebSecurityPolicy.parseSafeExternalIntent], [TvBrowserAdBlocker], and [TvBrowserHistoryStore]
+ * with a Private Mode toggle guarding history recording.
  */
 class UltraBrowserController(
     private val context: Context
@@ -35,6 +38,8 @@ class UltraBrowserController(
     private var webView: WebView? = null
     private var urlInput: EditText? = null
     private var adBtn: TextView? = null
+    private var privateBtn: TextView? = null
+    private var isPrivateMode: Boolean = false
 
     fun isCreated(): Boolean = container != null
 
@@ -48,7 +53,7 @@ class UltraBrowserController(
         container?.let { return it }
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0C0E14"))
+            setBackgroundColor(context.ultraColor(R.color.ultra_surface_dim))
             setPadding(context.dpPx(24), context.dpPx(6), context.dpPx(24), context.dpPx(12))
         }
 
@@ -69,8 +74,8 @@ class UltraBrowserController(
 
         val input = EditText(context).apply {
             hint = "Enter URL or search..."
-            setHintTextColor(Color.parseColor("#8F909E"))
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setHintTextColor(context.ultraColor(R.color.ultra_outline))
+            setTextColor(context.ultraColor(R.color.ultra_on_surface))
             background = null
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_GO
@@ -94,12 +99,27 @@ class UltraBrowserController(
         }
         adBtn = shield
 
+        val privToggle = makeTextBtn(if (isPrivateMode) "Priv: ON" else "Priv: OFF") {
+            isPrivateMode = !isPrivateMode
+            privateBtn?.text = if (isPrivateMode) "Priv: ON" else "Priv: OFF"
+            privateBtn?.isSelected = isPrivateMode
+            if (privateBtn?.isFocused != true) {
+                privateBtn?.setTextColor(
+                    if (isPrivateMode) context.ultraColor(R.color.ultra_primary)
+                    else context.ultraColor(R.color.ultra_on_surface)
+                )
+            }
+            TvBrowserHistoryStore.applyPrivateModeToWebView(webView, isPrivateMode)
+        }
+        privateBtn = privToggle
+
         bar.addView(backBtn)
         bar.addView(reloadBtn)
         bar.addView(homeBtn)
         bar.addView(input, LinearLayout.LayoutParams(0, context.dpPx(38), 1f))
         bar.addView(goBtn)
         bar.addView(shield)
+        bar.addView(privToggle)
         col.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = context.dpPx(10)
         })
@@ -127,19 +147,37 @@ class UltraBrowserController(
                 webView = this,
                 loadWithOverviewMode = true,
                 useWideViewPort = true,
-                cacheMode = WebSettings.LOAD_DEFAULT
+                cacheMode = if (isPrivateMode) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
             )
             webViewClient = object : WebViewClient() {
                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                     RnaWebSecurityPolicy.handleSslError(handler)
                 }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val target = request?.url?.toString().orEmpty()
-                    return !RnaWebSecurityPolicy.isAllowedWebNavigation(
-                        url = target,
-                        allowVirtualOrigin = false
-                    )
+                    if (RnaWebSecurityPolicy.isAllowedWebNavigation(
+                            url = target,
+                            allowVirtualOrigin = false
+                        )
+                    ) {
+                        return false
+                    }
+                    // Safe external app handoff for intent:// and verified external schemes
+                    val safeIntent = RnaWebSecurityPolicy.parseSafeExternalIntent(context, target)
+                    if (safeIntent != null) {
+                        runCatching { context.startActivity(safeIntent) }
+                        return true
+                    }
+                    if (target.startsWith("intent://", ignoreCase = true)) {
+                        val fallbackUrl = RnaWebSecurityPolicy.extractSafeBrowserFallbackUrl(target)
+                        if (!fallbackUrl.isNullOrBlank()) {
+                            view?.loadUrl(fallbackUrl)
+                        }
+                    }
+                    return true
                 }
+
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                     val reqUrl = request?.url?.toString().orEmpty()
                     if (reqUrl.isNotEmpty() &&
@@ -150,14 +188,17 @@ class UltraBrowserController(
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (!url.isNullOrBlank()) {
                         urlInput?.setText(url)
-                        runCatching {
-                            val prefs = context.getSharedPreferences(com.frostysys.RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
-                            val pid = com.frostysys.ui.tv.TvProfilePersistenceStore.readActiveProfileIdWithFallback(prefs)
-                            TvBrowserHistoryStore.recordVisit(context, pid, url, view?.title ?: url)
+                        if (!isPrivateMode) {
+                            runCatching {
+                                val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+                                val pid = TvProfilePersistenceStore.readActiveProfileIdWithFallback(prefs)
+                                TvBrowserHistoryStore.recordVisit(context, pid, url, view?.title ?: url)
+                            }
                         }
                     }
                     TvBrowserAdBlocker.injectCookieAndNagAutoDismissIfEnabled(context, view, url)
@@ -186,6 +227,9 @@ class UltraBrowserController(
     }
 
     fun destroy() {
+        if (isPrivateMode) {
+            TvBrowserHistoryStore.applyPrivateModeToWebView(webView, isPrivate = true)
+        }
         webView?.let { wv ->
             (wv.parent as? ViewGroup)?.removeView(wv)
             runCatching { wv.stopLoading() }
@@ -203,7 +247,7 @@ class UltraBrowserController(
             isFocusable = true
             isClickable = true
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setColorFilter(Color.parseColor("#E3E1EC"))
+            setColorFilter(context.ultraColor(R.color.ultra_on_surface))
             setBackgroundResource(R.drawable.ultra_capsule_btn_selector)
             setPadding(context.dpPx(8), context.dpPx(8), context.dpPx(8), context.dpPx(8))
             layoutParams = LinearLayout.LayoutParams(context.dpPx(38), context.dpPx(36)).apply {
@@ -216,7 +260,7 @@ class UltraBrowserController(
     private fun makeTextBtn(label: String, onClick: () -> Unit): TextView =
         TextView(context).apply {
             text = label
-            setTextColor(Color.parseColor("#E3E1EC"))
+            setTextColor(context.ultraColor(R.color.ultra_on_surface))
             textSize = 12f
             isFocusable = true
             isClickable = true
@@ -228,7 +272,9 @@ class UltraBrowserController(
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dpPx(36)).apply {
                 marginStart = context.dpPx(4)
             }
-            setOnFocusChangeListener { v, f -> applyUltraCapsuleFocusStyle(v, f) }
+            setOnFocusChangeListener { v, f ->
+                applyUltraCapsuleFocusStyle(v, f, isSelected = isSelected)
+            }
             setOnClickListener { onClick() }
         }
 }

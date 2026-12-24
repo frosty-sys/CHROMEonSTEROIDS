@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Getting Started &amp; Installation — RNA. TV Help Center</title>
-  <meta name="description" content="Official documentation for RNA. TV v4.2.0 and RNA Plugin v0.04." />
+  <meta name="description" content="Official documentation for RNA. TV v4.2.1 and RNA Plugin v0.04." />
   <link rel="icon" type="image/png" href="../assets/rna-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="help.css?v=4.2.0" />
+  <link rel="stylesheet" href="help.css?v=4.2.1" />
 </head>
 <body>
   <header class="help-topbar">
@@ -151,14 +151,14 @@
 <h2>Option 1: Send Files to TV (Recommended)</h2>
 <ol>
 <li>Install <strong>Send Files to TV (SFTV)</strong> on both your TV and Android phone.</li>
-<li>Download <code>RNA-v4.2.0-github.apk</code> from the <a href="https://github.com/frosty-sys/rnatv/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> page or the main website.</li>
+<li>Download <code>RNA-v4.2.1-github.apk</code> from the <a href="https://github.com/frosty-sys/rnatv/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> page or the main website.</li>
 <li>Open SFTV on your TV (select <strong>Receive</strong>) and on your phone (select <strong>Send</strong>), then transfer the APK over local Wi-Fi.</li>
 <li>Open the transferred file on your TV, allow <strong>Install from unknown sources</strong> for your file manager when prompted, and click <strong>Install</strong>.</li>
 </ol>
 <div class="callout warn"><strong>Warning</strong>If Google Play Protect blocks sideloading during installation, temporarily disable Play Store under <strong>Settings → Apps → See all apps → Google Play Store → Disable</strong>, finish installing RNA. TV, and re-enable Play Store afterward.</div>
 <h2>Option 2: Install Over ADB</h2>
 <pre><code class="lang-bash">adb connect &lt;TV_IP_ADDRESS&gt;:5555
-adb install -r RNA-v4.2.0-github.apk</code></pre>
+adb install -r RNA-v4.2.1-github.apk</code></pre>
 <p>To verify your download before installing, compare it against <code>SHA256SUMS.txt</code> on the release page:</p>
 <pre><code class="lang-bash">sha256sum -c SHA256SUMS.txt</code></pre>
 <h2>Essential First-Time Permissions</h2>
@@ -186,13 +186,13 @@ adb install -r RNA-v4.2.0-github.apk</code></pre>
       <nav class="doc-pager" aria-label="Page navigation"><a class="pager-card" href="index.html"><div class="pager-label">Previous</div><div class="pager-title">← Help Center Home</div></a><a class="pager-card next" href="setup-wizard.html"><div class="pager-label">Next</div><div class="pager-title">First-Run Setup Wizard →</div></a></nav>
 
       <footer class="help-footer">
-        <span>RNA. TV v4.2.0 • RNA Plugin v0.04 • Licensed under GPL-3.0</span>
+        <span>RNA. TV v4.2.1 • RNA Plugin v0.04 • Licensed under GPL-3.0</span>
         <span>Created by <a href="https://github.com/frosty-sys" target="_blank" rel="noopener noreferrer">frosty-sys</a> • <a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">Releases</a></span>
       </footer>
     </main>
   </div>
 
-  <script src="search-index.js?v=4.2.0" defer></script>
-  <script src="help.js?v=4.2.0" defer></script>
+  <script src="search-index.js?v=4.2.1" defer></script>
+  <script src="help.js?v=4.2.1" defer></script>
 </body>
 </html>

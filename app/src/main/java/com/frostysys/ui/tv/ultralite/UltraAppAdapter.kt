@@ -93,7 +93,7 @@ class UltraAppAdapter(
         }
 
         holder.shapeFrame.setShape(iconShape)
-        holder.shapeFrame.setTileFillColor(resolveAccentForShape(item.packageName))
+        holder.shapeFrame.setTileFillColor(resolveAccentForShape(ctx, item.packageName))
 
         holder.titleView.text = item.title
         val titleLp = holder.titleView.layoutParams
@@ -126,7 +126,7 @@ class UltraAppAdapter(
                 UltraVirtualAction.HELP_DOCS -> "?"
                 else -> item.title.take(1).uppercase()
             }
-            holder.fallbackLetter.setTextColor(Color.parseColor("#E3E1EC"))
+            holder.fallbackLetter.setTextColor(ctx.ultraColor(R.color.ultra_on_surface))
         } else {
             holder.iconImg.visibility = View.VISIBLE
             holder.fallbackLetter.visibility = View.GONE
@@ -164,7 +164,7 @@ class UltraAppAdapter(
                     )
                 }
                 titleView.setTextColor(
-                    if (hasFocus) Color.WHITE else Color.parseColor("#D5D4E2")
+                    if (hasFocus) Color.WHITE else titleView.ultraColor(R.color.ultra_label_muted)
                 )
             }
 
