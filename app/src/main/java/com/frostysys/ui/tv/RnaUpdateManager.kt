@@ -131,9 +131,14 @@ object RnaUpdateManager {
     const val PLUGIN_VERSION_TXT_URL = "https://frosty-sys.github.io/rnatv/update/plugin.txt"
     const val RNA_PLUGIN_DESCRIPTION = "Rock-solid failsafe launcher written in pure Java and legacy XML Views. Protects your TV from boot loops with an automatic crash-loop circuit breaker, escalating recovery tools, and an emergency ADB console."
     const val KEY_UPDATE_REMINDERS_ENABLED = "rna_update_reminders_enabled"
+    const val KEY_PLUGIN_UPDATE_REMINDERS_ENABLED = "rna_plugin_update_reminders_enabled"
+    const val KEY_DISABLE_SHA256_CHECK = "rna_disable_sha256_check"
     private const val KEY_REMIND_VERSION = "rna_update_remind_version"
     private const val KEY_REMIND_BACKOFF_DAYS = "rna_update_remind_backoff_days"
     private const val KEY_REMIND_NEXT_AT_MS = "rna_update_remind_next_at_ms"
+    private const val KEY_PLUGIN_REMIND_VERSION = "rna_plugin_remind_version"
+    private const val KEY_PLUGIN_REMIND_BACKOFF_DAYS = "rna_plugin_remind_backoff_days"
+    private const val KEY_PLUGIN_REMIND_NEXT_AT_MS = "rna_plugin_remind_next_at_ms"
     private const val CACHE_TTL_MS = 30L * 60L * 1000L // 30 minutes so TV launchers left open for days refresh
     private val SUMMARY_TAG_REGEX = Regex(
         """<!--\s*SUMMARY_START\s*-->([\s\S]*?)<!--\s*SUMMARY_END\s*-->""",
@@ -159,6 +164,34 @@ object RnaUpdateManager {
             RnaHomeInterceptorService.PREFS_NAME,
             Context.MODE_PRIVATE
         ).edit().putBoolean(KEY_UPDATE_REMINDERS_ENABLED, enabled).apply()
+    }
+
+    fun isPluginUpdateRemindersEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getBoolean(KEY_PLUGIN_UPDATE_REMINDERS_ENABLED, true)
+    }
+
+    fun setPluginUpdateRemindersEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit().putBoolean(KEY_PLUGIN_UPDATE_REMINDERS_ENABLED, enabled).apply()
+    }
+
+    fun isSha256CheckDisabled(context: Context): Boolean {
+        return context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getBoolean(KEY_DISABLE_SHA256_CHECK, false)
+    }
+
+    fun setSha256CheckDisabled(context: Context, disabled: Boolean) {
+        context.getSharedPreferences(
+            RnaHomeInterceptorService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit().putBoolean(KEY_DISABLE_SHA256_CHECK, disabled).apply()
     }
 
     /**
@@ -639,6 +672,47 @@ object RnaUpdateManager {
             .putString(KEY_REMIND_VERSION, remoteVersionNormalized)
             .putInt(KEY_REMIND_BACKOFF_DAYS, nextDays)
             .putLong(KEY_REMIND_NEXT_AT_MS, nextAtMs)
+            .apply()
+        return nextDays
+    }
+
+    fun shouldShowPluginUpdateReminder(context: Context, info: RnaPluginUpdateInfo): Boolean {
+        if (BuildConfig.IS_FDROID) return false
+        if (!isUpdateRemindersEnabled(context) || !isPluginUpdateRemindersEnabled(context)) return false
+        if (!info.updateAvailable || info.remoteVersion.isBlank()) return false
+
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        val snoozedVersion = prefs.getString(KEY_PLUGIN_REMIND_VERSION, "").orEmpty()
+        val nextRemindAt = prefs.getLong(KEY_PLUGIN_REMIND_NEXT_AT_MS, 0L)
+        if (snoozedVersion.isNotBlank() && compareVersions(info.remoteVersion, snoozedVersion) > 0) {
+            return true
+        }
+        return System.currentTimeMillis() >= nextRemindAt
+    }
+
+    /**
+     * Records a "Later" click on RNA Plugin update reminder (1 -> 2 -> 4 -> 8 days backoff).
+     */
+    fun recordPluginRemindMeLater(context: Context, remoteVersion: String): Int {
+        val normalized = normalizeVersionString(remoteVersion).ifBlank { remoteVersion.trim() }
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        val prevVersion = prefs.getString(KEY_PLUGIN_REMIND_VERSION, "").orEmpty()
+        val prevDays = if (prevVersion == normalized) {
+            prefs.getInt(KEY_PLUGIN_REMIND_BACKOFF_DAYS, 0)
+        } else {
+            0
+        }
+        val nextDays = when {
+            prevDays <= 0 -> 1
+            prevDays < 2 -> 2
+            prevDays < 4 -> 4
+            else -> 8
+        }
+        val nextAtMs = System.currentTimeMillis() + nextDays * 24L * 3600L * 1000L
+        prefs.edit()
+            .putString(KEY_PLUGIN_REMIND_VERSION, normalized)
+            .putInt(KEY_PLUGIN_REMIND_BACKOFF_DAYS, nextDays)
+            .putLong(KEY_PLUGIN_REMIND_NEXT_AT_MS, nextAtMs)
             .apply()
         return nextDays
     }
@@ -1144,12 +1218,13 @@ fun RnaPluginDownloadProgressDialog(
                         }
                         is ApkDownloadStatus.ChecksumFailed -> {
                             Text(
-                                text = "SHA-256 checksum failed",
+                                text = if (status.certFailed) "Signing certificate warning" else "SHA-256 checksum failed",
                                 color = Color(0xFFF59E0B),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             val detail = when {
+                                status.certFailed -> status.reason.ifBlank { status.apkFile.name }
                                 status.expectedSha.isNotBlank() && status.actualSha.isNotBlank() ->
                                     "exp ${status.expectedSha.take(10)}… · got ${status.actualSha.take(10)}…"
                                 status.reason.isNotBlank() -> status.reason

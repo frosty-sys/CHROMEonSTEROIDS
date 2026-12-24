@@ -6,9 +6,9 @@ Security updates and bug fixes are actively provided for the latest release bran
 
 | Version | Status | Support Details |
 | :--- | :---: | :--- |
-| **`v4.2.3`** *(Latest)* | ✅ | Active security patches and bug fixes |
+| **`v4.2.4`** *(Latest)* | ✅ | Active security patches and bug fixes |
 | **`RNA Plugin v0.04`** *(Latest)* | ✅ | Optional pure-Java failsafe HOME launcher (`versionCode 4`) |
-| **`< v4.2.3`** | ❌ | Unsupported — please upgrade via in-app updater |
+| **`< v4.2.4`** | ❌ | Unsupported — please upgrade via in-app updater |
 
 ---
 
@@ -42,7 +42,7 @@ If you discover a security issue affecting WebView isolation, `.rna` web bundles
 
 * **Vulnerability Description:** Summary of the issue and its potential security impact.
 * **Reproduction Steps:** Clear step-by-step instructions or a proof-of-concept.
-* **Environment Details:** Affected RNA. TV version (e.g., `v4.2.3` / Plugin `v0.04`), TV device model, and Android TV OS version.
+* **Environment Details:** Affected RNA. TV version (e.g., `v4.2.4` / Plugin `v0.04`), TV device model, and Android TV OS version.
 
 ### ⏱️ Response Timeline
 

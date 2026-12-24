@@ -142,7 +142,7 @@ object RnaScreenRecorderManager {
         val deferred = CompletableDeferred<File?>()
         pendingStopFileDeferred = deferred
         stopRecording(context)
-        return withTimeoutOrNull(20_000L) { deferred.await() }
+        return withTimeoutOrNull(30_000L) { deferred.await() }
     }
 
     private fun launchMediaProjectionPrompt(context: Context, mode: String) {

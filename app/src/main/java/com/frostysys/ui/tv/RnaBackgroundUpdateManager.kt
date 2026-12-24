@@ -79,6 +79,7 @@ object RnaBackgroundUpdateManager {
 
     const val STATE_READY = "READY"
     const val STATE_CHECKSUM_FAILED = "CHECKSUM_FAILED"
+    const val STATE_CERT_FAILED = "CERT_FAILED"
     const val TARGET_TV = "TV"
     const val TARGET_PLUGIN = "PLUGIN"
 
@@ -92,7 +93,8 @@ object RnaBackgroundUpdateManager {
         val reason: String,
         val sizeMb: Float
     ) {
-        val isChecksumFailed: Boolean get() = state == STATE_CHECKSUM_FAILED
+        val isChecksumFailed: Boolean get() = state == STATE_CHECKSUM_FAILED || state == STATE_CERT_FAILED
+        val isCertFailed: Boolean get() = state == STATE_CERT_FAILED
         val displayTarget: String get() = if (target == TARGET_PLUGIN) "RNA Plugin" else "RNA. TV"
     }
 
@@ -144,7 +146,7 @@ object RnaBackgroundUpdateManager {
         val path = p.getString(KEY_PENDING_PATH, "").orEmpty()
         val state = p.getString(KEY_PENDING_STATE, "").orEmpty()
         val target = p.getString(KEY_PENDING_TARGET, "").orEmpty()
-        if (path.isBlank() || (state != STATE_READY && state != STATE_CHECKSUM_FAILED)) {
+        if (path.isBlank() || (state != STATE_READY && state != STATE_CHECKSUM_FAILED && state != STATE_CERT_FAILED)) {
             _pendingUpdate.value = null
             return
         }
@@ -170,8 +172,11 @@ object RnaBackgroundUpdateManager {
                 apkFile = pending.apkFile,
                 expectedSha = pending.expectedSha,
                 actualSha = pending.actualSha,
-                reason = pending.reason.ifBlank { "SHA-256 checksum failed" },
-                downloadedMb = pending.sizeMb
+                reason = pending.reason.ifBlank {
+                    if (pending.isCertFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
+                },
+                downloadedMb = pending.sizeMb,
+                certFailed = pending.isCertFailed
             )
         } else {
             ApkDownloadStatus.Completed(pending.apkFile, pending.sizeMb)
@@ -278,6 +283,7 @@ object RnaBackgroundUpdateManager {
     ) {
         if (BuildConfig.IS_FDROID) return
         val appCtx = context.applicationContext
+        val launchCtx = if (context is android.app.Activity) context else appCtx
         appContext = appCtx
         if (_tvStatus.value is ApkDownloadStatus.Downloading && tvJob?.isActive == true) return
         if (!hasActiveInternetConnection(appCtx)) {
@@ -292,6 +298,7 @@ object RnaBackgroundUpdateManager {
             ).distinct()
             downloadAndVerify(
                 context = appCtx,
+                launchContext = launchCtx,
                 target = TARGET_TV,
                 expectedPackageName = appCtx.packageName,
                 requireUpgradeVersion = true,
@@ -317,6 +324,7 @@ object RnaBackgroundUpdateManager {
     ) {
         if (BuildConfig.IS_FDROID) return
         val appCtx = context.applicationContext
+        val launchCtx = if (context is android.app.Activity) context else appCtx
         appContext = appCtx
         if (_pluginStatus.value is ApkDownloadStatus.Downloading && pluginJob?.isActive == true) return
         if (!hasActiveInternetConnection(appCtx)) {
@@ -360,6 +368,7 @@ object RnaBackgroundUpdateManager {
             val resolvedVersion = versionLabel.ifBlank { feed?.version.orEmpty() }
             downloadAndVerify(
                 context = appCtx,
+                launchContext = launchCtx,
                 target = TARGET_PLUGIN,
                 expectedPackageName = RnaUpdateManager.RNA_PLUGIN_PACKAGE,
                 requireUpgradeVersion = false,
@@ -377,6 +386,7 @@ object RnaBackgroundUpdateManager {
 
     private suspend fun downloadAndVerify(
         context: Context,
+        launchContext: Context,
         target: String,
         expectedPackageName: String,
         requireUpgradeVersion: Boolean,
@@ -481,17 +491,28 @@ object RnaBackgroundUpdateManager {
                 }
 
                 statusTextFlow?.value = "Verifying $resolvedAssetName..."
+                val derivedNames = RnaApkVerifier.deriveCanonicalReleaseAssetNames(
+                    context = context,
+                    apkFile = destFile,
+                    expectedPackageName = expectedPackageName
+                )
+                val sha256Disabled = RnaUpdateManager.isSha256CheckDisabled(context)
                 val fallbackSums = buildList {
                     if (checksumsUrlHint.isNotBlank()) add(checksumsUrlHint)
                     RnaApkVerifier.deriveChecksumsUrl(candidateUrl)?.let { add(it) }
                     add(RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
                 }.distinct()
 
-                val expectedSha = expectedSha256Hint.ifBlank {
+                val lookupAssetName = resolvedAssetName.takeIf {
+                    !it.equals("rna.apk", ignoreCase = true) && !it.equals("plugin.apk", ignoreCase = true)
+                } ?: derivedNames.firstOrNull() ?: resolvedAssetName
+
+                val expectedSha = if (sha256Disabled) "" else expectedSha256Hint.ifBlank {
                     RnaApkVerifier.fetchExpectedSha256ForAsset(
                         originalReleaseUrl = originalReleaseUrl,
-                        assetFileName = resolvedAssetName,
-                        fallbackSumsUrls = fallbackSums
+                        assetFileName = lookupAssetName,
+                        fallbackSumsUrls = fallbackSums,
+                        candidateAssetNames = derivedNames
                     ).orEmpty()
                 }
                 val verify = RnaApkVerifier.verifyUpdateApk(
@@ -500,15 +521,17 @@ object RnaBackgroundUpdateManager {
                     expectedPackageName = expectedPackageName,
                     requireUpgradeVersion = requireUpgradeVersion,
                     expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() },
-                    requireChecksum = true
+                    requireChecksum = !sha256Disabled
                 )
                 val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
 
-                if (!verify.ok && verify.checksumFailed) {
-                    val reason = verify.reason.ifBlank { "SHA-256 checksum failed" }
+                if (!verify.ok && (verify.checksumFailed || verify.certFailed)) {
+                    val reason = verify.reason.ifBlank {
+                        if (verify.certFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
+                    }
                     val pending = PendingUpdate(
                         apkFile = destFile,
-                        state = STATE_CHECKSUM_FAILED,
+                        state = if (verify.certFailed) STATE_CERT_FAILED else STATE_CHECKSUM_FAILED,
                         target = target,
                         version = versionLabel,
                         expectedSha = verify.expectedSha256,
@@ -517,13 +540,14 @@ object RnaBackgroundUpdateManager {
                         sizeMb = finalMb
                     )
                     savePending(context, pending)
-                    statusTextFlow?.value = "SHA-256 checksum failed"
+                    statusTextFlow?.value = if (verify.certFailed) "Signing certificate warning" else "SHA-256 checksum failed"
                     statusFlow.value = ApkDownloadStatus.ChecksumFailed(
                         apkFile = destFile,
                         expectedSha = verify.expectedSha256,
                         actualSha = verify.actualSha256,
                         reason = reason,
-                        downloadedMb = finalMb
+                        downloadedMb = finalMb,
+                        certFailed = verify.certFailed
                     )
                     return
                 }
@@ -557,7 +581,7 @@ object RnaBackgroundUpdateManager {
                 // Only launch installer immediately if app is in foreground; otherwise persist silently for next reopen.
                 if (isAppInForeground) {
                     withContext(Dispatchers.Main) {
-                        if (promptInstallApkFile(context, destFile)) {
+                        if (promptInstallApkFile(launchContext, destFile)) {
                             clearPendingPrefs(context)
                             _pendingUpdate.value = null
                         }
@@ -623,10 +647,10 @@ fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = if (isChecksumFail) {
-                            "SHA-256 checksum failed"
-                        } else {
-                            "${item.displayTarget}${if (item.version.isNotBlank()) " v${item.version}" else ""} ready"
+                        text = when {
+                            item.isCertFailed -> "Signing certificate warning"
+                            isChecksumFail -> "SHA-256 checksum failed"
+                            else -> "${item.displayTarget}${if (item.version.isNotBlank()) " v${item.version}" else ""} ready"
                         },
                         color = if (isChecksumFail) Color(0xFFF59E0B) else Color.White,
                         fontFamily = DisplayFontFamily,
@@ -637,6 +661,7 @@ fun PendingUpdateBannerHost(modifier: Modifier = Modifier) {
                     )
                     val detailLine = if (isChecksumFail) {
                         when {
+                            item.isCertFailed -> item.reason.ifBlank { item.apkFile.name }
                             item.expectedSha.isNotBlank() && item.actualSha.isNotBlank() ->
                                 "exp ${item.expectedSha.take(10)}… · got ${item.actualSha.take(10)}…"
                             item.reason.isNotBlank() -> item.reason

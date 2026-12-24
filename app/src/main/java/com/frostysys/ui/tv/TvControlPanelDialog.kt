@@ -563,25 +563,6 @@ internal fun TvControlPanelDialogContent(
                                             )
                                         )
                                     }
-                                    val autoLoadWallpapers by RnaWallpaperRepository.autoLoadEnabled.collectAsState()
-                                    LaunchedEffect(Unit) {
-                                        RnaWallpaperRepository.isAutoLoadEnabled(context)
-                                    }
-                                    ControlToggleRow(
-                                        title = "Auto-load Wallpapers",
-                                        icon = Icons.Default.Wallpaper,
-                                        iconTint = if (autoLoadWallpapers) ControlCyan else Color(0xFF9E9FAF),
-                                        checked = autoLoadWallpapers,
-                                        onToggle = {
-                                            RnaWallpaperRepository.setAutoLoadEnabled(
-                                                context,
-                                                !autoLoadWallpapers,
-                                                triggerSyncImmediately = true
-                                            )
-                                        },
-                                        rowTestTag = "tv_settings_auto_load_wallpapers_row",
-                                        switchTestTag = "tv_settings_auto_load_wallpapers_switch"
-                                    )
                                     ControlToggleRow(
                                         title = "Set RNA. TV as Default Launcher",
                                         icon = Icons.Default.Tv,
@@ -866,6 +847,29 @@ internal fun TvControlPanelDialogContent(
                             // TAB 2: DISPLAY & AMBIENT (INCLUDES PLAY LIVE WALLPAPER PREVIEWS OFF BY DEFAULT)
                             // =========================================================================
                             2 -> {
+                                // 0. Auto-load Wallpapers Toggle
+                                item {
+                                    val autoLoadWallpapers by RnaWallpaperRepository.autoLoadEnabled.collectAsState()
+                                    LaunchedEffect(Unit) {
+                                        RnaWallpaperRepository.isAutoLoadEnabled(context)
+                                    }
+                                    ControlToggleRow(
+                                        title = "Auto-load Wallpapers",
+                                        icon = Icons.Default.Wallpaper,
+                                        iconTint = if (autoLoadWallpapers) ControlCyan else Color(0xFF9E9FAF),
+                                        checked = autoLoadWallpapers,
+                                        onToggle = {
+                                            RnaWallpaperRepository.setAutoLoadEnabled(
+                                                context,
+                                                !autoLoadWallpapers,
+                                                triggerSyncImmediately = true
+                                            )
+                                        },
+                                        rowTestTag = "tv_settings_auto_load_wallpapers_row",
+                                        switchTestTag = "tv_settings_auto_load_wallpapers_switch"
+                                    )
+                                }
+
                                 // 1. Play Live Wallpaper Previews Toggle (OFF by default)
                                 item {
                                     ControlToggleRow(
@@ -1156,6 +1160,66 @@ internal fun TvControlPanelDialogContent(
                                         rowTestTag = "tv_settings_usb_boot_auto_back_row",
                                         switchTestTag = "tv_settings_usb_boot_auto_back_switch"
                                     )
+                                }
+                                item {
+                                    var showRawHdmiIds by remember {
+                                        mutableStateOf(TvInputSourceManager.isShowRawInputIdsEnabled(context))
+                                    }
+                                    var hiddenHdmiCount by remember {
+                                        mutableIntStateOf(TvInputSourceManager.getHiddenInputIds(context).size)
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        ControlToggleRow(
+                                            title = "Show Raw HDMI Input IDs",
+                                            icon = Icons.Default.Tv,
+                                            iconTint = if (showRawHdmiIds) ControlCyan else Color(0xFF9E9FAF),
+                                            checked = showRawHdmiIds,
+                                            onToggle = {
+                                                val next = !showRawHdmiIds
+                                                showRawHdmiIds = next
+                                                TvInputSourceManager.setShowRawInputIdsEnabled(context, next)
+                                            },
+                                            rowTestTag = "tv_settings_show_raw_hdmi_ids_row",
+                                            switchTestTag = "tv_settings_show_raw_hdmi_ids_switch"
+                                        )
+                                        if (hiddenHdmiCount > 0) {
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = Color(0xFF1D2030),
+                                                border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        TvInputSourceManager.clearAllHiddenInputs(context)
+                                                        hiddenHdmiCount = 0
+                                                        Toast.makeText(context, "Hidden HDMI inputs restored", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    .focusable()
+                                                    .testTag("tv_settings_restore_hidden_hdmi_btn")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "Restore Hidden HDMI Inputs",
+                                                        color = Color.White,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 14.sp
+                                                    )
+                                                    Text(
+                                                        text = "Restore ($hiddenHdmiCount)",
+                                                        color = ControlCyan,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 13.sp
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 item {
                                     ControlToggleRow(

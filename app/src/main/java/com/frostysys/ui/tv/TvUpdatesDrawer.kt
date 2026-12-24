@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -77,7 +78,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -184,7 +188,8 @@ sealed interface ApkDownloadStatus {
         val expectedSha: String,
         val actualSha: String,
         val reason: String,
-        val downloadedMb: Float = 0f
+        val downloadedMb: Float = 0f,
+        val certFailed: Boolean = false
     ) : ApkDownloadStatus
     data class Error(val message: String) : ApkDownloadStatus
 }
@@ -480,13 +485,63 @@ internal fun promptInstallApkFile(context: Context, apkFile: File): Boolean {
             "${context.packageName}.fileprovider",
             apkFile
         )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(contentUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launchFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            if (context !is android.app.Activity) Intent.FLAG_ACTIVITY_NEW_TASK else 0
+
+        // Build ordered candidate intents that explicitly target the system Package Installer
+        // so RNA's own FileExplorerActivity never intercepts the APK intent and bounces back.
+        val pm = context.packageManager
+        val systemInstallerPackages = listOf(
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller",
+            "com.samsung.android.packageinstaller",
+            "com.miui.packageinstaller"
+        )
+        val candidates = mutableListOf<Intent>()
+        @Suppress("DEPRECATION")
+        val baseInstallIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            data = contentUri
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            putExtra(Intent.EXTRA_RETURN_RESULT, false)
+            addFlags(launchFlags)
         }
-        context.startActivity(installIntent)
-        true
+        val baseViewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
+            addFlags(launchFlags)
+        }
+        val resolvedViewHandlers = runCatching {
+            pm.queryIntentActivities(baseViewIntent, 0)
+        }.getOrDefault(emptyList())
+        val externalInstallerInfo = resolvedViewHandlers.firstOrNull { info ->
+            val pkg = info.activityInfo?.packageName.orEmpty()
+            pkg.isNotBlank() && pkg != context.packageName &&
+                (pkg in systemInstallerPackages || pkg.contains("packageinstaller", ignoreCase = true))
+        } ?: resolvedViewHandlers.firstOrNull { info ->
+            val pkg = info.activityInfo?.packageName.orEmpty()
+            pkg.isNotBlank() && pkg != context.packageName
+        }
+
+        if (externalInstallerInfo != null) {
+            val targetPkg = externalInstallerInfo.activityInfo.packageName
+            val targetCls = externalInstallerInfo.activityInfo.name
+            runCatching { context.grantUriPermission(targetPkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            candidates.add(Intent(baseViewIntent).apply { setClassName(targetPkg, targetCls) })
+        }
+        for (pkg in systemInstallerPackages) {
+            runCatching { context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            candidates.add(Intent(baseInstallIntent).apply { `package` = pkg })
+        }
+        candidates.add(baseInstallIntent)
+        candidates.add(baseViewIntent)
+
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        throw IllegalStateException("No system package installer available")
     } catch (e: Exception) {
         Toast.makeText(
             context,
@@ -635,22 +690,28 @@ internal suspend fun downloadRnaApkUpdate(
                     tmpFile.copyTo(destFile, overwrite = true)
                     runCatching { tmpFile.delete() }
                 }
-                // Always look up targetFileName from release metadata first (mirror URLs end in rna.apk/plugin.apk)
-                val assetName = targetFileName.ifBlank {
-                    com.frostysys.util.RnaApkVerifier.extractAssetBasename(primaryUrl)
+                val derivedNames = com.frostysys.util.RnaApkVerifier.deriveCanonicalReleaseAssetNames(
+                    context = context,
+                    apkFile = destFile,
+                    expectedPackageName = context.packageName
+                )
+                val assetName = targetFileName.takeIf { it.isNotBlank() && !it.equals("rna.apk", ignoreCase = true) }
+                    ?: derivedNames.firstOrNull()
+                    ?: com.frostysys.util.RnaApkVerifier.extractAssetBasename(primaryUrl)
                         .ifBlank { com.frostysys.util.RnaApkVerifier.extractAssetBasename(candidateUrl) }
                         .ifBlank { destFile.name }
-                }
+                val sha256Disabled = RnaUpdateManager.isSha256CheckDisabled(context)
                 val fallbackSums = buildList {
                     if (checksumsUrlHint.isNotBlank()) add(checksumsUrlHint)
                     com.frostysys.util.RnaApkVerifier.deriveChecksumsUrl(candidateUrl)?.let { add(it) }
                     add(com.frostysys.util.RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
                 }.distinct()
-                val expectedSha = expectedSha256Hint.ifBlank {
+                val expectedSha = if (sha256Disabled) "" else expectedSha256Hint.ifBlank {
                     com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(
                         originalReleaseUrl = primaryUrl,
                         assetFileName = assetName,
-                        fallbackSumsUrls = fallbackSums
+                        fallbackSumsUrls = fallbackSums,
+                        candidateAssetNames = derivedNames
                     ).orEmpty()
                 }
                 val verify = com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
@@ -659,17 +720,20 @@ internal suspend fun downloadRnaApkUpdate(
                     expectedPackageName = context.packageName,
                     requireUpgradeVersion = true,
                     expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() },
-                    requireChecksum = true
+                    requireChecksum = !sha256Disabled
                 )
                 val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                if (!verify.ok && verify.checksumFailed) {
+                if (!verify.ok && (verify.checksumFailed || verify.certFailed)) {
                     emitStatus(
                         ApkDownloadStatus.ChecksumFailed(
                             apkFile = destFile,
                             expectedSha = verify.expectedSha256,
                             actualSha = verify.actualSha256,
-                            reason = verify.reason.ifBlank { "SHA-256 checksum failed" },
-                            downloadedMb = finalMb
+                            reason = verify.reason.ifBlank {
+                                if (verify.certFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
+                            },
+                            downloadedMb = finalMb,
+                            certFailed = verify.certFailed
                         )
                     )
                     return@withContext
@@ -922,13 +986,20 @@ fun TvUpdatesSideDrawer(
                             tmpFile.copyTo(destFile, overwrite = true)
                             runCatching { tmpFile.delete() }
                         }
-                        // Always look up targetFileName from release metadata first (mirror URLs end in rna.apk/plugin.apk)
-                        val assetName = targetFileName.ifBlank {
-                            com.frostysys.util.RnaApkVerifier.extractAssetBasename(primaryUrl)
+                        val resolvedPkg = expectedPackageName ?: context.packageName
+                        val derivedNames = if (isSelfUpdate || !expectedPackageName.isNullOrBlank()) {
+                            com.frostysys.util.RnaApkVerifier.deriveCanonicalReleaseAssetNames(context, destFile, resolvedPkg)
+                        } else {
+                            emptyList()
+                        }
+                        val assetName = targetFileName.takeIf {
+                            it.isNotBlank() && !it.equals("rna.apk", ignoreCase = true) && !it.equals("plugin.apk", ignoreCase = true)
+                        } ?: derivedNames.firstOrNull()
+                            ?: com.frostysys.util.RnaApkVerifier.extractAssetBasename(primaryUrl)
                                 .ifBlank { com.frostysys.util.RnaApkVerifier.extractAssetBasename(candidateUrl) }
                                 .ifBlank { destFile.name }
-                        }
-                        val mustVerifyChecksum = isSelfUpdate || expectedPackageName == RnaUpdateManager.RNA_PLUGIN_PACKAGE
+                        val sha256Disabled = RnaUpdateManager.isSha256CheckDisabled(context)
+                        val mustVerifyChecksum = !sha256Disabled && (isSelfUpdate || expectedPackageName == RnaUpdateManager.RNA_PLUGIN_PACKAGE)
                         val fallbackSums = buildList {
                             if (checksumsUrlHint.isNotBlank()) add(checksumsUrlHint)
                             com.frostysys.util.RnaApkVerifier.deriveChecksumsUrl(candidateUrl)?.let { add(it) }
@@ -936,18 +1007,19 @@ fun TvUpdatesSideDrawer(
                                 add(com.frostysys.util.RnaApkVerifier.WEBSITE_CHECKSUMS_URL)
                             }
                         }.distinct()
-                        val expectedSha = expectedSha256Hint.ifBlank {
+                        val expectedSha = if (sha256Disabled) "" else expectedSha256Hint.ifBlank {
                             com.frostysys.util.RnaApkVerifier.fetchExpectedSha256ForAsset(
                                 originalReleaseUrl = primaryUrl,
                                 assetFileName = assetName,
-                                fallbackSumsUrls = fallbackSums
+                                fallbackSumsUrls = fallbackSums,
+                                candidateAssetNames = derivedNames
                             ).orEmpty()
                         }
                         val verify = if (isSelfUpdate || !expectedPackageName.isNullOrBlank()) {
                             com.frostysys.util.RnaApkVerifier.verifyUpdateApk(
                                 context = context,
                                 apkFile = destFile,
-                                expectedPackageName = expectedPackageName ?: context.packageName,
+                                expectedPackageName = resolvedPkg,
                                 requireUpgradeVersion = isSelfUpdate,
                                 expectedSha256Hex = expectedSha.takeIf { it.isNotBlank() },
                                 requireChecksum = mustVerifyChecksum
@@ -960,14 +1032,17 @@ fun TvUpdatesSideDrawer(
                             )
                         }
                         val finalMb = (downloadedBytes.toFloat() / (1024f * 1024f)).coerceAtLeast(0.01f)
-                        if (!verify.ok && verify.checksumFailed) {
+                        if (!verify.ok && (verify.checksumFailed || verify.certFailed)) {
                             emitStatus(
                                 ApkDownloadStatus.ChecksumFailed(
                                     apkFile = destFile,
                                     expectedSha = verify.expectedSha256,
                                     actualSha = verify.actualSha256,
-                                    reason = verify.reason.ifBlank { "SHA-256 checksum failed" },
-                                    downloadedMb = finalMb
+                                    reason = verify.reason.ifBlank {
+                                        if (verify.certFailed) "APK signing certificate warning" else "SHA-256 checksum failed"
+                                    },
+                                    downloadedMb = finalMb,
+                                    certFailed = verify.certFailed
                                 )
                             )
                             return@withContext
@@ -1039,7 +1114,7 @@ fun TvUpdatesSideDrawer(
             val fallbackApkUrl = if (primaryApkUrl != RNA_UPDATE_APK_URL) RNA_UPDATE_APK_URL else null
             val targetApkName = latestInfo?.apkAssetName
                 ?.takeIf { it.isNotBlank() && !RnaUpdateManager.isPluginAsset(it) }
-                ?: "rna.apk"
+                ?: "RNA-v${latestInfo?.remoteVersionNormalized?.ifBlank { BuildConfig.VERSION_NAME } ?: BuildConfig.VERSION_NAME}-github.apk"
 
             RnaBackgroundUpdateManager.startTvUpdateDownload(
                 context = context,
@@ -1514,6 +1589,10 @@ private fun RnaMainUpdaterContent(
     val scrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
     var showFullChangelogDialog by remember { mutableStateOf(false) }
+    var sha256Disabled by remember { mutableStateOf(RnaUpdateManager.isSha256CheckDisabled(context)) }
+    var showDisableShaDialog by remember { mutableStateOf(false) }
+    var allUpdateNotifs by remember { mutableStateOf(RnaUpdateManager.isUpdateRemindersEnabled(context)) }
+    var pluginUpdateNotifs by remember { mutableStateOf(RnaUpdateManager.isPluginUpdateRemindersEnabled(context)) }
     val parsedInfo = remember(remoteInfo, updateDescription) {
         when {
             remoteInfo != null && (updateDescription.isBlank() || remoteInfo.fullChangelog == updateDescription) -> remoteInfo
@@ -1523,6 +1602,38 @@ private fun RnaMainUpdaterContent(
             )
             else -> remoteInfo
         }
+    }
+
+    if (showDisableShaDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisableShaDialog = false },
+            containerColor = Color(0xFF141826),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFCBD5E1),
+            title = { Text("Disable SHA-256 check?", fontWeight = FontWeight.Bold) },
+            text = { Text("Not recommended. Turning off SHA-256 skips integrity verification for downloaded APKs.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        sha256Disabled = true
+                        RnaUpdateManager.setSha256CheckDisabled(context, true)
+                        showDisableShaDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B), contentColor = Color(0xFF10131C)),
+                    modifier = Modifier.testTag("tv_confirm_disable_sha256_btn")
+                ) {
+                    Text("Turn Off Anyway", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDisableShaDialog = false },
+                    modifier = Modifier.testTag("tv_cancel_disable_sha256_btn")
+                ) {
+                    Text("Cancel", color = Color(0xFF94A3B8))
+                }
+            }
+        )
     }
 
     if (showFullChangelogDialog && updateDescription.isNotBlank()) {
@@ -1945,6 +2056,175 @@ private fun RnaMainUpdaterContent(
                 )
             }
         }
+
+        // 6. Disable SHA-256 Checksum Check (right under More Apps) + Notification Toggles
+        var shaFocused by remember { mutableStateOf(false) }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (shaFocused) Color(0xFF282E44) else Color(0xFF181C2B),
+            border = BorderStroke(
+                width = if (shaFocused) 1.5.dp else 1.dp,
+                color = if (shaFocused) Color.White else if (sha256Disabled) Color(0x80F59E0B) else Color(0x24FFFFFF)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { shaFocused = it.isFocused }
+                .clickable {
+                    if (!sha256Disabled) {
+                        showDisableShaDialog = true
+                    } else {
+                        sha256Disabled = false
+                        RnaUpdateManager.setSha256CheckDisabled(context, false)
+                    }
+                }
+                .focusable()
+                .testTag("tv_disable_sha256_toggle")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = if (sha256Disabled) Color(0xFFF59E0B) else CyanPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Disable SHA-256 check",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Switch(
+                    checked = sha256Disabled,
+                    onCheckedChange = { wantOff ->
+                        if (wantOff) {
+                            showDisableShaDialog = true
+                        } else {
+                            sha256Disabled = false
+                            RnaUpdateManager.setSha256CheckDisabled(context, false)
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF10131C),
+                        checkedTrackColor = Color(0xFFF59E0B)
+                    )
+                )
+            }
+        }
+
+        var allNotifFocused by remember { mutableStateOf(false) }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (allNotifFocused) Color(0xFF282E44) else Color(0xFF181C2B),
+            border = BorderStroke(if (allNotifFocused) 1.5.dp else 1.dp, if (allNotifFocused) Color.White else Color(0x24FFFFFF)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { allNotifFocused = it.isFocused }
+                .clickable {
+                    val next = !allUpdateNotifs
+                    allUpdateNotifs = next
+                    RnaUpdateManager.setUpdateRemindersEnabled(context, next)
+                }
+                .focusable()
+                .testTag("tv_all_update_notifs_toggle")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdateAlt,
+                        contentDescription = null,
+                        tint = CyanPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Update notifications",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Switch(
+                    checked = allUpdateNotifs,
+                    onCheckedChange = { next ->
+                        allUpdateNotifs = next
+                        RnaUpdateManager.setUpdateRemindersEnabled(context, next)
+                    }
+                )
+            }
+        }
+
+        var pluginNotifFocused by remember { mutableStateOf(false) }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (pluginNotifFocused) Color(0xFF282E44) else Color(0xFF181C2B),
+            border = BorderStroke(if (pluginNotifFocused) 1.5.dp else 1.dp, if (pluginNotifFocused) Color.White else Color(0x24FFFFFF)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { pluginNotifFocused = it.isFocused }
+                .clickable {
+                    val next = !pluginUpdateNotifs
+                    pluginUpdateNotifs = next
+                    RnaUpdateManager.setPluginUpdateRemindersEnabled(context, next)
+                }
+                .focusable()
+                .testTag("tv_plugin_update_notifs_toggle")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Apps,
+                        contentDescription = null,
+                        tint = VioletSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Companion app notifications",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Switch(
+                    checked = pluginUpdateNotifs,
+                    enabled = allUpdateNotifs,
+                    onCheckedChange = { next ->
+                        pluginUpdateNotifs = next
+                        RnaUpdateManager.setPluginUpdateRemindersEnabled(context, next)
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -2276,12 +2556,13 @@ private fun ExpressiveApkDownloadCard(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "SHA-256 checksum failed",
+                                text = if (downloadStatus.certFailed) "Signing certificate warning" else "SHA-256 checksum failed",
                                 color = Color(0xFFF59E0B),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp
                             )
                             val detail = when {
+                                downloadStatus.certFailed -> downloadStatus.reason.ifBlank { downloadStatus.apkFile.name }
                                 downloadStatus.expectedSha.isNotBlank() && downloadStatus.actualSha.isNotBlank() ->
                                     "exp ${downloadStatus.expectedSha.take(10)}… · got ${downloadStatus.actualSha.take(10)}…"
                                 downloadStatus.reason.isNotBlank() -> downloadStatus.reason

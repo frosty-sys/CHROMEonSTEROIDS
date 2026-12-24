@@ -3,18 +3,18 @@
     <!-- Material 3 Expressive Tonal Spot Dark Palette (Exact Parity with Color.kt) -->
     <color name="ultra_surface_dim">#0C0E14</color>
     <color name="ultra_background">#11131A</color>
-    <color name="ultra_control_panel_bg">#141620</color>
+    <color name="ultra_control_panel_bg">#F2141620</color>
     <color name="ultra_dialog_surface">#1A1C26</color>
     <color name="ultra_drawer_surface">#F8121521</color>
 
-    <color name="ultra_surface_container_low">#191B24</color>
-    <color name="ultra_surface_container">#1E202B</color>
+    <color name="ultra_surface_container_low">#121726</color>
+    <color name="ultra_surface_container">#1E2130</color>
     <color name="ultra_surface_container_high">#282A37</color>
     <color name="ultra_surface_container_highest">#333544</color>
-    <color name="ultra_sidebar_bg">#222534</color>
+    <color name="ultra_sidebar_bg">#FF1A1D2B</color>
 
     <color name="ultra_on_surface">#E3E1EC</color>
-    <color name="ultra_on_surface_variant">#C6C5D4</color>
+    <color name="ultra_on_surface_variant">#B4B9CE</color>
     <color name="ultra_outline">#8F909E</color>
     <color name="ultra_outline_variant">#454653</color>
 
@@ -30,21 +30,25 @@
     <color name="ultra_youtube_red">#FF1F1F</color>
     <color name="ultra_danger">#D90429</color>
 
-    <!-- Frosted Glass & Focus Surfaces -->
-    <color name="ultra_glass_capsule">#77181B26</color>
-    <color name="ultra_glass_pill">#88181B26</color>
-    <color name="ultra_glass_dock">#66141620</color>
-    <color name="ultra_stroke_subtle">#33FFFFFF</color>
-    <color name="ultra_stroke_medium">#38FFFFFF</color>
-    <color name="ultra_stroke_strong">#44FFFFFF</color>
+    <!-- Frosted Glass & Focus Surfaces (Soft Translucent) -->
+    <color name="ultra_glass_capsule">#66121726</color>
+    <color name="ultra_glass_pill">#77121726</color>
+    <color name="ultra_glass_dock">#4A0D111A</color>
+    <color name="ultra_stroke_subtle">#14FFFFFF</color>
+    <color name="ultra_stroke_medium">#1FFFFFFF</color>
+    <color name="ultra_stroke_strong">#33FFFFFF</color>
     <color name="ultra_white">#FFFFFF</color>
     <color name="ultra_focus_white">#F2F3FA</color>
     <color name="ultra_focus_tint">#E8EAFA</color>
-    <color name="ultra_on_focus_white">#12131A</color>
-    <color name="ultra_scrim_modal">#A6000000</color>
-    <color name="ultra_scrim_drawer">#88000000</color>
+    <color name="ultra_on_focus_white">#080B13</color>
+    <color name="ultra_scrim_modal">#E005070D</color>
+    <color name="ultra_scrim_drawer">#99000000</color>
     <color name="ultra_ambient_bg">#EE080A10</color>
     <color name="ultra_label_muted">#D5D4E2</color>
+    <color name="ultra_about_bg_top">#FF070A12</color>
+    <color name="ultra_about_bg_mid">#FF0D1322</color>
+    <color name="ultra_about_link_bg">#FF131A2B</color>
+    <color name="ultra_about_info_bg">#FF101625</color>
     <color name="ultra_night_warmth_amber">#FFFF8C2B</color>
     <color name="ultra_qr_module">#0A0D14</color>
 

@@ -1492,9 +1492,9 @@ fun GoogleTvLauncherScreen(
                         if (pendingUpdateReminder == null && RnaUpdateManager.shouldShowUpdateReminder(context, latest)) {
                             pendingUpdateReminder = latest
                         }
-                        if (pendingPluginUpdate == null) {
+                        if (pendingPluginUpdate == null && RnaUpdateManager.isPluginUpdateRemindersEnabled(context)) {
                             val pluginUpdate = RnaUpdateManager.checkPluginUpdateIfInstalled(context)
-                            if (pluginUpdate != null) {
+                            if (pluginUpdate != null && RnaUpdateManager.shouldShowPluginUpdateReminder(context, pluginUpdate)) {
                                 pendingPluginUpdate = pluginUpdate
                             }
                         }
@@ -4650,7 +4650,15 @@ fun GoogleTvLauncherScreen(
                     },
                     dismissButton = {
                         TextButton(
-                            onClick = { pendingPluginUpdate = null },
+                            onClick = {
+                                val nextDays = RnaUpdateManager.recordPluginRemindMeLater(context, pluginUpdate.remoteVersion)
+                                pendingPluginUpdate = null
+                                Toast.makeText(
+                                    context,
+                                    "We'll remind you again in $nextDays ${if (nextDays == 1) "day" else "days"}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
                             modifier = Modifier.testTag("plugin_update_later_btn")
                         ) {
                             Text("Later", color = Color(0xFF94A3B8))
@@ -9166,30 +9174,6 @@ private fun TvPowerHubDialog(
                                         }
 
                                         item {
-                                            val autoLoadWallpapers by RnaWallpaperRepository.autoLoadEnabled.collectAsState()
-                                            LaunchedEffect(Unit) {
-                                                RnaWallpaperRepository.isAutoLoadEnabled(context)
-                                            }
-                                            ExpressiveToggleTile(
-                                                title = "Auto-load Wallpapers",
-                                                badge = "",
-                                                icon = Icons.Default.PhotoLibrary,
-                                                checked = autoLoadWallpapers,
-                                                accentColor = CyanPrimary,
-                                                onCheckedChange = { next ->
-                                                    RnaWallpaperRepository.setAutoLoadEnabled(
-                                                        context,
-                                                        next,
-                                                        triggerSyncImmediately = true
-                                                    )
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("toggle_auto_load_wallpapers")
-                                            )
-                                        }
-
-                                        item {
                                             var isDefaultLauncherActive by remember {
                                                 val p = context.getSharedPreferences(
                                                     com.frostysys.RnaHomeInterceptorService.PREFS_NAME,
@@ -9501,6 +9485,30 @@ private fun TvPowerHubDialog(
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                         contentPadding = PaddingValues(bottom = 16.dp)
                                     ) {
+                                        item {
+                                            val autoLoadWallpapers by RnaWallpaperRepository.autoLoadEnabled.collectAsState()
+                                            LaunchedEffect(Unit) {
+                                                RnaWallpaperRepository.isAutoLoadEnabled(context)
+                                            }
+                                            ExpressiveToggleTile(
+                                                title = "Auto-load Wallpapers",
+                                                badge = "",
+                                                icon = Icons.Default.PhotoLibrary,
+                                                checked = autoLoadWallpapers,
+                                                accentColor = CyanPrimary,
+                                                onCheckedChange = { next ->
+                                                    RnaWallpaperRepository.setAutoLoadEnabled(
+                                                        context,
+                                                        next,
+                                                        triggerSyncImmediately = true
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("toggle_auto_load_wallpapers")
+                                            )
+                                        }
+
                                         item {
                                             ExpressiveToggleTile(
                                                 title = "Live Wallpaper Previews in Picker",
@@ -10281,6 +10289,100 @@ private fun TvPowerHubDialog(
                                                         .weight(1f)
                                                         .testTag("tv_settings_ime_controller_bridge_row")
                                                 )
+                                            }
+                                        }
+
+                                        item {
+                                            var showRawHdmiIds by remember {
+                                                mutableStateOf(TvInputSourceManager.isShowRawInputIdsEnabled(context))
+                                            }
+                                            var hiddenHdmiCount by remember {
+                                                mutableIntStateOf(TvInputSourceManager.getHiddenInputIds(context).size)
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                ExpressiveToggleTile(
+                                                    title = "Show Raw HDMI IDs",
+                                                    badge = "",
+                                                    icon = Icons.Default.SettingsInputHdmi,
+                                                    checked = showRawHdmiIds,
+                                                    accentColor = CyanPrimary,
+                                                    onCheckedChange = { next ->
+                                                        showRawHdmiIds = next
+                                                        TvInputSourceManager.setShowRawInputIdsEnabled(context, next)
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("toggle_show_raw_hdmi_ids")
+                                                )
+                                                var unhideFocused by remember { mutableStateOf(false) }
+                                                Surface(
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = if (unhideFocused) Color.White else Color(0xFF121726),
+                                                    border = BorderStroke(
+                                                        width = if (unhideFocused) 2.dp else 1.dp,
+                                                        color = if (unhideFocused) Color.White else Color.White.copy(alpha = 0.07f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(64.dp)
+                                                        .onFocusChanged { unhideFocused = it.isFocused }
+                                                        .clickable(enabled = hiddenHdmiCount > 0) {
+                                                            TvInputSourceManager.clearAllHiddenInputs(context)
+                                                            hiddenHdmiCount = 0
+                                                            Toast.makeText(context, "Hidden HDMI inputs restored", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                        .testTag("btn_restore_hidden_hdmi_inputs")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(horizontal = 16.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.SettingsInputHdmi,
+                                                                contentDescription = null,
+                                                                tint = when {
+                                                                    unhideFocused -> Color(0xFF080B13)
+                                                                    hiddenHdmiCount > 0 -> CyanPrimary
+                                                                    else -> Color(0xFF64748B)
+                                                                },
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                            Text(
+                                                                text = "Restore Hidden HDMI",
+                                                                color = when {
+                                                                    unhideFocused -> Color(0xFF080B13)
+                                                                    hiddenHdmiCount > 0 -> Color.White
+                                                                    else -> Color(0xFF64748B)
+                                                                },
+                                                                fontFamily = BodyFontFamily,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                fontSize = 14.sp,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        if (hiddenHdmiCount > 0) {
+                                                            Text(
+                                                                text = "$hiddenHdmiCount",
+                                                                color = if (unhideFocused) Color(0xFF080B13) else CyanPrimary,
+                                                                fontFamily = MonoFontFamily,
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontSize = 12.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
 

@@ -1180,7 +1180,7 @@ private fun MobileUpdatesTab(
                                                 "Ready · %.1f MB",
                                                 downloadStatus.downloadedMb
                                             )
-                                            is ApkDownloadStatus.ChecksumFailed -> "SHA-256 checksum failed"
+                                            is ApkDownloadStatus.ChecksumFailed -> if (downloadStatus.certFailed) "Signing certificate warning" else "SHA-256 checksum failed"
                                             is ApkDownloadStatus.Error -> downloadStatus.message
                                         },
                                         color = when (downloadStatus) {
@@ -1542,6 +1542,98 @@ private fun MobileUpdatesTab(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            item {
+                val context = LocalContext.current
+                var sha256Disabled by remember { mutableStateOf(RnaUpdateManager.isSha256CheckDisabled(context)) }
+                var showDisableShaDialog by remember { mutableStateOf(false) }
+                var allUpdateNotifs by remember { mutableStateOf(RnaUpdateManager.isUpdateRemindersEnabled(context)) }
+                var pluginUpdateNotifs by remember { mutableStateOf(RnaUpdateManager.isPluginUpdateRemindersEnabled(context)) }
+
+                if (showDisableShaDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showDisableShaDialog = false },
+                        containerColor = palette.surface,
+                        titleContentColor = palette.textPrimary,
+                        textContentColor = palette.textSecondary,
+                        title = { Text("Disable SHA-256 check?", fontWeight = FontWeight.Bold) },
+                        text = { Text("Not recommended. Turning off SHA-256 skips integrity verification for downloaded APKs.") },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    sha256Disabled = true
+                                    RnaUpdateManager.setSha256CheckDisabled(context, true)
+                                    showDisableShaDialog = false
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B), contentColor = Color(0xFF10131C))
+                            ) {
+                                Text("Turn Off Anyway", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDisableShaDialog = false }) {
+                                Text("Cancel", color = palette.textSecondary)
+                            }
+                        }
+                    )
+                }
+
+                MobileSettingsSection(palette = palette, title = "UPDATE OPTIONS") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Disable SHA-256 check", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Switch(
+                                checked = sha256Disabled,
+                                onCheckedChange = { wantOff ->
+                                    if (wantOff) {
+                                        showDisableShaDialog = true
+                                    } else {
+                                        sha256Disabled = false
+                                        RnaUpdateManager.setSha256CheckDisabled(context, false)
+                                    }
+                                }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Update notifications", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Switch(
+                                checked = allUpdateNotifs,
+                                onCheckedChange = { next ->
+                                    allUpdateNotifs = next
+                                    RnaUpdateManager.setUpdateRemindersEnabled(context, next)
+                                }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Companion app notifications", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Switch(
+                                checked = pluginUpdateNotifs,
+                                enabled = allUpdateNotifs,
+                                onCheckedChange = { next ->
+                                    pluginUpdateNotifs = next
+                                    RnaUpdateManager.setPluginUpdateRemindersEnabled(context, next)
+                                }
+                            )
                         }
                     }
                 }

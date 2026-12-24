@@ -426,9 +426,14 @@ public final class RnaRecoveryUpdater {
             // Normal during full recovery when RNA TV is uninstalled
         }
 
-        // Check SHA256SUMS.txt (with GitHub Pages mirror fallback). Never delete staged APK on SHA-256 failure.
+        // Check SHA256SUMS.txt (with GitHub Pages mirror + APK-versionName filename fallback). Never delete staged APK on SHA-256 failure.
         String actualSha = computeFileSha256Hex(apkFile);
         String expectedSha = fetchExpectedSha256(checksumsUrl, expectedAssetName);
+        if ((expectedSha == null || expectedSha.isEmpty()) && archiveInfo.versionName != null && !archiveInfo.versionName.trim().isEmpty()) {
+            String ver = archiveInfo.versionName.trim();
+            if (ver.startsWith("v") || ver.startsWith("V")) ver = ver.substring(1);
+            expectedSha = fetchExpectedSha256(checksumsUrl, "RNA-v" + ver + "-github.apk");
+        }
         if (expectedSha == null || expectedSha.isEmpty()) {
             if (isAtLeastVersion415(releaseVersion) || isAtLeastVersion415(archiveInfo.versionName)) {
                 return new DownloadResult(

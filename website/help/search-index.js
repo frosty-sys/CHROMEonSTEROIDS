@@ -4,7 +4,7 @@ window.RNA_HELP_INDEX = [
     "title": "Help Center Home",
     "section": "Start Here",
     "keywords": "home search overview guide help docs",
-    "summary": "Browse all 32 RNA. TV guides, search instantly, or download documentation.md."
+    "summary": "Browse all 37 RNA. TV guides, search instantly, or download documentation.md."
   },
   {
     "file": "getting-started.html",
@@ -229,5 +229,40 @@ window.RNA_HELP_INDEX = [
     "section": "Support",
     "keywords": "ai agent llm documentation.md copy download markdown prompt context",
     "summary": "Give any AI assistant complete, up-to-date context on RNA. TV with one-click Copy or Download of documentation.md."
+  },
+  {
+    "file": "pin-pairing-and-tv-bridge.html",
+    "title": "6-Character Pairing PIN & Unified TV Bridge",
+    "section": "Phone & Remote",
+    "keywords": "pin pairing 6 character alphanumeric 2x3 tv bridge tools screen recording mp4 remote keys",
+    "summary": "Pair with the 2×3 alphanumeric PIN and share one unified TV Bridge across Remote, Tools, and screen recording transfers."
+  },
+  {
+    "file": "direct-adb-wireless-pairing.html",
+    "title": "Direct ADB Wireless Pairing",
+    "section": "Advanced & Recovery",
+    "keywords": "direct adb wireless pairing android 11 13 spake2 adb pair adb connect tcpip 5555 advanced",
+    "summary": "Connect directly from Tools → Advanced → Direct ADB using two-step wireless pairing or legacy port 5555."
+  },
+  {
+    "file": "updater-sha256-and-notifications.html",
+    "title": "SHA-256 Toggle, Cert Warnings & Update Reminders",
+    "section": "Advanced & Recovery",
+    "keywords": "sha256 toggle disable verification certificate warning install anyway plugin later backoff notifications rna.apk",
+    "summary": "Fix mirror SHA-256 checks, configure cert override warnings, snooze Plugin reminders (1-2-4-8 days), and toggle notifications."
+  },
+  {
+    "file": "hdmi-input-customization.html",
+    "title": "HDMI Inputs, Hiding & Raw IDs",
+    "section": "Launcher & UI",
+    "keywords": "hdmi inputs hide raw input ids tvinputinfo customize alias icon restore hidden",
+    "summary": "Hide raw Android TV input IDs by default, rename ports, hide unused HDMI inputs, and restore them from Control Panel."
+  },
+  {
+    "file": "ultra-lite-control-panel-and-about.html",
+    "title": "Ultra Lite Control Panel & About Screen",
+    "section": "Performance",
+    "keywords": "ultra lite control panel xml parity about screen icon shapes functions grid solid backdrop off",
+    "summary": "Explore the pure-XML 1:1 Control Panel, 3-column Functions grid, soft translucent styling, and full-screen About screen."
   }
 ];

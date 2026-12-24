@@ -2147,14 +2147,15 @@ object RnaControllerNetworkBridge {
         deviceId: Int = -1
     ) {
         val ctx = appContextRef?.get()
-        // 0. If user enabled ADB Remote Input in RNA ADB → Advanced and ADB is connected,
-        //    inject genuine system-level `input keyevent` via ADB (bypasses Accessibility Service & IME!)
-        if (RnaAdbEngine.isAdbRemoteInputEnabled(ctx) && RnaAdbEngine.isConnected) {
+        val fgAct: Activity? = activeForegroundActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+
+        // 0. If user enabled ADB Remote Input OR an external app is in front while TV ADB is connected,
+        //    inject genuine system-level `input keyevent` via ADB (works in ALL apps!).
+        if (RnaAdbEngine.isConnected && (fgAct == null || RnaAdbEngine.isAdbRemoteInputEnabled(ctx))) {
             RnaAdbEngine.fireAndForgetShellAsync("input keyevent $keyCode")
             return
         }
 
-        val fgAct: Activity? = activeForegroundActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
         val now = SystemClock.uptimeMillis()
         val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, 0, deviceId, 0, KeyEvent.FLAG_FROM_SYSTEM, source)
         val up = KeyEvent(now, now + 18, KeyEvent.ACTION_UP, keyCode, 0, 0, deviceId, 0, KeyEvent.FLAG_FROM_SYSTEM, source)
@@ -2165,35 +2166,35 @@ object RnaControllerNetworkBridge {
         }
 
         // External app (YouTube, Netflix, Settings, games, etc.) is in the foreground:
-        // For BACK, AccessibilityService GLOBAL_ACTION_BACK injects the native system Back event
-        // cleanly without double-firing.
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             val backHandledByService = RnaHomeInterceptorService.instance
                 ?.dispatchPhysicalKeyOrGamepadActionOverExternalApp(KeyEvent.KEYCODE_BACK) == true
             if (backHandledByService) return
-            com.frostysys.RnaTvInputMethodService.instance?.injectTvRemoteKeyTap(KeyEvent.KEYCODE_BACK)
+            val ime = com.frostysys.RnaTvInputMethodService.instance
+            val imeBound = ime != null && ime.hasActiveInputConnection() &&
+                (ctx == null || com.frostysys.RnaTvInputMethodService.isDefaultSystemIme(ctx))
+            if (imeBound && ime.injectTvRemoteKeyTap(KeyEvent.KEYCODE_BACK)) return
             injectInputEventViaInputManager(down)
             injectInputEventViaInputManager(up)
             dispatchShellInputKeyEventAsync(KeyEvent.KEYCODE_BACK)
             return
         }
 
-        // 1. Emit genuine VIRTUAL_KEYBOARD + SOURCE_DPAD/KEYBOARD real button signals via RNA IME
-        //    (works immediately in YouTube, Cobalt, WebViews, games & all apps without needing any toggle!)
+        // 1. Only trust RNA Keyboard IME when it is actually the active default IME with a live InputConnection
+        //    (otherwise an unbound IME would swallow the key and prevent Accessibility/ADB fallback).
         val ime = com.frostysys.RnaTvInputMethodService.instance
-        val imeHandled = ime?.injectTvRemoteKeyTap(keyCode) == true
+        val imeBound = ime != null && ime.hasActiveInputConnection() &&
+            (ctx == null || com.frostysys.RnaTvInputMethodService.isDefaultSystemIme(ctx))
+        val imeHandled = imeBound && ime.injectTvRemoteKeyTap(keyCode)
 
         // 2. Also attempt privileged InputManager hardware injection
         val imDown = injectInputEventViaInputManager(down)
         val imUp = injectInputEventViaInputManager(up)
-        val deliveredRealHardwareSignal = imeHandled || (imDown && imUp)
-
-        if (deliveredRealHardwareSignal) {
+        if (imeHandled || (imDown && imUp)) {
             return
         }
 
-        // 3. Fallback when RNA Keyboard IME is not active: shell keyevent + Accessibility focus/click
-        dispatchShellInputKeyEventAsync(keyCode)
+        // 3. Fallback when IME is inactive / not bound: Accessibility focus/click + ADB shell keyevent
         val handledByService = RnaHomeInterceptorService.instance
             ?.dispatchPhysicalKeyOrGamepadActionOverExternalApp(keyCode) == true
         if (!handledByService) {
@@ -2211,6 +2212,7 @@ object RnaControllerNetworkBridge {
                 RnaAutonomousAgentController.onPerformGlobalKeyOrAction?.invoke(cmdName)
             }
         }
+        dispatchShellInputKeyEventAsync(keyCode)
     }
 
     private fun dispatchKeyPairToActivityWithRemoteFallback(
@@ -3903,6 +3905,9 @@ object RnaControllerNetworkBridge {
             if (activePhoneBearerToken.isNotBlank() && !payload.has("token")) {
                 payload.put("token", activePhoneBearerToken)
             }
+            if (activePhoneDeviceId.isNotBlank() && !payload.has("deviceId")) {
+                payload.put("deviceId", activePhoneDeviceId)
+            }
             sock = Socket()
             sock.connect(InetSocketAddress(tvIp.trim(), TCP_PORT), 4_000)
             sock.soTimeout = timeoutMs
@@ -4087,7 +4092,11 @@ object RnaControllerNetworkBridge {
             sock.connect(InetSocketAddress(tvIp.trim(), TCP_PORT), 5_000)
             sock.soTimeout = 180_000
             val out = sock.getOutputStream()
-            val header = JSONObject().put("type", "ADB_BRIDGE_RECORD_STOP_AND_PULL").toString() + "\n"
+            val reqJson = JSONObject().put("type", "ADB_BRIDGE_RECORD_STOP_AND_PULL").apply {
+                if (activePhoneBearerToken.isNotBlank()) put("token", activePhoneBearerToken)
+                if (activePhoneDeviceId.isNotBlank()) put("deviceId", activePhoneDeviceId)
+            }
+            val header = reqJson.toString() + "\n"
             out.write(header.toByteArray(Charsets.UTF_8))
             out.flush()
 
@@ -4104,7 +4113,10 @@ object RnaControllerNetworkBridge {
             }
             val respJson = JSONObject(headerLine)
             if (respJson.optString("status") != "READY") {
-                return@withContext AdbCommandResult(false, "", respJson.optString("error", "Screen recording failed on TV"))
+                val errMsg = respJson.optString("error")
+                    .ifBlank { respJson.optString("message") }
+                    .ifBlank { "Screen recording failed on TV" }
+                return@withContext AdbCommandResult(false, "", errMsg)
             }
             val totalSize = respJson.optLong("totalSize", 0L)
             if (totalSize <= 0L) {

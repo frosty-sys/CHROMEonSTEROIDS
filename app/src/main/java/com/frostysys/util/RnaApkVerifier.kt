@@ -48,6 +48,7 @@ object RnaApkVerifier {
         val packageName: String = "",
         val sha256Hex: String = "",
         val checksumFailed: Boolean = false,
+        val certFailed: Boolean = false,
         val expectedSha256: String = "",
         val actualSha256: String = ""
     )
@@ -146,6 +147,7 @@ object RnaApkVerifier {
                 readTimeout = timeoutMs + 2000
                 requestMethod = "GET"
                 setRequestProperty("Accept", "text/plain, */*")
+                setRequestProperty("User-Agent", "RNA-TV-Launcher/${com.frostysys.BuildConfig.VERSION_NAME}")
             }
             try {
                 val code = conn.responseCode
@@ -185,19 +187,58 @@ object RnaApkVerifier {
     fun fetchExpectedSha256ForAsset(
         originalReleaseUrl: String,
         assetFileName: String,
-        fallbackSumsUrls: List<String> = listOf(WEBSITE_CHECKSUMS_URL)
+        fallbackSumsUrls: List<String> = listOf(WEBSITE_CHECKSUMS_URL),
+        candidateAssetNames: List<String> = emptyList()
     ): String? {
         val candidates = buildList {
             deriveChecksumsUrl(originalReleaseUrl)?.let { add(it) }
             fallbackSumsUrls.forEach { if (it.isNotBlank() && isTrustedReleaseUrl(it)) add(it) }
         }.distinct()
 
+        val nameCandidates = buildList {
+            if (assetFileName.isNotBlank()) add(assetFileName)
+            extractAssetBasename(originalReleaseUrl).takeIf { it.isNotBlank() }?.let { add(it) }
+            candidateAssetNames.forEach { if (it.isNotBlank()) add(it) }
+        }.distinctBy { extractAssetBasename(it).lowercase(Locale.US) }
+
         for (sumsUrl in candidates) {
             val text = fetchTrustedText(sumsUrl) ?: continue
-            val matched = parseSha256Sums(text, assetFileName)
-            if (!matched.isNullOrBlank()) return matched
+            for (name in nameCandidates) {
+                val matched = parseSha256Sums(text, name)
+                if (!matched.isNullOrBlank()) return matched
+            }
         }
         return null
+    }
+
+    /**
+     * Derives canonical release APK names (e.g. `RNA-v4.2.4-github.apk` or `RNA-Plugin-v0.04-github.apk`)
+     * directly from a downloaded APK's PackageInfo so mirror downloads named `rna.apk` / `plugin.apk`
+     * still match `SHA256SUMS.txt`.
+     */
+    fun deriveCanonicalReleaseAssetNames(
+        context: Context,
+        apkFile: File,
+        expectedPackageName: String
+    ): List<String> {
+        val info = getArchiveInfoCompat(context.packageManager, apkFile.absolutePath) ?: return emptyList()
+        val rawVer = info.versionName?.trim().orEmpty()
+        val ver = rawVer.removePrefix("v").removePrefix("V").trim()
+        if (ver.isBlank()) return emptyList()
+        return if (expectedPackageName == RNA_PLUGIN_PACKAGE) {
+            listOf(
+                "RNA-Plugin-v$ver-github.apk",
+                "RNA-Plugin-$ver-github.apk",
+                "RNA-Plugin-v$ver.apk"
+            )
+        } else {
+            listOf(
+                "RNA-v$ver-github.apk",
+                "RNA-$ver-github.apk",
+                "RNA-v$ver.apk",
+                "RNA-v$ver-fdroid.apk"
+            )
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -295,9 +336,20 @@ object RnaApkVerifier {
 
         val archiveVersionCode = getVersionCodeCompat(archiveInfo)
         val archiveCerts = extractCertSha256Set(archiveInfo)
+        val actualSha = runCatching { computeFileSha256Hex(apkFile) }.getOrDefault("").lowercase(Locale.US)
+        val cleanExpected = expectedSha256Hex?.trim()?.lowercase(Locale.US).orEmpty()
+
         if (archiveCerts.isEmpty()) {
-            runCatching { apkFile.delete() }
-            return VerificationResult(false, "APK has no valid signing certificate.")
+            return VerificationResult(
+                ok = false,
+                reason = "APK has no valid signing certificate.",
+                versionCode = archiveVersionCode,
+                packageName = archivePkg,
+                sha256Hex = actualSha,
+                certFailed = true,
+                expectedSha256 = cleanExpected,
+                actualSha256 = actualSha
+            )
         }
 
         // 2. Anti-downgrade & signing cert check strictly against target package's OWN installed versionCode
@@ -314,22 +366,36 @@ object RnaApkVerifier {
             }
             val installedCerts = extractCertSha256Set(installedTargetInfo)
             if (installedCerts.isNotEmpty() && archiveCerts.intersect(installedCerts).isEmpty()) {
-                runCatching { apkFile.delete() }
-                return VerificationResult(false, "APK signing certificate mismatch — update rejected.")
+                return VerificationResult(
+                    ok = false,
+                    reason = "APK signing certificate does not match the installed app.",
+                    versionCode = archiveVersionCode,
+                    packageName = archivePkg,
+                    sha256Hex = actualSha,
+                    certFailed = true,
+                    expectedSha256 = cleanExpected,
+                    actualSha256 = actualSha
+                )
             }
         } else if (expectedPackageName == RNA_PLUGIN_PACKAGE) {
-            // First-time RNA Plugin install: verify it matches RNA TV's own signing certificate
+            // First-time RNA Plugin install: check against RNA TV's own signing certificate
             val hostInfo = getInstalledInfoCompat(pm, context.packageName)
             val hostCerts = hostInfo?.let { extractCertSha256Set(it) }.orEmpty()
             if (hostCerts.isNotEmpty() && archiveCerts.intersect(hostCerts).isEmpty()) {
-                runCatching { apkFile.delete() }
-                return VerificationResult(false, "RNA Plugin signing certificate does not match this RNA. TV build.")
+                return VerificationResult(
+                    ok = false,
+                    reason = "RNA Plugin signing certificate does not match this RNA. TV build.",
+                    versionCode = archiveVersionCode,
+                    packageName = archivePkg,
+                    sha256Hex = actualSha,
+                    certFailed = true,
+                    expectedSha256 = cleanExpected,
+                    actualSha256 = actualSha
+                )
             }
         }
 
         // 3. SHA256SUMS.txt verification (keep staged APK on disk on failure so user can Cancel or Install Anyway)
-        val actualSha = runCatching { computeFileSha256Hex(apkFile) }.getOrDefault("").lowercase(Locale.US)
-        val cleanExpected = expectedSha256Hex?.trim()?.lowercase(Locale.US).orEmpty()
         if (cleanExpected.isBlank()) {
             if (requireChecksum) {
                 return VerificationResult(
@@ -381,12 +447,20 @@ object RnaApkVerifier {
             return VerificationResult(false, "Downloaded APK could not be parsed.")
         }
         val archiveCerts = extractCertSha256Set(archiveInfo)
-        if (archiveCerts.isEmpty()) {
-            runCatching { apkFile.delete() }
-            return VerificationResult(false, "APK has no valid signing certificate.")
-        }
         val actualSha = runCatching { computeFileSha256Hex(apkFile) }.getOrDefault("").lowercase(Locale.US)
         val cleanExpected = expectedSha256Hex?.trim()?.lowercase(Locale.US).orEmpty()
+        if (archiveCerts.isEmpty()) {
+            return VerificationResult(
+                ok = false,
+                reason = "APK has no valid signing certificate.",
+                versionCode = getVersionCodeCompat(archiveInfo),
+                packageName = archiveInfo.packageName.orEmpty(),
+                sha256Hex = actualSha,
+                certFailed = true,
+                expectedSha256 = cleanExpected,
+                actualSha256 = actualSha
+            )
+        }
         if (cleanExpected.isNotBlank()) {
             if (actualSha.isBlank() || !RnaKeystoreCrypto.constantTimeEquals(actualSha, cleanExpected)) {
                 return VerificationResult(

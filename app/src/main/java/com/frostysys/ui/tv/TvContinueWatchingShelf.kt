@@ -596,9 +596,10 @@ fun TvEnhancedInputSelectorDialog(
 ) {
     val context = LocalContext.current
     val cecEnabled = remember { TvInputSourceManager.isHdmiCecEnabled(context) }
+    val showRawInputIds = remember { TvInputSourceManager.isShowRawInputIdsEnabled(context) }
     var refreshNonce by remember { mutableStateOf(0) }
     val options = remember(refreshNonce) {
-        TvInputSourceManager.getAvailableSourceOptions(context, includePreviousOption = false)
+        TvInputSourceManager.getAvailableSourceOptions(context, includePreviousOption = false, includeHidden = false)
     }
     var customizingOption by remember { mutableStateOf<TvInputSourceOption?>(null) }
     val firstFocusRequester = remember { FocusRequester() }
@@ -691,17 +692,37 @@ fun TvEnhancedInputSelectorDialog(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(onClick = {
-                            TvInputSourceManager.setCustomInputAlias(context, target.id, "", "hdmi")
-                            refreshNonce++
-                            customizingOption = null
-                        }) {
-                            Text("Reset", color = Color(0xFFD6D5E2))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    TvInputSourceManager.setCustomInputAlias(context, target.id, "", "hdmi")
+                                    refreshNonce++
+                                    customizingOption = null
+                                },
+                                modifier = Modifier.testTag("hdmi_custom_reset_btn")
+                            ) {
+                                Text("Reset", color = Color(0xFFD6D5E2))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    TvInputSourceManager.setInputHidden(context, target.id, true)
+                                    refreshNonce++
+                                    customizingOption = null
+                                },
+                                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.65f)),
+                                modifier = Modifier.testTag("hdmi_custom_hide_btn")
+                            ) {
+                                Text("Hide", color = Color(0xFFFCA5A5))
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { customizingOption = null }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { customizingOption = null },
+                                modifier = Modifier.testTag("hdmi_custom_cancel_btn")
+                            ) {
                                 Text("Cancel", color = Color(0xFFD6D5E2))
                             }
                             Button(
@@ -864,7 +885,7 @@ fun TvEnhancedInputSelectorDialog(
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            if (!option.label.equals(option.id, ignoreCase = true)) {
+                                            if (showRawInputIds && !option.label.equals(option.id, ignoreCase = true)) {
                                                 Text(
                                                     text = option.id,
                                                     color = if (rowFocused) Color(0xFF475569) else Color(0xFF94A3B8),

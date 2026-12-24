@@ -1,6 +1,6 @@
-# RNA. TV Complete Documentation (v4.2.3)
+# RNA. TV Complete Documentation (v4.2.4)
 
-Official unified documentation for **RNA. TV (v4.2.3)** and **RNA Plugin (v0.04)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
+Official unified documentation for **RNA. TV (v4.2.4)** and **RNA Plugin (v0.04)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
 
 - **Repository:** https://github.com/frosty-sys/rnatv
 - **Releases:** https://github.com/frosty-sys/rnatv/releases
@@ -59,7 +59,7 @@ Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) 
 
 ### Option 1: Send Files to TV (Recommended)
 1. Install **Send Files to TV (SFTV)** on both your TV and Android phone.
-2. Download `RNA-v4.2.3-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
+2. Download `RNA-v4.2.4-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
 3. Open SFTV on your TV (select **Receive**) and on your phone (select **Send**), then transfer the APK over local Wi-Fi.
 4. Open the transferred file on your TV, allow **Install from unknown sources** for your file manager when prompted, and click **Install**.
 
@@ -69,7 +69,7 @@ Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) 
 ### Option 2: Install Over ADB
 ```bash
 adb connect <TV_IP_ADDRESS>:5555
-adb install -r RNA-v4.2.3-github.apk
+adb install -r RNA-v4.2.4-github.apk
 ```
 To verify your download before installing, compare it against `SHA256SUMS.txt` on the release page:
 ```bash
@@ -738,7 +738,7 @@ sha256sum -c SHA256SUMS.txt
 ```
 On Windows PowerShell:
 ```powershell
-Get-FileHash .\RNA-v4.2.3-github.apk -Algorithm SHA256
+Get-FileHash .\RNA-v4.2.4-github.apk -Algorithm SHA256
 ```
 
 ---
@@ -798,7 +798,7 @@ While RNA. TV does **not** include a separate music-synced "Light Show" mode, it
 Install the exact same RNA. TV APK on your Android phone for an adaptive touch-first companion app.
 
 ### One APK, Two Adaptive Interfaces
-Install **`RNA-v4.2.3-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
+Install **`RNA-v4.2.4-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
 
 ### Pairing with Your TV
 1. Ensure both devices share the same local Wi-Fi network.
@@ -848,7 +848,7 @@ Quick fixes for common Android TV setup, performance, ADB, pairing, and recovery
 - Tap **Restore RNA**, **Clear RNA Storage**, or open the **Emergency TCP ADB Console** to re-enable your stock launcher.
 
 ### Still Stuck?
-Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.2.3`)**, and reproduction steps.
+Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.2.4`)**, and reproduction steps.
 
 ---
 
@@ -864,7 +864,7 @@ Use the buttons below to copy or download the entire RNA. TV Help Center compile
 
 ### Recommended Prompt Template
 ```text
-You are helping me use and troubleshoot RNA. TV (v4.2.3) on Android TV.
+You are helping me use and troubleshoot RNA. TV (v4.2.4) on Android TV.
 Use the attached documentation.md as your single source of truth.
 My TV model: <MODEL>
 Android TV version: <VERSION>
@@ -885,3 +885,38 @@ Found something outdated or missing in these docs?
 - **AI Agent, Storage, Backup & IME (`RNA-08`, `RNA-10`–`RNA-14`)**: Replaced blocklist-only ADB AI execution with a zero-metacharacter read-only allowlist, interactive confirmation (`/api/bridge/agent/confirm`), and `<untrusted_device_output>` prompt-injection delimiters; encrypted SMB/WebDAV passwords via Android Keystore with backup exclusion; clarified backup `integrityChecksum` and added PBKDF2-HMAC-SHA256 helper; expanded screen-capture blocking with bounded multi-window password BFS; required `https://` for public Custom OpenAI endpoints; removed unprotected `QUICKBOOT_*` receivers.
 - **RNA Plugin v0.02 (`RNA-03`)**: Disabled cleartext traffic, enforced a trusted HTTPS host allowlist across redirects, capped metadata fetches at 2 MB, and verified package name, signing certificate SHA-256, anti-downgrade, and `SHA256SUMS.txt`. Dedicated plugin changelog: `plugin/CHANGELOG.md`.
 - **CI & Dependencies**: Lowered GitHub Actions top-level `permissions:` to `contents: read` (job-level `contents: write` only where releasing/bumping) and upgraded `okhttp`/`logging-interceptor` to `4.12.0`.
+
+---
+
+## v4.2.4 Feature Reference
+
+### 6-Character Pairing PIN & Unified TV Bridge (`pin-pairing-and-tv-bridge.html`)
+- Mobile pairing uses the TV's uppercase 6-character alphanumeric code displayed in a **2×3** layout (two rows of three).
+- **Auto** mode is removed from the mobile Tools tab. Connecting Remote automatically connects **TV Bridge**, and tapping **Connect** inside Tools keeps you in Tools after pairing.
+- When ADB is enabled on the TV, Tools automatically unlocks additional ADB functions through the bridge.
+- Stopping TV screen recording in Tools sends authenticated stop and MP4 download requests so recordings transfer cleanly to the phone.
+- Remote keys (D-Pad, OK, Back, Home, Volume, Text) dispatch via ADB shell input, active IME, and Accessibility fallbacks to work reliably across third-party apps.
+
+### Direct ADB Wireless Pairing (`direct-adb-wireless-pairing.html`)
+- In mobile Tools, expand **Advanced** and choose **Direct ADB (not recommended)** for unmanaged devices.
+- **Android 11+ / TV 13+**: Supports two-step SPAKE2 TLS wireless pairing (`adb pair` with pairing port + 6-digit pairing code, followed by `adb connect` on the separate connection port).
+- **Legacy (`adb tcpip 5555`)**: Leave the pairing code blank and connect directly via IP and port `5555`.
+
+### Updater SHA-256, Cert Warnings & Reminders (`updater-sha256-and-notifications.html`)
+- Fixes fallback mirror filename lookup (`rna.apk` / `plugin.apk`) against canonical `SHA256SUMS.txt` entries.
+- Adds a **Disable SHA-256 check** toggle under **More Apps**, guarded by a warning dialog (**Turn Off Anyway** / **Cancel**).
+- Prompts **Install Anyway** / **Cancel** if a downloaded APK has a missing or mismatched signing certificate.
+- Prevents `RnaFileExplorerActivity` from intercepting RNA Plugin install intents from More Apps.
+- Adds exponential backoff for RNA Plugin update reminders (**Later**: 1 → 2 → 4 → 8 days) plus separate **Update notifications** and **Companion app notifications** toggles.
+
+### HDMI Inputs, Raw IDs & Wallpapers Toggle (`hdmi-input-customization.html`)
+- Raw Android `TvInputInfo` IDs are hidden by default inside the HDMI / Input selector.
+- The HDMI **Edit** dialog includes a **Hide** button alongside **Reset**, **Cancel**, and **Save**.
+- Control Panel (**System & AI**) includes **Show Raw HDMI IDs** and **Restore Hidden HDMI**.
+- **Auto-load Wallpapers** has moved from the **Home & Layout** tab to the top of the **Wallpapers & Ambient** tab.
+
+### Ultra Lite Control Panel & About Screen (`ultra-lite-control-panel-and-about.html`)
+- Pure Kotlin + Android Views (**zero Jetpack Compose**) matching the standard Control Panel 1:1: icon-badged left navigation rail, 2-column icon toggles with custom pill switches, 4-column 19-shape studio, and 3-column Functions grid.
+- **Pure Solid Backdrop** defaults to **OFF** so wallpapers remain visible by default; tiles, docks, and icon rings use softer translucent hairlines.
+- Ultra Lite **About** screen mirrors the full-screen standard About layout (navy gradient, circular back button, logo, version line, 3×2 link cards, and 4 info sections).
+

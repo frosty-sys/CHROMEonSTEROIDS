@@ -1,0 +1,8 @@
+RNA. TV v4.2.4:
+- Fix mirror SHA-256 verification, add More Apps SHA-256 toggle & cert override warnings
+- Fix RNA Plugin install bounce-back, add 1-2-4-8d reminder snooze & notification toggles
+- Fix Tools screen recording stop & MP4 transfer to phone
+- Make remote control work across all apps
+- Hide raw HDMI IDs by default, add Hide/Restore controls, move Auto-load Wallpapers to Wallpapers tab
+- Upgrade Ultra Lite pure-XML Control Panel & About screen to 1:1 parity
+- Add 5 new Help Center guides

@@ -595,16 +595,7 @@ private fun openUnknownSourcesPermissionSettings(context: Context) {
 }
 
 internal fun launchPackageInstallerForApk(context: Context, apkFile: File) {
-    try {
-        val apkUri = resolveFileContentUri(context, apkFile)
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(installIntent)
-    } catch (e: Exception) {
-        Toast.makeText(context, "Could not launch Package Installer: ${e.message}", Toast.LENGTH_LONG).show()
-    }
+    promptInstallApkFile(context, apkFile)
 }
 
 internal fun launchRnaPackageInstaller(context: Context, rnaFile: File) {

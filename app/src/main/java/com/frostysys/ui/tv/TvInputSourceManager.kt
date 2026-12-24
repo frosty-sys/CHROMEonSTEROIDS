@@ -43,6 +43,8 @@ object TvInputSourceManager {
     const val PREF_KEY_LAST_TV_INPUT_SOURCE = "selected_tv_input_source"
     const val PREF_KEY_LAST_TV_INPUT_LABEL = "selected_tv_input_source_label"
     private const val PREF_KEY_CUSTOM_INPUT_META_JSON = "custom_tv_input_meta_v1"
+    const val KEY_SHOW_RAW_HDMI_INPUT_IDS = "show_raw_hdmi_input_ids"
+    const val KEY_HIDDEN_HDMI_INPUT_IDS = "hidden_hdmi_input_ids_v1"
 
     val INPUT_ICON_OPTIONS: List<Pair<String, String>> = listOf(
         "hdmi" to "HDMI",
@@ -118,6 +120,46 @@ object TvInputSourceManager {
             val updatedLabel = trimmedName.ifBlank { formatSourceDisplayName(context, cleanId) }
             prefs.edit().putString(PREF_KEY_LAST_TV_INPUT_LABEL, updatedLabel).apply()
         }
+    }
+
+    fun isShowRawInputIdsEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_SHOW_RAW_HDMI_INPUT_IDS, false)
+    }
+
+    fun setShowRawInputIdsEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_SHOW_RAW_HDMI_INPUT_IDS, enabled).apply()
+    }
+
+    fun getHiddenInputIds(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(KEY_HIDDEN_HDMI_INPUT_IDS, emptySet())
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    fun isInputHidden(context: Context, sourceId: String): Boolean {
+        val clean = sourceId.trim()
+        if (clean.isBlank()) return false
+        return getHiddenInputIds(context).any { it.equals(clean, ignoreCase = true) }
+    }
+
+    fun setInputHidden(context: Context, sourceId: String, hidden: Boolean) {
+        val clean = sourceId.trim()
+        if (clean.isBlank()) return
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        val current = getHiddenInputIds(context).toMutableSet()
+        current.removeAll { it.equals(clean, ignoreCase = true) }
+        if (hidden) current.add(clean)
+        prefs.edit().putStringSet(KEY_HIDDEN_HDMI_INPUT_IDS, current).apply()
+    }
+
+    fun clearAllHiddenInputs(context: Context) {
+        val prefs = context.getSharedPreferences(RnaHomeInterceptorService.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(KEY_HIDDEN_HDMI_INPUT_IDS).apply()
     }
 
     fun getLastOpenedSourceId(context: Context): String {
@@ -208,8 +250,10 @@ object TvInputSourceManager {
      */
     fun getAvailableSourceOptions(
         context: Context,
-        includePreviousOption: Boolean = true
+        includePreviousOption: Boolean = true,
+        includeHidden: Boolean = false
     ): List<TvInputSourceOption> {
+        val hiddenIds = if (includeHidden) emptySet() else getHiddenInputIds(context).map { it.lowercase() }.toSet()
         val result = mutableListOf<TvInputSourceOption>()
         val seenIds = mutableSetOf<String>()
         val seenLabels = mutableSetOf<String>()
@@ -303,7 +347,7 @@ object TvInputSourceManager {
             }
         }
 
-        return result
+        return if (hiddenIds.isEmpty()) result else result.filter { it.id.lowercase() !in hiddenIds }
     }
 
     /**

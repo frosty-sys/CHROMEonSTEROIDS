@@ -28,7 +28,7 @@ class UltraShapedAppIconView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var iconShape: TvAppIconShape = TvAppIconShape.CIRCLE
-    private var ringColor: Int = Color.argb(56, 255, 255, 255)
+    private var ringColor: Int = Color.argb(18, 255, 255, 255)
     private var focusedRing: Boolean = false
     private var moveModeRing: Boolean = false
     private var fillColor: Int = context.ultraColor(R.color.ultra_surface_container)
@@ -69,7 +69,7 @@ class UltraShapedAppIconView @JvmOverloads constructor(
         ringColor = when {
             moveMode -> ultraColor(R.color.ultra_amber)
             focused -> ultraColor(R.color.ultra_white)
-            else -> Color.argb(56, 255, 255, 255)
+            else -> Color.argb(18, 255, 255, 255)
         }
         invalidate()
     }
@@ -276,7 +276,7 @@ class UltraShapedAppIconView @JvmOverloads constructor(
         strokePaint.strokeWidth = when {
             moveModeRing -> 3f * dp
             focusedRing -> 2.5f * dp
-            else -> 1f * dp
+            else -> 0.75f * dp
         }
         canvas.drawPath(clipPath, strokePaint)
     }
