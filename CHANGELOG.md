@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.02] - 2026-12-25 (`versionCode 2`)
+
+Major polish, branding, onboarding, security, and browser-engine upgrade for **Chrome on Steroids**, keeping pure **Kotlin + XML Views** (zero Jetpack Compose) and **Android 6.0+ (`minSdk = 23`)** compatibility.
+
+### Added
+- **Turbo Serum Logo & Logo Picker**:
+  - Updated launcher adaptive icon foreground, all 5 legacy mipmap densities (`mdpi`–`xxxhdpi`, standard and circular round), in-app home mark, `README.md`, and website assets to the Turbo Serum emblem (white background default plus dark and clean Turbine variants).
+  - Added **Settings → Appearance → App logo** picker with 4 built-in presets and custom device image selection powered by the zero-permission Android Photo Picker (`PickVisualMedia`).
+- **5-Step Comet-Style First-Time Setup Wizard (`SetupWizardActivity`)**:
+  - Cosmic dark swipeable onboarding covering Welcome Slider, AI toggle (*"Do you want AI slop?"* — *"We aren't a big fan, but it's your device, and it's your choice."*), Search Engine picker, Show Bookmarks Under Search Bar toggle, and optional Google Assistant login with animated *"You are all set"* completion screen.
+  - Added **Settings → Appearance → Run setup wizard again**.
+- **Voice Agent (`VoiceAgentDialog`) & Volume Button Trigger**:
+  - Dark animated voice bottom sheet with equalizer bars, `SpeechRecognizer` STT, `TextToSpeech` TTS, and `SteroidsAiRouter` silent JSON action execution (never leaks raw command syntax).
+  - Configurable hardware volume button double-tap / long-press trigger with dynamic `RECORD_AUDIO` permission request only when activated.
+- **View Source HTML Viewer (`ViewSourceActivity`)**:
+  - Added **View Source** in the three-dots overflow menu to fetch and display the active tab's raw HTML DOM in a dedicated viewer screen.
+- **Site Info Popup & Per-Origin Permissions (`dialog_site_info.xml`)**:
+  - Displays live SSL/TLS certificate status and details, per-origin Camera/Microphone/Location permission toggles, and an **About this site** overlay without leaving the active tab.
+- **Authentic Search Engine Branding**:
+  - Installed **Plus Jakarta Sans** locally (`res/font/plus_jakarta_sans.ttf`) for the Google wordmark and added authentic full-color vector icons for Bing, DuckDuckGo, Brave, and Yahoo! (preserving full-color rendering in Settings rows).
+
+### Changed & Fixed
+- **Home Screen Cleanup**: Removed fake Discover/news feed cards and deleted `item_discover_card.xml` and the Customize NTP Discover toggle.
+- **Overflow Menu & Toolbar Fixes**: Fixed three-dots overflow menu right-edge alignment (`showAtLocation`) and hid the duplicate plus/New Tab button in the top bar whenever the bottom toolbar is enabled or AI is off.
+- **Google Lens Intent**: Tapping Lens launches the real Google Lens app (`com.google.ar.lens` / Google Search fallback) with a graceful fallback if not installed.
+- **Upgraded Ad & Tracker Blocker (`AdBlocker.kt`)**: Expanded filter lists, MIME-matched empty responses with CORS/no-store headers, cosmetic CSS ad/cookie hiding, and live blocked tracker counter shown in Settings.
+- **Upgraded Downloads & Chrome-Style `DownloadsActivity`**: Added cookies, `Referer`, MIME detection, `data:`/`blob:` support, and `ACTION_DOWNLOAD_COMPLETE` receiver (`RECEIVER_NOT_EXPORTED`). Redesigned `DownloadsActivity` with `StatFs` storage summary, **All / Videos / Audio / Images / Pages / Other** filter chips, category icons, and MIME-typed `FileProvider` opening.
+- **On-Demand WebView Permissions**: Implemented per-origin `onPermissionRequest` and `onGeolocationPermissionsShowPrompt` flows requesting dangerous permissions only when needed by the webpage.
+- **Legacy Reference Cleanup**: Cleaned remaining non-URL legacy prose references across source comments, docs, and website stylesheets.
+- **Version Sync**: Bumped `app/build.gradle.kts` (`versionCode = 2`, `versionName = "0.02"`), website, Help Center, `SECURITY.md`, issue templates, `app/releases/RELEASE_NOTES_v0.02.md`, and `fastlane/metadata/android/en-US/changelogs/2.txt`.
+
+---
+
 ## [0.01] - 2026-12-25 (`versionCode 1`)
 
 Initial public release of **Chrome on Steroids** — a fast, 1:1 Chrome-styled Android browser written in pure **Kotlin + XML Views** (zero Jetpack Compose), compatible with **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, featuring **Steroids on Chrome** free multi-provider AI routing and a verified in-app APK updater.
@@ -76,7 +109,7 @@ Initial public release of **Chrome on Steroids** — a fast, 1:1 Chrome-styled A
 - **Fastlane Metadata (`fastlane/metadata/android/en-US/`)**: Added `title.txt`, `short_description.txt`, `full_description.txt`, and `changelogs/1.txt`.
 
 ### Removed
-- Removed legacy RNA. TV application code, RNA Plugin module, Web Companion assets, old release notes (`v3.8`–`v4.2.4`), old wallpaper gallery assets (`website/wallpapers/`), plugin update feed (`website/update/plugin.txt`), legacy screenshots, and deprecated workflows (`fdroid-repo.yml`, `build4.yml`, `BUILD_TEST.yml`, `screenshots.yml`).
+- Removed legacy predecessor TV application code, plugin module, Web Companion assets, old release notes (`v3.8`–`v4.2.4`), old wallpaper gallery assets (`website/wallpapers/`), plugin update feed (`website/update/plugin.txt`), legacy screenshots, and deprecated workflows (`fdroid-repo.yml`, `build4.yml`, `BUILD_TEST.yml`, `screenshots.yml`).
 - Removed Jetpack Compose dependencies and unused Gradle plugins from the app build.
 
 ### Fixed

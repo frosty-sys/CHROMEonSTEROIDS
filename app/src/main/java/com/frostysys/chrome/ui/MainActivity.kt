@@ -1,9 +1,14 @@
 package com.frostysys.chrome.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -19,6 +24,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
+import android.util.Base64
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -29,6 +35,8 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JsResult
+import android.webkit.MimeTypeMap
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -57,24 +65,32 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.frostysys.BuildConfig
 import com.frostysys.R
 import com.frostysys.chrome.ai.SteroidsAiRouter
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.data.ChromeStore
 import com.frostysys.chrome.model.BrowserTab
 import com.frostysys.chrome.model.DownloadItem
+import com.frostysys.chrome.model.SearchEngine
 import com.frostysys.chrome.model.ShortcutItem
 import com.frostysys.chrome.model.TabGroup
 import com.frostysys.chrome.model.TabGroupColor
 import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.FaviconLoader
+import com.frostysys.chrome.util.LogoHelper
 import com.frostysys.databinding.ActivityMainBinding
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONTokener
+import java.io.File
+import java.io.FileOutputStream
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -93,10 +109,45 @@ class MainActivity : AppCompatActivity() {
     private var switcherMode = SWITCHER_NORMAL
     private var activePopup: PopupWindow? = null
     private var pendingVoiceCallback: ((String) -> Unit)? = null
+    private var pendingRuntimePermCallback: ((Boolean) -> Unit)? = null
+    private var lastVolumeKeyDownTimeMs: Long = 0L
+    private var lastVolumeKeyCode: Int = 0
+    private var downloadReceiverRegistered = false
 
     private lateinit var tabGridAdapter: TabGridAdapter
     private lateinit var tabGroupAdapter: TabGroupAdapter
     private lateinit var omniboxAdapter: OmniboxSuggestionAdapter
+
+    private val setupWizardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        applyAppearancePreferences()
+        renderNtp()
+        renderActiveTab()
+        if (res.resultCode == Activity.RESULT_OK && res.data?.getBooleanExtra(SetupWizardActivity.EXTRA_OPEN_GOOGLE_LOGIN, false) == true) {
+            loadInActiveTab("https://accounts.google.com")
+        }
+    }
+
+    private val singlePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val cb = pendingRuntimePermCallback
+        pendingRuntimePermCallback = null
+        cb?.invoke(granted)
+    }
+
+    private val multiPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val allGranted = results.values.isNotEmpty() && results.values.all { it }
+        val cb = pendingRuntimePermCallback
+        pendingRuntimePermCallback = null
+        cb?.invoke(allGranted)
+    }
+
+    private val downloadCompleteReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val dmId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (dmId <= 0L) return
+            syncDownloadStatusFromManager(dmId)
+        }
+    }
 
     private val openUrlLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
@@ -137,9 +188,14 @@ class MainActivity : AppCompatActivity() {
         SteroidsAiRouter.preWarmProviderCatalogs(this)
 
         handleIncomingIntent(intent)
+        registerDownloadReceiver()
         applyAppearancePreferences()
         renderActiveTab()
         renderNtp()
+
+        if (!ChromePrefs.isSetupCompleted(this)) {
+            setupWizardLauncher.launch(Intent(this, SetupWizardActivity::class.java))
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -163,12 +219,55 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         activePopup?.dismiss()
+        if (downloadReceiverRegistered) {
+            runCatching { unregisterReceiver(downloadCompleteReceiver) }
+            downloadReceiverRegistered = false
+        }
         webViews.values.forEach { wv ->
             (wv.parent as? ViewGroup)?.removeView(wv)
             wv.destroy()
         }
         webViews.clear()
         super.onDestroy()
+    }
+
+    fun getActiveTabForAgent(): BrowserTab? = activeTab()
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerDownloadReceiver() {
+        if (downloadReceiverRegistered) return
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(downloadCompleteReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(downloadCompleteReceiver, filter)
+        }
+        downloadReceiverRegistered = true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            ChromePrefs.isAiEnabled(this) &&
+            ChromePrefs.isVolumeTriggerEnabled(this)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (code == lastVolumeKeyCode && (now - lastVolumeKeyDownTimeMs) in 80L..420L) {
+                        lastVolumeKeyDownTimeMs = 0L
+                        launchVoiceAgent()
+                        return true
+                    }
+                    lastVolumeKeyDownTimeMs = now
+                    lastVolumeKeyCode = code
+                } else if (event.isLongPress) {
+                    launchVoiceAgent()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -230,10 +329,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupClicks() {
         // NTP controls
+        b.ivNtpAppLogo.setOnClickListener {
+            UiAnimUtil.startSlideActivity(
+                this,
+                Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SCREEN, SettingsActivity.SCREEN_LOGO)
+            )
+        }
         b.ntpOmnibox.setOnClickListener { openOmnibox("") }
         b.btnNtpOmniboxPlus.setOnClickListener { showAskSteroidsSheet() }
-        b.btnNtpVoice.setOnClickListener { launchVoiceSearch(null) }
-        b.btnNtpLens.setOnClickListener { openOmnibox("https://lens.google.com") }
+        b.btnNtpVoice.setOnClickListener {
+            if (ChromePrefs.isAiEnabled(this)) launchVoiceAgent() else launchVoiceSearch(null)
+        }
+        b.btnNtpLens.setOnClickListener { launchGoogleLens() }
         b.btnNtpAiMode.setOnClickListener { showAskSteroidsSheet() }
         b.btnNtpIncognito.setOnClickListener { createNewTab(BrowserTab.INCOGNITO_URL, incognito = true) }
         b.btnNtpAccount.setOnClickListener {
@@ -248,12 +355,14 @@ class MainActivity : AppCompatActivity() {
             val home = ChromePrefs.getHomepageUrl(this)
             loadInActiveTab(if (home.isBlank() || home == "chrome://newtab") BrowserTab.NEW_TAB_URL else home)
         }
+        b.ivSiteStatus.setOnClickListener { showSiteInfoSheet() }
         b.webOmniboxPill.setOnClickListener { openOmnibox(activeTab()?.url.orEmpty()) }
+        b.webOmniboxPill.setOnLongClickListener { showSiteInfoSheet(); true }
         b.btnWebShortcut.setOnClickListener { triggerAddressBarShortcut() }
         b.btnWebTabs.setOnClickListener { openTabSwitcher() }
         b.btnWebMore.setOnClickListener { showChromeOverflowMenu(it, isWebpage = true) }
 
-        // Bottom toolbar (exact Chrome Beta icons: Home, Steroids, New tab, Tabs)
+        // Bottom toolbar (Home, Steroids, New tab, Tabs)
         b.btnBottomHome.setOnClickListener {
             loadInActiveTab(BrowserTab.NEW_TAB_URL)
         }
@@ -265,9 +374,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyAppearancePreferences() {
+        val aiOn = ChromePrefs.isAiEnabled(this)
         val showBottom = ChromePrefs.isBottomToolbarEnabled(this)
         b.bottomToolbar.visibility = if (showBottom) View.VISIBLE else View.GONE
-        b.btnBottomSteroids.visibility = if (ChromePrefs.isShowSteroidsInToolbar(this)) View.VISIBLE else View.GONE
+        b.btnBottomSteroids.visibility = if (aiOn && ChromePrefs.isShowSteroidsInToolbar(this)) View.VISIBLE else View.GONE
+        b.btnNtpAiMode.visibility = if (aiOn) View.VISIBLE else View.GONE
+        // Hide second New Tab / plus button in top search bar when bottom toolbar is enabled or AI is off
+        b.btnNtpOmniboxPlus.visibility = if (!showBottom && aiOn) View.VISIBLE else View.GONE
+
+        LogoHelper.applySelectedLogo(this, b.ivNtpAppLogo)
 
         // Move webpage address bar between top & bottom of browserColumn
         val posBottom = ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM
@@ -310,11 +425,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ── NTP Rendering (1:1 Chrome Beta) ───────────────────────────────────────────────────────
+    // ── NTP Rendering (Clean, Authentic Search Engine Branding, Zero Fake News) ───────────────
     private fun updateNtpBrandWordmark() {
         val eng = ChromePrefs.getSearchEngine(this)
         b.tvNtpOmniboxHint.text = "Search ${eng.displayName} or type URL"
-        if (eng.id == "google") {
+        if (eng == SearchEngine.GOOGLE) {
+            b.ivNtpEngineIcon.visibility = View.GONE
             val ssb = SpannableStringBuilder("Google")
             val cols = intArrayOf(
                 Color.parseColor("#4285F4"),
@@ -328,14 +444,19 @@ class MainActivity : AppCompatActivity() {
                 ssb.setSpan(ForegroundColorSpan(c), idx, idx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             b.tvNtpLogo.text = ssb
+            b.tvNtpLogo.textSize = 48f
         } else {
+            b.ivNtpEngineIcon.setImageResource(LogoHelper.getSearchEngineIconRes(eng))
+            b.ivNtpEngineIcon.visibility = View.VISIBLE
             b.tvNtpLogo.setTextColor(eng.badgeColor)
             b.tvNtpLogo.text = eng.displayName
+            b.tvNtpLogo.textSize = if (eng == SearchEngine.BING) 32f else 38f
         }
     }
 
     private fun renderNtp() {
         updateNtpBrandWordmark()
+        LogoHelper.applySelectedLogo(this, b.ivNtpAppLogo)
         val showShortcuts = ChromePrefs.isShowShortcuts(this)
         b.ntpShortcutsCard.visibility = if (showShortcuts) View.VISIBLE else View.GONE
         if (showShortcuts) {
@@ -359,26 +480,6 @@ class MainActivity : AppCompatActivity() {
             addView.findViewById<TextView>(R.id.tvShortcutLabel).setText(R.string.add_new)
             addView.setOnClickListener { showAddShortcutDialog() }
             b.ntpShortcutsCard.addView(addView)
-        }
-
-        val showDiscover = ChromePrefs.isShowDiscover(this)
-        b.ntpDiscoverContainer.visibility = if (showDiscover) View.VISIBLE else View.GONE
-        if (showDiscover) {
-            b.ntpDiscoverContainer.removeAllViews()
-            ChromeStore.defaultDiscoverStories().forEach { story ->
-                val card = layoutInflater.inflate(R.layout.item_discover_card, b.ntpDiscoverContainer, false)
-                card.findViewById<TextView>(R.id.tvDiscoverTitle).text = story.title
-                card.findViewById<TextView>(R.id.tvDiscoverMeta).text = "${story.source} · ${story.timeAgo}"
-                val thumb = card.findViewById<View>(R.id.discoverThumb)
-                thumb.backgroundTintList = ColorStateList.valueOf(story.accentColor)
-                card.findViewById<TextView>(R.id.tvDiscoverThumbLetter).text = story.source.take(1).uppercase()
-                card.setOnClickListener { loadInActiveTab(story.url) }
-                card.findViewById<View>(R.id.btnDiscoverShare).setOnClickListener { shareUrl(story.title, story.url) }
-                card.findViewById<View>(R.id.btnDiscoverMore).setOnClickListener {
-                    Snackbar.make(b.rootContainer, "Saved preference", Snackbar.LENGTH_SHORT).show()
-                }
-                b.ntpDiscoverContainer.addView(card)
-            }
         }
     }
 
@@ -559,8 +660,9 @@ class MainActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                     val u = request?.url?.toString().orEmpty()
-                    if (ChromePrefs.isAdBlockEnabled(this@MainActivity) && AdBlocker.isAdOrTracker(u)) {
-                        return AdBlocker.emptyResponse()
+                    val isMain = request?.isForMainFrame == true
+                    if (ChromePrefs.isAdBlockEnabled(this@MainActivity) && AdBlocker.isAdOrTracker(u, isMain)) {
+                        return AdBlocker.emptyResponseForUrl(u)
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
@@ -598,7 +700,7 @@ class MainActivity : AppCompatActivity() {
                             ChromeStore.addHistory(this@MainActivity, tab.title, url)
                         }
                         if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
-                            AdBlocker.injectCookieDismiss(view)
+                            AdBlocker.injectCosmeticAndCookieDismiss(view)
                         }
                         ChromeStore.saveTabs(this@MainActivity, tabs, activeTabId)
                     }
@@ -623,7 +725,84 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
-                    callback?.invoke(origin, false, false)
+                    val safeOrigin = origin ?: run { callback?.invoke(origin, false, false); return }
+                    val hostLabel = FaviconLoader.displayHost(safeOrigin)
+                    val saved = ChromePrefs.getSitePermission(this@MainActivity, safeOrigin, "location")
+                    if (saved == false) {
+                        callback?.invoke(safeOrigin, false, false)
+                        return
+                    }
+                    if (saved == true) {
+                        ensureRuntimePermission(Manifest.permission.ACCESS_FINE_LOCATION) { granted ->
+                            callback?.invoke(safeOrigin, granted, true)
+                        }
+                        return
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Location request")
+                        .setMessage("$hostLabel wants to know your location.")
+                        .setPositiveButton("Allow") { _, _ ->
+                            ensureRuntimePermission(Manifest.permission.ACCESS_FINE_LOCATION) { granted ->
+                                ChromePrefs.setSitePermission(this@MainActivity, safeOrigin, "location", granted)
+                                callback?.invoke(safeOrigin, granted, true)
+                            }
+                        }
+                        .setNegativeButton("Block") { _, _ ->
+                            ChromePrefs.setSitePermission(this@MainActivity, safeOrigin, "location", false)
+                            callback?.invoke(safeOrigin, false, false)
+                        }
+                        .setOnCancelListener { callback?.invoke(safeOrigin, false, false) }
+                        .show()
+                }
+
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    val req = request ?: return
+                    val origin = req.origin?.toString().orEmpty()
+                    val hostLabel = FaviconLoader.displayHost(origin)
+                    val needsCam = req.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    val needsMic = req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    val neededAndroidPerms = mutableListOf<String>()
+                    if (needsCam) neededAndroidPerms.add(Manifest.permission.CAMERA)
+                    if (needsMic) neededAndroidPerms.add(Manifest.permission.RECORD_AUDIO)
+
+                    if (neededAndroidPerms.isEmpty()) {
+                        req.deny()
+                        return
+                    }
+
+                    val camSaved = if (needsCam) ChromePrefs.getSitePermission(this@MainActivity, origin, "camera") else true
+                    val micSaved = if (needsMic) ChromePrefs.getSitePermission(this@MainActivity, origin, "mic") else true
+                    if (camSaved == false || micSaved == false) {
+                        req.deny()
+                        return
+                    }
+                    if (camSaved == true && micSaved == true) {
+                        ensureRuntimePermissions(neededAndroidPerms) { ok ->
+                            if (ok) req.grant(req.resources) else req.deny()
+                        }
+                        return
+                    }
+
+                    val label = listOfNotNull(if (needsCam) "camera" else null, if (needsMic) "microphone" else null).joinToString(" and ")
+                    runOnUiThread {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Site permission")
+                            .setMessage("$hostLabel wants to use your $label.")
+                            .setPositiveButton("Allow") { _, _ ->
+                                ensureRuntimePermissions(neededAndroidPerms) { ok ->
+                                    if (needsCam) ChromePrefs.setSitePermission(this@MainActivity, origin, "camera", ok)
+                                    if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "mic", ok)
+                                    if (ok) req.grant(req.resources) else req.deny()
+                                }
+                            }
+                            .setNegativeButton("Block") { _, _ ->
+                                if (needsCam) ChromePrefs.setSitePermission(this@MainActivity, origin, "camera", false)
+                                if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "mic", false)
+                                req.deny()
+                            }
+                            .setOnCancelListener { req.deny() }
+                            .show()
+                    }
                 }
             }
 
@@ -653,22 +832,151 @@ class MainActivity : AppCompatActivity() {
         } else null
     }
 
+    private fun ensureRuntimePermission(permission: String, onResult: (Boolean) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
+            onResult(true)
+            return
+        }
+        pendingRuntimePermCallback = onResult
+        singlePermissionLauncher.launch(permission)
+    }
+
+    private fun ensureRuntimePermissions(permissions: List<String>, onResult: (Boolean) -> Unit) {
+        val missing = permissions.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            onResult(true)
+            return
+        }
+        pendingRuntimePermCallback = onResult
+        multiPermissionLauncher.launch(missing.toTypedArray())
+    }
+
     private fun enqueueDownload(url: String, ua: String?, disposition: String?, mime: String?, size: Long) {
-        val fileName = URLUtil.guessFileName(url, disposition, mime).ifBlank { "download" }
-        runCatching {
-            val req = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(fileName)
-                setDescription("Downloading with Chrome on Steroids")
-                if (!ua.isNullOrBlank()) addRequestHeader("User-Agent", ua)
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+        if (url.startsWith("data:", ignoreCase = true)) {
+            saveDataUrlDownload(url, mime)
+            return
+        }
+        if (url.startsWith("blob:", ignoreCase = true)) {
+            Toast.makeText(this, "Blob download started — opening source…", Toast.LENGTH_SHORT).show()
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            return
+        }
+
+        val resolvedMime = mime?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(url).lowercase(Locale.US))
+            ?: "application/octet-stream"
+        var fileName = URLUtil.guessFileName(url, disposition, resolvedMime).ifBlank { "download" }
+        fileName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        if (!fileName.contains('.')) {
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(resolvedMime)
+            if (!ext.isNullOrBlank()) fileName = "$fileName.$ext"
+        }
+
+        val startEnqueue = {
+            runCatching {
+                val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                val req = DownloadManager.Request(Uri.parse(url)).apply {
+                    setTitle(fileName)
+                    setDescription("Downloading with Chrome on Steroids")
+                    setMimeType(resolvedMime)
+                    if (!ua.isNullOrBlank()) addRequestHeader("User-Agent", ua)
+                    if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
+                    activeTab()?.url?.takeIf { it.startsWith("http") }?.let { addRequestHeader("Referer", it) }
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setAllowedOverMetered(true)
+                    setAllowedOverRoaming(true)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                val dmId = dm.enqueue(req)
+                val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$fileName"
+                ChromeStore.addDownload(
+                    this,
+                    DownloadItem(
+                        fileName = fileName,
+                        url = url,
+                        filePath = path,
+                        sizeBytes = size,
+                        status = "Downloading",
+                        downloadManagerId = dmId,
+                        mimeType = resolvedMime
+                    )
+                )
+                Snackbar.make(b.rootContainer, "Downloading $fileName", Snackbar.LENGTH_SHORT)
+                    .setAction("View") { openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
+                    .show()
+            }.onFailure {
+                Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_LONG).show()
             }
-            (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$fileName"
-            ChromeStore.addDownload(this, DownloadItem(fileName = fileName, url = url, filePath = path, sizeBytes = size, status = "Downloading"))
-            Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+        }
+
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            ensureRuntimePermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) { ok ->
+                if (ok) startEnqueue() else Toast.makeText(this, "Storage permission needed on Android 9 and lower", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            startEnqueue()
+        }
+    }
+
+    private fun saveDataUrlDownload(dataUrl: String, fallbackMime: String?) {
+        runCatching {
+            val comma = dataUrl.indexOf(',')
+            if (comma <= 0) error("Invalid data URL")
+            val meta = dataUrl.substring(5, comma)
+            val mime = meta.substringBefore(';').ifBlank { fallbackMime ?: "application/octet-stream" }
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
+            val bytes = if (meta.contains(";base64", ignoreCase = true)) {
+                Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
+            } else {
+                dataUrl.substring(comma + 1).toByteArray(Charsets.UTF_8)
+            }
+            val fileName = "download_${System.currentTimeMillis()}.$ext"
+            val outDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+            val outFile = File(outDir, fileName)
+            FileOutputStream(outFile).use { it.write(bytes) }
+            ChromeStore.addDownload(
+                this,
+                DownloadItem(
+                    fileName = fileName,
+                    url = "data:$mime",
+                    filePath = outFile.absolutePath,
+                    sizeBytes = bytes.size.toLong(),
+                    status = "Completed",
+                    mimeType = mime
+                )
+            )
+            Snackbar.make(b.rootContainer, "Saved $fileName", Snackbar.LENGTH_SHORT)
+                .setAction("Open") { openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
+                .show()
         }.onFailure {
-            Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Failed to save data download: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun syncDownloadStatusFromManager(dmId: Long) {
+        val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val q = DownloadManager.Query().setFilterById(dmId)
+        runCatching {
+            dm.query(q)?.use { c ->
+                if (c.moveToFirst()) {
+                    val statusInt = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val size = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val mime = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE))
+                    val statusLabel = when (statusInt) {
+                        DownloadManager.STATUS_SUCCESSFUL -> "Completed"
+                        DownloadManager.STATUS_FAILED -> "Failed"
+                        DownloadManager.STATUS_PAUSED -> "Paused"
+                        else -> "Downloading"
+                    }
+                    ChromeStore.updateDownloadByManagerId(this, dmId, statusLabel, size, mimeType = mime)
+                    if (statusInt == DownloadManager.STATUS_SUCCESSFUL) {
+                        Snackbar.make(b.rootContainer, "File downloaded", Snackbar.LENGTH_LONG)
+                            .setAction("Open") { openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
+                            .show()
+                    }
+                }
+            }
         }
     }
 
@@ -1020,6 +1328,7 @@ class MainActivity : AppCompatActivity() {
             menuView.findViewById<View>(R.id.menuShare).setOnClickListener { popup.dismiss(); shareCurrentPage() }
             menuView.findViewById<View>(R.id.menuFindInPage).setOnClickListener { popup.dismiss(); openFindBar() }
             menuView.findViewById<View>(R.id.menuTranslate).setOnClickListener { popup.dismiss(); translateCurrentPage() }
+            menuView.findViewById<View>(R.id.menuViewSource).setOnClickListener { popup.dismiss(); openViewSourceForCurrentTab() }
             val cbDesktop = menuView.findViewById<CheckBox>(R.id.cbDesktopSite)
             cbDesktop.isChecked = tab.desktopMode
             menuView.findViewById<View>(R.id.menuDesktopSite).setOnClickListener {
@@ -1037,6 +1346,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val askRow = menuView.findViewById<View>(R.id.menuAskSteroids)
+        askRow.visibility = if (ChromePrefs.isAiEnabled(this)) View.VISIBLE else View.GONE
+
         menuView.findViewById<View>(R.id.menuNewTab).setOnClickListener { popup.dismiss(); createNewTab(BrowserTab.NEW_TAB_URL, false) }
         menuView.findViewById<View>(R.id.menuNewIncognitoTab).setOnClickListener { popup.dismiss(); createNewTab(BrowserTab.INCOGNITO_URL, true) }
         menuView.findViewById<View>(R.id.menuAddToGroup).setOnClickListener { popup.dismiss(); activeTab()?.let { showAddToGroupDialog(it) } }
@@ -1046,15 +1358,27 @@ class MainActivity : AppCompatActivity() {
         menuView.findViewById<View>(R.id.menuDownloads).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuBookmarks).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, BookmarksActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuRecentTabs).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, RecentTabsActivity::class.java)) }
-        menuView.findViewById<View>(R.id.menuAskSteroids).setOnClickListener { popup.dismiss(); showAskSteroidsSheet() }
+        askRow.setOnClickListener { popup.dismiss(); showAskSteroidsSheet() }
         menuView.findViewById<View>(R.id.menuSettings).setOnClickListener { popup.dismiss(); UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuCustomiseNtp).setOnClickListener { popup.dismiss(); showCustomiseNtpSheet() }
         menuView.findViewById<View>(R.id.menuHelp).setOnClickListener {
             popup.dismiss()
-            AlertDialog.Builder(this).setTitle("Chrome on Steroids v0.01").setMessage("Need help? Open Settings → Steroids in Chrome to configure AI providers, or Settings → Privacy for ad blocking & data controls.").setPositiveButton("OK", null).show()
+            AlertDialog.Builder(this)
+                .setTitle("Chrome on Steroids v${BuildConfig.VERSION_NAME}")
+                .setMessage("Need help? Open Settings → Steroids in Chrome to configure AI providers, or Settings → Privacy for ad blocking & data controls.")
+                .setPositiveButton("OK", null)
+                .show()
         }
 
-        popup.showAsDropDown(anchor, -UiAnimUtil.dp(menuView, 236), -anchor.height / 2, Gravity.END)
+        // Exact right-edge alignment clamped inside screen bounds (fixes offset-right bug!)
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val menuWidth = UiAnimUtil.dp(menuView, 290)
+        val screenW = resources.displayMetrics.widthPixels
+        val margin = UiAnimUtil.dp(menuView, 8)
+        val targetX = (loc[0] + anchor.width - menuWidth).coerceIn(margin, (screenW - menuWidth - margin).coerceAtLeast(margin))
+        val targetY = (loc[1] + anchor.height / 2).coerceAtLeast(margin)
+        popup.showAtLocation(b.rootContainer, Gravity.TOP or Gravity.START, targetX, targetY)
     }
 
     private fun showCustomiseNtpSheet() {
@@ -1063,11 +1387,8 @@ class MainActivity : AppCompatActivity() {
         dialog.setContentView(v)
 
         val swShortcuts = v.findViewById<MaterialSwitch>(R.id.swNtpShortcuts)
-        val swDiscover = v.findViewById<MaterialSwitch>(R.id.swNtpDiscover)
         swShortcuts.isChecked = ChromePrefs.isShowShortcuts(this)
-        swDiscover.isChecked = ChromePrefs.isShowDiscover(this)
         swShortcuts.setOnCheckedChangeListener { _, checked -> ChromePrefs.setShowShortcuts(this, checked); renderNtp() }
-        swDiscover.setOnCheckedChangeListener { _, checked -> ChromePrefs.setShowDiscover(this, checked); renderNtp() }
 
         val rgPos = v.findViewById<RadioGroup>(R.id.rgAddressPos)
         if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) {
@@ -1122,9 +1443,188 @@ class MainActivity : AppCompatActivity() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(b.etFindQuery, InputMethodManager.SHOW_IMPLICIT)
     }
 
-    // ── Helpers: Steroids Sheet, Voice, Share, Translate, Back Stack ──────────────────────────
+    // ── Helpers: Steroids Sheet, Voice Agent, Google Lens, Site Info, View Source ─────────────
     private fun showAskSteroidsSheet() {
         SteroidsSheetDialog(this, activeTab(), currentWebView()) { cb -> launchVoiceSearch(cb) }.show()
+    }
+
+    private fun launchVoiceAgent() {
+        ensureRuntimePermission(Manifest.permission.RECORD_AUDIO) { granted ->
+            if (!granted) {
+                Toast.makeText(this, "Microphone permission is required for the Voice Agent", Toast.LENGTH_SHORT).show()
+                return@ensureRuntimePermission
+            }
+            VoiceAgentDialog(this) { action, value ->
+                when (action) {
+                    "open_url" -> if (value.isNotBlank()) loadInActiveTab(value)
+                    "search" -> if (value.isNotBlank()) loadInActiveTab(buildSearchUrl(value))
+                    "go_back" -> currentWebView()?.takeIf { it.canGoBack() }?.goBack()
+                    "go_forward" -> currentWebView()?.takeIf { it.canGoForward() }?.goForward()
+                    "reload" -> currentWebView()?.reload()
+                    "new_tab" -> createNewTab(BrowserTab.NEW_TAB_URL, false)
+                    "new_incognito_tab" -> createNewTab(BrowserTab.INCOGNITO_URL, true)
+                    "close_tab" -> activeTab()?.let { closeTab(it) }
+                    "scroll_down" -> currentWebView()?.pageDown(false)
+                    "scroll_up" -> currentWebView()?.pageUp(false)
+                    "summarize_page" -> showAskSteroidsSheet()
+                }
+            }.show()
+        }
+    }
+
+    private fun launchGoogleLens() {
+        val candidates = listOf(
+            packageManager.getLaunchIntentForPackage("com.google.ar.lens"),
+            Intent(Intent.ACTION_VIEW, Uri.parse("googleapp://lens")),
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com/")).setPackage("com.google.android.googlequicksearchbox")
+        )
+        for (intent in candidates) {
+            if (intent != null) {
+                val ok = runCatching {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                    true
+                }.getOrDefault(false)
+                if (ok) return
+            }
+        }
+        Toast.makeText(this, "Google Lens app not found — opening web version", Toast.LENGTH_SHORT).show()
+        loadInActiveTab("https://lens.google.com")
+    }
+
+    private fun openViewSourceForCurrentTab() {
+        val tab = activeTab() ?: return
+        val wv = currentWebView()
+        if (wv == null || tab.isNewTab) {
+            Toast.makeText(this, "Open a webpage first to view its source", Toast.LENGTH_SHORT).show()
+            return
+        }
+        wv.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { raw ->
+            val decoded = runCatching { JSONTokener(raw).nextValue()?.toString().orEmpty() }.getOrDefault("")
+            val intent = Intent(this, ViewSourceActivity::class.java)
+                .putExtra(ViewSourceActivity.EXTRA_URL, tab.url)
+                .putExtra(ViewSourceActivity.EXTRA_HTML, decoded)
+            UiAnimUtil.startSlideActivity(this, intent)
+        }
+    }
+
+    private fun showSiteInfoSheet() {
+        val tab = activeTab() ?: return
+        if (tab.isNewTab) return
+        val wv = currentWebView()
+        val host = FaviconLoader.displayHost(tab.url)
+        val secure = FaviconLoader.isSecureUrl(tab.url)
+        val origin = runCatching {
+            val u = Uri.parse(tab.url)
+            "${u.scheme}://${u.host}"
+        }.getOrDefault(tab.url)
+
+        val dialog = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val v = layoutInflater.inflate(R.layout.dialog_site_info, null)
+        dialog.setContentView(v)
+
+        val ivBadge = v.findViewById<ImageView>(R.id.ivSiteInfoBadge)
+        val tvHost = v.findViewById<TextView>(R.id.tvSiteInfoHost)
+        val tvSec = v.findViewById<TextView>(R.id.tvSiteInfoSecurity)
+        val tvCert = v.findViewById<TextView>(R.id.tvSiteCertDetails)
+
+        tvHost.text = host
+        if (secure) {
+            ivBadge.setImageResource(R.drawable.ic_lock)
+            val green = ContextCompat.getColor(this, R.color.chrome_green)
+            ivBadge.imageTintList = ColorStateList.valueOf(green)
+            tvSec.text = "Connection is secure (HTTPS)"
+            tvSec.setTextColor(green)
+        } else {
+            ivBadge.setImageResource(R.drawable.ic_info)
+            val red = ContextCompat.getColor(this, R.color.chrome_red)
+            ivBadge.imageTintList = ColorStateList.valueOf(red)
+            tvSec.text = "Not secure (HTTP)"
+            tvSec.setTextColor(red)
+        }
+
+        val cert = wv?.certificate
+        val df = SimpleDateFormat("MMM dd, yyyy", Locale.US)
+        tvCert.text = if (cert != null) {
+            "Issued to: ${cert.issuedTo.cName.ifBlank { host }}\n" +
+                "Issued by: ${cert.issuedBy.oName.ifBlank { cert.issuedBy.cName }}\n" +
+                "Valid: ${df.format(cert.validNotBeforeDate)} – ${df.format(cert.validNotAfterDate)}"
+        } else if (secure) {
+            "TLS connection active · certificate info pending page load."
+        } else {
+            "No TLS certificate (unencrypted connection)."
+        }
+
+        val swCam = v.findViewById<MaterialSwitch>(R.id.swSiteCamera)
+        val swMic = v.findViewById<MaterialSwitch>(R.id.swSiteMic)
+        val swLoc = v.findViewById<MaterialSwitch>(R.id.swSiteLocation)
+        swCam.isChecked = ChromePrefs.getSitePermission(this, origin, "camera") == true
+        swMic.isChecked = ChromePrefs.getSitePermission(this, origin, "mic") == true
+        swLoc.isChecked = ChromePrefs.getSitePermission(this, origin, "location") == true
+
+        swCam.setOnCheckedChangeListener { _, ok -> ChromePrefs.setSitePermission(this, origin, "camera", ok) }
+        swMic.setOnCheckedChangeListener { _, ok -> ChromePrefs.setSitePermission(this, origin, "mic", ok) }
+        swLoc.setOnCheckedChangeListener { _, ok -> ChromePrefs.setSitePermission(this, origin, "location", ok) }
+
+        v.findViewById<View>(R.id.btnResetSitePerms).setOnClickListener {
+            ChromePrefs.clearSitePermissions(this, origin)
+            swCam.isChecked = false
+            swMic.isChecked = false
+            swLoc.isChecked = false
+            Toast.makeText(this, "Site permissions reset for $host", Toast.LENGTH_SHORT).show()
+        }
+
+        // About This Site: opens in a separate overlay dialog WITHOUT closing or navigating away from active tab!
+        v.findViewById<View>(R.id.btnAboutThisSite).setOnClickListener {
+            dialog.dismiss()
+            showAboutThisSiteOverlay(host)
+        }
+        dialog.show()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showAboutThisSiteOverlay(host: String) {
+        val searchUrl = buildSearchUrl("about $host")
+        val overlayDialog = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.chrome_bg))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiAnimUtil.dp(this, 16), UiAnimUtil.dp(this, 10), UiAnimUtil.dp(this, 8), UiAnimUtil.dp(this, 10))
+        }
+        header.addView(TextView(this).apply {
+            text = "About $host"
+            textSize = 16f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.chrome_text_primary))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val btnClose = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close)
+            background = null
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.chrome_icon_tint))
+            contentDescription = getString(R.string.cd_close)
+            setOnClickListener { overlayDialog.dismiss() }
+        }
+        header.addView(btnClose, LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48)))
+
+        val miniWebView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+            loadUrl(searchUrl)
+        }
+        container.addView(header)
+        container.addView(miniWebView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            (resources.displayMetrics.heightPixels * 0.65f).toInt()
+        ))
+        overlayDialog.setContentView(container)
+        overlayDialog.setOnDismissListener { miniWebView.destroy() }
+        overlayDialog.show()
     }
 
     private fun launchVoiceSearch(cb: ((String) -> Unit)?) {

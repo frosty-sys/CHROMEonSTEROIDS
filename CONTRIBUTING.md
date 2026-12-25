@@ -97,7 +97,7 @@ When changing UI, navigation, AI routing, or the updater, verify:
 ## 📁 Project Structure
 
 ```text
-rnatv/
+chrome-on-steroids/  (GitHub repo: frosty-sys/rnatv)
 ├── app/
 │   ├── releases/                   # Release notes archive (RELEASE_NOTES_v*.md) & TEMPLATE.md
 │   ├── src/

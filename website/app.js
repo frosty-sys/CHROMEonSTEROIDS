@@ -4,7 +4,7 @@
   var REPO = "frosty-sys/rnatv";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var FEED_URL = "./update.json";
-  var DEFAULT_TAG = "v0.01";
+  var DEFAULT_TAG = "v0.02";
   var THEME_KEY = "cos_site_theme";
 
   var ENGINES = {

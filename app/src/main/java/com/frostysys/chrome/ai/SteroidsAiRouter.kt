@@ -72,7 +72,7 @@ private class ProviderHttpException(
 }
 
 /**
- * Multi-provider free AI routing engine ported cleanly from rnatv's RnaFreeAiRouter.
+ * Multi-provider free AI routing engine for Chrome on Steroids.
  * Zero developer API keys hardcoded. Works keyless out of the box using:
  *   Kilo Gateway -> OVHcloud AI -> Pollinations.ai -> AI Horde
  * With optional encrypted BYOK overrides for Sandbase, Google Gemini, or Custom OpenAI endpoints.

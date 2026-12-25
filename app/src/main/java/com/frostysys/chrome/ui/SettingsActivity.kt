@@ -23,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -32,8 +34,10 @@ import com.frostysys.R
 import com.frostysys.chrome.ai.SteroidsAiRouter
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.model.SearchEngine
+import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.ChromeUpdateInfo
 import com.frostysys.chrome.util.ChromeUpdater
+import com.frostysys.chrome.util.LogoHelper
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -62,6 +66,15 @@ class SettingsActivity : AppCompatActivity() {
         const val SCREEN_DOWNLOADS = "downloads"
         const val SCREEN_UPDATES = "updates"
         const val SCREEN_ABOUT = "about"
+        const val SCREEN_LOGO = "logo_picker"
+    }
+
+    private val customLogoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val ok = LogoHelper.saveCustomLogoFromUri(this, uri)
+            Toast.makeText(this, if (ok) "Custom logo saved!" else "Could not load selected image", Toast.LENGTH_SHORT).show()
+            if (currentScreen() == SCREEN_LOGO || currentScreen() == SCREEN_APPEARANCE) renderCurrent()
+        }
     }
 
     private data class SearchEntry(val title: String, val summary: String, val targetScreen: String)
@@ -95,8 +108,9 @@ class SettingsActivity : AppCompatActivity() {
         SearchEntry("Site settings", "JavaScript, cookies, pop-ups, desktop site", SCREEN_SITE_SETTINGS),
         SearchEntry("Languages", "Preferred languages and translation", SCREEN_LANGUAGES),
         SearchEntry("Downloads", "Download location and prompts", SCREEN_DOWNLOADS),
+        SearchEntry("App logo", "Switch Turbo Serum, Clean Turbine, or custom image", SCREEN_LOGO),
         SearchEntry("Updates and installer", "Check GitHub Releases, verify SHA-256, install APK", SCREEN_UPDATES),
-        SearchEntry("About Chrome", "Version v0.01 and device info", SCREEN_ABOUT)
+        SearchEntry("About Chrome", "Version v${BuildConfig.VERSION_NAME} and device info", SCREEN_ABOUT)
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -187,6 +201,7 @@ class SettingsActivity : AppCompatActivity() {
             SCREEN_DOWNLOADS -> renderDownloadsSettings()
             SCREEN_UPDATES -> renderUpdates()
             SCREEN_ABOUT -> renderAbout()
+            SCREEN_LOGO -> renderLogoPicker()
         }
     }
 
@@ -210,6 +225,7 @@ class SettingsActivity : AppCompatActivity() {
         title: String,
         summary: String? = null,
         iconRes: Int? = null,
+        tintIcon: Boolean = true,
         badge: String? = null,
         showChevron: Boolean = false,
         checked: Boolean? = null,
@@ -227,6 +243,11 @@ class SettingsActivity : AppCompatActivity() {
         }
         val ivIcon = v.findViewById<ImageView>(R.id.ivSettingIcon)
         if (iconRes != null) {
+            if (tintIcon) {
+                ivIcon.imageTintList = ContextCompat.getColorStateList(this, R.color.chrome_icon_tint)
+            } else {
+                ivIcon.imageTintList = null
+            }
             ivIcon.setImageResource(iconRes)
             ivIcon.visibility = View.VISIBLE
         }
@@ -309,7 +330,7 @@ class SettingsActivity : AppCompatActivity() {
         val current = ChromePrefs.getSearchEngine(this)
         val engines = SearchEngine.entries
         engines.forEachIndexed { idx, eng ->
-            addRow(idx, engines.size, eng.displayName, eng.domain, radioChecked = eng == current) {
+            addRow(idx, engines.size, eng.displayName, eng.domain, iconRes = LogoHelper.getSearchEngineIconRes(eng), tintIcon = false, radioChecked = eng == current) {
                 ChromePrefs.setSearchEngine(this, eng)
                 renderCurrent()
             }
@@ -322,7 +343,7 @@ class SettingsActivity : AppCompatActivity() {
         addRow(0, 9, "Delete browsing data", "History, cookies, cache, AI chats", R.drawable.ic_delete, showChevron = true) {
             UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
         }
-        addRow(1, 9, "Ad & Tracker Blocker", "Block ads, trackers & cookie banners", checked = ChromePrefs.isAdBlockEnabled(this), onToggle = { ChromePrefs.setAdBlockEnabled(this, it) })
+        addRow(1, 9, "Ad & Tracker Blocker", "Blocked ${AdBlocker.getBlockedCount()} trackers this session", checked = ChromePrefs.isAdBlockEnabled(this), onToggle = { ChromePrefs.setAdBlockEnabled(this, it) })
         addRow(2, 9, "Third-party cookies", "Allow cookies across sites", checked = ChromePrefs.isThirdPartyCookiesEnabled(this), onToggle = { ChromePrefs.setThirdPartyCookiesEnabled(this, it) })
         addRow(3, 9, "Send \"Do Not Track\" request", "Include DNT header with requests", checked = ChromePrefs.isDoNotTrackEnabled(this), onToggle = { ChromePrefs.setDoNotTrackEnabled(this, it) })
         addRow(4, 9, "Preload pages", "Faster browsing and searching", checked = ChromePrefs.isPreloadPagesEnabled(this), onToggle = { ChromePrefs.setPreloadPagesEnabled(this, it) })
@@ -415,7 +436,7 @@ class SettingsActivity : AppCompatActivity() {
             ChromePrefs.THEME_DARK -> "Dark"
             else -> "System default"
         }
-        addRow(0, 6, "Theme", themeLabel, showChevron = true) {
+        addRow(0, 8, "Theme", themeLabel, showChevron = true) {
             val labels = arrayOf("System default", "Light", "Dark")
             val vals = arrayOf(ChromePrefs.THEME_SYSTEM, ChromePrefs.THEME_LIGHT, ChromePrefs.THEME_DARK)
             AlertDialog.Builder(this).setTitle("Theme").setItems(labels) { _, w ->
@@ -423,11 +444,53 @@ class SettingsActivity : AppCompatActivity() {
                 recreate()
             }.show()
         }
-        addRow(1, 6, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
-        addRow(2, 6, "Address bar shortcut", ChromePrefs.getAddressBarShortcut(this).replaceFirstChar { it.uppercase() }, showChevron = true) { pushScreen(SCREEN_ADDRESS_SHORTCUT) }
-        addRow(3, 6, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
-        addRow(4, 6, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
-        addRow(5, 6, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
+        addRow(1, 8, "App logo", LogoHelper.selectedLogoLabel(this), R.drawable.ic_image, showChevron = true) { pushScreen(SCREEN_LOGO) }
+        addRow(2, 8, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
+        addRow(3, 8, "Address bar shortcut", ChromePrefs.getAddressBarShortcut(this).replaceFirstChar { it.uppercase() }, showChevron = true) { pushScreen(SCREEN_ADDRESS_SHORTCUT) }
+        addRow(4, 8, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
+        addRow(5, 8, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(6, 8, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
+        addRow(7, 8, "Run setup wizard again", "Re-open the Comet-style onboarding flow", R.drawable.ic_refresh, showChevron = true) {
+            startActivity(Intent(this, SetupWizardActivity::class.java))
+        }
+    }
+
+    private fun renderLogoPicker() {
+        tvTitle.text = getString(R.string.logo_picker)
+        val preview = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val pad = UiAnimUtil.dp(this, 18)
+            setPadding(pad, pad, pad, pad)
+        }
+        val ivPreview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = getString(R.string.logo_picker)
+        }
+        LogoHelper.applySelectedLogo(this, ivPreview)
+        preview.addView(ivPreview, LinearLayout.LayoutParams(UiAnimUtil.dp(preview, 96), UiAnimUtil.dp(preview, 96)))
+        preview.addView(TextView(this).apply {
+            text = LogoHelper.selectedLogoLabel(this@SettingsActivity)
+            textSize = 15f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
+            setPadding(0, UiAnimUtil.dp(this, 10), 0, 0)
+        })
+        content.addView(preview)
+
+        val current = ChromePrefs.getSelectedLogoStyle(this)
+        addSection("Built-in Turbo Serum & Turbine styles")
+        LogoHelper.PRESETS.forEachIndexed { idx, preset ->
+            addRow(idx, LogoHelper.PRESETS.size, preset.title, preset.subtitle, iconRes = preset.drawableRes, tintIcon = false, radioChecked = current == preset.id) {
+                ChromePrefs.setSelectedLogoStyle(this, preset.id)
+                renderCurrent()
+            }
+        }
+
+        addSection("Custom image")
+        addRow(0, 1, "Pick from device photos", "Uses Android Photo Picker (no storage permission)", R.drawable.ic_image, radioChecked = current == LogoHelper.LOGO_CUSTOM) {
+            customLogoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
     }
 
     private fun renderAddressBar() {
@@ -460,7 +523,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ── STEROIDS IN CHROME (1:1 Gemini in Chrome layout + rnatv AI Router & BYOK) ─────────────
+    // ── STEROIDS IN CHROME (Keyless AI Router & BYOK) ───────────────────────────────────────
     private fun renderSteroids() {
         tvTitle.text = getString(R.string.steroids_in_chrome)
 
@@ -471,9 +534,9 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(pad, UiAnimUtil.dp(this, 12), pad, UiAnimUtil.dp(this, 18))
         }
         val logo = ImageView(this).apply {
-            setImageResource(R.drawable.img_steroids_hero_logo)
-            scaleType = ImageView.ScaleType.CENTER_CROP
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
+        LogoHelper.applySelectedLogo(this, logo)
         hero.addView(logo, LinearLayout.LayoutParams(UiAnimUtil.dp(hero, 78), UiAnimUtil.dp(hero, 78)))
         hero.addView(TextView(this).apply {
             text = getString(R.string.steroids_hero_title)
@@ -491,9 +554,14 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(hero)
 
         addSection("Preferences")
-        addRow(0, 3, "Show Steroids in toolbar", "Quick access button in bottom bar", R.drawable.ic_steroids, checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
-        addRow(1, 3, "Permissions", "Location, mic & share current tab by default", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_STEROIDS_PERMISSIONS) }
-        addRow(2, 3, "AI providers & API keys", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_STEROIDS_PROVIDERS) }
+        addRow(0, 5, "Enable AI features", "Turn Steroids AI & Voice Agent on or off globally", R.drawable.ic_steroids, checked = ChromePrefs.isAiEnabled(this), onToggle = {
+            ChromePrefs.setAiEnabled(this, it)
+            if (!it) ChromePrefs.setShowSteroidsInToolbar(this, false)
+        })
+        addRow(1, 5, "Volume button voice trigger", "Double-tap or hold Volume button to launch Voice Agent", R.drawable.ic_mic, checked = ChromePrefs.isVolumeTriggerEnabled(this), onToggle = { ChromePrefs.setVolumeTriggerEnabled(this, it) })
+        addRow(2, 5, "Show Steroids in toolbar", "Quick access button in bottom bar", R.drawable.ic_steroids, checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(3, 5, "Permissions", "Location, mic & share current tab by default", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_STEROIDS_PERMISSIONS) }
+        addRow(4, 5, "AI providers & API keys", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_STEROIDS_PROVIDERS) }
 
         addSection("Diagnostics")
         val logs = SteroidsAiRouter.getUsageLogs(this)
@@ -514,7 +582,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun renderSteroidsProviders() {
         tvTitle.text = "AI providers & keys"
-        addSection("Free keyless auto-router (rnatv strategy)")
+        addSection("Free keyless auto-router")
         val providers = SteroidsAiRouter.FREE_PROVIDERS
         providers.forEachIndexed { idx, p ->
             addRow(

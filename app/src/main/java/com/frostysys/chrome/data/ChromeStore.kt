@@ -3,12 +3,10 @@ package com.frostysys.chrome.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import com.frostysys.chrome.model.AiChatMessage
 import com.frostysys.chrome.model.BookmarkItem
 import com.frostysys.chrome.model.BrowserTab
 import com.frostysys.chrome.model.ClosedTabItem
-import com.frostysys.chrome.model.DiscoverStory
 import com.frostysys.chrome.model.DownloadItem
 import com.frostysys.chrome.model.HistoryItem
 import com.frostysys.chrome.model.ShortcutItem
@@ -319,7 +317,9 @@ object ChromeStore {
                         filePath = o.optString("filePath"),
                         sizeBytes = o.optLong("sizeBytes", 0L),
                         status = o.optString("status", "Completed"),
-                        createdAtMs = o.optLong("createdAtMs", 0L)
+                        createdAtMs = o.optLong("createdAtMs", 0L),
+                        downloadManagerId = o.optLong("downloadManagerId", -1L),
+                        mimeType = o.optString("mimeType", "")
                     )
                 )
             }
@@ -330,7 +330,29 @@ object ChromeStore {
     fun addDownload(ctx: Context, item: DownloadItem) {
         val list = loadDownloads(ctx)
         list.add(0, item)
-        saveDownloads(ctx, list.take(100))
+        saveDownloads(ctx, list.take(150))
+    }
+
+    fun updateDownloadByManagerId(
+        ctx: Context,
+        managerId: Long,
+        status: String,
+        sizeBytes: Long = -1L,
+        filePath: String? = null,
+        mimeType: String? = null
+    ) {
+        val list = loadDownloads(ctx)
+        val idx = list.indexOfFirst { it.downloadManagerId == managerId && managerId > 0L }
+        if (idx >= 0) {
+            val cur = list[idx]
+            list[idx] = cur.copy(
+                status = status,
+                sizeBytes = if (sizeBytes > 0L) sizeBytes else cur.sizeBytes,
+                filePath = if (!filePath.isNullOrBlank()) filePath else cur.filePath,
+                mimeType = if (!mimeType.isNullOrBlank()) mimeType else cur.mimeType
+            )
+            saveDownloads(ctx, list)
+        }
     }
 
     fun saveDownloads(ctx: Context, items: List<DownloadItem>) {
@@ -344,6 +366,8 @@ object ChromeStore {
                 put("sizeBytes", d.sizeBytes)
                 put("status", d.status)
                 put("createdAtMs", d.createdAtMs)
+                put("downloadManagerId", d.downloadManagerId)
+                put("mimeType", d.mimeType)
             })
         }
         p(ctx).edit().putString("downloads_json", arr.toString()).apply()
@@ -390,36 +414,4 @@ object ChromeStore {
     }
 
     fun clearAiChat(ctx: Context) = p(ctx).edit().remove("steroids_chat_json").apply()
-
-    // ── Discover Feed (clean curated tech/web stories) ────────────────────────────────────────
-    fun defaultDiscoverStories(): List<DiscoverStory> = listOf(
-        DiscoverStory(
-            title = "Android WebView gets faster JavaScript execution and lower memory usage",
-            source = "Android Developers",
-            timeAgo = "2h",
-            url = "https://developer.android.com/develop/ui/views/layout/webapps",
-            accentColor = Color.parseColor("#34A853")
-        ),
-        DiscoverStory(
-            title = "Open-source AI gateways expand free-tier model routing for mobile apps",
-            source = "Hacker News",
-            timeAgo = "5h",
-            url = "https://news.ycombinator.com",
-            accentColor = Color.parseColor("#FF6600")
-        ),
-        DiscoverStory(
-            title = "Exploring modern CSS animations and smooth scrolling patterns on mobile",
-            source = "web.dev",
-            timeAgo = "1d",
-            url = "https://web.dev",
-            accentColor = Color.parseColor("#4285F4")
-        ),
-        DiscoverStory(
-            title = "Privacy tips: how tracker blocking and HTTPS-First keep browsing fast",
-            source = "EFF",
-            timeAgo = "2d",
-            url = "https://www.eff.org",
-            accentColor = Color.parseColor("#EA4335")
-        )
-    )
 }

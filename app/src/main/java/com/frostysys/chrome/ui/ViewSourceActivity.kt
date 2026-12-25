@@ -1,0 +1,178 @@
+package com.frostysys.chrome.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Color
+import android.os.Bundle
+import android.text.Editable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.view.View
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.frostysys.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+
+class ViewSourceActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_URL = "extra_url"
+        const val EXTRA_HTML = "extra_html"
+    }
+
+    private var rawHtml: String = ""
+    private var wrapLines: Boolean = false
+
+    private lateinit var tvCode: TextView
+    private lateinit var tvStats: TextView
+    private lateinit var pbLoading: ProgressBar
+    private lateinit var hsv: HorizontalScrollView
+    private lateinit var etSearch: EditText
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_view_source)
+        UiAnimUtil.applySystemBarInsets(findViewById(R.id.viewSourceRoot))
+
+        val url = intent.getStringExtra(EXTRA_URL).orEmpty()
+        rawHtml = intent.getStringExtra(EXTRA_HTML).orEmpty()
+
+        findViewById<TextView>(R.id.tvSourceUrl).text = url
+        tvCode = findViewById(R.id.tvSourceCode)
+        tvStats = findViewById(R.id.tvSourceStats)
+        pbLoading = findViewById(R.id.pbSourceLoading)
+        hsv = findViewById(R.id.hsvSourceHorizontal)
+        etSearch = findViewById(R.id.etSourceSearch)
+
+        findViewById<ImageButton>(R.id.btnSourceBack).setOnClickListener { UiAnimUtil.finishWithSlide(this) }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { UiAnimUtil.finishWithSlide(this@ViewSourceActivity) }
+        })
+
+        findViewById<ImageButton>(R.id.btnSourceWrap).setOnClickListener {
+            wrapLines = !wrapLines
+            hsv.isFillViewport = wrapLines
+            tvCode.maxWidth = if (wrapLines) resources.displayMetrics.widthPixels - UiAnimUtil.dp(this, 24) else Int.MAX_VALUE
+            Toast.makeText(this, if (wrapLines) "Word wrap ON" else "Word wrap OFF", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<ImageButton>(R.id.btnSourceCopy).setOnClickListener {
+            if (rawHtml.isNotBlank()) {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("HTML Source", rawHtml.take(200_000)))
+                Toast.makeText(this, "Source copied to clipboard", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                renderSource(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        if (rawHtml.isNotBlank()) {
+            renderSource("")
+        } else if (url.startsWith("http://") || url.startsWith("https://")) {
+            fetchRawSource(url)
+        } else {
+            tvCode.text = "No HTML source available for this page."
+        }
+    }
+
+    private fun fetchRawSource(url: String) {
+        pbLoading.visibility = View.VISIBLE
+        tvCode.text = "Fetching source from $url…"
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 Chrome/131.0").build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        resp.body?.string().orEmpty()
+                    }
+                }
+            }
+            pbLoading.visibility = View.GONE
+            res.onSuccess { html ->
+                rawHtml = html
+                renderSource(etSearch.text.toString())
+            }.onFailure { err ->
+                tvCode.text = "Failed to load source:\n${err.message}"
+            }
+        }
+    }
+
+    private fun renderSource(query: String) {
+        val text = rawHtml.take(150_000)
+        val lines = text.lines()
+        val numWidth = lines.size.toString().length.coerceAtLeast(2)
+        val ssb = SpannableStringBuilder()
+        var matches = 0
+        val q = query.trim()
+
+        lines.forEachIndexed { idx, line ->
+            val prefix = "${(idx + 1).toString().padStart(numWidth, ' ')}  "
+            val pStart = ssb.length
+            ssb.append(prefix)
+            ssb.setSpan(ForegroundColorSpan(Color.parseColor("#FF6E7681")), pStart, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+            val lStart = ssb.length
+            ssb.append(line)
+            if (line.trimStart().startsWith("<")) {
+                ssb.setSpan(ForegroundColorSpan(Color.parseColor("#FF7EE787")), lStart, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (q.isNotEmpty()) {
+                var from = 0
+                while (true) {
+                    val found = line.indexOf(q, from, ignoreCase = true)
+                    if (found < 0) break
+                    matches++
+                    ssb.setSpan(
+                        BackgroundColorSpan(Color.parseColor("#FF9E6A03")),
+                        lStart + found,
+                        lStart + found + q.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    ssb.setSpan(
+                        ForegroundColorSpan(Color.WHITE),
+                        lStart + found,
+                        lStart + found + q.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    from = found + q.length
+                }
+            }
+            if (idx < lines.lastIndex) ssb.append('\n')
+        }
+        if (rawHtml.length > 150_000) ssb.append("\n\n… (truncated at 150 KB for smooth rendering)")
+
+        tvCode.text = ssb
+        tvStats.text = if (q.isNotEmpty()) "$matches hits · ${lines.size} lines" else "${lines.size} lines · ${rawHtml.length / 1024} KB"
+    }
+}

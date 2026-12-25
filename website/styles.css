@@ -944,7 +944,7 @@ img { max-width: 100%; height: auto; display: block; }
   color: var(--rna-emerald);
 }
 
-/* ── DEMO 3: 1:1 RNA. AI TV App (exact RnaAiTvAppScreen.kt Obsidian Split Pane) ── */
+/* ── DEMO 3: Interactive Split-Pane App Showcase ── */
 .ai-tv-window {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1342,7 +1342,7 @@ img { max-width: 100%; height: auto; display: block; }
   min-height: 16px;
 }
 
-/* ── DEMO 5: 1:1 RNA. Browser (6-Tab Strip + Adblock + Live Floating PiP) ── */
+/* ── DEMO 5: Interactive Browser Showcase (Tab Strip + Adblock + Live Preview) ── */
 .browser-real-window {
   background: #0B101B;
   display: flex;

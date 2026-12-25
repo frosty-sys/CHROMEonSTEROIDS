@@ -1,0 +1,10 @@
+v0.02:
+- New Turbo Serum logo across adaptive icons, mipmaps, home screen, docs, and website
+- Added Logo Picker in Settings (4 built-in presets + zero-permission Photo Picker)
+- New 5-step Comet-style first-time setup wizard with AI toggle, search engine, bookmarks toggle, and optional Google Assistant login
+- Added Voice Agent bottom sheet with equalizer animation, STT/TTS, and volume button trigger
+- Removed home screen news feed; added authentic search engine wordmark and logos
+- Fixed three-dots overflow menu alignment and hid duplicate New Tab button with bottom toolbar
+- Added real Google Lens app launch intent and View Source HTML viewer
+- Upgraded Site Info popup (SSL details, per-origin permissions, About this site overlay)
+- Upgraded Ad & Tracker Blocker and Chrome-style Downloads manager with filter chips and storage header

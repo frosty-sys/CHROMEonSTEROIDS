@@ -48,14 +48,14 @@ data class ChromeUpdateInfo(
 )
 
 /**
- * In-app updater & APK installer modeled after RNA's RnaUpdateManager.
+ * In-app updater & APK installer for Chrome on Steroids.
  * - Checks GitHub Pages update.json first, falling back to GitHub Releases API.
  * - Downloads ChromeOnSteroids-v<ver>-github.apk over HTTPS with live progress.
  * - Verifies SHA-256 against update.json or SHA256SUMS.txt before invoking Package Installer.
  * - Handles Android 6.0+ FileProvider URIs and Android 8.0+ unknown-source permission cleanly.
  */
 object ChromeUpdater {
-    private const val USER_AGENT = "ChromeOnSteroids/0.01"
+    private val USER_AGENT = "ChromeOnSteroids/${BuildConfig.VERSION_NAME}"
     const val REPO = "frosty-sys/rnatv"
     const val UPDATE_FEED_URL = "https://frosty-sys.github.io/rnatv/update.json"
     const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/$REPO/releases/latest"

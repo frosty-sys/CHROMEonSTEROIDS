@@ -124,21 +124,15 @@ data class DownloadItem(
     val filePath: String,
     val sizeBytes: Long = 0L,
     val status: String = "Completed",
-    val createdAtMs: Long = System.currentTimeMillis()
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val downloadManagerId: Long = -1L,
+    val mimeType: String = ""
 )
 
 data class ShortcutItem(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val url: String
-)
-
-data class DiscoverStory(
-    val title: String,
-    val source: String,
-    val timeAgo: String,
-    val url: String,
-    val accentColor: Int
 )
 
 data class AiChatMessage(

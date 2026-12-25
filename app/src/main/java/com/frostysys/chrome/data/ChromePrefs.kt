@@ -69,8 +69,47 @@ object ChromePrefs {
     fun isShowShortcuts(ctx: Context): Boolean = p(ctx).getBoolean("ntp_shortcuts", true)
     fun setShowShortcuts(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ntp_shortcuts", enabled).apply()
 
-    fun isShowDiscover(ctx: Context): Boolean = p(ctx).getBoolean("ntp_discover", true)
-    fun setShowDiscover(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ntp_discover", enabled).apply()
+    // First-time Setup Wizard
+    fun isSetupCompleted(ctx: Context): Boolean = p(ctx).getBoolean("setup_completed_v2", false)
+    fun setSetupCompleted(ctx: Context, completed: Boolean) = p(ctx).edit().putBoolean("setup_completed_v2", completed).apply()
+
+    // Global AI toggle ("Do you want AI slop?")
+    fun isAiEnabled(ctx: Context): Boolean = p(ctx).getBoolean("ai_features_enabled", true)
+    fun setAiEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ai_features_enabled", enabled).apply()
+
+    // Voice Agent Trigger (Volume button long-press / double-press)
+    fun isVolumeTriggerEnabled(ctx: Context): Boolean = p(ctx).getBoolean("voice_volume_trigger", true)
+    fun setVolumeTriggerEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_volume_trigger", enabled).apply()
+
+    // Logo Picker
+    fun getSelectedLogoStyle(ctx: Context): String = p(ctx).getString("selected_logo_style", "serum_white") ?: "serum_white"
+    fun setSelectedLogoStyle(ctx: Context, style: String) = p(ctx).edit().putString("selected_logo_style", style).apply()
+
+    fun getCustomLogoPath(ctx: Context): String = p(ctx).getString("custom_logo_path", "") ?: ""
+    fun setCustomLogoPath(ctx: Context, path: String) = p(ctx).edit().putString("custom_logo_path", path).apply()
+
+    // Per-Origin Website Permissions ("camera", "mic", "location"): returns null if not decided yet
+    fun getSitePermission(ctx: Context, origin: String, permission: String): Boolean? {
+        val key = "site_perm_${normalizeOrigin(origin)}_$permission"
+        return if (p(ctx).contains(key)) p(ctx).getBoolean(key, false) else null
+    }
+
+    fun setSitePermission(ctx: Context, origin: String, permission: String, allowed: Boolean) {
+        val key = "site_perm_${normalizeOrigin(origin)}_$permission"
+        p(ctx).edit().putBoolean(key, allowed).apply()
+    }
+
+    fun clearSitePermissions(ctx: Context, origin: String) {
+        val prefix = "site_perm_${normalizeOrigin(origin)}_"
+        val ed = p(ctx).edit()
+        p(ctx).all.keys.filter { it.startsWith(prefix) }.forEach { ed.remove(it) }
+        ed.apply()
+    }
+
+    private fun normalizeOrigin(raw: String): String {
+        val host = runCatching { android.net.Uri.parse(raw).host }.getOrNull()
+        return (host ?: raw).lowercase().replace(Regex("[^a-z0-9._-]"), "_")
+    }
 
     // Privacy & Security
     fun isThirdPartyCookiesEnabled(ctx: Context): Boolean = p(ctx).getBoolean("third_party_cookies", true)

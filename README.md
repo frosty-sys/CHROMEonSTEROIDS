@@ -6,7 +6,7 @@
   ***A 1:1 Chrome-styled Android browser built with pure Kotlin + XML Views, Android 6.0+ support, ad blocking, and Steroids on Chrome free multi-provider AI routing***
 
   [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
-  [![Version v0.01](https://img.shields.io/badge/Release-v0.01-1A73E8?style=flat-square)](https://github.com/frosty-sys/rnatv/releases/latest)
+  [![Version v0.02](https://img.shields.io/badge/Release-v0.02-1A73E8?style=flat-square)](https://github.com/frosty-sys/rnatv/releases/latest)
   [![Android 6.0+](https://img.shields.io/badge/Android-6.0%2B%20(API%2023)-2B3137?style=flat-square&logo=android)](https://developer.android.com/about/versions/marshmallow)
   [![Pure Kotlin + XML](https://img.shields.io/badge/UI-Kotlin%20%2B%20XML%20Views-0F9D58?style=flat-square)](#architecture-and-tech-stack)
   [![Zero Compose](https://img.shields.io/badge/Jetpack%20Compose-None-EA4335?style=flat-square)](#architecture-and-tech-stack)
@@ -15,7 +15,7 @@
 
 <br>
 
-**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.01`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, swaps in the playful **Steroids on Chrome** AI bottom sheet powered by a keyless free-tier multi-provider router (plus optional **Sandbase**, **Google Gemini**, or **custom OpenAI-compatible endpoints**), protects browsing with a built-in ad/tracker blocker and Keystore encryption, and updates itself safely via a verified in-app APK updater and installer.
+**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.02`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, introduces the **Turbo Serum** logo (with a built-in Settings logo picker + zero-permission Photo Picker), a **5-step Comet-style onboarding wizard**, a **Voice Agent** triggered from hardware volume keys, **View Source** HTML viewer, **Site Info SSL & per-origin permissions**, upgraded **Ad & Tracker Blocker**, Chrome-style **Downloads** management, **Steroids on Chrome** free multi-provider AI routing (plus optional **Sandbase**, **Google Gemini**, or **custom OpenAI-compatible endpoints**), and a verified in-app APK updater and installer.
 
 > **Quick links:** [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) · [Help Center (37 Guides)](website/help/index.html) · [Changelog](CHANGELOG.md) · [Technical Documentation](documentation.md) · [AI System Guide](AI_SYSTEM.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
@@ -27,11 +27,12 @@ Official **Chrome on Steroids** screenshots are **coming soon**. The showcase we
 
 | Planned Capture | Screen Description |
 | :--- | :--- |
-| **New Tab Page (NTP)** | Doodle header, pill Omnibox, Voice & Lens icons, `AI Mode` / `Incognito` pills, quick shortcuts, Discover feed |
-| **Steroids on Chrome AI Sheet** | Chrome-style bottom sheet assistant with provider routing badge, prompt chips, and active-tab context |
+| **New Tab Page (NTP)** | Turbo Serum mark, authentic search engine wordmark & logo, pill Omnibox, Voice & real Lens intent, `AI Mode` / `Incognito` pills, clean customizable shortcuts |
+| **Setup Wizard (Comet-style)** | 5-step cosmic dark onboarding: Welcome slider, AI toggle, search engine picker, bookmarks toggle, optional Google Assistant login |
+| **Steroids on Chrome AI & Voice Agent** | Dark bottom sheet assistant + animated equalizer Voice Agent triggered via hardware volume keys |
 | **Tabs & Tab Groups** | Grid/List tab switcher, Incognito toggle track, color-coded group chips, and creation dialog |
-| **Chrome Overflow Menu & Settings** | Complete popup menu and grouped rounded Settings cards (`bg_settings_item_*`) with live Settings search |
-| **Updates & Installer** | In-app update check, SHA-256 verification status, live download progress bar, and system installer prompt |
+| **Chrome Overflow Menu, View Source & Site Info** | Right-aligned popup menu with View Source HTML viewer, SSL Site Info with per-origin Camera/Mic/Location permissions, and grouped Settings cards |
+| **Downloads & Updates** | Chrome-style Downloads with storage summary & category filter chips, plus in-app SHA-256 verified APK updater |
 
 ---
 
@@ -39,10 +40,13 @@ Official **Chrome on Steroids** screenshots are **coming soon**. The showcase we
 
 ### 1:1 Chrome Interface & Native XML Animations
 - **Zero Jetpack Compose:** Built strictly with Kotlin, `ViewBinding`, `AppCompat`, Material Components, `ConstraintLayout`, `RecyclerView`, `SwipeRefreshLayout`, and `androidx.webkit` for low memory overhead and snappy cold starts on older hardware.
-- **New Tab Page (NTP):** Features Chrome's familiar header, centerpiece logo, pill-shaped Omnibox with `+`, Voice, and Lens triggers, rounded **`AI Mode`** and **`Incognito`** action pills, customizable shortcut grid (`item_shortcut.xml`), and Discover cards (`item_discover_card.xml`).
-- **Adaptive Bottom Toolbar & Tab Badge:** Quick Home, **Steroids on Chrome** AI button, New Tab (`+`), and live bordered Tab Count badge (`bg_tab_count_box.xml`).
+- **Clean New Tab Page (NTP):** Features the **Turbo Serum** app mark, authentic **Plus Jakarta Sans** Google wordmark and full-color vector icons for Bing, DuckDuckGo, Brave, and Yahoo!, pill-shaped Omnibox with Voice and real Google Lens app launch (`com.google.ar.lens` with fallback), rounded **`AI Mode`** and **`Incognito`** action pills, and customizable shortcut grid (`item_shortcut.xml`) — with zero fake news/Discover bloat.
+- **Adaptive Bottom Toolbar & Tab Badge:** Quick Home, **Steroids on Chrome** AI button, New Tab (`+`), and live bordered Tab Count badge (`bg_tab_count_box.xml`). Automatically hides the duplicate top-bar plus button when the bottom toolbar is enabled.
 - **Smooth Native Transitions (`UiAnimUtil.kt`):** Spring/fade/slide transitions for menus, tab cards, bottom sheets, and dialog surfaces matching Chrome's tactile motion language.
-- **Custom Launcher Icon & Branding:** Adaptive launcher icon combining the familiar Chrome wheel with a playful steroids emblem in the corner, labeled **`Chrome on Steroids`** on the home screen.
+- **Turbo Serum Logo & Settings Logo Picker:** Adaptive launcher icon and legacy mipmaps updated to the Turbo Serum emblem on a crisp white background, plus **Settings → Appearance → App logo** to switch between 4 built-in styles (Serum White, Serum Dark, Turbine White, Turbine Dark) or pick a custom image via Android's zero-permission Photo Picker (`PickVisualMedia`).
+- **5-Step Comet-Style First-Time Setup Wizard (`SetupWizardActivity`):** Sleek cosmic onboarding covering Welcome Slider, AI toggle (*"Do you want AI slop?"* — opt-in/opt-out), default search engine picker, home bookmarks toggle, and optional Google Assistant login with animated *"You are all set"* completion screen.
+- **Voice Agent (`VoiceAgentDialog`):** Comet-style dark bottom sheet with live equalizer bars, `SpeechRecognizer` STT, `TextToSpeech` TTS, and `SteroidsAiRouter` silent JSON browser actions — triggered from hardware volume button double-tap / long-press (configurable in Settings).
+- **View Source, Site Info & Chrome-Style Downloads:** Inspect raw HTML source from the overflow menu (`ViewSourceActivity`), check SSL/TLS certificates and per-origin Camera/Mic/Location toggles or open **About this site** without leaving your tab (`dialog_site_info.xml`), and manage files in the redesigned `DownloadsActivity` with `StatFs` storage header and **All / Videos / Audio / Images / Pages / Other** filter chips.
 - **Zero Personal Data:** No hardcoded personal names, sample accounts, or placeholder profiles appear anywhere in the app.
 
 ### Tabs, Tab Groups, Incognito & Browsing Suite
@@ -249,11 +253,11 @@ Then visit `http://localhost:8080` and `http://localhost:8080/help/index.html`.
 | `.github/scripts/bump_version.py` | Syncs `versionName` and `versionCode` across Gradle, website download links, Help Center cache-bust tags, issue templates, `SECURITY.md`, and `ChromeUpdater.kt` User-Agent. |
 | `.github/scripts/generate_update_feed.py` | Builds `update.json` from the latest GitHub Release (or local `app/releases/RELEASE_NOTES_v*.md` fallback) selecting `ChromeOnSteroids-v<ver>-github.apk`. |
 | `.github/scripts/append_release_changelog.py` | Appends structured commit summaries to release notes during release automation. |
-| `fastlane/metadata/android/en-US/` | Store listing metadata (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`) validated automatically by `build.yml`. |
+| `fastlane/metadata/android/en-US/` | Store listing metadata (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`, `changelogs/2.txt`) validated automatically by `build.yml`. |
 
 To bump or sync the version cleanly across the whole repository:
 ```bash
-python3 .github/scripts/bump_version.py --version 0.02
+python3 .github/scripts/bump_version.py --version 0.03
 # Or verify everything matches app/build.gradle.kts:
 python3 .github/scripts/bump_version.py --sync-current
 ```
@@ -263,10 +267,11 @@ python3 .github/scripts/bump_version.py --sync-current
 ## 📂 Project Structure
 
 ```text
-rnatv/
+chrome-on-steroids/  (GitHub repo: frosty-sys/rnatv)
 ├── app/
 │   ├── releases/
-│   │   ├── RELEASE_NOTES_v0.01.md          # Current release notes (with SUMMARY_START/END)
+│   │   ├── RELEASE_NOTES_v0.02.md          # Current release notes (v0.02)
+│   │   ├── RELEASE_NOTES_v0.01.md          # Previous release notes
 │   │   └── TEMPLATE.md                     # Template for future releases
 │   ├── src/
 │   │   └── main/
@@ -334,7 +339,7 @@ rnatv/
 ## 🛠️ Troubleshooting
 
 ### App will not install on my device
-- Confirm you downloaded **`ChromeOnSteroids-v0.01-github.apk`** from the official [Releases page](https://github.com/frosty-sys/rnatv/releases).
+- Confirm you downloaded **`ChromeOnSteroids-v0.02-github.apk`** from the official [Releases page](https://github.com/frosty-sys/rnatv/releases).
 - On Android 8.0+, enable **Install unknown apps** for the browser, file manager, or Chrome on Steroids itself (when updating in-app).
 - Check free storage space and verify the download digest against `SHA256SUMS.txt`.
 - If switching from a differently signed debug build, uninstall the debug APK first (different signing keys cannot upgrade in place).
@@ -477,7 +482,7 @@ Get-FileHash .\ChromeOnSteroids-v0.01-github.apk -Algorithm SHA256
 
 ### Verify APK Signature Schemes (`v1 + v2 + v3`)
 ```bash
-apksigner verify --verbose --print-certs ChromeOnSteroids-v0.01-github.apk
+apksigner verify --verbose --print-certs ChromeOnSteroids-v0.02-github.apk
 ```
 
 Confirm that `Verified using v1 scheme (JAR signing): true` and `v2`/`v3` are enabled so the APK installs cleanly on **Android 6.0 Marshmallow** as well as modern Android 12–16 devices.
@@ -490,7 +495,7 @@ Confirm that `Verified using v1 scheme (JAR signing): true` and `v2`/`v3` are en
 No. Every screen, list row, popup menu, and dialog is built strictly with pure Kotlin and Android XML layouts using `ViewBinding`.
 
 **Why are there still `rnatv` references inside GitHub URLs?**
-The repository itself is hosted at `github.com/frosty-sys/rnatv` so GitHub Pages update feeds (`https://frosty-sys.github.io/rnatv/update.json`), existing stars/issues, and release history stay intact without breaking links. All app code, package IDs (`com.frostysys.chromeonsteroids`), APK filenames (`ChromeOnSteroids-v0.01-github.apk`), docs, website UI, and Help Center guides are fully branded for **Chrome on Steroids**.
+The repository itself is hosted at `github.com/frosty-sys/rnatv` so GitHub Pages update feeds (`https://frosty-sys.github.io/rnatv/update.json`), existing stars/issues, and release history stay intact without breaking links. All app code, package IDs (`com.frostysys.chromeonsteroids`), APK filenames (`ChromeOnSteroids-v0.02-github.apk`), docs, website UI, and Help Center guides are fully branded for **Chrome on Steroids**.
 
 **Is an F-Droid build published?**
 No. By design, `.github/workflows/build.yml` builds and publishes only the signed `-github` universal APK (`:app:assembleGithubRelease`), its matching source archive, and `SHA256SUMS.txt`.

@@ -185,6 +185,13 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/menuViewSource"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_code" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="@string/view_source" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/menuDesktopSite"
                 style="@style/Widget.ChromeMenuRow">
                 <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_desktop" />

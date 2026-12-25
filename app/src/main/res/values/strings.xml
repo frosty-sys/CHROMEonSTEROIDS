@@ -55,4 +55,14 @@
     <string name="cd_tab_groups">Tab groups</string>
     <string name="cd_help">Help</string>
     <string name="cd_search">Search</string>
+    <string name="view_source">View source</string>
+    <string name="voice_agent">Voice agent</string>
+    <string name="site_info">Site information</string>
+    <string name="logo_picker">App logo</string>
+    <string name="about_this_site">About this site</string>
+    <string name="setup_ai_title">Do you want AI slop?</string>
+    <string name="setup_ai_subtext">We aren\'t a big fan, but it\'s your device, and it\'s your choice.</string>
+    <string name="setup_ai_disable">Don\'t enable AI features</string>
+    <string name="setup_ai_enable">Enable AI features</string>
+    <string name="setup_all_set">You are all set</string>
 </resources>
