@@ -1,0 +1,5 @@
+Initial v0.01 release of Chrome on Steroids!
+- Pure Kotlin + XML Views browser (zero Jetpack Compose), Android 6.0+ (API 23-36).
+- 1:1 Chrome-style NTP, Omnibox, Tabs, Tab Groups, Incognito, Bookmarks, History, Downloads, Recent Tabs, Find in Page, and Settings.
+- Steroids on Chrome AI bottom sheet with keyless free-tier routing + optional SandBase, Gemini, or custom OpenAI endpoint.
+- Built-in ad/tracker blocker, Keystore API-key encryption, and verified in-app APK updater & installer.

@@ -1,0 +1,1 @@
+Fast Chrome-style Android browser with free AI routing and ad blocking.

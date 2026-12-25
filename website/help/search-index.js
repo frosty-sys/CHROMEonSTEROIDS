@@ -1,268 +1,261 @@
-window.RNA_HELP_INDEX = [
-  {
-    "file": "index.html",
-    "title": "Help Center Home",
-    "section": "Start Here",
-    "keywords": "home search overview guide help docs",
-    "summary": "Browse all 37 RNA. TV guides, search instantly, or download documentation.md."
-  },
+window.COS_HELP_INDEX = [
   {
     "file": "getting-started.html",
-    "title": "Getting Started & Installation",
+    "title": "Getting Started",
     "section": "Start Here",
-    "keywords": "install sideload send files to tv adb accessibility permissions play protect",
-    "summary": "Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) or newer."
+    "keywords": "getting started intro overview kotlin xml android 6",
+    "summary": "Quick overview of Chrome on Steroids, its pure Kotlin + XML architecture, and what makes it different."
   },
   {
-    "file": "setup-wizard.html",
-    "title": "First-Run Setup Wizard",
+    "file": "installation-and-apk.html",
+    "title": "Installation & APK Files",
     "section": "Start Here",
-    "keywords": "setup wizard onboarding permissions first launch defaults ultra lite",
-    "summary": "Configure core permissions, default launcher behavior, and optional Ultra Lite routing in one guided flow."
+    "keywords": "install apk sideload github fdroid unknown sources update",
+    "summary": "How to download, verify, and install ChromeOnSteroids-v0.01-github.apk on Android phones and tablets."
   },
   {
-    "file": "home-screen.html",
-    "title": "Home Screen & Docks",
-    "section": "Launcher & UI",
-    "keywords": "home screen dock single row two row recent apps hdmi input switcher continue watching",
-    "summary": "Navigate the ad-free RNA. TV Home screen, docks, Recent Apps, HDMI switcher, and Continue Watching shelf."
+    "file": "first-launch-overview.html",
+    "title": "First Launch Overview",
+    "section": "Start Here",
+    "keywords": "first launch home layout top bar bottom toolbar navigation",
+    "summary": "Tour of the main browser window, address bar, toolbar buttons, and navigation model on first launch."
   },
   {
-    "file": "favorites-and-moving.html",
-    "title": "Favorites & Moving Apps",
-    "section": "Launcher & UI",
-    "keywords": "favorites pin unpin reorder move apps focus scroll third slot dock",
-    "summary": "Pin, unpin, and reorder your favorite apps smoothly on both Standard and Ultra Lite Home screens."
+    "file": "new-tab-page.html",
+    "title": "New Tab Page",
+    "section": "Browsing & NTP",
+    "keywords": "ntp new tab page wordmark homepage chrome://newtab",
+    "summary": "Understand the New Tab Page layout, quick action pills, shortcuts grid, and Discover feed."
   },
   {
-    "file": "apps-and-uninstalling.html",
-    "title": "Apps Drawer & Uninstalling",
-    "section": "Launcher & UI",
-    "keywords": "all apps uninstall disable app info launch clear cache startup blocker",
-    "summary": "Browse all installed TV, sideloaded, and .rna web apps, inspect details, disable bloatware, or uninstall."
+    "file": "shortcuts-and-discover.html",
+    "title": "Shortcuts & Discover Feed",
+    "section": "Browsing & NTP",
+    "keywords": "shortcuts most visited pins add new discover cards favicons",
+    "summary": "Manage Most Visited shortcut circles, pin your favorite sites, and toggle Discover cards."
   },
   {
-    "file": "creating-apps.html",
-    "title": "Creating Web & .rna Apps",
-    "section": "Launcher & UI",
-    "keywords": "rna studio create app website to app logo builder auto logo wasm bundle import",
-    "summary": "Turn any website or local .rna / .wasm bundle into a standalone TV app with custom icons and per-app profiles."
+    "file": "omnibox-and-search.html",
+    "title": "Omnibox & Search Engines",
+    "section": "Browsing & NTP",
+    "keywords": "omnibox address bar url search google brave bing yahoo duckduckgo",
+    "summary": "Navigate directly by URL, search instantly, and switch between five built-in search engines."
   },
   {
-    "file": "browser-overview.html",
-    "title": "RNA. Browser Overview",
-    "section": "Browser",
-    "keywords": "browser standalone toolbar dpad spatial navigation virtual cursor crosshair html5 video",
-    "summary": "Browse the web comfortably on a TV remote with standalone mode, unified D-Pad navigation, and virtual cursor."
+    "file": "voice-and-visual-search.html",
+    "title": "Voice & Visual Search",
+    "section": "Browsing & NTP",
+    "keywords": "voice mic lens visual search speech recognition omnibox",
+    "summary": "Use the microphone and visual search icons inside the Omnibox for hands-free lookups."
   },
   {
-    "file": "browser-settings.html",
-    "title": "Browser Settings & Profiles",
-    "section": "Browser",
-    "keywords": "browser settings user agent desktop mobile zoom performance mode memory limits downloads",
-    "summary": "Tune User-Agent, zoom, Browser Performance Mode, memory limits, downloads, and per-app profiles."
+    "file": "tabs-and-switcher.html",
+    "title": "Tabs & Tab Switcher",
+    "section": "Tabs & Groups",
+    "keywords": "tabs switcher grid close new tab count badge",
+    "summary": "Create, preview, switch, and close tabs cleanly using the 2-column tab switcher grid."
   },
   {
-    "file": "browser-tabs-pip-adblock.html",
-    "title": "Tabs, Sleeping Tabs, PiP & Adblock",
-    "section": "Browser",
-    "keywords": "tabs 6 tabs session restore sleeping tabs adblock cookie banner pip floating video private incognito",
-    "summary": "Use up to 6 concurrent tabs with sleeping tab snapshots, ad/cookie blocking, Floating PiP, and Private mode."
+    "file": "tab-groups.html",
+    "title": "Tab Groups",
+    "section": "Tabs & Groups",
+    "keywords": "tab groups color organize bundle auto open",
+    "summary": "Organize related pages into color-coded Tab Groups to keep research tidy."
   },
   {
-    "file": "widgets-and-clock.html",
-    "title": "Home Widgets, Clock & Search Bar",
-    "section": "Customization",
-    "keywords": "widgets clock date weather network storage now playing youtube search bar",
-    "summary": "Customize the Home screen with live clock, date, weather, network/storage status, Now Playing, and search."
+    "file": "incognito-mode.html",
+    "title": "Incognito Mode",
+    "section": "Tabs & Groups",
+    "keywords": "incognito private browsing lock cookies history",
+    "summary": "Browse privately without storing local history, site cookies, or form entries."
   },
   {
-    "file": "wallpapers.html",
-    "title": "Wallpapers & Auto-Loader",
-    "section": "Customization",
-    "keywords": "wallpapers auto load wp_list.txt bundled custom file manager video wallpaper low ram",
-    "summary": "Switch between bundled dark wallpapers, auto-loaded online collections, custom local photos, and video loops."
+    "file": "recently-closed-tabs.html",
+    "title": "Recently Closed Tabs",
+    "section": "Tabs & Groups",
+    "keywords": "recent tabs restore closed reopen session",
+    "summary": "Reopen accidentally closed pages quickly from the Recent Tabs screen."
   },
   {
-    "file": "icon-shapes-and-themes.html",
-    "title": "Icon Shapes, Fonts & About",
-    "section": "Customization",
-    "keywords": "icon shapes 19 shapes custom fonts 50 fonts theme glass dark about screen",
-    "summary": "Personalize app tiles with 19 icon shapes, 50+ custom fonts, dark glass styling, and the built-in About screen."
+    "file": "overflow-menu.html",
+    "title": "Overflow Menu Guide",
+    "section": "Page Tools & Menu",
+    "keywords": "menu three dots overflow popup actions shortcuts",
+    "summary": "Complete reference for every row inside the Chrome-style three-dot overflow menu."
   },
   {
-    "file": "ultra-lite-mode.html",
-    "title": "Ultra Lite Mode (Zero-Compose)",
-    "section": "Performance",
-    "keywords": "ultra lite mode low ram 1gb tv recyclerview rgb_565 animations solid backdrop ultra controls",
-    "summary": "Run RNA. TV at full speed on 1 GB RAM TVs using zero-Compose native Android Views."
+    "file": "find-in-page.html",
+    "title": "Find in Page",
+    "section": "Page Tools & Menu",
+    "keywords": "find search text page highlight next previous",
+    "summary": "Jump straight to matching words inside long articles and documentation pages."
   },
   {
-    "file": "profiles-and-parental.html",
-    "title": "Profiles & Parental Controls",
-    "section": "Accounts & Safety",
-    "keywords": "profiles multi user offline avatars in app photos parental controls pin lock child mode",
-    "summary": "Create isolated offline user profiles with custom In-App Photos and PIN-protected parental controls."
+    "file": "desktop-site-and-zoom.html",
+    "title": "Desktop Site & Page Zoom",
+    "section": "Page Tools & Menu",
+    "keywords": "desktop site user agent zoom scale pinch",
+    "summary": "Request full desktop layouts and fine-tune zoom per site or globally."
   },
   {
-    "file": "screen-time-and-display.html",
-    "title": "Screen Time, Night Filter & Display",
-    "section": "Performance",
-    "keywords": "screen time daily limits sleep timer warm night filter blue light dpi display density",
-    "summary": "Track reboot-safe Screen Time, enforce daily app limits, reduce eye strain, and tune display DPI."
+    "file": "share-and-translate.html",
+    "title": "Share & Translate",
+    "section": "Page Tools & Menu",
+    "keywords": "share link translate language page android sheet",
+    "summary": "Send URLs to other apps via Android's native share sheet and manage page translation."
   },
   {
-    "file": "rna-ai-assistant.html",
-    "title": "RNA. AI Assistant",
-    "section": "AI & Automation",
-    "keywords": "rna ai assistant chat history settings voice agent incognito page actions app creation",
-    "summary": "Use the split-pane RNA. AI TV app for answers, page summaries, launcher actions, and automatic app creation."
+    "file": "bookmarks.html",
+    "title": "Bookmarks",
+    "section": "Collections",
+    "keywords": "bookmarks star save folder organize list",
+    "summary": "Star favorite sites, search saved bookmarks, and manage your reading list locally."
   },
   {
-    "file": "ai-router-and-keys.html",
-    "title": "AI Router, Free Tier & API Keys",
-    "section": "AI & Automation",
-    "keywords": "ai router free tier gemini 3.5 flash lite byok api key custom endpoint single model override",
-    "summary": "Configure keyless free-tier routing, Bring-Your-Own-Key Gemini, or custom OpenAI-compatible endpoints."
+    "file": "browsing-history.html",
+    "title": "Browsing History",
+    "section": "Collections",
+    "keywords": "history visited urls search delete clear",
+    "summary": "Browse past visits by date, search titles or domains, and delete entries individually or all at once."
   },
   {
-    "file": "autonomous-agent.html",
-    "title": "Autonomous Agent & Safety",
-    "section": "AI & Automation",
-    "keywords": "autonomous agent tool calling adb confirmation safety ambient glow",
-    "summary": "Let RNA. AI perform multi-step launcher actions while keeping privileged ADB commands behind interactive confirmation."
+    "file": "downloads-manager.html",
+    "title": "Downloads Manager",
+    "section": "Collections",
+    "keywords": "downloads files apk save location manager",
+    "summary": "Track downloaded files, manage download prompts, and open saved content cleanly."
   },
   {
-    "file": "voice-and-keyboard.html",
-    "title": "Voice AI & Built-In Keyboard IME",
-    "section": "AI & Automation",
-    "keywords": "voice stt tts assistant replacement google assistant keyboard ime dpad",
-    "summary": "Use fast voice dictation with spoken replies, replace Google Assistant, and type effortlessly with the D-Pad keyboard."
+    "file": "steroids-overview.html",
+    "title": "Steroids on Chrome Overview",
+    "section": "Steroids AI",
+    "keywords": "steroids ai assistant chat bottom sheet toolbar",
+    "summary": "Meet the Steroids on Chrome AI bottom sheet built directly into the browser toolbar."
   },
   {
-    "file": "key-remapper.html",
-    "title": "Remote Key Remapper & Key Links",
-    "section": "Controls & Input",
-    "keywords": "key remapper remote button single double triple long press back button mouse cursor mode",
-    "summary": "Remap TV remote buttons for single, double, triple, and long presses without root access."
+    "file": "free-ai-router.html",
+    "title": "Free AI Routing Strategy",
+    "section": "Steroids AI",
+    "keywords": "router kilo ovhcloud pollinations ai horde failover",
+    "summary": "How SteroidsAiRouter delivers keyless responses with health ranking, latency tracking, and automatic failover."
   },
   {
-    "file": "triggers-and-macros.html",
-    "title": "AI Visual Triggers & Macros",
-    "section": "Controls & Input",
-    "keywords": "triggers macros automation boot routine app launch remote trigger",
-    "summary": "Automate repetitive TV tasks using plain-English triggers, boot routines, and multi-step macros."
+    "file": "attached-tab-context.html",
+    "title": "Attached Tab Context",
+    "section": "Steroids AI",
+    "keywords": "attach tab context share page summary prompt",
+    "summary": "Control whether the active webpage title and URL are shared with Steroids AI."
   },
   {
-    "file": "file-explorer-and-smb.html",
-    "title": "File Explorer, SMB/WebDAV & APK Editor",
-    "section": "Files & Media",
-    "keywords": "file explorer usb smb smb2 smb3 webdav nas mkv subtitle proxy apk editor sign icon label",
-    "summary": "Browse local storage, USB drives, and NAS shares, stream MKV with subtitles, and edit/re-sign APKs on-TV."
+    "file": "byok-sandbase-gemini.html",
+    "title": "Sandbase & Gemini BYOK",
+    "section": "Steroids AI",
+    "keywords": "byok sandbase gemini api key keystore encrypted",
+    "summary": "Optionally connect your own Sandbase or Google Gemini API key with Android Keystore encryption."
   },
   {
-    "file": "web-companion-remote.html",
-    "title": "Web Companion Remote (QR, Port 49215)",
-    "section": "Phone & Remote",
-    "keywords": "web companion qr code 49215 pairing air mouse touchpad clip beam clipboard remote",
-    "summary": "Control your TV from any phone or laptop browser with zero app install \u2014 secured by rotating codes and approval."
+    "file": "custom-openai-endpoint.html",
+    "title": "Custom OpenAI Endpoint",
+    "section": "Steroids AI",
+    "keywords": "custom openai endpoint ollama openrouter lm studio",
+    "summary": "Connect any OpenAI-compatible base URL such as OpenRouter, Groq, Ollama, or self-hosted servers."
   },
   {
-    "file": "gamepads-xbox-ppsspp.html",
-    "title": "Virtual Gamepads (Xbox & PPSSPP)",
-    "section": "Phone & Remote",
-    "keywords": "gamepad controller xbox psp ppsspp multiplayer find my tv fullscreen",
-    "summary": "Turn phones into low-latency Xbox or PSP/PPSSPP virtual gamepads with multi-player slot support."
+    "file": "settings-overview.html",
+    "title": "Settings Overview",
+    "section": "Settings & Appearance",
+    "keywords": "settings search sections basics privacy appearance",
+    "summary": "Navigate every category inside Chrome on Steroids Settings and search instantly."
   },
   {
-    "file": "adb-wireless-tools.html",
-    "title": "RNA ADB Wireless Tools",
-    "section": "Advanced & Recovery",
-    "keywords": "adb wireless debugging 5555 _adb-tls-connect shell ai dpi animation speed screenshot reboot",
-    "summary": "Manage apps, shell commands with AI help, DPI, animation speed, RAM trim, and default HOME via local ADB."
+    "file": "appearance-and-themes.html",
+    "title": "Appearance & Themes",
+    "section": "Settings & Appearance",
+    "keywords": "appearance theme light dark system dark websites",
+    "summary": "Switch between System default, Light, and Dark modes plus force-dark websites."
   },
   {
-    "file": "rna-plugin.html",
-    "title": "RNA Plugin Failsafe Launcher (v0.04)",
-    "section": "Advanced & Recovery",
-    "keywords": "rna plugin failsafe recovery boot loop pure java setup wizard about restore rna tcp adb",
-    "summary": "Zero-dependency pure-Java failsafe launcher styled just like RNA. TV with crash-loop recovery and emergency ADB."
+    "file": "address-bar-position.html",
+    "title": "Address Bar Position & Shortcut",
+    "section": "Settings & Appearance",
+    "keywords": "address bar top bottom shortcut share voice translate",
+    "summary": "Move the address bar to the bottom for one-handed reach and pick your favorite quick-action icon."
+  },
+  {
+    "file": "customise-ntp.html",
+    "title": "Customise New Tab Page",
+    "section": "Settings & Appearance",
+    "keywords": "customise ntp shortcuts discover toggle layout",
+    "summary": "Personalize which cards and sections appear when you open a fresh tab."
+  },
+  {
+    "file": "privacy-and-security.html",
+    "title": "Privacy & Security",
+    "section": "Privacy & Security",
+    "keywords": "privacy security https first dnt safe browsing dns",
+    "summary": "Review HTTPS-First upgrades, Do Not Track, Secure DNS, Safe Browsing, and cookie controls."
+  },
+  {
+    "file": "ad-and-tracker-blocker.html",
+    "title": "Ad & Tracker Blocker",
+    "section": "Privacy & Security",
+    "keywords": "adblock ad blocker tracker shield popups",
+    "summary": "Block intrusive ad domains, trackers, and background pop-ups natively without extensions."
+  },
+  {
+    "file": "delete-browsing-data.html",
+    "title": "Delete Browsing Data",
+    "section": "Privacy & Security",
+    "keywords": "delete clear data history cookies cache ai chats",
+    "summary": "Wipe browsing history, cookies, cached images, and saved Steroids AI chats cleanly."
+  },
+  {
+    "file": "safety-check.html",
+    "title": "Safety Check & Autofill",
+    "section": "Privacy & Security",
+    "keywords": "safety check autofill passwords breach warning",
+    "summary": "Run a quick review of your active browser protections and password breach warning settings."
+  },
+  {
+    "file": "accessibility-and-zoom.html",
+    "title": "Accessibility & Zoom",
+    "section": "Accessibility & System",
+    "keywords": "accessibility zoom 50 200 force zoom simplified view",
+    "summary": "Configure default text zoom with live preview, Force Enable Zoom, and Simplified View."
+  },
+  {
+    "file": "site-settings-and-languages.html",
+    "title": "Site Settings & Languages",
+    "section": "Accessibility & System",
+    "keywords": "site settings javascript cookies popups languages translate",
+    "summary": "Fine-tune JavaScript, pop-ups, desktop site defaults, and preferred browsing languages."
+  },
+  {
+    "file": "default-browser-and-notifications.html",
+    "title": "Default Browser & System",
+    "section": "Accessibility & System",
+    "keywords": "default browser role manager links android settings",
+    "summary": "Set Chrome on Steroids as your default Android browser so web links open straight in it."
   },
   {
     "file": "updates-and-checksums.html",
-    "title": "Updates, More Apps & SHA-256",
-    "section": "Advanced & Recovery",
-    "keywords": "updates update.json more apps apps.txt plugin.txt sha256 sha256sums verification",
-    "summary": "Keep RNA. TV and RNA Plugin updated automatically and verify every downloaded APK with SHA-256 checksums."
+    "title": "Updates & SHA-256 Checksums",
+    "section": "Support & Releases",
+    "keywords": "updates sha256 checksums verify release zip github",
+    "summary": "Verify downloaded APKs against SHA256SUMS.txt and stay updated via GitHub Releases."
   },
   {
-    "file": "backup-and-security.html",
-    "title": "Backup, Restore & Security",
-    "section": "Accounts & Safety",
-    "keywords": "backup restore .data keystore aes-256-gcm encryption security privacy tapjacking ssl",
-    "summary": "Back up your entire launcher setup as a .data file and review RNA. TV's hardware-backed security architecture."
+    "file": "android-6-compatibility.html",
+    "title": "Android 6.0+ Compatibility",
+    "section": "Support & Releases",
+    "keywords": "android 6 marshmallow api 23 legacy pure xml",
+    "summary": "Why Chrome on Steroids runs reliably on Android 6.0 (API 23) through Android 16 (API 36)."
   },
   {
-    "file": "ambient-and-slideshow.html",
-    "title": "Ambient Mode & Photo Slideshow",
-    "section": "Customization",
-    "keywords": "ambient mode screensaver photo slideshow folder shuffle ai glow",
-    "summary": "Turn your TV into a calm photo frame or clock screensaver using local photos and folders."
-  },
-  {
-    "file": "mobile-companion.html",
-    "title": "Native Mobile Companion App",
-    "section": "Phone & Remote",
-    "keywords": "mobile companion android phone same apk adaptive ui pairing remote gamepad ai sync",
-    "summary": "Install the exact same RNA. TV APK on your Android phone for an adaptive touch-first companion app."
-  },
-  {
-    "file": "troubleshooting.html",
+    "file": "troubleshooting-and-faq.html",
     "title": "Troubleshooting & FAQ",
-    "section": "Support",
-    "keywords": "troubleshooting crash lag home button play protect adb connect pairing wifi boot loop",
-    "summary": "Quick fixes for common Android TV setup, performance, ADB, pairing, and recovery issues."
-  },
-  {
-    "file": "ai-guide.html",
-    "title": "AI Agent Guide & documentation.md",
-    "section": "Support",
-    "keywords": "ai agent llm documentation.md copy download markdown prompt context",
-    "summary": "Give any AI assistant complete, up-to-date context on RNA. TV with one-click Copy or Download of documentation.md."
-  },
-  {
-    "file": "pin-pairing-and-tv-bridge.html",
-    "title": "6-Character Pairing PIN & Unified TV Bridge",
-    "section": "Phone & Remote",
-    "keywords": "pin pairing 6 character alphanumeric 2x3 tv bridge tools screen recording mp4 remote keys",
-    "summary": "Pair with the 2×3 alphanumeric PIN and share one unified TV Bridge across Remote, Tools, and screen recording transfers."
-  },
-  {
-    "file": "direct-adb-wireless-pairing.html",
-    "title": "Direct ADB Wireless Pairing",
-    "section": "Advanced & Recovery",
-    "keywords": "direct adb wireless pairing android 11 13 spake2 adb pair adb connect tcpip 5555 advanced",
-    "summary": "Connect directly from Tools → Advanced → Direct ADB using two-step wireless pairing or legacy port 5555."
-  },
-  {
-    "file": "updater-sha256-and-notifications.html",
-    "title": "SHA-256 Toggle, Cert Warnings & Update Reminders",
-    "section": "Advanced & Recovery",
-    "keywords": "sha256 toggle disable verification certificate warning install anyway plugin later backoff notifications rna.apk",
-    "summary": "Fix mirror SHA-256 checks, configure cert override warnings, snooze Plugin reminders (1-2-4-8 days), and toggle notifications."
-  },
-  {
-    "file": "hdmi-input-customization.html",
-    "title": "HDMI Inputs, Hiding & Raw IDs",
-    "section": "Launcher & UI",
-    "keywords": "hdmi inputs hide raw input ids tvinputinfo customize alias icon restore hidden",
-    "summary": "Hide raw Android TV input IDs by default, rename ports, hide unused HDMI inputs, and restore them from Control Panel."
-  },
-  {
-    "file": "ultra-lite-control-panel-and-about.html",
-    "title": "Ultra Lite Control Panel & About Screen",
-    "section": "Performance",
-    "keywords": "ultra lite control panel xml parity about screen icon shapes functions grid solid backdrop off",
-    "summary": "Explore the pure-XML 1:1 Control Panel, 3-column Functions grid, soft translucent styling, and full-screen About screen."
+    "section": "Support & Releases",
+    "keywords": "troubleshooting faq crash ai error webview help issue",
+    "summary": "Fix common issues with pages not loading, AI provider rate limits, or APK installation."
   }
 ];

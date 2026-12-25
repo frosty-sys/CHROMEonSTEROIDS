@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var THEME_KEY = "rna_site_theme";
+  var THEME_KEY = "cos_site_theme";
   var THEMES = ["auto", "light", "dark"];
 
   function getSavedTheme() {
@@ -91,7 +91,7 @@
 
     function render(query) {
       var q = String(query || "").trim().toLowerCase();
-      var index = Array.isArray(window.RNA_HELP_INDEX) ? window.RNA_HELP_INDEX : [];
+      var index = Array.isArray(window.COS_HELP_INDEX) ? window.COS_HELP_INDEX : [];
       if (!q) {
         box.classList.remove("open");
         box.innerHTML = "";

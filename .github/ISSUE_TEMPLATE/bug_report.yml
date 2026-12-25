@@ -1,56 +1,60 @@
 name: 🐛 Bug Report
-description: Report a crash, D-Pad navigation issue, or unexpected behavior in RNA. TV
+description: Report a crash, rendering bug, Steroids AI issue, or unexpected behavior in Chrome on Steroids
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report an issue! Please check existing issues first to avoid duplicates.
+        Thanks for taking the time to report a bug! Please search existing issues first to avoid duplicates.
 
   - type: input
     id: app-version
     attributes:
-      label: RNA. TV Version
-      description: Which version of RNA. TV are you running? (Check Controls > Functions > Updates)
-      placeholder: e.g., v4.2.4
+      label: Chrome on Steroids Version
+      description: Which version are you running? (Check Settings → About Chrome or Updates)
+      placeholder: e.g., v0.01
     validations:
       required: true
 
   - type: input
     id: device-model
     attributes:
-      label: TV / Streaming Device Model
-      description: What hardware are you running RNA. TV on?
-      placeholder: e.g., Chromecast with Google TV 4K, Nvidia Shield, Mi Box S, Sony Bravia
+      label: Android Device Model
+      description: What phone, tablet, or emulator are you running Chrome on Steroids on?
+      placeholder: e.g., Pixel 8, Galaxy S24, Redmi Note 10, Moto G (Android 6)
     validations:
       required: true
 
   - type: dropdown
     id: android-version
     attributes:
-      label: Android TV / Google TV OS Version
+      label: Android OS Version
       options:
-        - Android 14+
+        - Android 16 / 15
+        - Android 14
         - Android 13
         - Android 12
-        - Android 11
-        - Android 10 (API 29)
+        - Android 11 / 10
+        - Android 9 / 8
+        - Android 7 / 6 (Marshmallow)
         - Other / Unsure
     validations:
       required: true
 
   - type: checkboxes
-    id: active-services
+    id: active-features
     attributes:
-      label: Active Permissions & Services
-      description: Select any RNA. TV system integrations that were enabled when the issue occurred.
+      label: Active Features & Settings
+      description: Select any features that were enabled when the issue occurred.
       options:
-        - label: Accessibility Service (Home/Back Button Interception)
-        - label: RNA TV Keyboard (System IME)
-        - label: Display Over Other Apps (AI Agent Overlay)
-        - label: Live Video Wallpaper
-        - label: Performance Mode Enabled
+        - label: Ad & Tracker Blocker Enabled
+        - label: HTTPS-First Mode Enabled
+        - label: Bottom Address Bar Placement
+        - label: Dark Websites Mode
+        - label: Steroids on Chrome AI (Free Router)
+        - label: BYOK Provider (Sandbase / Gemini / Custom OpenAI)
+        - label: Incognito Tab Active
 
   - type: textarea
     id: description
@@ -64,11 +68,12 @@ body:
     id: steps
     attributes:
       label: Steps to Reproduce
-      description: How can we reproduce this using a standard TV remote?
+      description: Exact steps needed to reproduce the problem.
       placeholder: |
-        1. Open Control Panel > ...
-        2. Press D-Pad Down on ...
-        3. App freezes / crashes
+        1. Open Chrome on Steroids
+        2. Navigate to ...
+        3. Tap ...
+        4. Crash or unexpected behavior occurs
     validations:
       required: true
 
@@ -76,4 +81,4 @@ body:
     id: logs
     attributes:
       label: Logs or Screenshots (Optional)
-      description: Paste any relevant `adb logcat` output or drag and drop photos/screenshots of your TV screen here.
+      description: Paste relevant logcat output or attach screenshots (avoid sharing API keys or private URLs).

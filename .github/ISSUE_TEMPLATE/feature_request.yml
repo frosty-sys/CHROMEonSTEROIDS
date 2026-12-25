@@ -1,5 +1,5 @@
 name: 💡 Feature Request
-description: Suggest a new launcher feature, AI capability, remote action, or UI improvement
+description: Suggest a new browser feature, Steroids AI enhancement, privacy control, or UI improvement
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -8,12 +8,13 @@ body:
     attributes:
       label: Feature Category
       options:
-        - Home Screen & Launcher Layout
-        - RNA. AI & Autonomous Agent
-        - Remote Button Remapper & Triggers
-        - TV Web Browser & .rna Web Bundles
-        - File Explorer & 4K / Live Wallpapers
-        - Phone Controller & Gamepad Bridge
+        - New Tab Page & Omnibox
+        - Tabs, Tab Groups & Incognito
+        - Steroids on Chrome AI & Routing
+        - Privacy, Adblock & Security
+        - Appearance, Theme & Accessibility
+        - Bookmarks, History & Downloads
+        - In-App Updater & Installer
         - Other
     validations:
       required: true
@@ -21,16 +22,16 @@ body:
   - type: textarea
     id: problem
     attributes:
-      label: What problem or TV workflow does this solve?
-      description: Describe what is currently frustrating or missing on your TV.
+      label: What problem does this solve?
+      description: Describe what is currently missing or frustrating when browsing with Chrome on Steroids.
     validations:
       required: true
 
   - type: textarea
     id: solution
     attributes:
-      label: Proposed Solution & D-Pad Navigation
-      description: How should this work using a standard 5-way TV D-Pad remote?
+      label: Proposed Solution
+      description: How should this feature look and behave inside the pure Kotlin + XML Views UI?
     validations:
       required: true
 
@@ -38,4 +39,4 @@ body:
     id: alternatives
     attributes:
       label: Additional Context or Mockups (Optional)
-      description: Add any screenshots, sketches, or performance notes for low-RAM TV boxes.
+      description: Add sketches, reference links, or Android 6.0+ compatibility notes.

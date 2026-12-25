@@ -1,0 +1,10 @@
+Chrome on Steroids is a fast, lightweight, Chrome-styled Android browser built with pure Kotlin and XML Views (zero Jetpack Compose) for maximum responsiveness from Android 6.0 Marshmallow (API 23) through Android 16 (API 36).
+
+Key Features:
+- 1:1 Chrome-inspired interface with New Tab Page, pill Omnibox, Voice & Lens triggers, quick shortcuts, Discover cards, adaptive bottom bar, and smooth native animations.
+- Full browsing suite: multi-tab switcher (Grid, List, Groups), color-coded Tab Groups, isolated Incognito mode, Bookmarks, History, Recently Closed Tabs, Downloads manager, Find in Page, Desktop Site toggle, Share, Translate shortcut, and Delete Browsing Data.
+- Steroids on Chrome AI Sheet: bottom-sheet assistant with keyless free-tier multi-provider routing out of the box, plus optional SandBase, Google Gemini, or custom OpenAI-compatible endpoints stored securely with Android Keystore encryption.
+- Built-in Privacy & Ad Shield: host/tracker blocker integrated into WebView interception, HTTPS-first network policy enforcement, and zero personal telemetry.
+- Accessibility & Display Controls: custom page zoom, text scaling, theme options, and Customize New Tab Page controls.
+- Verified In-App APK Updater: check update.json (with GitHub Releases fallback), stream signed APK downloads with live progress, verify SHA-256 checksums, and launch the Android package installer seamlessly on Android 6.0+.
+- Open Source (GPL-3.0) with a complete 37-guide searchable Help Center.

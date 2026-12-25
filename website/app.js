@@ -4,40 +4,63 @@
   var REPO = "frosty-sys/rnatv";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var FEED_URL = "./update.json";
-  var DEFAULT_RELEASES_URL = "https://github.com/" + REPO + "/releases/latest";
+  var DEFAULT_TAG = "v0.01";
+  var THEME_KEY = "cos_site_theme";
+
+  var ENGINES = {
+    google: {
+      name: "Google",
+      placeholder: "Search Google or type URL",
+      wordmark: '<span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span>'
+    },
+    brave: {
+      name: "Brave",
+      placeholder: "Search Brave or type URL",
+      wordmark: '<span style="color:#FB542B">Brave</span>'
+    },
+    bing: {
+      name: "Bing",
+      placeholder: "Search Bing or type URL",
+      wordmark: '<span style="color:#008373">Bing</span>'
+    },
+    ddg: {
+      name: "DuckDuckGo",
+      placeholder: "Search DuckDuckGo or type URL",
+      wordmark: '<span style="color:#DE5833">DuckDuckGo</span>'
+    }
+  };
 
   var state = {
-    tvTab: "home",
-    engine: "ultra",
-    ultra: {
-      ultraMode: true,
-      xmlAnim: false,
-      solidBackdrop: true,
-      lowRamBitmaps: true,
-      ultraFiles: false,
-      ultraAi: false,
-      continueWatching: false
-    },
-    aiView: "chat",
-    aiChips: { Voice: false, Agent: false, Incognito: false },
+    engine: "google",
+    incognitoNtp: false,
+    ctxAttached: true,
     aiMessages: [
-      { role: "bot", text: "Hi! I'm RNA. AI running gemini-3.5-flash-lite. Ask about Ultra Lite Mode, remote shortcuts, or TV setup." }
+      { role: "bot", text: "Hi! I'm Steroids on Chrome. I route prompts keyless across Kilo → OVHcloud → Pollinations → AI Horde — or your own encrypted Sandbase, Gemini, or Custom OpenAI key." }
     ],
-    aiHistory: [
-      "Enable Ultra Lite Mode on 1 GB TV",
-      "Connect Web Companion Remote via QR",
-      "Remap MIC button to RNA. AI Voice"
+    tabMode: "normal",
+    normalTabs: [
+      { id: 1, title: "New tab", url: "chrome://newtab", color: "#60a5fa" },
+      { id: 2, title: "Chromium — Wikipedia", url: "en.wikipedia.org", color: "#34d399" },
+      { id: 3, title: "Chrome on Steroids", url: "github.com", color: "#a5b4fc" }
     ],
-    browserTabs: [
-      { id: 1, title: "Quick Start", url: "https://rnatv.local/guide", desc: "Fast, remote-optimized TV browsing with D-Pad cursor snapping, 6 concurrent tabs, and native ad filtering." },
-      { id: 2, title: "RNA. TV GitHub", url: "https://github.com/frosty-sys/rnatv", desc: "Browse source code, release notes, and automated GitHub Pages update feeds." }
+    incogTabs: [
+      { id: 101, title: "Private tab", url: "chrome://incognito", color: "#94a3b8" }
     ],
-    activeBrowserTabId: 1,
-    nextTabId: 3,
-    adblockOn: true,
-    pipOn: false,
-    blockedCount: 14,
-    remapGesture: "Single Press"
+    groups: [
+      { id: "g1", name: "Research", color: "#60a5fa", count: 2, preview: "Wikipedia · GitHub" },
+      { id: "g2", name: "Reading", color: "#f59e0b", count: 3, preview: "MDN · Docs · Notes" }
+    ],
+    activeTabId: 2,
+    nextTabId: 4,
+    menuDesktop: false,
+    prefs: {
+      adBlock: true,
+      httpsFirst: true,
+      dnt: true,
+      popups: true,
+      darkSites: true,
+      lockIncog: false
+    }
   };
 
   function byId(id) {
@@ -73,7 +96,7 @@
 
     function currentMode() {
       try {
-        var saved = localStorage.getItem("rna_site_theme");
+        var saved = localStorage.getItem(THEME_KEY);
         if (saved === "light" || saved === "dark") return saved;
       } catch (e) {}
       return "auto";
@@ -82,10 +105,10 @@
     function applyMode(mode) {
       if (mode === "auto") {
         document.documentElement.removeAttribute("data-theme");
-        try { localStorage.removeItem("rna_site_theme"); } catch (e) {}
+        try { localStorage.removeItem(THEME_KEY); } catch (e) {}
       } else {
         document.documentElement.setAttribute("data-theme", mode);
-        try { localStorage.setItem("rna_site_theme", mode); } catch (e) {}
+        try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
       }
       var titleText = mode.charAt(0).toUpperCase() + mode.slice(1);
       if (label) label.textContent = titleText;
@@ -96,7 +119,6 @@
     }
 
     applyMode(currentMode());
-
     if (btn) {
       btn.addEventListener("click", function () {
         var idx = order.indexOf(currentMode());
@@ -120,134 +142,309 @@
     btn.addEventListener("click", function () {
       setOpen(!drawer.classList.contains("open"));
     });
-
     drawer.querySelectorAll("a").forEach(function (link) {
       link.addEventListener("click", function () { setOpen(false); });
     });
-
     document.addEventListener("keydown", function (ev) {
       if (ev.key === "Escape") setOpen(false);
     });
   }
 
-  /* ── DEMO 1: 1:1 RNA. TV Home Launcher ── */
-  function updateTvClock() {
-    var el = byId("tv-home-clock");
-    if (!el) return;
-    var now = new Date();
-    var hh = String(now.getHours()).padStart(2, "0");
-    var mm = String(now.getMinutes()).padStart(2, "0");
-    el.textContent = hh + ":" + mm;
-  }
+  /* ── DEMO 1: Hero New Tab Page & Omnibox ── */
+  function initNtpDemo() {
+    var demo = byId("cos-ntp-demo");
+    if (!demo) return;
+    var wordmark = byId("cos-ntp-wordmark");
+    var input = byId("cos-omnibox-input");
+    var toast = byId("cos-ntp-toast");
+    var modeTag = byId("cos-ntp-mode-tag");
+    var incogBtn = byId("cos-incog-toggle-btn");
 
-  function setTvToast(prefix, strongText) {
-    var el = byId("tv-home-toast");
-    if (!el) return;
-    el.innerHTML = "<span>" + escapeHtml(prefix) + "</span> <strong>" + escapeHtml(strongText) + "</strong>";
-  }
-
-  function tileHtml(code, label, bg, msg) {
-    return (
-      '<button class="rna-tv-tile" type="button" data-tv-action="' + escapeHtml(msg) + '">' +
-        '<div class="rna-tv-banner" style="background:' + bg + '">' + escapeHtml(code) + "</div>" +
-        "<span>" + escapeHtml(label) + "</span>" +
-      "</button>"
-    );
-  }
-
-  function renderTvHome() {
-    var container = byId("tv-home-content");
-    if (!container) return;
-
-    var html = "";
-    if (state.tvTab === "home") {
-      html += '<div class="rna-tv-section-lbl">Inputs</div>';
-      html += '<div class="rna-tv-grid">';
-      html += tileHtml("HDMI 1", "Console", "linear-gradient(135deg,#1d4ed8,#0ea5e9)", "Switched to HDMI 1 · Console");
-      html += tileHtml("HDMI 2", "Media Box", "linear-gradient(135deg,#334155,#475569)", "Switched to HDMI 2 · Media Box");
-      html += tileHtml("AV", "Legacy Input", "linear-gradient(135deg,#312e81,#4f46e5)", "Switched to AV input");
-      html += tileHtml("USB", "Local Media", "linear-gradient(135deg,#065f46,#10b981)", "Opened USB storage in File Explorer");
-      html += "</div>";
-
-      html += '<div class="rna-tv-section-lbl">Favorites</div>';
-      html += '<div class="rna-tv-grid">';
-      html += tileHtml("AI", state.ultra.ultraAi ? "Ultra AI" : "RNA. AI", "linear-gradient(135deg,#1e3a8a,#6366f1)", state.ultra.ultraAi ? "Launched optional Ultra Lite AI" : "Launched full RNA. AI (default)");
-      html += tileHtml("FILE", state.ultra.ultraFiles ? "Ultra Files" : "File Explorer", "linear-gradient(135deg,#0f766e,#14b8a6)", state.ultra.ultraFiles ? "Launched optional Ultra Lite File Manager" : "Launched full File Explorer (default)");
-      html += tileHtml("WEB", "RNA. Browser", "linear-gradient(135deg,#1d4ed8,#38bdf8)", "Launched 6-tab RNA. Browser");
-      html += tileHtml("QR", "Web Remote", "linear-gradient(135deg,#6d28d9,#a855f7)", "QR ready — open local LAN URL on phone");
-      html += "</div>";
-
-      if (state.ultra.continueWatching) {
-        html += '<div class="rna-tv-section-lbl">Continue Watching</div>';
-        html += '<div class="rna-tv-cw-row">';
-        html += '<div class="rna-cw-card"><strong>Night Orbit S02 · E04</strong><small>28m left • Resume</small></div>';
-        html += '<div class="rna-cw-card"><strong>Open Source TV Docs</strong><small>12m left • Resume</small></div>';
-        html += "</div>";
-      }
-    } else if (state.tvTab === "apps") {
-      html += '<div class="rna-tv-section-lbl">All Installed Apps (' + (state.engine === "ultra" ? "Ultra Lite View" : "Standard View") + ")</div>";
-      html += '<div class="rna-tv-grid">';
-      html += tileHtml("YT", "SmartTube", "linear-gradient(135deg,#b91c1c,#ef4444)", "Opening SmartTube");
-      html += tileHtml("KODI", "Media Player", "linear-gradient(135deg,#0369a1,#38bdf8)", "Opening Media Player");
-      html += tileHtml("KEY", "Key Remapper", "linear-gradient(135deg,#4338ca,#818cf8)", "Opening Remote Key Remapper");
-      html += tileHtml("MORE", "More Apps", "linear-gradient(135deg,#334155,#64748b)", "Loading apps from GitHub Pages apps/apps.txt");
-      html += tileHtml("SET", "TV Settings", "linear-gradient(135deg,#1f2937,#4b5563)", "Opening system settings");
-      html += tileHtml("UPD", "Updates", "linear-gradient(135deg,#047857,#34d399)", "Checking GitHub Pages update.json");
-      html += tileHtml("CAST", "Local Share", "linear-gradient(135deg,#7e22ce,#c084fc)", "Ready to receive phone uploads");
-      html += tileHtml("CTRL", "Ultra Controls", "linear-gradient(135deg,#1e293b,#3b82f6)", "Opened Ultra Lite Controls dialog");
-      html += "</div>";
-    } else {
-      html += '<div class="rna-tv-section-lbl">RNA. Browser Quick Launch</div>';
-      html += '<div class="rna-tv-grid">';
-      html += tileHtml("DOC", "RNA. TV Guide", "linear-gradient(135deg,#1e40af,#3b82f6)", "Opening rnatv.local/guide");
-      html += tileHtml("GH", "GitHub Releases", "linear-gradient(135deg,#111827,#374151)", "Opening github.com/frosty-sys/rnatv");
-      html += tileHtml("AD", "Shield Active", "linear-gradient(135deg,#065f46,#10b981)", "Adblock shield active · 14 blocked");
-      html += tileHtml("PiP", "Floating PiP", "linear-gradient(135deg,#7c2d12,#ea580c)", "Picture-in-Picture overlay ready");
-      html += "</div>";
+    function setToast(prefix, msg) {
+      if (toast) toast.innerHTML = "<span>" + escapeHtml(prefix) + "</span> <strong>" + escapeHtml(msg) + "</strong>";
     }
 
-    container.innerHTML = html;
-    container.querySelectorAll("[data-tv-action]").forEach(function (el) {
-      el.addEventListener("click", function () {
-        setTvToast("Launcher •", el.getAttribute("data-tv-action"));
-      });
-    });
-  }
-
-  function initTvHome() {
-    if (!byId("tv-home-content") && !byId("tv-home-clock")) return;
-    updateTvClock();
-    setInterval(updateTvClock, 30000);
-    renderTvHome();
-
-    document.querySelectorAll("[data-tv-tab]").forEach(function (btn) {
+    demo.querySelectorAll("[data-engine]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        state.tvTab = btn.getAttribute("data-tv-tab");
-        document.querySelectorAll("[data-tv-tab]").forEach(function (b) {
+        var id = btn.getAttribute("data-engine");
+        var cfg = ENGINES[id];
+        if (!cfg) return;
+        state.engine = id;
+        demo.querySelectorAll("[data-engine]").forEach(function (b) {
           b.classList.toggle("active", b === btn);
         });
-        renderTvHome();
-        setTvToast("Tab switched •", btn.textContent);
+        if (wordmark && !state.incognitoNtp) wordmark.innerHTML = cfg.wordmark;
+        if (input) input.placeholder = state.incognitoNtp ? "Search Incognito or type URL" : cfg.placeholder;
+        setToast("Engine •", "Default search switched to " + cfg.name);
       });
     });
 
-    document.querySelectorAll(".rna-tv-topbar [data-tv-action]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        setTvToast("Action •", btn.getAttribute("data-tv-action"));
+    if (incogBtn) {
+      incogBtn.addEventListener("click", function () {
+        state.incognitoNtp = !state.incognitoNtp;
+        demo.classList.toggle("incognito", state.incognitoNtp);
+        if (modeTag) modeTag.textContent = state.incognitoNtp ? "Incognito" : "Normal";
+        if (wordmark) {
+          wordmark.innerHTML = state.incognitoNtp
+            ? '<span style="color:#e5e7eb">You\'ve gone Incognito</span>'
+            : (ENGINES[state.engine] || ENGINES.google).wordmark;
+        }
+        if (input) {
+          input.placeholder = state.incognitoNtp
+            ? "Search Incognito or type URL"
+            : (ENGINES[state.engine] || ENGINES.google).placeholder;
+        }
+        setToast(state.incognitoNtp ? "Private •" : "Normal •", state.incognitoNtp ? "History & cookies paused for this tab" : "Returned to standard NTP");
+      });
+    }
+
+    var form = byId("cos-omnibox-form");
+    if (form && input) {
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var q = input.value.trim();
+        if (!q) return;
+        var isUrl = /^https?:\/\//i.test(q) || (q.indexOf(".") > 0 && q.indexOf(" ") === -1);
+        var cfg = ENGINES[state.engine] || ENGINES.google;
+        setToast(isUrl ? "Navigate •" : cfg.name + " •", isUrl ? "Loading " + q : "Searching for \"" + q + "\"");
+        input.value = "";
+      });
+    }
+
+    demo.querySelectorAll("[data-ntp-toast]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        setToast("Browser •", el.getAttribute("data-ntp-toast"));
       });
     });
   }
 
-  /* ── DEMO 2: 1:1 Ultra Lite Controls ── */
-  function initUltraControls() {
-    var win = byId("ultra-controls-demo");
+  /* ── DEMO 2: Steroids on Chrome AI Sheet ── */
+  function initSteroidsAiDemo() {
+    var box = byId("cos-ai-messages");
+    var form = byId("cos-ai-form");
+    var input = byId("cos-ai-input");
+    var ctxBtn = byId("cos-ctx-toggle");
+    var clearBtn = byId("cos-ai-reset-btn");
+    var routeLbl = byId("cos-ai-route-label");
+    if (!box) return;
+
+    function render() {
+      box.innerHTML = state.aiMessages.map(function (m) {
+        return '<div class="ai-msg ' + (m.role === "user" ? "user" : "bot") + '">' + escapeHtml(m.text) + "</div>";
+      }).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function replyFor(prompt) {
+      var p = prompt.toLowerCase();
+      var ctxNote = state.ctxAttached ? " (using attached tab: wikipedia.org/wiki/Chromium)" : " (no tab attached)";
+      if (p.indexOf("summar") >= 0) {
+        return "Summary" + ctxNote + ": Chromium is an open-source browser engine focusing on speed, sandboxing, and multi-process security. Chrome on Steroids pairs Chromium-style UX with pure Kotlin + XML Views.";
+      }
+      if (p.indexOf("rout") >= 0) {
+        if (routeLbl) routeLbl.textContent = "Answered via Kilo Gateway (failover ready)";
+        return "SteroidsAiRouter tries keyless free providers in health-ranked order: Kilo Gateway → OVHcloud AI → Pollinations.ai → AI Horde. Rate-limited or failing models enter cooldown automatically.";
+      }
+      if (p.indexOf("key") >= 0 || p.indexOf("gemini") >= 0 || p.indexOf("sandbase") >= 0 || p.indexOf("byok") >= 0) {
+        return "Open Settings → Steroids in Chrome → AI providers and keys to add Sandbase, Google Gemini, or a Custom OpenAI endpoint. Keys are encrypted locally using Android Keystore.";
+      }
+      return "Routed preview" + ctxNote + ": In the real Android app, SteroidsAiRouter sends this straight to the fastest healthy provider with live latency and reliability tracking.";
+    }
+
+    function send(text) {
+      var t = String(text || "").trim();
+      if (!t) return;
+      state.aiMessages.push({ role: "user", text: t });
+      state.aiMessages.push({ role: "bot", text: replyFor(t) });
+      render();
+    }
+
+    render();
+
+    if (ctxBtn) {
+      ctxBtn.addEventListener("click", function () {
+        state.ctxAttached = !state.ctxAttached;
+        ctxBtn.classList.toggle("active", state.ctxAttached);
+        ctxBtn.setAttribute("aria-pressed", state.ctxAttached ? "true" : "false");
+        ctxBtn.innerHTML = state.ctxAttached
+          ? "<span>Tab attached:</span> wikipedia.org/wiki/Chromium"
+          : "<span>Tab detached:</span> Click to share current tab";
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener("click", function () {
+        state.aiMessages = [
+          { role: "bot", text: "Chat cleared. Ask anything about your attached tab or free AI routing." }
+        ];
+        if (routeLbl) routeLbl.textContent = "Kilo → OVHcloud → Pollinations → AI Horde";
+        render();
+      });
+    }
+
+    document.querySelectorAll("[data-cos-prompt]").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        send(chip.getAttribute("data-cos-prompt"));
+      });
+    });
+
+    if (form && input) {
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        send(input.value);
+        input.value = "";
+      });
+    }
+  }
+
+  /* ── DEMO 3: Tab Switcher & Groups ── */
+  function initTabsDemo() {
+    var grid = byId("cos-tabs-grid");
+    var badge = byId("cos-tabs-badge");
+    var addBtn = byId("cos-tabs-add-btn");
+    var ntpCount = byId("cos-ntp-tab-count");
+    if (!grid) return;
+
+    function render() {
+      var total = state.normalTabs.length;
+      if (badge) badge.textContent = String(state.tabMode === "incognito" ? state.incogTabs.length : state.tabMode === "groups" ? state.groups.length : total);
+      if (ntpCount) ntpCount.textContent = String(total);
+
+      if (state.tabMode === "groups") {
+        grid.innerHTML = state.groups.map(function (g) {
+          return (
+            '<div class="cos-group-card">' +
+              '<div class="cos-group-top">' +
+                '<span class="cos-group-dot" style="background:' + g.color + '"></span>' +
+                '<strong>' + escapeHtml(g.name) + '</strong>' +
+                '<small>' + g.count + ' tabs</small>' +
+              '</div>' +
+              '<div class="cos-group-preview">' + escapeHtml(g.preview) + '</div>' +
+            '</div>'
+          );
+        }).join("");
+        return;
+      }
+
+      var list = state.tabMode === "incognito" ? state.incogTabs : state.normalTabs;
+      grid.innerHTML = list.map(function (t) {
+        var active = t.id === state.activeTabId;
+        return (
+          '<div class="cos-tab-card' + (active ? " active" : "") + '" data-select-tab="' + t.id + '">' +
+            '<div class="cos-tab-card-hdr">' +
+              '<span class="cos-group-dot" style="background:' + t.color + '"></span>' +
+              '<span class="cos-tab-title">' + escapeHtml(t.title) + '</span>' +
+              '<button type="button" class="cos-tab-close" data-close-tab="' + t.id + '" aria-label="Close ' + escapeHtml(t.title) + '">×</button>' +
+            '</div>' +
+            '<div class="cos-tab-body">' + escapeHtml(t.url) + '</div>' +
+          '</div>'
+        );
+      }).join("");
+
+      grid.querySelectorAll("[data-select-tab]").forEach(function (card) {
+        card.addEventListener("click", function (ev) {
+          if (ev.target.closest("[data-close-tab]")) return;
+          state.activeTabId = Number(card.getAttribute("data-select-tab"));
+          render();
+        });
+      });
+
+      grid.querySelectorAll("[data-close-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var id = Number(btn.getAttribute("data-close-tab"));
+          if (state.tabMode === "incognito") {
+            if (state.incogTabs.length > 1) state.incogTabs = state.incogTabs.filter(function (t) { return t.id !== id; });
+          } else {
+            if (state.normalTabs.length > 1) state.normalTabs = state.normalTabs.filter(function (t) { return t.id !== id; });
+          }
+          render();
+        });
+      });
+    }
+
+    document.querySelectorAll("[data-tab-mode]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.tabMode = btn.getAttribute("data-tab-mode");
+        document.querySelectorAll("[data-tab-mode]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        render();
+      });
+    });
+
+    if (addBtn) {
+      addBtn.addEventListener("click", function () {
+        if (state.tabMode === "groups") {
+          var n = state.groups.length + 1;
+          var palette = ["#60a5fa", "#f59e0b", "#34d399", "#f472b6", "#a78bfa"];
+          state.groups.push({ id: "g" + n, name: "Group " + n, color: palette[n % palette.length], count: 1, preview: "New tab" });
+        } else if (state.tabMode === "incognito") {
+          state.incogTabs.push({ id: 100 + state.nextTabId++, title: "Private tab", url: "chrome://incognito", color: "#94a3b8" });
+        } else {
+          var id = state.nextTabId++;
+          state.normalTabs.push({ id: id, title: "New tab #" + id, url: "chrome://newtab", color: "#38bdf8" });
+          state.activeTabId = id;
+        }
+        render();
+      });
+    }
+
+    render();
+  }
+
+  /* ── DEMO 4: Overflow Menu Replica ── */
+  function initMenuDemo() {
+    var menu = byId("cos-chrome-menu");
+    var toast = byId("cos-menu-toast");
+    var quickRow = byId("cos-menu-quickrow");
+    var webOnly = byId("cos-menu-web-only");
+    var desktopBtn = byId("cos-menu-desktop-btn");
+    var desktopState = byId("cos-menu-desktop-state");
+    if (!menu) return;
+
+    function setToast(msg) {
+      if (toast) toast.innerHTML = "<span>Menu •</span> <strong>" + escapeHtml(msg) + "</strong>";
+    }
+
+    document.querySelectorAll("[data-menu-ctx]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var isWeb = btn.getAttribute("data-menu-ctx") === "web";
+        document.querySelectorAll("[data-menu-ctx]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        if (quickRow) quickRow.style.display = isWeb ? "grid" : "none";
+        if (webOnly) webOnly.style.display = isWeb ? "block" : "none";
+        setToast(isWeb ? "Showing Webpage overflow menu" : "Showing New Tab Page overflow menu");
+      });
+    });
+
+    menu.querySelectorAll("[data-menu-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setToast(btn.getAttribute("data-menu-action"));
+      });
+    });
+
+    if (desktopBtn && desktopState) {
+      desktopBtn.addEventListener("click", function () {
+        state.menuDesktop = !state.menuDesktop;
+        desktopState.textContent = state.menuDesktop ? "ON" : "OFF";
+        desktopState.style.color = state.menuDesktop ? "#60a5fa" : "var(--rna-muted)";
+        setToast("Desktop site turned " + (state.menuDesktop ? "ON" : "OFF"));
+      });
+    }
+  }
+
+  /* ── DEMO 5: Privacy & Appearance Controls ── */
+  function initPrivacyDemo() {
+    var win = byId("cos-privacy-demo");
+    var preview = byId("cos-addr-preview");
     if (!win) return;
 
-    function syncRows() {
-      win.setAttribute("data-xml-anim", state.ultra.xmlAnim ? "on" : "off");
-      win.querySelectorAll("[data-ultra-key]").forEach(function (row) {
-        var key = row.getAttribute("data-ultra-key");
-        var on = Boolean(state.ultra[key]);
+    win.querySelectorAll("[data-cos-pref]").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var key = row.getAttribute("data-cos-pref");
+        state.prefs[key] = !state.prefs[key];
+        var on = Boolean(state.prefs[key]);
         row.setAttribute("aria-pressed", on ? "true" : "false");
         var badge = row.querySelector(".ultra-ctrl-badge");
         if (badge) {
@@ -255,426 +452,86 @@
           badge.classList.toggle("on", on);
         }
       });
-    }
+    });
 
-    win.querySelectorAll("[data-engine]").forEach(function (btn) {
+    win.querySelectorAll("[data-addr-pos]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        state.engine = btn.getAttribute("data-engine");
-        state.ultra.ultraMode = state.engine === "ultra";
-        win.querySelectorAll("[data-engine]").forEach(function (b) {
+        var pos = btn.getAttribute("data-addr-pos");
+        win.querySelectorAll("[data-addr-pos]").forEach(function (b) {
           b.classList.toggle("active", b === btn);
         });
-        syncRows();
-        renderTvHome();
-        setTvToast("Engine •", state.engine === "ultra" ? "Ultra Lite (Native Views)" : "Standard Launcher");
-      });
-    });
-
-    win.querySelectorAll("[data-ultra-key]").forEach(function (row) {
-      row.addEventListener("click", function () {
-        var key = row.getAttribute("data-ultra-key");
-        state.ultra[key] = !state.ultra[key];
-        if (key === "ultraMode") {
-          state.engine = state.ultra.ultraMode ? "ultra" : "standard";
-          win.querySelectorAll("[data-engine]").forEach(function (b) {
-            b.classList.toggle("active", b.getAttribute("data-engine") === state.engine);
-          });
-        }
-        syncRows();
-        renderTvHome();
-        if (key === "continueWatching") {
-          setTvToast("Synced •", state.ultra.continueWatching ? "Continue Watching shelf shown above" : "Continue Watching shelf hidden");
-        }
-      });
-    });
-
-    syncRows();
-  }
-
-  /* ── DEMO 3: 1:1 RNA. AI TV App ── */
-  function buildAiReply(prompt) {
-    var q = prompt.toLowerCase();
-    var modeTags = Object.keys(state.aiChips).filter(function (k) { return state.aiChips[k]; });
-    var prefix = modeTags.length ? "[" + modeTags.join(" · ") + "] " : "";
-    if (q.indexOf("ultra") !== -1) {
-      return prefix + "Open Quick Controls → Ultra Lite Controls → toggle Ultra Lite Mode ON. Full RNA. AI and File Explorer stay enabled unless you flip their optional toggles.";
-    }
-    if (q.indexOf("remote") !== -1 || q.indexOf("phone") !== -1 || q.indexOf("qr") !== -1) {
-      return prefix + "Open Web Remote from the TV favorites row and scan the QR code with your phone on the same Wi-Fi. No app install required.";
-    }
-    if (q.indexOf("mic") !== -1 || q.indexOf("remap") !== -1 || q.indexOf("button") !== -1) {
-      return prefix + "Go to Remote Key Remapper, pick Single/Double/Long press, and bind MIC to RNA. AI Voice or Universal Search.";
-    }
-    return prefix + "Got it! On RNA. TV v4.2.4 I can help configure Ultra Lite Mode, key mappings, adblock tabs, or your local LAN remote.";
-  }
-
-  function renderAiPane() {
-    var box = byId("ai-messages");
-    var title = byId("ai-pane-title");
-    if (!box) return;
-
-    if (state.aiView === "chat") {
-      if (title) title.textContent = "RNA. AI";
-      box.innerHTML = state.aiMessages.map(function (m) {
-        return '<div class="ai-msg ' + (m.role === "user" ? "user" : "bot") + '">' + escapeHtml(m.text) + "</div>";
-      }).join("");
-      box.scrollTop = box.scrollHeight;
-    } else if (state.aiView === "history") {
-      if (title) title.textContent = "Chat History";
-      box.innerHTML = state.aiHistory.map(function (h) {
-        return '<div class="ai-msg bot">' + escapeHtml(h) + "</div>";
-      }).join("");
-    } else {
-      if (title) title.textContent = "AI Settings";
-      box.innerHTML =
-        '<div class="ai-msg bot">Default Model: gemini-3.5-flash-lite</div>' +
-        '<div class="ai-msg bot">Variant: ' + (state.ultra.ultraAi ? "Ultra Lite AI (Optional)" : "Full Split-Pane RNA. AI (Default)") + "</div>";
-    }
-  }
-
-  function initAiDemo() {
-    var form = byId("ai-composer-form");
-    var input = byId("ai-composer-input");
-    var newBtn = byId("ai-new-chat-btn");
-
-    function sendPrompt(text) {
-      var trimmed = String(text || "").trim();
-      if (!trimmed) return;
-      state.aiView = "chat";
-      document.querySelectorAll("[data-ai-view]").forEach(function (b) {
-        b.classList.toggle("active", b.getAttribute("data-ai-view") === "chat");
-      });
-      state.aiMessages.push({ role: "user", text: trimmed });
-      if (!state.aiChips.Incognito) {
-        state.aiHistory.unshift(trimmed);
-        if (state.aiHistory.length > 6) state.aiHistory.pop();
-      }
-      state.aiMessages.push({ role: "bot", text: buildAiReply(trimmed) });
-      renderAiPane();
-    }
-
-    if (form && input) {
-      form.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        sendPrompt(input.value);
-        input.value = "";
-      });
-    }
-
-    if (newBtn) {
-      newBtn.addEventListener("click", function () {
-        state.aiView = "chat";
-        state.aiMessages = [{ role: "bot", text: "Started a fresh chat session on gemini-3.5-flash-lite." }];
-        document.querySelectorAll("[data-ai-view]").forEach(function (b) {
-          b.classList.toggle("active", b.getAttribute("data-ai-view") === "chat");
-        });
-        renderAiPane();
-      });
-    }
-
-    document.querySelectorAll("[data-ai-view]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        state.aiView = btn.getAttribute("data-ai-view");
-        document.querySelectorAll("[data-ai-view]").forEach(function (b) {
-          b.classList.toggle("active", b === btn);
-        });
-        renderAiPane();
-      });
-    });
-
-    document.querySelectorAll("[data-ai-chip]").forEach(function (chip) {
-      chip.addEventListener("click", function () {
-        var name = chip.getAttribute("data-ai-chip");
-        state.aiChips[name] = !state.aiChips[name];
-        chip.style.borderColor = state.aiChips[name] ? "rgba(186,195,255,0.6)" : "";
-        chip.style.color = state.aiChips[name] ? "#BAC3FF" : "";
-        chip.style.background = state.aiChips[name] ? "rgba(186,195,255,0.14)" : "";
-      });
-    });
-
-    document.querySelectorAll("[data-prompt]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        sendPrompt(btn.getAttribute("data-prompt"));
-      });
-    });
-
-    renderAiPane();
-  }
-
-  /* ── DEMO 4: 1:1 Web Companion Remote ── */
-  function initRemoteDemo() {
-    var status = byId("rem-status");
-    function setStatus(msg) {
-      if (status) status.textContent = msg;
-    }
-
-    document.querySelectorAll("[data-rem-tab]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var target = btn.getAttribute("data-rem-tab");
-        document.querySelectorAll("[data-rem-tab]").forEach(function (b) {
-          b.classList.toggle("active", b === btn);
-        });
-        ["dpad", "touchpad", "beam"].forEach(function (p) {
-          var el = byId("rem-panel-" + p);
-          if (el) el.classList.toggle("active", p === target);
-        });
-        setStatus("Switched mode → " + btn.textContent);
-      });
-    });
-
-    document.querySelectorAll("[data-rem-cmd]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        setStatus("Sent: " + btn.getAttribute("data-rem-cmd"));
-      });
-    });
-
-    var slider = byId("rem-vol-slider");
-    var volVal = byId("rem-vol-val");
-    if (slider && volVal) {
-      slider.addEventListener("input", function () {
-        volVal.textContent = slider.value + "%";
-        setStatus("Volume set to " + slider.value + "%");
-      });
-    }
-
-    var pad = byId("real-touchpad");
-    var dot = byId("tp-cursor-dot");
-    if (pad && dot) {
-      var dragging = false;
-      function moveDot(clientX, clientY) {
-        var rect = pad.getBoundingClientRect();
-        var x = Math.max(8, Math.min(rect.width - 8, clientX - rect.left));
-        var y = Math.max(8, Math.min(rect.height - 8, clientY - rect.top));
-        dot.style.left = x + "px";
-        dot.style.top = y + "px";
-        setStatus("Air-Mouse: " + Math.round((x / rect.width) * 100) + "%, " + Math.round((y / rect.height) * 100) + "%");
-      }
-      pad.addEventListener("pointerdown", function (ev) {
-        dragging = true;
-        pad.setPointerCapture(ev.pointerId);
-        moveDot(ev.clientX, ev.clientY);
-      });
-      pad.addEventListener("pointermove", function (ev) {
-        if (dragging) moveDot(ev.clientX, ev.clientY);
-      });
-      pad.addEventListener("pointerup", function () { dragging = false; });
-      pad.addEventListener("pointercancel", function () { dragging = false; });
-    }
-
-    var beamBtn = byId("beam-send-btn");
-    var beamClear = byId("beam-clear-btn");
-    var beamInput = byId("beam-textarea");
-    if (beamBtn && beamInput) {
-      beamBtn.addEventListener("click", function () {
-        var txt = beamInput.value.trim();
-        setStatus(txt ? "Clip Beam sent: " + txt.slice(0, 32) : "Enter text to beam to TV");
-      });
-    }
-    if (beamClear && beamInput) {
-      beamClear.addEventListener("click", function () {
-        beamInput.value = "";
-        setStatus("Clip Beam cleared");
-      });
-    }
-  }
-
-  /* ── DEMO 5: 1:1 6-Tab RNA. Browser ── */
-  function renderBrowser() {
-    var strip = byId("br-tabs-strip");
-    var urlBox = byId("br-url-box");
-    var titleEl = byId("br-page-title");
-    var descEl = byId("br-page-desc");
-    var shieldBtn = byId("br-shield-btn");
-    var adBanner = byId("br-ad-banner");
-    var pipBox = byId("br-pip-box");
-    var pipBtn = byId("br-pip-btn");
-    if (!strip) return;
-
-    var active = state.browserTabs.find(function (t) { return t.id === state.activeBrowserTabId; }) || state.browserTabs[0];
-    if (!active) return;
-
-    strip.innerHTML =
-      state.browserTabs.map(function (tab) {
-        var cls = tab.id === active.id ? "br-tab active" : "br-tab";
-        var closeBtn = state.browserTabs.length > 1
-          ? '<span class="br-tab-close" data-close-tab="' + tab.id + '" title="Close tab">×</span>'
-          : "";
-        return '<button class="' + cls + '" type="button" data-select-tab="' + tab.id + '"><span>' + escapeHtml(tab.title) + "</span>" + closeBtn + "</button>";
-      }).join("") +
-      (state.browserTabs.length < 6 ? '<button class="br-new-tab" type="button" id="br-new-tab-btn" aria-label="New tab">+</button>' : "");
-
-    if (urlBox) urlBox.textContent = active.url;
-    if (titleEl) titleEl.textContent = active.title;
-    if (descEl) descEl.textContent = active.desc;
-
-    if (shieldBtn) {
-      shieldBtn.classList.toggle("off", !state.adblockOn);
-      shieldBtn.textContent = state.adblockOn ? "Shield ON · " + state.blockedCount : "Shield OFF";
-    }
-    if (adBanner) adBanner.style.display = state.adblockOn ? "none" : "flex";
-    if (pipBox) pipBox.classList.toggle("hidden", !state.pipOn);
-    if (pipBtn) pipBtn.classList.toggle("off", !state.pipOn);
-
-    strip.querySelectorAll("[data-select-tab]").forEach(function (el) {
-      el.addEventListener("click", function (ev) {
-        var closeTarget = ev.target && ev.target.getAttribute && ev.target.getAttribute("data-close-tab");
-        if (closeTarget) return;
-        state.activeBrowserTabId = Number(el.getAttribute("data-select-tab"));
-        renderBrowser();
-      });
-    });
-
-    strip.querySelectorAll("[data-close-tab]").forEach(function (el) {
-      el.addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        var id = Number(el.getAttribute("data-close-tab"));
-        if (state.browserTabs.length <= 1) return;
-        state.browserTabs = state.browserTabs.filter(function (t) { return t.id !== id; });
-        if (state.activeBrowserTabId === id) {
-          state.activeBrowserTabId = state.browserTabs[0].id;
-        }
-        renderBrowser();
-      });
-    });
-
-    var newTabBtn = byId("br-new-tab-btn");
-    if (newTabBtn) {
-      newTabBtn.addEventListener("click", function () {
-        if (state.browserTabs.length >= 6) return;
-        var id = state.nextTabId++;
-        state.browserTabs.push({
-          id: id,
-          title: "Tab " + id,
-          url: "https://rnatv.local/tab-" + id,
-          desc: "New D-Pad-ready tab (" + (state.browserTabs.length + 1) + "/6 max open tabs)."
-        });
-        state.activeBrowserTabId = id;
-        renderBrowser();
-      });
-    }
-  }
-
-  function initBrowserDemo() {
-    var shieldBtn = byId("br-shield-btn");
-    var pipBtn = byId("br-pip-btn");
-
-    if (shieldBtn) {
-      shieldBtn.addEventListener("click", function () {
-        state.adblockOn = !state.adblockOn;
-        if (state.adblockOn) state.blockedCount += 1;
-        renderBrowser();
-      });
-    }
-    if (pipBtn) {
-      pipBtn.addEventListener("click", function () {
-        state.pipOn = !state.pipOn;
-        renderBrowser();
-      });
-    }
-    renderBrowser();
-  }
-
-  /* ── DEMO 6: Remote Key Remapper ── */
-  function initRemapDemo() {
-    var status = byId("remap-status");
-    var pill = byId("remap-gesture-pill");
-    var chipsWrap = byId("remap-gesture-chips");
-
-    if (chipsWrap) {
-      chipsWrap.querySelectorAll("[data-gesture]").forEach(function (chip) {
-        chip.addEventListener("click", function () {
-          state.remapGesture = chip.getAttribute("data-gesture");
-          if (pill) pill.textContent = state.remapGesture;
-          chipsWrap.querySelectorAll("[data-gesture]").forEach(function (c) {
-            var active = c === chip;
-            c.style.borderColor = active ? "rgba(186,195,255,0.5)" : "";
-            c.style.color = active ? "#BAC3FF" : "";
-          });
-          if (status) {
-            status.innerHTML = "<span>Gesture •</span> <strong>Editing " + escapeHtml(state.remapGesture) + " bindings</strong>";
-          }
-        });
-      });
-    }
-
-    document.querySelectorAll("[data-remap-key]").forEach(function (sel) {
-      sel.addEventListener("change", function () {
-        var keyName = sel.getAttribute("data-remap-key");
-        if (status) {
-          status.innerHTML = "<span>Bound •</span> <strong>" + escapeHtml(keyName) + " (" + escapeHtml(state.remapGesture) + ") → " + escapeHtml(sel.value) + "</strong>";
-        }
+        if (preview) preview.setAttribute("data-pos", pos);
       });
     });
   }
 
-  /* ── Screenshots Carousel ── */
-  function initCarousel() {
-    var track = byId("carousel-track");
-    var prev = byId("carousel-prev");
-    var next = byId("carousel-next");
-    if (!track) return;
+  /* ── DEMO 6: Accessibility Zoom Preview ── */
+  function initZoomDemo() {
+    var slider = byId("cos-zoom-slider");
+    var val = byId("cos-zoom-val");
+    var pct = byId("cos-zoom-pct");
+    var sample = byId("cos-zoom-sample");
+    if (!slider || !sample) return;
 
-    function scrollByCard(dir) {
-      var firstCard = track.querySelector(".shot-card");
-      var amount = firstCard ? firstCard.getBoundingClientRect().width + 14 : 320;
-      track.scrollBy({ left: dir * amount, behavior: "smooth" });
+    function updateZoom() {
+      var z = Number(slider.value || 100);
+      if (val) val.textContent = z + "%";
+      if (pct) pct.textContent = z + "%";
+      sample.style.fontSize = (z / 100) * 0.92 + "rem";
     }
 
-    if (prev) prev.addEventListener("click", function () { scrollByCard(-1); });
-    if (next) next.addEventListener("click", function () { scrollByCard(1); });
+    slider.addEventListener("input", updateZoom);
+    updateZoom();
+
+    [
+      { id: "cos-force-zoom-btn", label: "Force Zoom", on: true },
+      { id: "cos-zoom-menu-btn", label: "Show in Menu", on: false },
+      { id: "cos-simple-view-btn", label: "Simplified View", on: false }
+    ].forEach(function (cfg) {
+      var el = byId(cfg.id);
+      if (!el) return;
+      var active = cfg.on;
+      el.addEventListener("click", function () {
+        active = !active;
+        el.setAttribute("aria-pressed", active ? "true" : "false");
+        el.classList.toggle("active-chip", active);
+        el.textContent = cfg.label + ": " + (active ? "ON" : "OFF");
+      });
+    });
   }
 
   /* ── Floating Bottom CTA Pill ── */
   function initFloatingCta() {
-    var bar = byId("floating-cta");
-    if (!bar) return;
+    var pill = byId("floating-cta");
+    var hero = document.querySelector(".hero");
+    if (!pill || !hero) return;
 
-    function update() {
-      var show = window.scrollY > 420;
-      bar.classList.toggle("visible", show);
-      bar.setAttribute("aria-hidden", show ? "false" : "true");
+    function checkScroll() {
+      var rect = hero.getBoundingClientRect();
+      var show = rect.bottom < 120;
+      pill.classList.toggle("visible", show);
+      pill.setAttribute("aria-hidden", show ? "false" : "true");
     }
 
-    window.addEventListener("scroll", update, { passive: true });
-    update();
+    window.addEventListener("scroll", checkScroll, { passive: true });
+    checkScroll();
   }
 
-  /* ── Safe Markdown Renderer (strips duplicate Full Changelog lines) ── */
-  function renderMarkdownSafe(md) {
-    if (!md) return "";
-    var rawLines = String(md)
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/\r\n/g, "\n")
-      .split("\n");
+  /* ── Safe Markdown Renderer for Release Notes ── */
+  function renderMarkdownSafe(raw) {
+    var normalized = String(raw || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    normalized = normalized.replace(/<!--[\s\S]*?-->/g, "").trim();
+    var lines = normalized.split("\n");
 
-    var seenChangelog = false;
-    var lines = [];
-    for (var i = 0; i < rawLines.length; i++) {
-      var line = rawLines[i];
-      if (/^\s*(?:\*\*Full Changelog\*\*:|Full Changelog:)/i.test(line)) {
-        if (seenChangelog) continue;
-        seenChangelog = true;
-      }
-      lines.push(line);
-    }
-
-    function isSafeHttpLink(rawUrl) {
-      var t = String(rawUrl || "").trim();
-      if (!/^https?:\/\/[^\s"'<>]+$/i.test(t)) return false;
-      try {
-        var u = new URL(t);
-        return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname);
-      } catch (_) {
-        return false;
-      }
+    function isSafeHttpLink(url) {
+      return /^https?:\/\/[^\s<>"')]+$/i.test(String(url || "").trim());
     }
 
     function trimUrlTail(url) {
-      return String(url || "").replace(/[.,;:!?)\]]+$/, "");
+      return String(url || "").replace(/[.,;:!?)]+$/, "");
     }
 
     function inlineFmt(text) {
-      var stripped = String(text || "").replace(/<!--[\s\S]*?-->/g, "");
       var tokens = [];
       function stash(html) {
         var id = "\u0000T" + tokens.length + "\u0000";
@@ -682,116 +539,45 @@
         return id;
       }
 
-      var s = stripped.replace(/`([^`]+)`/g, function (_, code) {
+      var s = String(text || "").replace(/`([^`]+)`/g, function (_, code) {
         return stash("<code>" + escapeHtml(code) + "</code>");
       });
-
       s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, rawUrl) {
         var cleanLabel = escapeHtml(label.replace(/[`*_]{1,2}/g, ""));
         var url = trimUrlTail(rawUrl);
         if (!isSafeHttpLink(url)) return stash("<span>" + cleanLabel + "</span>");
         return stash('<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + cleanLabel + "</a>");
       });
-
       s = s.replace(/(https?:\/\/[^\s<>"')\]]+)/gi, function (match) {
         var url = trimUrlTail(match);
         var tail = match.slice(url.length);
         if (!isSafeHttpLink(url)) return match;
         return stash('<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(url) + "</a>") + tail;
       });
-
       s = escapeHtml(s);
       s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
       s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
       s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
       s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-
       return s.replace(/\u0000T(\d+)\u0000/g, function (_, idx) {
         return tokens[Number(idx)] || "";
       });
     }
 
-    function splitTableRow(rawRow) {
-      var s = rawRow.trim();
-      if (s.charAt(0) === "|") s = s.slice(1);
-      if (s.charAt(s.length - 1) === "|" && s.slice(-2) !== "\\|") s = s.slice(0, -1);
-      var cells = [];
-      var cur = "";
-      for (var c = 0; c < s.length; c++) {
-        if (s[c] === "\\" && c + 1 < s.length && s[c + 1] === "|") {
-          cur += "|";
-          c++;
-        } else if (s[c] === "|") {
-          cells.push(cur.trim());
-          cur = "";
-        } else {
-          cur += s[c];
-        }
-      }
-      cells.push(cur.trim());
-      return cells;
-    }
-
-    function parseTableAlignments(rawSep) {
-      var t = rawSep.trim();
-      if (t.indexOf("|") === -1 && t.indexOf("-") === -1) return null;
-      var parts = splitTableRow(t);
-      if (!parts.length) return null;
-      var aligns = [];
-      for (var a = 0; a < parts.length; a++) {
-        var cell = parts[a].trim();
-        if (!/^:?-{2,}:?$/.test(cell)) return null;
-        if (cell.charAt(0) === ":" && cell.charAt(cell.length - 1) === ":") aligns.push("center");
-        else if (cell.charAt(cell.length - 1) === ":") aligns.push("right");
-        else aligns.push("left");
-      }
-      return aligns;
-    }
-
     var html = [];
     var inList = false;
-    var idx = 0;
-    while (idx < lines.length) {
-      var trimmed = lines[idx].trim();
+    var i = 0;
+    while (i < lines.length) {
+      var trimmed = lines[i].trim();
       if (!trimmed) {
         if (inList) { html.push("</ul>"); inList = false; }
-        idx++;
+        i++;
         continue;
-      }
-      if (trimmed.indexOf("|") !== -1 && idx + 1 < lines.length) {
-        var aligns = parseTableAlignments(lines[idx + 1]);
-        if (aligns) {
-          if (inList) { html.push("</ul>"); inList = false; }
-          var headers = splitTableRow(trimmed);
-          var colCount = Math.max(headers.length, aligns.length);
-          var tHtml = ['<div class="md-table-wrap"><table class="md-table"><thead><tr>'];
-          for (var hc = 0; hc < colCount; hc++) {
-            var ha = aligns[hc] || "left";
-            tHtml.push('<th style="text-align:' + ha + '">' + inlineFmt(headers[hc] || "") + "</th>");
-          }
-          tHtml.push("</tr></thead><tbody>");
-          idx += 2;
-          while (idx < lines.length) {
-            var rTrim = lines[idx].trim();
-            if (!rTrim || rTrim.indexOf("|") === -1 || /^#{1,4}\s+/.test(rTrim)) break;
-            var rowCells = splitTableRow(rTrim);
-            tHtml.push("<tr>");
-            for (var rc = 0; rc < colCount; rc++) {
-              var ra = aligns[rc] || "left";
-              tHtml.push('<td style="text-align:' + ra + '">' + inlineFmt(rowCells[rc] || "") + "</td>");
-            }
-            tHtml.push("</tr>");
-            idx++;
-          }
-          tHtml.push("</tbody></table></div>");
-          html.push(tHtml.join(""));
-          continue;
-        }
       }
       if (/^---+$/.test(trimmed)) {
         if (inList) { html.push("</ul>"); inList = false; }
         html.push("<hr />");
-        idx++;
+        i++;
         continue;
       }
       var hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
@@ -799,94 +585,58 @@
         if (inList) { html.push("</ul>"); inList = false; }
         var level = Math.min(4, Math.max(2, hMatch[1].length));
         html.push("<h" + level + ">" + inlineFmt(hMatch[2]) + "</h" + level + ">");
-        idx++;
+        i++;
         continue;
       }
       if (/^>\s*/.test(trimmed)) {
         if (inList) { html.push("</ul>"); inList = false; }
         html.push("<blockquote>" + inlineFmt(trimmed.replace(/^>\s*/, "")) + "</blockquote>");
-        idx++;
+        i++;
         continue;
       }
       var liMatch = trimmed.match(/^[-*]\s+(.*)$/);
       if (liMatch) {
         if (!inList) { html.push("<ul>"); inList = true; }
         html.push("<li>" + inlineFmt(liMatch[1]) + "</li>");
-        idx++;
+        i++;
         continue;
       }
       if (inList) { html.push("</ul>"); inList = false; }
       html.push("<p>" + inlineFmt(trimmed) + "</p>");
-      idx++;
+      i++;
     }
     if (inList) html.push("</ul>");
     return html.join("\n");
   }
 
   /* ── Live Release Sync (./update.json -> GitHub Releases API fallback) ── */
-  var PLUGIN_VERSION_URL = "./update/plugin.txt";
-
   function normalizeTag(raw) {
-    var t = String(raw || "v4.2.4").trim();
-    if (!t) return "v4.2.4";
+    var t = String(raw || DEFAULT_TAG).trim();
+    if (!t) return DEFAULT_TAG;
     return t.charAt(0) === "v" || t.charAt(0) === "V" ? "v" + t.slice(1) : "v" + t;
-  }
-
-  function isPluginApk(s) {
-    return /plugin/i.test(String(s || ""));
   }
 
   function buildDirectApkUrl(tag) {
     var t = normalizeTag(tag);
-    return "https://github.com/" + REPO + "/releases/download/" + t + "/RNA-" + t + "-github.apk";
+    return "https://github.com/" + REPO + "/releases/download/" + t + "/ChromeOnSteroids-" + t + "-github.apk";
   }
 
-  function buildDirectPluginUrl(tag, pluginVer) {
-    var t = normalizeTag(tag);
-    var pv = String(pluginVer || "0.04").trim().replace(/^v/i, "") || "0.04";
-    return "https://github.com/" + REPO + "/releases/download/" + t + "/RNA-Plugin-v" + pv + "-github.apk";
-  }
-
-  function applyPluginUrl(url, pluginVer) {
-    var safe = safeUrl(url);
-    if (safe !== "#") {
-      ["hero-plugin-btn", "release-plugin-btn", "callout-plugin-btn", "footer-plugin-link"].forEach(function (id) {
-        var el = byId(id);
-        if (el) el.href = safe;
-      });
-    }
-    var pv = String(pluginVer || "").trim().replace(/^v/i, "");
-    if (pv) {
-      var chip = byId("plugin-version-chip");
-      if (chip) chip.textContent = "v" + pv;
-      ["hero-plugin-btn", "release-plugin-btn"].forEach(function (id) {
-        var el = byId(id);
-        if (el) el.title = "Download RNA Plugin APK (v" + pv + ")";
-      });
-    }
-  }
-
-  function pickPluginApk(assets) {
+  function pickPreferredApk(assets) {
     if (!Array.isArray(assets) || !assets.length) return "";
-    var match = assets.find(function (a) {
-      if (!a) return false;
-      var name = String(a.name || "");
-      return /\.apk$/i.test(name) && isPluginApk(name);
+    var apks = assets.filter(function (a) {
+      return a && /\.apk$/i.test(String(a.name || ""));
     });
-    return (match && match.browser_download_url) || "";
-  }
-
-  function extractPluginVerFromUrl(url) {
-    var m = String(url || "").match(/RNA-Plugin-v([0-9][0-9A-Za-z.\-]*?)(?:-github)?\.apk/i);
-    return m ? m[1] : "";
+    var cosGithub = apks.find(function (a) { return /chromeonsteroids-v.*github/i.test(a.name || ""); });
+    var githubApk = apks.find(function (a) { return /github/i.test(a.name || ""); });
+    return (cosGithub || githubApk || apks[0] || {}).browser_download_url || "";
   }
 
   function applyReleaseData(data) {
-    var tag = normalizeTag(data.tag || data.versionName || "v4.2.4");
-    var title = data.title || ("RNA. TV " + tag);
+    var tag = normalizeTag(data.tag || data.versionName || DEFAULT_TAG);
+    var title = data.title || ("Chrome on Steroids " + tag);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
-    var isValidMainApk = /\.apk(?:\?|$)/i.test(candidateDl) && !isPluginApk(candidateDl);
-    var dl = safeUrl(isValidMainApk ? candidateDl : buildDirectApkUrl(tag));
+    var isValidApk = /\.apk(?:\?|$)/i.test(candidateDl);
+    var dl = safeUrl(isValidApk ? candidateDl : buildDirectApkUrl(tag));
     var page = safeUrl(data.releaseUrl || ("https://github.com/" + REPO + "/releases/tag/" + tag));
     var notes = data.notes || data.body || "";
 
@@ -898,10 +648,10 @@
     var floatText = byId("floating-version-text");
     var footerLabel = byId("footer-version-label");
 
-    if (heroPill) heroPill.textContent = "RNA. TV " + tag + " • Open Source";
+    if (heroPill) heroPill.textContent = "Chrome on Steroids " + tag + " • Open Source";
     if (relTag) relTag.textContent = tag;
     if (relTitle) relTitle.textContent = title;
-    if (floatText) floatText.textContent = "RNA. TV " + tag;
+    if (floatText) floatText.textContent = "Chrome on Steroids " + tag;
     if (footerLabel) footerLabel.textContent = tag;
 
     if (relMeta) {
@@ -914,43 +664,12 @@
       var el = byId(id);
       if (el && dl !== "#") el.href = dl;
     });
-    if (data.pluginUrl) {
-      applyPluginUrl(data.pluginUrl, data.pluginVersion || extractPluginVerFromUrl(data.pluginUrl));
-    }
     var pageBtn = byId("release-page-btn");
     if (pageBtn && page !== "#") pageBtn.href = page;
 
     if (relBody && notes) {
       relBody.innerHTML = renderMarkdownSafe(notes);
     }
-  }
-
-  function pickPreferredApk(assets) {
-    if (!Array.isArray(assets) || !assets.length) return "";
-    var apks = assets.filter(function (a) {
-      if (!a) return false;
-      var name = String(a.name || "");
-      var url = String(a.browser_download_url || "");
-      return /\.apk$/i.test(name) && !isPluginApk(name) && !isPluginApk(url);
-    });
-    var rnaGithubApk = apks.find(function (a) { return /rna-v.*github/i.test(a.name || ""); });
-    var githubApk = apks.find(function (a) { return /github/i.test(a.name || ""); });
-    return (rnaGithubApk || githubApk || apks[0] || {}).browser_download_url || "";
-  }
-
-  function syncPluginFromMeta(tag) {
-    fetch(PLUGIN_VERSION_URL, { cache: "no-store" })
-      .then(function (r) {
-        if (!r.ok) throw new Error("plugin meta unavailable");
-        return r.text();
-      })
-      .then(function (txt) {
-        var ver = String(txt || "").trim().replace(/^v/i, "");
-        if (/^[0-9][0-9A-Za-z.\-]*$/.test(ver)) {
-          applyPluginUrl(buildDirectPluginUrl(tag, ver), ver);
-        }
-      })
-      .catch(function () {});
   }
 
   function loadLatestRelease() {
@@ -960,22 +679,17 @@
         return r.json();
       })
       .then(function (feed) {
-        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || "v4.2.4");
+        var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || DEFAULT_TAG);
         var feedApk = feed.apk_url || feed.downloadUrl || feed.apkUrl || "";
-        var safeFeedApk = (feedApk && !isPluginApk(feedApk) && !isPluginApk(feed.apk_name)) ? feedApk : buildDirectApkUrl(feedTag);
-        var feedPluginUrl = feed.plugin_url || feed.pluginUrl || "";
         applyReleaseData({
           tag: feedTag,
-          title: feed.name || feed.title || ("RNA. TV " + feedTag),
+          title: feed.name || feed.title || ("Chrome on Steroids " + feedTag),
           notes: feed.body || feed.description || feed.releaseNotes || "",
-          apkUrl: safeFeedApk,
-          pluginUrl: feedPluginUrl && isPluginApk(feedPluginUrl) ? feedPluginUrl : "",
-          pluginVersion: feed.plugin_version || feed.pluginVersion || "",
+          apkUrl: feedApk || buildDirectApkUrl(feedTag),
           releaseUrl: feed.html_url || feed.releaseUrl || ("https://github.com/" + REPO + "/releases/tag/" + feedTag),
           publishedAt: feed.published_at || feed.publishedAt || feed.updatedAt || "",
           sourceLabel: "Synced via GitHub Pages update.json"
         });
-        if (!feedPluginUrl) syncPluginFromMeta(feedTag);
       })
       .catch(function () {
         fetch(API_LATEST, { headers: { Accept: "application/vnd.github+json" } })
@@ -984,39 +698,33 @@
             return r.json();
           })
           .then(function (rel) {
-            var relTag = normalizeTag(rel.tag_name || "v4.2.4");
-            var pluginUrl = pickPluginApk(rel.assets);
+            var relTag = normalizeTag(rel.tag_name || DEFAULT_TAG);
             applyReleaseData({
               tag: relTag,
-              title: rel.name || ("RNA. TV " + relTag),
+              title: rel.name || ("Chrome on Steroids " + relTag),
               notes: rel.body || "",
               apkUrl: pickPreferredApk(rel.assets) || buildDirectApkUrl(relTag),
-              pluginUrl: pluginUrl,
               releaseUrl: rel.html_url || ("https://github.com/" + REPO + "/releases/tag/" + relTag),
               publishedAt: rel.published_at || "",
               sourceLabel: "Synced via GitHub Releases API"
             });
-            if (!pluginUrl) syncPluginFromMeta(relTag);
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled v4.2.4 notes • Offline fallback active";
-            syncPluginFromMeta("v4.2.4");
+            if (relMeta) relMeta.textContent = "Showing bundled " + DEFAULT_TAG + " notes • Offline fallback active";
           });
       });
   }
 
-  /* ── Boot ── */
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
     initDrawer();
-    initTvHome();
-    initUltraControls();
-    initAiDemo();
-    initRemoteDemo();
-    initBrowserDemo();
-    initRemapDemo();
-    initCarousel();
+    initNtpDemo();
+    initSteroidsAiDemo();
+    initTabsDemo();
+    initMenuDemo();
+    initPrivacyDemo();
+    initZoomDemo();
     initFloatingCta();
     loadLatestRelease();
   });

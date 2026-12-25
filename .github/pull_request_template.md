@@ -10,30 +10,32 @@ Fixes #(issue number)
 
 - [ ] 🐛 **Bug Fix** (non-breaking change that fixes an issue)
 - [ ] ✨ **New Feature** (non-breaking change that adds functionality)
-- [ ] 🎨 **UI / UX Polish** (Jetpack Compose layout, animations, or D-Pad focus improvements)
-- [ ] ⚡ **Performance / Memory Optimization** (low-RAM handling, Performance Mode, or service lifecycle)
-- [ ] 📚 **Documentation** (README, guides, or inline comments)
+- [ ] 🎨 **UI / UX Polish** (Kotlin + XML Views layout, Chrome-faithful spacing, or animations)
+- [ ] 🤖 **Steroids AI Routing** (free provider catalog, failover, or encrypted BYOK options)
+- [ ] 🔒 **Privacy / Security** (Adblock, HTTPS-First, Keystore encryption, SHA-256 updater)
+- [ ] 📚 **Documentation** (README, documentation.md, Help Center, CHANGELOG, Fastlane)
 
 ---
 
 ## 🧪 Testing Environment
 
-* **Device / Emulator:** <!-- e.g., Chromecast with Google TV 4K, Nvidia Shield, Android TV Emulator (API 34) -->
-* **Android TV OS Version:** <!-- e.g., Android 10 / 12 / 14 -->
-* **Resolution Tested:** <!-- e.g., 1080p, 4K -->
+* **Device / Emulator:** <!-- e.g., Pixel 8, Galaxy S24, Android 6.0 (API 23) Emulator -->
+* **Android OS Version:** <!-- e.g., Android 6.0 / 12 / 14 / 16 -->
+* **WebView Version:** <!-- optional -->
 
 ---
 
 ## ✅ Pre-Submission Checklist
 
-- [ ] **100% D-Pad Navigable:** All new UI elements, dialogs, and overlays can be reached and operated cleanly using only a 5-way D-Pad (`Up`, `Down`, `Left`, `Right`, `OK`, `Back`) with visible focus states.
-- [ ] **Performance Mode Compatible:** Heavy animations respect the Control Panel's **Performance Mode** toggle.
-- [ ] **No Hardcoded Secrets:** Zero developer API keys, tokens, or credentials are included in the code.
-- [ ] **Local-First Privacy:** User data, sessions, and logs remain stored strictly on-device.
-- [ ] **Clean Build:** The project compiles cleanly without new Gradle or Kotlin compiler warnings.
+- [ ] **Zero Jetpack Compose:** All new UI uses pure Kotlin + XML Views (`res/layout/`, `res/drawable/`, Material Components).
+- [ ] **Android 6.0+ Compatible:** New system APIs are guarded for `minSdk = 23`.
+- [ ] **No Hardcoded Secrets:** Zero developer API keys, tokens, or personal credentials exist in source code.
+- [ ] **Local-First Privacy:** Bookmarks, history, AI logs, and encrypted BYOK keys remain on-device.
+- [ ] **Clean Build:** `:app:assembleGithubDebug` (and release if applicable) compiles without errors.
+- [ ] **Docs / Release Notes:** Updated relevant guides or `CHANGELOG.md` if behavior changed.
 
 ---
 
 ## 📸 Screenshots / Screen Recordings (If Applicable)
 
-<!-- Drag and drop screenshots or short videos demonstrating the change on an Android TV screen. -->
+<!-- Drag and drop screenshots or short videos demonstrating the change. -->

@@ -32,6 +32,8 @@ import com.frostysys.R
 import com.frostysys.chrome.ai.SteroidsAiRouter
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.model.SearchEngine
+import com.frostysys.chrome.util.ChromeUpdateInfo
+import com.frostysys.chrome.util.ChromeUpdater
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -58,12 +60,16 @@ class SettingsActivity : AppCompatActivity() {
         const val SCREEN_SITE_SETTINGS = "site_settings"
         const val SCREEN_LANGUAGES = "languages"
         const val SCREEN_DOWNLOADS = "downloads"
+        const val SCREEN_UPDATES = "updates"
         const val SCREEN_ABOUT = "about"
     }
 
     private data class SearchEntry(val title: String, val summary: String, val targetScreen: String)
 
     private val backStack = mutableListOf<String>()
+    private var lastUpdateInfo: ChromeUpdateInfo? = null
+    private var updateStatusText: String = "Tap \"Check for updates\" to query GitHub Pages / Releases."
+    private var isCheckingUpdate: Boolean = false
     private lateinit var tvTitle: TextView
     private lateinit var searchBar: View
     private lateinit var etSearch: EditText
@@ -89,6 +95,7 @@ class SettingsActivity : AppCompatActivity() {
         SearchEntry("Site settings", "JavaScript, cookies, pop-ups, desktop site", SCREEN_SITE_SETTINGS),
         SearchEntry("Languages", "Preferred languages and translation", SCREEN_LANGUAGES),
         SearchEntry("Downloads", "Download location and prompts", SCREEN_DOWNLOADS),
+        SearchEntry("Updates and installer", "Check GitHub Releases, verify SHA-256, install APK", SCREEN_UPDATES),
         SearchEntry("About Chrome", "Version v0.01 and device info", SCREEN_ABOUT)
     )
 
@@ -178,6 +185,7 @@ class SettingsActivity : AppCompatActivity() {
             SCREEN_SITE_SETTINGS -> renderSiteSettings()
             SCREEN_LANGUAGES -> renderLanguages()
             SCREEN_DOWNLOADS -> renderDownloadsSettings()
+            SCREEN_UPDATES -> renderUpdates()
             SCREEN_ABOUT -> renderAbout()
         }
     }
@@ -282,15 +290,16 @@ class SettingsActivity : AppCompatActivity() {
         addRow(4, 5, "Autofill and passwords", "Password options & breach alerts", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_AUTOFILL) }
 
         addSection("Advanced")
-        addRow(0, 9, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
-        addRow(1, 9, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
-        addRow(2, 9, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
-        addRow(3, 9, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
-        addRow(4, 9, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
-        addRow(5, 9, "Site settings", "JavaScript, cookies, pop-ups, desktop site", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
-        addRow(6, 9, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
-        addRow(7, 9, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
-        addRow(8, 9, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
+        addRow(0, 10, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
+        addRow(1, 10, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
+        addRow(2, 10, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
+        addRow(3, 10, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
+        addRow(4, 10, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
+        addRow(5, 10, "Site settings", "JavaScript, cookies, pop-ups, desktop site", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
+        addRow(6, 10, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
+        addRow(7, 10, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
+        addRow(8, 10, "Updates & installer", "Check for new APK builds & verify SHA-256", R.drawable.ic_download_done, badge = if (lastUpdateInfo?.isUpdateAvailable == true) "NEW" else null, showChevron = true) { pushScreen(SCREEN_UPDATES) }
+        addRow(9, 10, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
     }
 
     // ── BASICS SUB-PAGES ──────────────────────────────────────────────────────────────────────
@@ -784,12 +793,82 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderUpdates() {
+        tvTitle.text = "Updates & installer"
+        val info = lastUpdateInfo
+
+        addSection("Installed & Feed")
+        addRow(0, 2, "Installed version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", R.drawable.ic_info)
+        addRow(1, 2, "Update status", if (isCheckingUpdate) "Checking GitHub Pages update.json…" else updateStatusText, R.drawable.ic_refresh, badge = if (info?.isUpdateAvailable == true) "UPDATE" else null)
+
+        addSection("Actions")
+        val actionCount = if (info != null) 4 else 3
+        var idx = 0
+        addRow(idx++, actionCount, "Check for updates", "Query update.json with GitHub Releases API fallback", R.drawable.ic_refresh, showChevron = true) {
+            if (!isCheckingUpdate) checkUpdatesNow()
+        }
+        if (info != null) {
+            val dlLabel = if (info.isUpdateAvailable) "Download & install v${info.version}" else "Re-download & install v${info.version}"
+            val shaLabel = if (info.sha256.isNotBlank()) "SHA-256 verified before install (${info.apkName})" else info.apkName
+            addRow(idx++, actionCount, dlLabel, shaLabel, R.drawable.ic_download_done, badge = if (info.isUpdateAvailable) "NEW" else null, showChevron = true) {
+                ChromeUpdater.startUpdateDownloadDialog(this, lifecycleScope, info)
+            }
+        }
+        addRow(
+            idx++,
+            actionCount,
+            "Install unknown apps permission",
+            if (ChromeUpdater.canInstallApks(this)) "Allowed for Chrome on Steroids" else "Tap to grant permission for in-app updates",
+            R.drawable.ic_lock,
+            badge = if (ChromeUpdater.canInstallApks(this)) "OK" else "REQ",
+            showChevron = true
+        ) {
+            ChromeUpdater.openInstallPermissionSettings(this)
+        }
+        addRow(idx, actionCount, "Open GitHub Releases", ChromeUpdater.RELEASES_PAGE_URL, R.drawable.ic_globe, showChevron = true) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ChromeUpdater.RELEASES_PAGE_URL))) }
+        }
+
+        if (info != null) {
+            addSection("Latest release details")
+            addRow(0, 3, info.title, "Source: ${info.source}", R.drawable.ic_info)
+            addRow(1, 3, "Summary", info.summary)
+            addRow(2, 3, "Expected SHA-256", info.sha256.ifBlank { "Not published in feed yet" })
+        }
+    }
+
+    private fun checkUpdatesNow() {
+        isCheckingUpdate = true
+        updateStatusText = "Checking update feed…"
+        if (currentScreen() == SCREEN_UPDATES) renderCurrent()
+        lifecycleScope.launch {
+            val res = ChromeUpdater.checkForUpdates()
+            isCheckingUpdate = false
+            res.onSuccess { info ->
+                lastUpdateInfo = info
+                updateStatusText = if (info.isUpdateAvailable) {
+                    "Update v${info.version} available (${info.source})"
+                } else {
+                    "You are up to date (latest: v${info.version})"
+                }
+            }.onFailure { err ->
+                updateStatusText = "Check failed: ${err.message ?: "Network unavailable"}"
+                Toast.makeText(this@SettingsActivity, updateStatusText, Toast.LENGTH_SHORT).show()
+            }
+            if (currentScreen() == SCREEN_UPDATES || currentScreen() == SCREEN_ROOT) renderCurrent()
+        }
+    }
+
     private fun renderAbout() {
         tvTitle.text = "About Chrome"
         addSection("Application")
-        addRow(0, 3, "Application version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
-        addRow(1, 3, "Operating system", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ${Build.MODEL}")
-        addRow(2, 3, "Legal & Open Source", "Built with Kotlin, AndroidX, Material Components & WebView")
+        addRow(0, 4, "Application version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+        addRow(1, 4, "Check for updates", "In-app APK downloader & SHA-256 installer", R.drawable.ic_download_done, showChevron = true) {
+            pushScreen(SCREEN_UPDATES)
+            checkUpdatesNow()
+        }
+        addRow(2, 4, "Operating system", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ${Build.MODEL}")
+        addRow(3, 4, "Legal & Open Source", "Built with Kotlin, AndroidX, Material Components & WebView • GPL-3.0")
     }
 
     private fun openDefaultBrowserChooser() {

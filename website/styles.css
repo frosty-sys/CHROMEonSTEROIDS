@@ -1,9 +1,9 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   RNA. TV Showcase Website — Pure CSS (No Build Step)
+   Chrome on Steroids Showcase Website — Pure CSS (No Build Step)
    - Zero horizontal overflow on mobile (320px+)
    - Clean mobile top bar (NO Download APK text on mobile)
    - Automatic Light & Dark Mode (prefers-color-scheme + manual override)
-   - Authentic 1:1 HTML/CSS replicas of RNA. TV Android app screens
+   - Authentic 1:1 HTML/CSS replicas of Chrome on Steroids Android app screens
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
@@ -38,7 +38,7 @@
   --radius-pill: 999px;
   --max-w: 1200px;
 
-  /* Exact RNA. TV App Design Tokens (used inside 1:1 replicas) */
+  /* Exact Chrome on Steroids App Design Tokens (used inside 1:1 replicas) */
   --rna-canvas: #070A12;
   --rna-ultra-bg: #0A0E17;
   --rna-rail: #0B0F1A;
@@ -570,7 +570,7 @@ img { max-width: 100%; height: auto; display: block; }
 .showcase-frame.alt { background: var(--card-sky-alt); }
 .showcase-frame.warm { background: var(--card-sky-warm); }
 
-/* ── Common Real RNA. TV App Window Shell (1:1 Dark Obsidian!) ── */
+/* ── Common Real Chrome on Steroids App Window Shell (1:1 Dark Obsidian!) ── */
 .rna-app-window {
   position: relative;
   z-index: 2;
@@ -601,7 +601,7 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 
-/* ── DEMO 1: 1:1 RNA. TV Home Launcher (Hero) ── */
+/* ── DEMO 1: 1:1 Chrome on Steroids Home / NTP (Hero) ── */
 .rna-tv-shell {
   padding: 12px;
   display: flex;
@@ -1802,3 +1802,119 @@ img { max-width: 100%; height: auto; display: block; }
   .hero-ctas .download-pair .btn { flex: 1; }
   .hero-ctas > .btn { width: 100%; }
 }
+
+/* ── Chrome on Steroids 1:1 Interactive Replicas ── */
+.cos-ntp-window {
+  background: #131314;
+  color: #e8eaed;
+  padding: 18px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: background-color 0.25s ease;
+}
+.cos-ntp-window.incognito { background: #1e1f22; }
+.cos-ntp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cos-engine-switch { display: inline-flex; flex-wrap: wrap; gap: 4px; background: rgba(255,255,255,0.06); padding: 3px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1); }
+.cos-engine-switch button { border: 0; background: transparent; color: #9aa0a6; font-size: 0.72rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; transition: background-color 0.15s ease, color 0.15s ease; }
+.cos-engine-switch button.active { background: #8ab4f8; color: #0f172a; }
+.cos-incog-tag { font-size: 0.72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.08); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.12); }
+.cos-ntp-wordmark { text-align: center; font-size: clamp(1.9rem, 5vw, 2.55rem); font-weight: 800; letter-spacing: -0.03em; padding: 12px 0 4px; line-height: 1.1; }
+.cos-omnibox { display: flex; align-items: center; gap: 8px; background: #303134; border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; padding: 7px 10px 7px 14px; max-width: 560px; width: 100%; margin: 0 auto; }
+.cos-omni-plus { color: #e8eaed; font-size: 1.25rem; font-weight: 500; line-height: 1; }
+.cos-omnibox input { flex: 1; min-width: 0; border: 0; background: transparent; color: #f8fafc; font-size: 0.9rem; outline: none; }
+.cos-omnibox input::placeholder { color: #9aa0a6; }
+.cos-omni-icon { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #c4c7c5; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cos-omni-icon:hover { background: rgba(255,255,255,0.1); }
+.cos-omni-icon svg { width: 17px; height: 17px; }
+.cos-ntp-pills { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.cos-pill-btn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(255,255,255,0.12); background: #202124; color: #e8eaed; border-radius: 999px; padding: 8px 16px; font-size: 0.8rem; font-weight: 600; }
+.cos-pill-btn:hover { background: #2c2d31; }
+.cos-pill-btn svg { width: 15px; height: 15px; }
+.cos-shortcuts-card { max-width: 560px; width: 100%; margin: 0 auto; background: #1c1d20; border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 14px 10px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cos-shortcut { border: 0; background: transparent; color: #e8eaed; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px; border-radius: 12px; }
+.cos-shortcut:hover { background: rgba(255,255,255,0.06); }
+.cos-sc-circle { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.82rem; color: #fff; }
+.cos-sc-circle.add { background: #303134; font-size: 1.25rem; }
+.cos-shortcut small { font-size: 0.72rem; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cos-bottom-bar { max-width: 560px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+.cos-bb-btn { height: 40px; border: 0; background: transparent; color: #e8eaed; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; }
+.cos-bb-btn:hover { background: rgba(255,255,255,0.08); }
+.cos-bb-btn.accent { color: #8ab4f8; }
+.cos-bb-btn svg { width: 20px; height: 20px; }
+.cos-tab-count-box { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 2px solid currentColor; border-radius: 6px; font-size: 0.7rem; font-weight: 800; line-height: 1; }
+
+/* Steroids on Chrome AI Sheet */
+.cos-ai-sheet { background: radial-gradient(circle at 18% 0%, rgba(59,130,246,0.22), transparent 48%), radial-gradient(circle at 88% 12%, rgba(168,85,247,0.2), transparent 46%), #0b0f1a; color: #f2f4fc; padding: 16px; display: flex; flex-direction: column; gap: 11px; }
+.cos-ai-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cos-ai-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cos-ai-brand img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.18); flex-shrink: 0; }
+.cos-ai-brand strong { display: block; font-size: 0.9rem; line-height: 1.2; }
+.cos-ai-brand small { display: block; font-size: 0.68rem; color: #9aa3b5; font-family: "JetBrains Mono", monospace; }
+.cos-ai-context-row { display: flex; }
+.cos-ctx-chip { border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #9aa3b5; border-radius: 999px; padding: 5px 11px; font-size: 0.72rem; font-weight: 600; }
+.cos-ctx-chip.active { border-color: rgba(138,180,248,0.45); background: rgba(138,180,248,0.14); color: #dbeafe; }
+.cos-ai-messages { display: flex; flex-direction: column; gap: 8px; max-height: 190px; min-height: 120px; overflow-y: auto; padding-right: 4px; }
+.cos-ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cos-ai-chips button { border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #dbeafe; border-radius: 999px; padding: 5px 10px; font-size: 0.72rem; font-weight: 600; }
+.cos-ai-chips button:hover { background: rgba(138,180,248,0.18); }
+
+/* Tab Switcher & Groups */
+.cos-tabs-window { background: #131314; color: #f1f5f9; padding: 14px; display: flex; flex-direction: column; gap: 14px; min-height: 290px; }
+.cos-tabs-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cos-tabs-add { width: 38px; height: 32px; border-radius: 999px; border: 0; background: #8ab4f8; color: #0f172a; font-size: 1.25rem; font-weight: 700; display: grid; place-items: center; }
+.cos-tabs-seg { display: inline-flex; background: #202124; border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; padding: 3px; gap: 2px; }
+.cos-tabs-seg button { border: 0; background: transparent; color: #9aa0a6; font-size: 0.72rem; font-weight: 700; padding: 5px 11px; border-radius: 999px; }
+.cos-tabs-seg button.active { background: #303134; color: #fff; }
+.cos-tabs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cos-tab-card { border-radius: 14px; background: #202124; border: 1.5px solid rgba(255,255,255,0.08); overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+.cos-tab-card.active { border-color: #8ab4f8; }
+.cos-tab-card-hdr { display: flex; align-items: center; gap: 6px; padding: 7px 9px; background: #28292c; }
+.cos-group-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.cos-tab-title { flex: 1; min-width: 0; font-size: 0.74rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cos-tab-close { border: 0; background: transparent; color: #9aa0a6; font-size: 1rem; line-height: 1; padding: 0 3px; }
+.cos-tab-close:hover { color: #fff; }
+.cos-tab-body { padding: 20px 10px; font-size: 0.72rem; color: #9aa0a6; font-family: "JetBrains Mono", monospace; background: #17181a; }
+.cos-group-card { border-radius: 14px; background: #202124; border: 1px solid rgba(255,255,255,0.1); padding: 12px; }
+.cos-group-top { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.cos-group-top strong { flex: 1; font-size: 0.84rem; }
+.cos-group-top small { font-size: 0.7rem; color: #9aa0a6; }
+.cos-group-preview { font-size: 0.74rem; color: #cbd5e1; }
+
+/* Overflow Menu Replica */
+.cos-menu-wrap { background: #101318; padding: 14px; }
+.cos-menu-modebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.cos-menu-caption { font-size: 0.8rem; font-weight: 700; color: #e2e8f0; }
+.cos-chrome-menu { background: #28292c; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 6px 0; max-width: 310px; margin: 0 auto; box-shadow: 0 18px 38px -12px rgba(0,0,0,0.65); }
+.cos-menu-quickrow { display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 8px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px; }
+.cos-menu-quickrow button { border: 0; background: transparent; color: #e8eaed; font-size: 1rem; height: 34px; border-radius: 10px; }
+.cos-menu-quickrow button:hover { background: rgba(255,255,255,0.09); }
+.cos-menu-row { width: 100%; border: 0; background: transparent; color: #e8eaed; display: flex; align-items: center; gap: 11px; padding: 7px 14px; font-size: 0.82rem; text-align: left; }
+.cos-menu-row:hover { background: rgba(255,255,255,0.08); }
+.cos-menu-row.steroids { color: #8ab4f8; font-weight: 700; }
+.cos-menu-row span:first-child { width: 18px; text-align: center; opacity: 0.9; }
+.cos-menu-div { height: 1px; background: rgba(255,255,255,0.08); margin: 4px 0; }
+
+/* Address Bar Preview */
+.cos-addr-preview { margin-top: 10px; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 8px; background: #0f141e; display: flex; flex-direction: column; gap: 8px; }
+.cos-addr-preview[data-pos="bottom"] { flex-direction: column-reverse; }
+.cos-addr-bar-pill { background: #262c38; border-radius: 999px; padding: 5px 12px; font-size: 0.72rem; color: #cbd5e1; font-family: "JetBrains Mono", monospace; }
+.cos-addr-body { text-align: center; font-size: 0.72rem; color: #64748b; padding: 10px 4px; }
+
+/* Accessibility Zoom Demo */
+.cos-zoom-window { background: #0e1320; color: #f2f4fc; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.cos-zoom-card { background: #182032; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 14px; min-height: 126px; overflow: hidden; }
+.cos-zoom-sample h4 { margin: 0 0 6px; font-size: 1.15em; line-height: 1.25; }
+.cos-zoom-sample p { margin: 0; color: #cbd5e1; font-size: 0.95em; line-height: 1.5; }
+.cos-zoom-toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ai-mode-chip.active-chip { border-color: rgba(138,180,248,0.55); color: #bfdbfe; background: rgba(59,130,246,0.18); }
+
+/* Screenshots Coming Soon Placeholder */
+.cos-shots-placeholder { border-radius: var(--radius-xl); background: var(--surface-card); border: 1px dashed var(--hairline); padding: clamp(20px, 3.5vw, 32px); display: flex; flex-direction: column; gap: 18px; }
+.cos-shots-grid-placeholder { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.cos-ph-card { aspect-ratio: 9 / 12; max-height: 220px; border-radius: 18px; border: 1px dashed var(--hairline); background: var(--bg-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 16px; color: var(--text-muted); }
+.cos-ph-card span { font-weight: 700; font-size: 0.9rem; color: var(--text); }
+.cos-ph-card small { font-size: 0.78rem; color: var(--text-subtle); }
+.cos-shots-note { display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; font-size: 0.9rem; color: var(--text-muted); }
+.cos-shots-note a { color: var(--btn-primary); font-weight: 600; text-decoration: underline; }
+

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Tabs &amp; Tab Switcher — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Create, preview, switch, and close tabs cleanly using the 2-column tab switcher grid." />
+  <link rel="icon" type="image/png" href="../assets/chrome-steroids-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.01" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.png" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 37 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+<div class="sidebar-group">
+<div class="sidebar-group-title">Help Center</div>
+<a class="sidebar-link" href="index.html">Overview (37 Guides)</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Start Here</div>
+<a class="sidebar-link" href="getting-started.html">Getting Started</a>
+<a class="sidebar-link" href="installation-and-apk.html">Installation &amp; APK Files</a>
+<a class="sidebar-link" href="first-launch-overview.html">First Launch Overview</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Browsing &amp; NTP</div>
+<a class="sidebar-link" href="new-tab-page.html">New Tab Page</a>
+<a class="sidebar-link" href="shortcuts-and-discover.html">Shortcuts &amp; Discover Feed</a>
+<a class="sidebar-link" href="omnibox-and-search.html">Omnibox &amp; Search Engines</a>
+<a class="sidebar-link" href="voice-and-visual-search.html">Voice &amp; Visual Search</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Tabs &amp; Groups</div>
+<a class="sidebar-link active" href="tabs-and-switcher.html">Tabs &amp; Tab Switcher</a>
+<a class="sidebar-link" href="tab-groups.html">Tab Groups</a>
+<a class="sidebar-link" href="incognito-mode.html">Incognito Mode</a>
+<a class="sidebar-link" href="recently-closed-tabs.html">Recently Closed Tabs</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Page Tools &amp; Menu</div>
+<a class="sidebar-link" href="overflow-menu.html">Overflow Menu Guide</a>
+<a class="sidebar-link" href="find-in-page.html">Find in Page</a>
+<a class="sidebar-link" href="desktop-site-and-zoom.html">Desktop Site &amp; Page Zoom</a>
+<a class="sidebar-link" href="share-and-translate.html">Share &amp; Translate</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Collections</div>
+<a class="sidebar-link" href="bookmarks.html">Bookmarks</a>
+<a class="sidebar-link" href="browsing-history.html">Browsing History</a>
+<a class="sidebar-link" href="downloads-manager.html">Downloads Manager</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Steroids AI</div>
+<a class="sidebar-link" href="steroids-overview.html">Steroids on Chrome Overview</a>
+<a class="sidebar-link" href="free-ai-router.html">Free AI Routing Strategy</a>
+<a class="sidebar-link" href="attached-tab-context.html">Attached Tab Context</a>
+<a class="sidebar-link" href="byok-sandbase-gemini.html">Sandbase &amp; Gemini BYOK</a>
+<a class="sidebar-link" href="custom-openai-endpoint.html">Custom OpenAI Endpoint</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Settings &amp; Appearance</div>
+<a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
+<a class="sidebar-link" href="appearance-and-themes.html">Appearance &amp; Themes</a>
+<a class="sidebar-link" href="address-bar-position.html">Address Bar Position &amp; Shortcut</a>
+<a class="sidebar-link" href="customise-ntp.html">Customise New Tab Page</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Privacy &amp; Security</div>
+<a class="sidebar-link" href="privacy-and-security.html">Privacy &amp; Security</a>
+<a class="sidebar-link" href="ad-and-tracker-blocker.html">Ad &amp; Tracker Blocker</a>
+<a class="sidebar-link" href="delete-browsing-data.html">Delete Browsing Data</a>
+<a class="sidebar-link" href="safety-check.html">Safety Check &amp; Autofill</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Accessibility &amp; System</div>
+<a class="sidebar-link" href="accessibility-and-zoom.html">Accessibility &amp; Zoom</a>
+<a class="sidebar-link" href="site-settings-and-languages.html">Site Settings &amp; Languages</a>
+<a class="sidebar-link" href="default-browser-and-notifications.html">Default Browser &amp; System</a>
+</div>
+<div class="sidebar-group">
+<div class="sidebar-group-title">Support &amp; Releases</div>
+<a class="sidebar-link" href="updates-and-checksums.html">Updates &amp; SHA-256 Checksums</a>
+<a class="sidebar-link" href="android-6-compatibility.html">Android 6.0+ Compatibility</a>
+<a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
+</div>
+    </aside>
+
+    <main class="help-main">
+      <div class="mobile-search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 37 guides…" autocomplete="off" aria-label="Search help guides" />
+        <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
+      </div>
+
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Tabs &amp; Groups</span> <span>/</span>
+          <span>Tabs &amp; Tab Switcher</span>
+        </nav>
+        <div class="doc-badge">Tabs &amp; Groups • Guide 8 of 37</div>
+        <h1>Tabs &amp; Tab Switcher</h1>
+        <p class="doc-lead">Create, preview, switch, and close tabs cleanly using the 2-column tab switcher grid.</p>
+        <h2>Opening &amp; Switching Tabs</h2>
+        <p>Tap the square tab-count button in the toolbar to open the Tab Switcher. Active tabs are highlighted clearly so you can jump back to any open page in one tap.</p>
+        <h2>Quick Creation</h2>
+        <p>Use the blue rounded <code>+</code> pill in the top-left of the switcher or tap <code>+</code> on the bottom toolbar to open a new Normal or Incognito tab depending on your current tab mode.</p>
+        <h2>Inactive Tabs Archival</h2>
+        <p>Open <strong>Settings → Tabs and tab groups</strong> to configure how many days before unused tabs are flagged as inactive (default: 21 days).</p>
+        <div class="doc-help-box">
+          <div><strong>Need the APK or found an issue?</strong><p>Grab the latest universal release or ask on GitHub.</p></div>
+          <div class="btn-row" style="margin:0">
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/rnatv/releases/download/v0.01/ChromeOnSteroids-v0.01-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn" href="https://github.com/frosty-sys/rnatv/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
+          </div>
+        </div>
+        <nav class="doc-pager" aria-label="Guide pagination">
+          <a class="pager-card" href="voice-and-visual-search.html"><div class="pager-label">Previous</div><div class="pager-title">← Voice &amp; Visual Search</div></a>
+          <a class="pager-card next" href="tab-groups.html"><div class="pager-label">Next</div><div class="pager-title">Tab Groups →</div></a>
+        </nav>
+      </article>
+
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 37 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+
+  <script src="search-index.js?v=0.01"></script>
+  <script src="help.js?v=0.01"></script>
+</body>
+</html>

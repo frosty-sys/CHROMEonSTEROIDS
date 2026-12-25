@@ -1,437 +1,534 @@
-# 🧠 RNA. TV — AI System Architecture & Developer Guide
+# Chrome on Steroids — AI System Architecture (`SteroidsAiRouter`)
 
-This document explains how **RNA. TV** delivers zero-configuration, keyless AI across its full-screen **RNA. AI** chat app, **RNA Voice Assistant**, **ADB AI Assistant**, and **Autonomous Screen Agent** — plus how any Android/Kotlin developer can reimplement the exact same multi-provider router, tool-calling DSL, and screen-agent loop in their own app.
-
----
-
-## 1. High-Level Architecture
-
-RNA. TV's AI stack is divided into **four decoupled layers** inside `app/src/main/java/com/frostysys/ui/tv/`:
-
-| Layer | Source File(s) | Responsibility |
-| --- | --- | --- |
-| **1. Multi-Provider Free AI Router** | `RnaFreeAiRouter.kt` | Keyless routing across 4 free providers (Kilo Gateway, OVHcloud AI, Pollinations.ai, AI Horde) + optional user-provided BYOK Gemini key + optional OVH Whisper speech-to-text. Implements Bayesian/EWMA adaptive reliability scoring, background `/models` catalog caching, and 1,600ms hedged fast-start failover. |
-| **2. Text-Bot Tool & App-Creation Engine** | `RnaAiToolsEngine.kt`, `RnaAiTvAppScreen.kt`, `TvVoiceAssistantOverlay.kt` | Translates inline model directives (`$start ... rna-tools;`, `$start ... app-tools;`, `$start [url] browser;`, `$start [pkg] app;`, `[OPEN_BROWSER: ...]`, `[OPEN_APP: ...]`, `[AGENT_GOAL: ...]`) into real Android TV OS actions, browser launches, Control Panel mutations, automation triggers, and instant web/HTML app creation while stripping raw directives from visible chat & TTS output. |
-| **3. Autonomous Screen & DOM Agent** | `RnaAutonomousAgent.kt`, `RnaHomeInterceptorService.kt`, `TvBrowserTab.kt` | Multi-step vision + DOM control loop (up to 8 steps per goal) that captures TV screenshots, reads live interactive WebView DOM elements via `BrowserAgentBridge`, emits remote D-Pad / text / click / browser commands, and executes them natively through Android Accessibility and WebView JS injection. |
-| **4. ADB Shell AI Agent** | `RnaAdbAiAssistant.kt`, `RnaAdbEngine.kt` | Conversational ADB agent with persistent memory that executes real wireless/local ADB shell commands, inspects stdout/stderr, and iteratively repairs or updates scripts. |
-
-### Zero-Key Security Guarantee
-- RNA. TV **never ships or uses a developer-bundled API key** (`BuildConfig.GEMINI_API_KEY` is intentionally excluded in `app/build.gradle.kts`).
-- Every user gets **keyless free AI immediately on first launch**.
-- If a user optionally adds their own Google Gemini API key (in TV Control Panel or Phone Controller), it is stored locally in `SharedPreferences` and prepended to the candidate catalog without disabling free fallback providers.
+**Chrome on Steroids** replaces Google Chrome's Gemini entry point with a playful, Chrome-faithful assistant called **Steroids on Chrome**. It opens as a native XML bottom sheet (`SteroidsSheetDialog.kt`, `dialog_steroids_sheet.xml`) with the custom `ic_steroids` vector logo and routes requests through **`SteroidsAiRouter.kt`** — a zero-Compose, keyless-first multi-provider AI router ported directly from the predecessor ecosystem's routing strategy and hardened with **`KeystoreCrypto.kt`** and **`NetworkPolicy.kt`**.
 
 ---
 
-## 2. Complete Catalog of Free APIs, Endpoints & Models
+## 1. Design Goals & Principles
 
-### 2.1 Tier 1 (Cold-Start Default): Kilo Gateway (`kilo`)
-Fast, OpenAI-compatible anonymous free gateway (~200 requests/hour anonymous tier).
-
-- **Chat Completions Endpoint**: `POST https://api.kilo.ai/api/gateway/chat/completions`
-- **Live Models Catalog (Background Cache, 30 min TTL)**:
-  - Primary: `GET https://api.kilo.ai/api/gateway/models`
-  - Fallback: `GET https://ai-gateway.kilo.ai/api/v1/models`
-- **Required Headers**:
-  ```http
-  Content-Type: application/json; charset=UTF-8
-  Accept: application/json
-  Authorization: Bearer anonymous
-  HTTP-Referer: https://rnatv.app
-  X-Title: RNA TV
-  ```
-- **Configured Models**:
-  | Internal ID | Display Name | Upstream `model` ID | Context | Vision | Tools | Base Rel. |
-  | --- | --- | --- | --- | :---: | :---: | :---: |
-  | `kilo-auto` | Kilo Auto | `kilo-auto/free` | 256K | Yes | Yes | 94% |
-  | `dots3-note-preview` | Dots3 Note Preview | `kilo-auto/free` (resolved live) | 512K | Yes | Yes | 93% |
-  | `free-router` | Free Router | `kilo-auto/free` | 200K | Yes | Yes | 92% |
-  | `nemotron-3.5-lightning` | Nemotron 3.5 Lightning | `nvidia/nemotron-3-nano-30b-a3b:free` | 1M | No | Yes | 91% |
-  | `nemotron-3-ultra-550b` | Nemotron 3 Ultra 550B | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1M | No | Yes | 90% |
-  | `north-mini-code` | North Mini Code | `qwen/qwen3-coder:free` | 256K | No | Yes | 89% |
-  | `nemotron-3.5-super-vl` | Nemotron 3.5 Super VL | `nvidia/nemotron-3.5-super-vl:free` | 256K | Yes | Yes | 89% |
-  | `nemotron-3-nano-omni-reasoning` | Nemotron 3 Nano Omni Reasoning | `nvidia/nemotron-nano-12b-v2-vl:free` | 256K | Yes | Yes | 88% |
+1. **Works Out of the Box (Keyless First):** Users can open the Steroids bottom sheet and ask questions immediately without signing up, creating accounts, or entering API keys.
+2. **Zero Hardcoded Developer Secrets:** No developer API keys, OAuth tokens, or billing credentials are compiled into the APK or committed to source control.
+3. **Optional Bring-Your-Own-Key (BYOK):** Users who want higher rate limits, lower latency, or private local inference can configure **Sandbase**, **Google Gemini**, or any **custom OpenAI-compatible endpoint** (such as Ollama, LM Studio, vLLM, or OpenRouter) directly inside **Settings → Steroids in Chrome**.
+4. **Encrypted Local Storage:** All user-supplied API keys are encrypted at rest via Android Keystore (`AES/GCM/NoPadding`) through `KeystoreCrypto.kt` and remain strictly on-device.
+5. **Transport Security:** Public custom OpenAI endpoints must use `https://`. Plain `http://` is permitted only for private LAN and loopback addresses (`NetworkPolicy.isHttpsOrPrivateLanUrl`).
+6. **Automatic Reliability & Failover:** Every model's success rate, EWMA reliability, latency, and rate-limit cooldown are tracked locally so failing or throttled models are automatically skipped in favor of healthy candidates.
+7. **Android 6.0+ Compatibility:** Built on standard `java.net.HttpURLConnection`, `org.json`, and Kotlin Coroutines (`Dispatchers.IO`) so there is zero dependency on newer platform-only TLS stacks or heavy SDK wrappers.
+8. **Chrome-Native Presentation:** Unlike heavy full-screen chat apps, Steroids on Chrome stays inside a rounded Chrome-styled bottom sheet (`dialog_steroids_sheet.xml`) that feels native to mobile browsing.
 
 ---
 
-### 2.2 Tier 2: OVHcloud AI Endpoints (`ovh`) + Free Whisper STT
-High-quality anonymous European inference endpoints (~2 RPM anonymous rate limit).
+## 2. High-Level Architecture
 
-- **Chat Completions Endpoint**: `POST https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions`
-- **Live Models Catalog**: `GET https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models`
-- **Headers**:
-  ```http
-  Content-Type: application/json; charset=UTF-8
-  Accept: application/json
-  User-Agent: RNA-TV-Launcher/4.2.4
-  ```
-- **Configured Chat & Vision Models**:
-  | Internal ID | Display Name | Upstream `model` ID | Context | Vision | Base Rel. |
-  | --- | --- | --- | --- | :---: | :---: |
-  | `qwen3.5-9b` | Qwen3.5 9B | `Qwen3.5-9B` | 262K | No | 79% |
-  | `llama-3.3-70b` | Llama 3.3 70B | `Meta-Llama-3_3-70B-Instruct` | 128K | No | 78% |
-  | `qwen3.8-27b` / `qwen3.6-27b` | Qwen3.8 / Qwen3.6 27B | `Qwen3.6-27B` | 262K | No | 77% |
-  | `qwen3.5-397b` | Qwen3.5 397B | `Qwen3.5-397B-A17B` | 262K | Yes | 76% |
-  | `mistral-small-3.2-24b` | Mistral Small 3.2 24B | `Mistral-Small-3.2-24B-Instruct-2506` | 128K | Yes | 76% |
-  | `qwen2.5-vl-72b` | Qwen2.5 VL 72B | `Qwen2.5-VL-72B-Instruct` | 128K | Yes | 75% |
-  | `gpt-oss-120b` | GPT OSS 120B | `gpt-oss-120b` | 128K | No | 74% |
-  | `gpt-oss-20b` | GPT OSS 20B | `gpt-oss-20b` | 128K | No | 74% |
-  | `qwen3guard-gen-8b` / `0.6b` | Qwen3Guard 8B / 0.6B | `Qwen3Guard-Gen-8B` / `Qwen3Guard-Gen-0.6B` | 32K | No | 72% |
-
-- **Optional Free Speech-to-Text (OVH Whisper — Disabled by Default, Fallback to Android `SpeechRecognizer`)**:
-  - `POST https://whisper-large-v3-turbo.endpoints.kepler.ai.cloud.ovh.net/api/openai_compat/v1/audio/transcriptions`
-  - `POST https://whisper-large-v3.endpoints.kepler.ai.cloud.ovh.net/api/openai_compat/v1/audio/transcriptions`
-  - Captures 16 kHz mono 16-bit PCM via `AudioRecord`, detects silence (RMS `< 650.0` for `1,150ms` after speech start, max `4,500ms`), wraps raw PCM in a 44-byte RIFF/WAVE header, and uploads as `multipart/form-data` (`file=speech.wav`, `response_format=json`).
-
----
-
-### 2.3 Tier 3 & Final Safety Net: Pollinations.ai (`pollinations`)
-Keyless OpenAI-compatible text and vision gateway. Also serves as Pass 3 safety net when primary providers are rate-limited.
-
-- **Chat Completions Endpoint**: `POST https://text.pollinations.ai/openai`
-- **Live Models Catalog**: `GET https://text.pollinations.ai/models`
-- **Payload Fields**: `model`, `messages`, `temperature`, `private: true`
-- **Configured Models**: `openai` (vision), `openai-fast` (vision), `openai-large` (vision), `deepseek`, `qwen-coder`, `deepseek-reasoning`, `mistral`, `llama`.
-
----
-
-### 2.4 Tier 4: AI Horde (`aihorde`)
-Community-distributed volunteer GPU cluster for async text generation (no account required).
-
-- **Live Online Workers Catalog**: `GET https://aihorde.net/api/v2/status/models?type=text`
-- **Submit Async Job**: `POST https://aihorde.net/api/v2/generate/text/async`
-- **Poll Job Status**: `GET https://aihorde.net/api/v2/generate/text/status/{jobId}` (polls up to 12 times at `1,250ms` intervals)
-- **Required Headers**:
-  ```http
-  apikey: 0000000000
-  Client-Agent: RNA-TV:4.2.4:android
-  Content-Type: application/json; charset=UTF-8
-  ```
-- **Prompt Safety Clamp**: Prompts longer than 6,000 characters are head/tail clamped (`2,400` head + `3,400` tail) with `max_length = 384`, `max_context_length = 4096`.
-- **Worker Matching**: Matches requested model names dynamically against live online workers sorted by worker count; omits `models` array if none match so any available volunteer worker picks up the job.
-
----
-
-### 2.5 Optional BYOK: Google Gemini API (`gemini`)
-Used **only** when the user pastes their own Gemini API key in Settings / Phone Controller.
-
-- **Endpoint**: `POST https://generativelanguage.googleapis.com/v1beta/models/{modelName}:generateContent?key={apiKey}`
-- **Lightweight Model List (`AVAILABLE_GEMINI_MODELS`)**:
-  1. `gemini-3.5-flash-lite` *(Default Lightweight)*
-  2. `gemini-3.6-flash` *(Fast Balanced)*
-  3. `gemini-4-hydrogen` *(Compact Next-Gen)*
-  4. `gemini-3.5-flash` *(Fast Multimodal)*
-  5. `gemini-2.5-flash-lite` *(Ultra Low Latency)*
-  6. `gemini-2.5-flash` *(Lightweight Stable)*
-- **Alias Fallback Chain**: If a requested Gemini model ID returns HTTP 400/404, the router automatically walks `[spec.id, spec.openAiModelId, "gemini-2.5-flash", "gemini-2.0-flash"]` before falling back to the free providers.
-
----
-
-## 3. Adaptive Reliability Scoring & Hedged Fast-Start Router
-
-Rather than hardcoding one fragile free endpoint, `RnaFreeAiRouter` learns which providers work best **on each specific user's device, ISP, and TV profile** (stored under `ai_router_model_metrics_v3_<profileId>`).
-
-### 3.1 Background Catalog Pre-Warming (0ms Request Overhead)
-Calling `RnaFreeAiRouter.preWarmProviderCatalogs(context)` when RNA AI opens fetches `/models` catalogs asynchronously on `Dispatchers.IO` with a **30-minute TTL** (`LIVE_CATALOG_TTL_MS`). Live chat requests **never block** on catalog refreshes — they read `@Volatile` cached IDs in 0ms and trigger a background refresh only if stale.
-
-### 3.2 Adaptive Reliability Formula (`computeAdaptiveReliabilityScore`)
-1. **Cold Start (`successCount + failureCount == 0`)**:
-   Returns the curated `baseReliability` prior (ordering Kilo → OVH → Pollinations → AI Horde).
-2. **After Live Calls (`total >= 1`)**:
-   - **Bayesian Empirical Rate** (`priorWeight K = 2.0`):
-     $$\text{bayesian} = \frac{\text{successCount} + K \cdot \text{priorRate}}{\text{successCount} + \text{failureCount} + K}$$
-   - **Recency EWMA** (`alpha = 0.35` on success or hard error; `0.25` on HTTP 429 rate-limit):
-     $$\text{ewma}_{t} = (1 - \alpha)\,\text{ewma}_{t-1} + \alpha \cdot y_t \quad (y_t \in \{0, 1\})$$
-   - **Blended Score**: `55% Bayesian + 45% EWMA` (scaled `0..100`).
-   - **Real-Use Proof Bonus**: `+min(7.0, successCount * 1.75)` so proven models outrank untested cold-start priors.
-   - **Measured Latency Bonus/Penalty**:
-     - `avgLatencyMs <= 2,500ms` → `+3.0`
-     - `avgLatencyMs <= 5,500ms` → `+1.5`
-     - `avgLatencyMs > 12,000ms` → `-3.0`
-   - **Time-Decaying Consecutive-Failure Streak Penalty**:
-     - Raw penalty: `min(34.0, consecutiveFailures * 11.0)`
-     - Decays to **50%** after 30 minutes and **25%** after 3 hours so previously down providers naturally recover.
-3. **Cooldown Windows (`recordModelFailure`)**:
-   - HTTP `429` (rate limit): **90 seconds**
-   - 1st consecutive error: **15 seconds** (quick skip)
-   - 2nd consecutive error: **2 minutes** (`120s`)
-   - 3+ consecutive errors: **8 minutes** (`480s`)
-
-Models are sorted in `AUTO_RELIABILITY` mode by:
-`(not in cooldown) → effectiveReliability → (has proven success with 0 streak) → providerColdStartPriority → overallScore → intelligenceScore`.
-
-### 3.3 Multi-Pass Hedged Fast-Start Execution
-To avoid waiting 10+ seconds when a free gateway silently stalls:
-1. **Pass 1 — Hedged Race Across Distinct Providers**:
-   - Selects the #1 candidate per distinct enabled provider (avoiding hammering the same rate-limited host).
-   - Launches **Provider #1** at `t = 0ms`.
-   - If Provider #1 has not responded within **`1,600ms`** (or fails sooner), launches **Provider #2** concurrently via a coroutine `Channel` race.
-   - First valid non-empty response wins immediately; the slower coroutine is cancelled.
-2. **Pass 1B — Remaining Distinct Providers**:
-   - Walks remaining unattempted providers sequentially (skipping providers that returned HTTP 429 during this turn).
-3. **Pass 2 — Secondary Models**:
-   - Tries up to 2 additional high-scoring models from non-rate-limited providers.
-4. **Pass 3 — Pollinations Safety Net**:
-   - If all above fail and Pollinations is enabled, performs a final attempt on `pollinations-openai`.
-
-Every request appends an `AiUsageLogRecord` (capped at 200 entries) tracking TTFT, total latency, estimated/reported tokens, tokens/sec, fallback trail, and post-call reliability score.
-
-### 3.4 OpenAI Response Normalization
-`extractOpenAiChatCompletionResult` handles quirks across free inference gateways:
-- Supports both plain string `message.content` and array-of-parts `message.content[].text`.
-- Strips reasoning tags (`<think>...</think>`) automatically while falling back to `reasoning_content` / `reasoning` if `content` is empty.
-- Rejects accidental HTML error pages (`<!DOCTYPE` / `<html`) instead of leaking them into chat.
-- Encodes vision attachments as JPEG (max `960×540`, quality `76`) inside standard `image_url` Base64 data URIs (`data:image/jpeg;base64,...`), or Gemini `inlineData` for BYOK calls.
-
----
-
-## 4. How Text Bots Open Webpages, Launch Apps & Control the OS
-
-RNA. TV does not rely on fragile vendor-specific JSON function-calling schemas (which many free models ignore or format inconsistently). Instead, it uses a **lightweight, human-readable inline directive DSL** injected into the system prompt and parsed via regex on the client before rendering or speaking the reply.
-
-### 4.1 Browser & App Action Tags (Chat & Voice Assistant)
-In `RnaAiTvAppScreen.kt` (`generateRnaAiChatResponse`) and `TvVoiceAssistantOverlay.kt`:
-- **Open Webpage in Built-In RNA Browser** *(external browsers are explicitly blocked)*:
-  - Chat tag: `[OPEN_BROWSER: https://example.com]`
-  - Voice/Agent directive: `$start https://example.com browser;`
-  - Parsed via `Regex("""\[OPEN_BROWSER:\s*([^\]]+)\]""", IGNORE_CASE)` and `Regex("""\$start\s+([^\s;]+(?:\s+[^\s;]+)*?)\s+(app|browser)\s*;?""", IGNORE_CASE)`.
-  - Routed straight into RNA's built-in TV Browser (`handleAiBrowserUrl` / `TvBrowserTab` / `WebContainerActivity`).
-- **Launch Installed TV App**:
-  - `[OPEN_APP: package_or_app_name]` or `$start com.google.android.youtube.tv rna-tools;` or `$start com.google.android.youtube.tv app;`
-  - Resolved against `installedApps` by package name or fuzzy display label.
-- **Escalate to Autonomous Screen Agent**:
-  - `[AGENT_GOAL: <multi-step goal description>]` — hands off control to `RnaAutonomousAgent.startGoal(...)`.
-
-### 4.2 System Control DSL (`$start ... rna-tools;` in `RnaAiToolsEngine.kt`)
-All `$start ... rna-tools;` commands are parsed, executed on the Main thread, summarized into a compact status chip, and stripped from the chat/TTS text:
-
-| Category | Example Directive | Effect |
-| --- | --- | --- |
-| **Launch App** | `$start com.netflix.ninja rna-tools;` | Launches the package via `PackageManager` |
-| **Change Wallpaper** | `$start wallpaper.wp_12.jpg rna-tools;` | Sets static or live wallpaper for the active profile (or `ProfileName.wp_15.jpg` for a specific profile) |
-| **Switch Profile** | `$start profile.Kids rna-tools;` | Switches active TV profile (respecting profile/parental locks) |
-| **Control Panel Settings** | `$start performance_mode.on rna-tools;` | Updates `icon_shape.`, `ambient_idle.`, `live_res.`, `performance_mode.`, `splash_screen.`, `usb_boot_auto_back.`, `taskbar.`, `rna_ai.`, `open_at_boot.` |
-| **Triggers & Macros** | `$start trigger.add.... rna-tools;` | Creates, toggles, or removes RNA automation triggers (`trigger.add.`, `trigger.remove.`, `trigger.toggle.`) |
-
-### 4.3 Instant App Builder DSL (`$start ... app-tools;`)
-When the user asks RNA AI to build a web app or standalone HTML mini-app:
 ```text
-$start app-name.Retro Snake app-tools;
-$start app-name.Retro Snake.img-gen app-tools;
-$start app-html.{<!DOCTYPE html>...} app-tools;
+┌────────────────────────────────────────────────────────────────────────┐
+│                          User Interaction                              │
+│  • Bottom Toolbar Steroids Icon   • NTP "AI Mode" Pill                 │
+│  • Omnibox Action Trigger         • Overflow Menu → Steroids           │
+└───────────────────────────────┬────────────────────────────────────────┘
+                                │
+                                ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│              SteroidsSheetDialog (Pure XML Bottom Sheet)               │
+│  • dialog_steroids_sheet.xml + item_ai_message.xml                     │
+│  • Optional active-tab context (URL + title + page summary excerpt)    │
+│  • Displays active provider badge, model name, latency, reliability    │
+│  • Quick prompt chips + freeform chat input                            │
+└───────────────────────────────┬────────────────────────────────────────┘
+                                │ suspend generate(ctx, system, user, temp)
+                                ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                        SteroidsAiRouter.kt                             │
+│  1. Read single-model override (if user pinned a model in Settings)    │
+│  2. Build candidate pool:                                              │
+│       [Gemini?] → [Sandbase?] → [Custom OpenAI?] → [4 Free Tiers]      │
+│  3. Score & sort candidates using local reliability + latency + cd     │
+│  4. Execute HTTP request (with <think> tag stripping & error parsing)  │
+│  5. Record metrics (EWMA, avgLatencyMs, consecutiveFailures, cooldown) │
+│  6. Append compact entry to local usage log (max 60 records)           │
+│  7. Fail over automatically to next candidate until success/exhausted  │
+└───────────────────────────────┬────────────────────────────────────────┘
+                                │
+        ┌───────────────────────┼───────────────────────┐
+        ▼                       ▼                       ▼
+┌───────────────┐      ┌─────────────────┐     ┌─────────────────┐
+│ KeystoreCrypto│      │  NetworkPolicy  │     │ Background Warm │
+│ AES/GCM/NoPad │      │ HTTPS / LAN     │     │ 30-min TTL      │
+│ at-rest keys  │      │ URL enforcement │     │ /models refresh │
+└───────────────┘      └─────────────────┘     └─────────────────┘
 ```
-(or `$start app-url.https://example.com app-tools;` for a URL wrapper).
-`RnaAiToolsEngine` extracts the app metadata, generates a clean SVG data-URI icon for `.img-gen`, writes the app into Room/storage, and triggers a floating `RnaAppHoverPreview` card so the user can launch or save the app immediately.
 
 ---
 
-## 5. How the Autonomous Screen Agent Works
+## 3. Source Files Involved
 
-`RnaAutonomousAgent.kt` turns any vision-capable (or DOM-assisted) LLM into an on-TV operator that can see the screen, inspect live web elements, press remote buttons, type text, and open URLs.
-
-### 5.1 Perception Pipeline (What the Agent Sees Each Step)
-On every step (up to `MAX_STEPS = 8`, `60s` timeout per step):
-1. **Screen Capture Cascade (`captureScreenBitmap`)**:
-   - **Priority 1**: `RnaHomeInterceptorService.takeScreenshotBitmap()` (Android 11+ `AccessibilityService.takeScreenshot` — works across *any* foreground TV app, not just RNA. TV).
-   - **Priority 2**: Active `Activity.window.decorView` software canvas snapshot (fallback on Android 6–10 or when Accessibility screenshot is unavailable).
-   - **Priority 3**: Active `WebView` bitmap snapshot via `BrowserAgentBridge`.
-   - Scaled down to max `960×540` JPEG before upload.
-2. **Live WebView DOM Extraction (`BrowserAgentBridge`)**:
-   - When the built-in browser is open, `TvBrowserTab` injects a lightweight DOM scanner that enumerates visible clickable elements (`a`, `button`, `input`, `[role="button"]`, video cards) and assigns each a concise deterministic slug (`SiteToolElement`, e.g., `search-box`, `play-first-video`, `sign-in-btn`).
-   - This gives the LLM **exact semantic click targets** (`$start search-box site-tools;`) without relying on brittle pixel coordinates!
-
-### 5.2 Unified Agent Command DSL (`parseAgentResponse`)
-The LLM outputs one or more commands per step plus a brief explanation. `parseAgentResponse` extracts:
-
-| Command Syntax | Execution Target |
-| --- | --- |
-| `$start screenshot tool;` | Captures a fresh screenshot and continues reasoning |
-| `$start d-pad.ok tool;` / `up` / `down` / `left` / `right` (supports `hold` & `double`) | Dispatches remote navigation via Accessibility / `BrowserAgentBridge` |
-| `$start volume.up tool;` / `down` / `mute` | Adjusts TV `AudioManager` stream volume |
-| `$start home tool;` / `$start back tool;` | Triggers `GLOBAL_ACTION_HOME` / `GLOBAL_ACTION_BACK` |
-| `$start [name] browser-tools;` | Controls built-in browser chrome (`back`, `forward`, `reload`, `url-bar`, `scroll-down`, `scroll-up`, `fullscreen`) |
-| `$start [slug] site-tools;` | Clicks or focuses the matching live DOM element in the WebView |
-| `$start {text} type;` | Injects text into the focused WebView input or Accessibility editable node |
-| `$start [package] app;` | Launches an installed Android TV package |
-| `$start [url] browser;` | Opens URL inside RNA's built-in browser (external browser requests are automatically intercepted & redirected here) |
-| `[DONE]` | Cleanly terminates the autonomous loop and dismisses the glowing border overlay |
-
-### 5.3 Execution Loop, Speed Profiles & Human-in-the-Loop Interruption
-- **Step Pacing (`AgentSpeedMode`)**:
-  - `Fast` (`220ms` inter-command delay)
-  - `Balanced` (`420ms` default)
-  - `Careful` (`700ms` for slower low-RAM TV boxes)
-- **Pause, Resume & Voice Interruption**:
-  - `pauseExecution()` suspends mid-queue while preserving `pendingCommandsQueue` and `conversationHistory`.
-  - `prepareForUserVoiceInterruption()` lets the user talk mid-task to redirect the agent ("actually click the second video instead"), appending the new instruction to the live conversation history before resuming.
-- **Visual Feedback**:
-  - Displays a system-wide glowing neon border & status pill via `RnaUniversalOverlayComposables.kt` whenever the agent is active so the user always knows automation is running and can press **Stop** at any time.
+| File | Responsibility |
+| :--- | :--- |
+| `app/src/main/java/com/frostysys/chrome/ai/SteroidsAiRouter.kt` | Complete routing engine: provider catalogs, live model warmup, BYOK storage, scoring formula, HTTP clients, `<think>` stripper, metrics persistence, and usage log |
+| `app/src/main/java/com/frostysys/chrome/ui/SteroidsSheetDialog.kt` | Chrome-styled bottom sheet UI controller, tab-context attachment, message rendering, and error feedback |
+| `app/src/main/java/com/frostysys/chrome/ui/SettingsActivity.kt` | **Settings → Steroids in Chrome** UI for provider toggles, key entry, dynamic `/models` fetch, single-model pinning, metric reset, and usage log viewer |
+| `app/src/main/java/com/frostysys/chrome/util/KeystoreCrypto.kt` | Android Keystore encryption/decryption helper with migration from legacy plaintext keys |
+| `app/src/main/java/com/frostysys/chrome/util/NetworkPolicy.kt` | Validates HTTPS for public hosts while allowing private LAN/loopback HTTP endpoints |
+| `app/src/main/java/com/frostysys/chrome/ChromeApp.kt` | Triggers non-blocking `SteroidsAiRouter.preWarmProviderCatalogs(this)` on app startup |
+| `app/src/main/res/layout/dialog_steroids_sheet.xml` | Pure XML layout for the bottom sheet dialog |
+| `app/src/main/res/layout/item_ai_message.xml` | Pure XML layout for user and AI message bubbles |
+| `app/src/main/res/drawable/ic_steroids.xml` | Custom Steroids emblem vector drawable |
 
 ---
 
-## 6. Clean Kotlin Reimplementation Guide
+## 4. Provider Tiers & Built-In Model Catalog
 
-Want to build a similar keyless multi-provider router + tool-calling bot in your own Android/Kotlin app? Below is a minimal, self-contained blueprint you can drop into any Kotlin project (requires only `kotlinx-coroutines-android` and `org.json` / standard `HttpURLConnection`).
+### 4.1 Keyless Free-Tier Providers (Enabled by Default)
 
-### Step 1: Define Model Specs & Per-Model Adaptive Metrics
+No API key or user account is required. Users can toggle any provider on or off inside **Settings → Steroids in Chrome**.
+
+| Tier | Provider ID | Display Name | Base Endpoint | Auth Header | Catalog Notes |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **1** | `kilo` | Kilo Gateway | `https://api.kilo.ai/api/gateway` | `Bearer anonymous` + `HTTP-Referer`/`X-Title` | Fast anonymous free-tier gateway; filters live `:free` / `/free` models |
+| **2** | `ovh` | OVHcloud AI | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` | None (keyless) | Free 2 RPM fallback; filters out `whisper`, `embed`, and `rerank` models |
+| **3** | `pollinations` | Pollinations.ai | `https://text.pollinations.ai/openai` | None (keyless) | Sends `"private": true` in JSON body |
+| **4** | `aihorde` | AI Horde | `https://aihorde.net/api/v2/generate/text/async` | `apikey: 0000000000` | Async volunteer cluster queue; polls up to 12 × 1.25s = 15s |
+
+Built-in `FREE_CATALOG` defaults and prior reliability weights (`baseReliability`):
+
+| Model ID | Display Name | Provider | Upstream Model ID | Base Reliability |
+| :--- | :--- | :--- | :--- | :---: |
+| `kilo-auto` | Kilo Auto | `kilo` | `kilo-auto/free` | 94 |
+| `nemotron-3-nano` | Nemotron 3 Nano | `kilo` | `nvidia/nemotron-3-nano-30b-a3b:free` | 91 |
+| `qwen3-coder-free` | Qwen3 Coder | `kilo` | `qwen/qwen3-coder:free` | 89 |
+| `qwen3.5-9b` | Qwen3.5 9B | `ovh` | `Qwen3.5-9B` | 79 |
+| `llama-3.3-70b` | Llama 3.3 70B | `ovh` | `Meta-Llama-3_3-70B-Instruct` | 78 |
+| `mistral-small-3.2` | Mistral Small 3.2 | `ovh` | `Mistral-Small-3.2-24B-Instruct-2506` | 76 |
+| `gpt-oss-20b` | GPT Oss 20B | `ovh` | `gpt-oss-20b` | 74 |
+| `pollinations-openai` | Pollinations OpenAI | `pollinations` | `openai` | 74 |
+| `pollinations-openai-fast` | Pollinations Fast | `pollinations` | `openai-fast` | 73 |
+| `pollinations-deepseek` | Pollinations DeepSeek | `pollinations` | `deepseek` | 71 |
+| `pollinations-mistral` | Pollinations Mistral | `pollinations` | `mistral` | 69 |
+| `aihorde-default` | AI Horde Cluster | `aihorde` | `aihorde` | 60 |
+
+### 4.2 Optional BYOK Providers (User-Configured in Settings)
+
+| Provider ID | Display Name | Base Endpoint | Auth Mechanism | Default / Fallback Models |
+| :--- | :--- | :--- | :--- | :--- |
+| `gemini` | Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | `?key=<encoded>` query param | `gemini-2.5-flash-lite` (default, 96), `gemini-2.5-flash` (95), `gemini-2.0-flash` (93) |
+| `sandbase` | Sandbase | `https://api.sandbase.ai/v1` | `Authorization: Bearer <key>` | `alibaba/qwen3.7-flash` (95) + fetched catalog |
+| `custom_openai` | Custom OpenAI | User-defined (`https://` or private LAN `http://`) | Optional `Authorization: Bearer <key>` | User-selected model IDs from `/models` fetch (base reliability 88) |
+
+> **Candidate Cap Note:** When Sandbase or Custom OpenAI is configured, `buildCandidateList` places up to **2** models from each ahead of the free catalog so failover stays fast and never loops endlessly across dozens of stale custom IDs. When Gemini is enabled with a saved key, the selected Gemini model enters the pool with base reliability **98**.
+
+---
+
+## 5. Candidate Scoring, EWMA Metrics & Cooldown Algorithm
+
+When `single_model_override` is empty, `SteroidsAiRouter.generate()` ranks every candidate in the active pool using `scoreModel(spec, metric, now)`:
+
 ```kotlin
-data class ModelSpec(
-    val id: String,
-    val provider: String,       // "kilo", "ovh", "pollinations", "aihorde"
-    val endpointUrl: String,
-    val modelId: String,
-    val baseReliability: Int,   // Cold-start prior (0..100)
-    val hasVision: Boolean = false
-)
-
-data class ModelStats(
-    val successes: Int = 0,
-    val failures: Int = 0,
-    val consecutiveFailures: Int = 0,
-    val ewmaSuccess: Double = 0.85,
-    val avgLatencyMs: Long = 0L,
-    val lastFailureMs: Long = 0L,
-    val cooldownUntilMs: Long = 0L
-)
-
-fun adaptiveScore(spec: ModelSpec, s: ModelStats, nowMs: Long): Int {
-    val total = s.successes + s.failures
-    if (total == 0) return spec.baseReliability
-
-    val prior = (spec.baseReliability / 100.0).coerceIn(0.20, 0.96)
-    val bayesian = (s.successes + 2.0 * prior) / (total + 2.0)
-    val blended = (0.55 * bayesian + 0.45 * s.ewmaSuccess) * 100.0
-
-    val proofBonus = minOf(7.0, s.successes * 1.75)
-    val latencyAdj = when {
-        s.avgLatencyMs in 1..2500 -> 3.0
-        s.avgLatencyMs in 2501..5500 -> 1.5
-        s.avgLatencyMs > 12_000 -> -3.0
+private fun scoreModel(spec: AiModelSpec, m: AiModelMetric?, now: Long): Double {
+    if (m == null) return spec.baseReliability.toDouble()
+    val cooledDownPenalty = if (m.cooldownUntilMs > now) -60.0 else 0.0
+    val total = m.successCount + m.failureCount
+    val empirical = if (total == 0) {
+        spec.baseReliability.toDouble()
+    } else {
+        ((m.successCount + 2.0 * (spec.baseReliability / 100.0)) / (total + 2.0)) * 100.0
+    }
+    val speedBonus = when {
+        m.avgLatencyMs in 1..3000 -> 6.0
+        m.avgLatencyMs > 12000 -> -8.0
         else -> 0.0
     }
-    val rawStreakPenalty = minOf(34.0, s.consecutiveFailures * 11.0)
-    val elapsedSinceFail = (nowMs - s.lastFailureMs).coerceAtLeast(0L)
-    val decay = when {
-        elapsedSinceFail > 3 * 3_600_000L -> 0.25
-        elapsedSinceFail > 30 * 60_000L -> 0.50
-        else -> 1.0
-    }
-    return (blended + proofBonus + latencyAdj - rawStreakPenalty * decay)
-        .toInt().coerceIn(5, 99)
+    return empirical + speedBonus + cooledDownPenalty
 }
 ```
 
-### Step 2: OpenAI-Compatible Keyless Caller (Kilo, OVH, Pollinations)
+### How Each Metric Updates (`recordResult`)
+
+| Field | Update Rule |
+| :--- | :--- |
+| `successCount` | Incremented by `1` on HTTP 2xx with non-empty parsed text |
+| `failureCount` | Incremented by `1` on HTTP error, timeout, or empty completion |
+| `consecutiveFailures` | Reset to `0` on success; incremented by `1` on failure |
+| `avgLatencyMs` | On success: `latMs` if first success, else `0.7 * prev + 0.3 * latMs` |
+| `ewmaRate` | Exponential moving average: `0.7 * prev + 0.3 * (1.0 or 0.0)` |
+| `cooldownUntilMs` | Set to `now + 60_000 ms` on HTTP `429` rate limit, or `now + 30_000 ms` after `>= 2` consecutive failures; cleared to `0L` on success |
+
+### Why Bayesian Smoothing (`+ 2.0`)?
+
+Without a prior weight of `2.0`, a single transient network hiccup on a great model would drop its empirical rate from 100% to 0%. The Bayesian smoothing keeps rankings steady on small sample counts while still allowing real empirical outages to sink unreliable providers below healthy ones.
+
+### Single-Model Override
+
+When the user pins a specific model via `setSingleModelOverride(ctx, modelId)`, `buildCandidateList` checks if the pinned ID exists in the active pool and returns **only that single model** — bypassing failover so power users can benchmark or strictly force one provider.
+
+---
+
+## 6. Background Live Catalog Warmup
+
+Public free-tier catalogs change model slugs frequently. On startup (`ChromeApp.kt`), `preWarmProviderCatalogs(ctx)` runs inside an IO `SupervisorJob` coroutine scope and refreshes each enabled provider catalog at most once every **30 minutes** (`LIVE_CATALOG_TTL_MS = 30 * 60_000L`):
+
+| Provider | Catalog Endpoint | Filtering Logic | Guard Atomic Flag |
+| :--- | :--- | :--- | :--- |
+| **Kilo** | `GET https://api.kilo.ai/api/gateway/models` | Keeps IDs containing `:free`, `/free`, or matching `kilo-auto/free` | `kiloRefreshing` |
+| **OVHcloud** | `GET https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models` | Excludes `whisper`, `embed`, `rerank` | `ovhRefreshing` |
+| **Pollinations** | `GET https://text.pollinations.ai/models` | Accepts either root JSON array or `{ "data": [...] }` | `pollRefreshing` |
+| **AI Horde** | `GET https://aihorde.net/api/v2/status/models?type=text` | Keeps models where active worker `count > 0` | `hordeRefreshing` |
+
+- Connect timeout: `3,500 ms`; read timeout: `4,000 ms`.
+- Warmup failures are silently swallowed so offline launches never crash or delay rendering.
+- Because catalogs are stored in `@Volatile` in-memory lists, they add zero disk bloat while speeding up the first AI request of each session.
+
+---
+
+## 7. Response Parsing & `<think>` Tag Cleanup
+
+Many reasoning-capable open-weights models emit internal chain-of-thought blocks inside `<think>...</think>` or populate `reasoning_content` when `content` is empty. `extractOpenAiText()` and `stripThink()` handle all common shapes safely:
+
+1. Checks for JSON `{ "error": { "message": "..." } }` and throws a readable error string (truncated to 180 chars).
+2. Reads `choices[0].message.content`. If non-blank and not literally `"null"`, runs `stripThink()`.
+3. Falls back to `choices[0].message.reasoning_content` (with `stripThink()`), then legacy `choices[0].text`.
+4. Accepts plain-text non-HTML bodies (ignoring HTML error pages starting with `<`).
+5. Strips `(?s)<think>.*?</think>` cleanly; if stripping yields an empty string, removes bare `<think>` / `</think>` markers so the user still sees useful output.
+
+---
+
+## 8. Provider Timeouts & Payload Contracts
+
+| Provider | Connect Timeout | Read Timeout | Temperature | Max Output | Notable Headers / Body Fields |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Kilo Gateway** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | `HTTP-Referer: https://chromeonsteroids.app`, `X-Title: Chrome on Steroids` |
+| **OVHcloud AI** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | Standard OpenAI chat/completions |
+| **Pollinations.ai** | 5 s | 16 s | caller (`0.6`) | server default | `User-Agent: ChromeOnSteroids/0.01`, `"private": true` |
+| **AI Horde** | 6 s (post) / 5 s (poll) | 10 s (post) / 5 s (poll) | `0.4` | `384` tokens | `apikey: 0000000000`, `Client-Agent: ChromeOnSteroids:0.01:android`, `max_context_length: 4096` |
+| **Sandbase** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | `Authorization: Bearer <key>` |
+| **Google Gemini** | 6 s | 20 s | caller (`0.6`) | server default | Native `generateContent` payload (`contents[0].parts[0].text`) |
+| **Custom OpenAI** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | Optional `Authorization: Bearer <key>`, base URL normalized by `normalizeBaseUrl()` |
+
+### Base URL Normalization (`normalizeBaseUrl`)
+
+When a user pastes a custom endpoint URL such as `https://my-host.example/v1/chat/completions/` or `192.168.1.50:11434/v1/models`, `normalizeBaseUrl()`:
+1. Trims whitespace and trailing slashes.
+2. Prepends `https://` if no scheme is supplied.
+3. Strips trailing `/chat/completions` or `/models` so both `/models` fetching and `/chat/completions` calls work consistently.
+
+---
+
+## 9. Security, Privacy & Prompt Hygiene
+
+### 9.1 `KeystoreCrypto.kt` Encryption Lifecycle
+- Stored in `SharedPreferences("steroids_ai_router_prefs", Context.MODE_PRIVATE)`.
+- API keys (`sandbase_api_key`, `gemini_api_key`, `custom_openai_api_key`) are encrypted via `KeystoreCrypto.putEncrypted()` before saving.
+- On read, `KeystoreCrypto.getDecryptedOrMigrate()` transparently decrypts encrypted blobs and migrates any legacy plaintext entry in place.
+- Clearing a key in Settings removes the secret immediately from preferences.
+
+### 9.2 `NetworkPolicy.kt` Custom Endpoint Guard
+Both `saveCustomOpenAi()` and `fetchCustomModels()` enforce:
 ```kotlin
-fun callOpenAiCompat(
-    spec: ModelSpec,
-    systemPrompt: String,
-    userPrompt: String,
-    temperature: Double = 0.35
-): String {
-    val conn = (java.net.URL(spec.endpointUrl).openConnection() as java.net.HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 5_000
-        readTimeout = 14_000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        setRequestProperty("Accept", "application/json")
-        if (spec.provider == "kilo") {
-            setRequestProperty("Authorization", "Bearer anonymous")
-            setRequestProperty("HTTP-Referer", "https://yourapp.example")
-            setRequestProperty("X-Title", "YourApp")
-        }
+require(NetworkPolicy.isHttpsOrPrivateLanUrl(base)) {
+    "Use https:// for public endpoints (http:// allowed only on private LAN hosts)."
+}
+```
+This prevents accidental plaintext transmission of prompts and bearer tokens across public Wi-Fi networks while preserving local LAN workflows (Ollama, LM Studio, llama.cpp server).
+
+### 9.3 Local Usage Logs & Active-Tab Context
+- `appendLog()` retains only the **60 most recent** entries in `usage_logs_v1`.
+- Each log stores provider, model name, timestamp, latency, success flag, attempt count, and a short 70-character `promptSnippet` — **full AI responses are never logged**.
+- Users can clear logs anytime with `clearLogs(ctx)` or reset routing metrics with `resetMetrics(ctx)`.
+- Active-tab context is attached only when explicitly invoked inside `SteroidsSheetDialog`.
+
+---
+
+## 10. Dynamic Model Fetching Reference
+
+Users can refresh available models directly from **Settings → Steroids in Chrome**:
+
+1. **Gemini (`fetchGeminiModels`)**: Calls `GET /v1beta/models?key=<key>`, filters to entries where `supportedGenerationMethods` includes `"generateContent"`, strips `"models/"` prefix, and saves via `saveGeminiModels()`.
+2. **Sandbase (`fetchSandbaseModels`)**: Calls `GET https://api.sandbase.ai/v1/models` with bearer auth, preserves `alibaba/qwen3.7-flash` at the top of the returned list, and saves via `saveSandbaseKey()`.
+3. **Custom OpenAI (`fetchCustomModels`)**: Calls `GET <normalizedBase>/models` (with optional bearer auth), accepts either `{ "data": [...] }` or `{ "models": [...] }`, extracts string IDs or `{ "id" | "name" }` objects, and returns deduplicated model IDs.
+
+---
+
+## 11. Active Routing Summary Badge
+
+`getActiveRoutingSummary(ctx)` produces the crisp subtitle displayed in **Settings**:
+
+| Active State | Summary String |
+| :--- | :--- |
+| Single model pinned | `Pinned: <modelId>` |
+| Gemini enabled with key | `Gemini · <selectedGeminiModel>` |
+| Sandbase key present | `Sandbase + Free Router` |
+| Custom OpenAI configured | `Custom OpenAI + Free Router` |
+| Default keyless mode | `Free Auto-Router (<N> providers)` |
+
+---
+
+## 12. Adding a New AI Provider (Contributor Recipe)
+
+To add a new provider cleanly without breaking existing Android 6.0+ users or privacy guarantees:
+
+1. **Register Provider Option:** Add an `AiProviderOption("newid", "Display Name", "Short")` entry to `FREE_PROVIDERS` (if keyless) or add dedicated encrypted BYOK preference keys using `KeystoreCrypto`.
+2. **Add Default Model Specs:** Add `AiModelSpec` entries with conservative `baseReliability` values (65–85 for public tiers) so existing proven providers remain primary until empirical metrics confirm stability.
+3. **Implement HTTP Call:** Use `callOpenAiCompatible()` whenever the provider follows the standard OpenAI `/chat/completions` schema. Keep connect timeout `<= 6s` and read timeout `<= 20s` so failover feels snappy.
+4. **Enforce `NetworkPolicy`:** Validate any user-supplied base URL with `NetworkPolicy.isHttpsOrPrivateLanUrl()`.
+5. **Update `when (spec.provider)` and `prettyProvider()`:** Wire dispatch inside `generate()` and add a clean label for the bottom sheet badge.
+6. **Optional Warmup:** If the provider exposes a public `/models` endpoint, add a guarded `AtomicBoolean` async warmup method inside `preWarmProviderCatalogs()`.
+7. **Update Docs & Help Center:** Document the provider in this file (`AI_SYSTEM.md`), `documentation.md`, and the relevant guide under `website/help/`.
+
+---
+
+## 13. Troubleshooting Common AI Routing Issues
+
+| Symptom | Likely Cause | Fix |
+| :--- | :--- | :--- |
+| `"All AI providers are disabled"` | Every provider toggle was switched off | Enable at least one provider in **Settings → Steroids in Chrome** |
+| Slow first answer (8–15 s) | Tier 1–3 temporarily rate-limited; router fell through to **AI Horde** async queue | Retry later or configure an optional Gemini / Sandbase / local Ollama key |
+| `"Endpoint HTTP 401"` / `"403"` | Invalid or expired BYOK API key | Re-enter the key in **Settings → Steroids in Chrome** and re-fetch models |
+| `"Use https:// for public endpoints"` | Custom OpenAI URL used `http://` on a non-LAN domain | Switch URL to `https://` (or use a private LAN IP like `192.168.x.x`) |
+| `"AI Horde queue timeout"` | Volunteer cluster busy (> 15 s) | Wait briefly or switch off AI Horde to fail faster on transient errors |
+| Empty response after model change | Upstream model ID deprecated or emitted unsupported format | Re-run **Fetch models** in Settings or clear **Single-Model Override** |
+| Repeatedly hitting a slow model | Outdated local latency/metric history | Tap **Reset metrics** in **Settings → Steroids in Chrome** |
+
+---
+
+## 14. Privacy Disclaimer & Third-Party Policies
+
+- Chrome on Steroids sends prompts directly from the user's device to the selected AI provider — there is **no intermediary Chrome on Steroids proxy server**.
+- In keyless default mode, requests may be routed to **Kilo Gateway**, **OVHcloud AI**, **Pollinations.ai**, or **AI Horde** depending on availability and local reliability scores.
+- Avoid pasting sensitive passwords, banking details, or private secrets into any cloud AI endpoint. For strictly local/private AI processing, configure a **custom OpenAI-compatible endpoint** pointing to a local server (e.g., `http://192.168.x.x:11434/v1` running Ollama or LM Studio).
+- Each external provider's terms of service and data retention practices apply to requests routed to that provider.
+
+---
+
+## 15. Wire-Level Request & Response Examples
+
+The examples below document the exact HTTP request and response structures handled by `SteroidsAiRouter.kt` for every supported protocol family.
+
+### 15.1 OpenAI-Compatible Request (`Kilo`, `OVHcloud`, `Sandbase`, `Custom OpenAI`)
+
+```http
+POST /chat/completions HTTP/1.1
+Content-Type: application/json; charset=UTF-8
+Accept: application/json
+User-Agent: ChromeOnSteroids/0.01
+Authorization: Bearer <anonymous | user-api-key>
+```
+
+```json
+{
+  "model": "kilo-auto/free",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Steroids on Chrome, a helpful concise browser assistant."
+    },
+    {
+      "role": "user",
+      "content": "Summarize the key takeaways from this article in 4 bullets."
     }
-
-    val messages = org.json.JSONArray()
-        .put(org.json.JSONObject().put("role", "system").put("content", systemPrompt))
-        .put(org.json.JSONObject().put("role", "user").put("content", userPrompt))
-
-    val body = org.json.JSONObject()
-        .put("model", spec.modelId)
-        .put("messages", messages)
-        .put("temperature", temperature)
-        .apply { if (spec.provider == "pollinations") put("private", true) }
-
-    conn.outputStream.bufferedWriter().use { it.write(body.toString()) }
-    if (conn.responseCode !in 200..299) {
-        throw IllegalStateException("${spec.provider} HTTP ${conn.responseCode}")
-    }
-    val json = org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-    val raw = json.getJSONArray("choices").getJSONObject(0)
-        .getJSONObject("message").optString("content", "")
-    return raw.replace(Regex("(?s)<think>.*?</think>"), "").trim()
-        .ifBlank { error("Empty completion") }
+  ],
+  "temperature": 0.6,
+  "max_tokens": 1400
 }
 ```
 
-### Step 3: 1,600ms Hedged Fast-Start Race Across Two Distinct Providers
-```kotlin
-suspend fun generateHedged(
-    candidates: List<ModelSpec>, // Already sorted by adaptiveScore, 1 per distinct provider
-    systemPrompt: String,
-    userPrompt: String
-): Pair<ModelSpec, String> = kotlinx.coroutines.coroutineScope {
-    val primary = candidates[0]
-    val secondary = candidates.getOrNull(1)
-        ?: return@coroutineScope primary to callOpenAiCompat(primary, systemPrompt, userPrompt)
+Example successful response parsed by `extractOpenAiText()`:
 
-    val results = kotlinx.coroutines.channels.Channel<Result<Pair<ModelSpec, String>>>(2)
-
-    val job1 = launch(kotlinx.coroutines.Dispatchers.IO) {
-        results.send(runCatching { primary to callOpenAiCompat(primary, systemPrompt, userPrompt) })
+```json
+{
+  "id": "chatcmpl-example",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "<think>Drafting concise bullets.</think>\n- Main point one\n- Main point two"
+      }
     }
-    val job2 = launch(kotlinx.coroutines.Dispatchers.IO) {
-        kotlinx.coroutines.delay(1_600L) // Hedge only if primary stalls > 1.6s
-        results.send(runCatching { secondary to callOpenAiCompat(secondary, systemPrompt, userPrompt) })
-    }
-
-    var firstFailure: Throwable? = null
-    repeat(2) {
-        val outcome = results.receive()
-        outcome.onSuccess { winner ->
-            job1.cancel()
-            job2.cancel()
-            return@coroutineScope winner
-        }.onFailure { err ->
-            firstFailure = err
-        }
-    }
-    throw firstFailure ?: IllegalStateException("All hedged providers failed")
+  ]
 }
 ```
 
-### Step 4: Parse Inline `$start` Tool Commands Safely
-```kotlin
-data class ParsedBotReply(
-    val displayText: String,
-    val browserUrls: List<String>,
-    val launchPackages: List<String>
-)
+After `stripThink()`, the bottom sheet renders only:
 
-fun parseInlineDirectives(rawOutput: String): ParsedBotReply {
-    val cmdRegex = Regex("""\$start\s+([^\n;]+?)\s+(browser|app)\s*;?""", RegexOption.IGNORE_CASE)
-    val urls = mutableListOf<String>()
-    val pkgs = mutableListOf<String>()
+```text
+- Main point one
+- Main point two
+```
 
-    cmdRegex.findAll(rawOutput).forEach { match ->
-        val arg = match.groupValues[1].trim()
-        when (match.groupValues[2].lowercase()) {
-            "browser" -> urls += arg
-            "app" -> pkgs += arg
-        }
-    }
-    val cleaned = rawOutput.replace(cmdRegex, "").trim()
-    return ParsedBotReply(displayText = cleaned.ifBlank { "Done." }, browserUrls = urls, launchPackages = pkgs)
+### 15.2 Pollinations.ai Request
+
+```http
+POST https://text.pollinations.ai/openai HTTP/1.1
+Content-Type: application/json; charset=UTF-8
+Accept: application/json
+User-Agent: ChromeOnSteroids/0.01
+```
+
+```json
+{
+  "model": "openai",
+  "messages": [
+    { "role": "system", "content": "..." },
+    { "role": "user", "content": "..." }
+  ],
+  "temperature": 0.6,
+  "private": true
 }
+```
+
+### 15.3 Google Gemini Native Request
+
+```http
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=<encoded-key> HTTP/1.1
+Content-Type: application/json; charset=UTF-8
+```
+
+```json
+{
+  "contents": [
+    {
+      "parts": [
+        { "text": "<systemPrompt>\n\n<userPrompt>" }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "temperature": 0.6
+  }
+}
+```
+
+Extracted path: `candidates[0].content.parts[0].text`.
+
+### 15.4 AI Horde Async Queue Protocol
+
+1. Submit job (`POST https://aihorde.net/api/v2/generate/text/async`):
+   ```json
+   {
+     "prompt": "<clamped-to-5000-chars>",
+     "trusted_workers": false,
+     "slow_workers": true,
+     "params": {
+       "max_length": 384,
+       "max_context_length": 4096,
+       "temperature": 0.4
+     }
+   }
+   ```
+2. Receive `{ "id": "<job-uuid>" }`.
+3. Poll `GET https://aihorde.net/api/v2/generate/text/status/<job-uuid>` up to **12 times** at **1,250 ms** intervals.
+4. When `done == true`, read `generations[0].text`.
+5. If `faulted == true` or `is_possible == false`, abort immediately and fail over cleanly.
+
+---
+
+## 16. Local Preferences Schema (`steroids_ai_router_prefs`)
+
+| Preference Key | Type | Encrypted? | Format / Meaning |
+| :--- | :--- | :---: | :--- |
+| `disabled_providers` | `StringSet` | No | Set of disabled provider IDs (e.g., `"aihorde"`, `"ovh"`) |
+| `model_metrics_v1` | `String` (JSON) | No | Map of `modelId -> { s, f, cf, lat, ewma, cd }` |
+| `usage_logs_v1` | `String` (JSON) | No | Array of up to 60 `{ id, ts, p, m, q, lat, ok, a }` entries |
+| `single_model_override` | `String` | No | Optional pinned `AiModelSpec.id` |
+| `sandbase_api_key` | `String` | **Yes** | `KeystoreCrypto`-wrapped Sandbase bearer key |
+| `sandbase_models_json` | `String` (JSON) | No | Cached fetched Sandbase `AiModelSpec` array |
+| `gemini_enabled` | `Boolean` | No | Whether Gemini participates in routing when key is present |
+| `gemini_api_key` | `String` | **Yes** | `KeystoreCrypto`-wrapped Google Gemini API key |
+| `gemini_model` | `String` | No | Active Gemini model ID (default `"gemini-2.5-flash-lite"`) |
+| `gemini_models_json` | `String` (JSON) | No | Cached fetched Gemini `AiModelSpec` array |
+| `custom_openai_endpoint` | `String` | No | Normalized base URL validated by `NetworkPolicy` |
+| `custom_openai_api_key` | `String` | **Yes** | `KeystoreCrypto`-wrapped optional custom bearer key |
+| `custom_openai_models_json` | `String` (JSON) | No | Cached fetched Custom OpenAI `AiModelSpec` array |
+
+---
+
+## 17. Self-Hosted Local AI Setup Guide (Ollama / LM Studio)
+
+Users who want 100% private inference with zero cloud traffic can point **Chrome on Steroids** at a local OpenAI-compatible server on the same Wi-Fi network:
+
+### 17.1 Ollama Example
+1. Start Ollama bound to your LAN interface:
+   ```bash
+   OLLAMA_HOST=0.0.0.0:11434 ollama serve
+   ollama pull llama3.2:3b
+   ```
+2. Open **Chrome on Steroids → ⋮ Menu → Settings → Steroids in Chrome → Custom OpenAI Endpoint**.
+3. Enter:
+   - **Base URL:** `http://192.168.1.50:11434/v1` *(replace with your host LAN IP; allowed by `NetworkPolicy.isPrivateLanHost`)*
+   - **API Key:** *(leave blank or enter a placeholder if not required by your server)*
+4. Tap **Fetch models** → select `llama3.2:3b` → save.
+5. Optionally pin `custom_openai:llama3.2:3b` under **Single-Model Override** if you never want requests to fall back to public free providers.
+
+### 17.2 LM Studio Example
+1. Enable **Local Server** in LM Studio on port `1234` and serve over your LAN.
+2. Enter `http://<LAN-IP>:1234/v1` inside **Settings → Steroids in Chrome → Custom OpenAI Endpoint**.
+3. Tap **Fetch models** and save the loaded model ID.
+
+### 17.3 Security Checklist for LAN Servers
+- Do **not** port-forward port `11434` or `1234` to the public internet without TLS and strong bearer authentication.
+- Public domain endpoints (`https://your-gateway.example/v1`) **always require HTTPS** — `NetworkPolicy` blocks plain HTTP on non-private hosts automatically.
+
+---
+
+## 18. End-to-End Routing Trace Examples
+
+### Case A — Healthy Default Free Session
+1. User taps **Steroids** button on the bottom toolbar and asks *"Compare HTTP/2 and HTTP/3 briefly"*.
+2. `buildCandidateList()` returns all enabled `FREE_CATALOG` models (12 entries).
+3. `scoreModel()` places `kilo-auto` (`94.0`) at the top.
+4. `callKilo()` succeeds in `1,180 ms`.
+5. `recordResult()` records `s=1, f=0, cf=0, avgLatencyMs=1180, ewma=1.0, cd=0`.
+6. Bottom sheet displays the answer tagged **`Kilo · Kilo Auto`** with latency badge.
+
+### Case B — Rate Limit (`HTTP 429`) Failover
+1. Tier 1 `kilo-auto` returns `HTTP 429 Too Many Requests`.
+2. `ProviderHttpException("kilo", 429, ...)` sets `isRateLimited = true`.
+3. `recordResult()` sets `cooldownUntilMs = now + 60_000 ms` (`-60.0` score penalty on subsequent requests for 1 minute).
+4. Router immediately tries the next highest-scored candidate (`nemotron-3-nano` or `ovh` `Qwen3.5-9B`).
+5. Next user prompt automatically skips the cooling-down model with zero wasted latency.
+
+### Case C — Gemini BYOK with Free Fallback
+1. User saves a Gemini API key and selects `gemini-2.5-flash-lite`.
+2. `gemini-2.5-flash-lite` enters the candidate pool with base reliability `98`.
+3. Normal requests hit Gemini directly.
+4. If the user exhausts Gemini's free daily quota (`HTTP 429`), Gemini cools down for 60 seconds and requests automatically stay functional via **Kilo → OVHcloud → Pollinations → AI Horde**.
+
+---
+
+## 19. Lifecycle & Resource Management Guarantees
+
+- **Zero Activity Leaks:** `SteroidsAiRouter` stores only `ctx.applicationContext` inside `p(ctx)` and `preWarmProviderCatalogs(ctx)`.
+- **Non-Blocking IO:** All network calls, JSON parsing, catalog warmups, and key encryption operations execute strictly inside `withContext(Dispatchers.IO)` or the IO `SupervisorJob` scope.
+- **No Unbounded Growth:** Usage logs cap strictly at **60 entries** (`list.take(60)`), catalog lists live only in memory with a 30-minute TTL, and prompt snippets cap at **70 characters**.
+- **Safe Teardown:** `SteroidsSheetDialog` cancels or ignores stale callbacks when dismissed so detached views never crash.
+
+---
+
+## 20. Quick Verification & Diagnostics Reference
+
+Use these quick checks when auditing or debugging changes to `SteroidsAiRouter.kt`:
+
+```bash
+# Confirm no hardcoded API keys exist inside the AI package
+grep -rnE "AIza|sk-[A-Za-z0-9]{16,}|Bearer [A-Za-z0-9._-]{20,}" app/src/main/java/com/frostysys/chrome/ai/
+
+# Confirm NetworkPolicy guards custom OpenAI endpoints
+grep -n "isHttpsOrPrivateLanUrl" app/src/main/java/com/frostysys/chrome/ai/SteroidsAiRouter.kt
+
+# Confirm KeystoreCrypto wraps all BYOK secrets
+grep -n "KeystoreCrypto\." app/src/main/java/com/frostysys/chrome/ai/SteroidsAiRouter.kt
+
+# Watch router logs on a connected device
+adb logcat | grep -iE "SteroidsAi|ChromeUpdater|KeystoreCrypto"
 ```
 
 ---
 
-## 7. Related Source Files
+## 21. Design Decisions Summary
 
-- `app/src/main/java/com/frostysys/ui/tv/RnaFreeAiRouter.kt` — Provider catalog, adaptive scorer, hedged router, OVH Whisper STT, usage telemetry.
-- `app/src/main/java/com/frostysys/ui/tv/RnaAiToolsEngine.kt` — `$start ... rna-tools;` & `$start ... app-tools;` system prompt & executor.
-- `app/src/main/java/com/frostysys/ui/tv/RnaAutonomousAgent.kt` — Autonomous multi-step vision/DOM loop & `BrowserAgentBridge`.
-- `app/src/main/java/com/frostysys/ui/tv/RnaAiTvAppScreen.kt` — Full-screen TV chat UI, conversation history, `[OPEN_BROWSER:]` / `[AGENT_GOAL:]` parser.
-- `app/src/main/java/com/frostysys/ui/tv/TvVoiceAssistantOverlay.kt` — Global overlay voice assistant with TTS & inline `$start` execution.
-- `app/src/main/java/com/frostysys/ui/tv/RnaAdbAiAssistant.kt` — Memory-backed ADB shell AI agent.
+| Decision | Rationale |
+| :--- | :--- |
+| **`HttpURLConnection` over Retrofit** | Zero reflection, tiny APK footprint, reliable on Android 6.0 (API 23), zero extra dependencies |
+| **30-min in-memory catalog cache** | Tracks rotating `:free` model slugs without persisting stale junk or slowing cold start |
+| **No forced proxy server** | Keeps infrastructure cost at zero, avoids centralizing user prompts, preserves open-source independence |
+| **Bayesian smoothing (`+ 2.0`)** | Prevents one transient timeout from permanently burying an otherwise fast provider |
+| **Strict cap of 2 models per BYOK provider in failover** | Keeps fallback fast while letting pinned overrides target any fetched model explicitly |
+| **Stripping `<think>` tags** | Ensures reasoning-capable open models produce crisp browser-friendly answers |

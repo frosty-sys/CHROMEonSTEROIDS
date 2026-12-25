@@ -1,922 +1,984 @@
-# RNA. TV Complete Documentation (v4.2.4)
+# Chrome on Steroids — Complete Technical & User Documentation
 
-Official unified documentation for **RNA. TV (v4.2.4)** and **RNA Plugin (v0.04)**, created by **frosty-sys** (`FrostySYS`) and licensed under **GPL-3.0**.
+**Version:** `v0.01` (`versionCode 1`)  
+**Package ID:** `com.frostysys.chromeonsteroids`  
+**Minimum SDK:** Android 6.0 Marshmallow (`API 23`)  
+**Target / Compile SDK:** Android 16 (`API 36`)  
+**UI Stack:** Pure Kotlin + Android XML Views (`ViewBinding`, **zero Jetpack Compose**)  
+**License:** GNU General Public License v3.0 (`GPL-3.0`)  
+**Repository:** `https://github.com/frosty-sys/rnatv`
 
-- **Repository:** https://github.com/frosty-sys/rnatv
-- **Releases:** https://github.com/frosty-sys/rnatv/releases
-- **Issues:** https://github.com/frosty-sys/rnatv/issues/new/choose
-- **Raw Docs:** https://raw.githubusercontent.com/frosty-sys/rnatv/main/documentation.md
+---
 
 ## Table of Contents
-1. [Getting Started & Installation](#getting-started-installation) — *Start Here*
-2. [First-Run Setup Wizard](#first-run-setup-wizard) — *Start Here*
-3. [Home Screen & Docks](#home-screen-docks) — *Launcher & UI*
-4. [Favorites & Moving Apps](#favorites-moving-apps) — *Launcher & UI*
-5. [Apps Drawer & Uninstalling](#apps-drawer-uninstalling) — *Launcher & UI*
-6. [Creating Web & .rna Apps](#creating-web-rna-apps) — *Launcher & UI*
-7. [RNA. Browser Overview](#rna-browser-overview) — *Browser*
-8. [Browser Settings & Profiles](#browser-settings-profiles) — *Browser*
-9. [Tabs, Sleeping Tabs, PiP & Adblock](#tabs-sleeping-tabs-pip-adblock) — *Browser*
-10. [Home Widgets, Clock & Search Bar](#home-widgets-clock-search-bar) — *Customization*
-11. [Wallpapers & Auto-Loader](#wallpapers-auto-loader) — *Customization*
-12. [Icon Shapes, Fonts & About](#icon-shapes-fonts-about) — *Customization*
-13. [Ultra Lite Mode (Zero-Compose)](#ultra-lite-mode-zero-compose) — *Performance*
-14. [Profiles & Parental Controls](#profiles-parental-controls) — *Accounts & Safety*
-15. [Screen Time, Night Filter & Display](#screen-time-night-filter-display) — *Performance*
-16. [RNA. AI Assistant](#rna-ai-assistant) — *AI & Automation*
-17. [AI Router, Free Tier & API Keys](#ai-router-free-tier-api-keys) — *AI & Automation*
-18. [Autonomous Agent & Safety](#autonomous-agent-safety) — *AI & Automation*
-19. [Voice AI & Built-In Keyboard IME](#voice-ai-built-in-keyboard-ime) — *AI & Automation*
-20. [Remote Key Remapper & Key Links](#remote-key-remapper-key-links) — *Controls & Input*
-21. [AI Visual Triggers & Macros](#ai-visual-triggers-macros) — *Controls & Input*
-22. [File Explorer, SMB/WebDAV & APK Editor](#file-explorer-smbwebdav-apk-editor) — *Files & Media*
-23. [Web Companion Remote (QR, Port 49215)](#web-companion-remote-qr-port-49215) — *Phone & Remote*
-24. [Virtual Gamepads (Xbox & PPSSPP)](#virtual-gamepads-xbox-ppsspp) — *Phone & Remote*
-25. [RNA ADB Wireless Tools](#rna-adb-wireless-tools) — *Advanced & Recovery*
-26. [RNA Plugin Failsafe Launcher (v0.04)](#rna-plugin-failsafe-launcher-v004) — *Advanced & Recovery*
-27. [Updates, More Apps & SHA-256](#updates-more-apps-sha-256) — *Advanced & Recovery*
-28. [Backup, Restore & Security](#backup-restore-security) — *Accounts & Safety*
-29. [Ambient Mode & Photo Slideshow](#ambient-mode-photo-slideshow) — *Customization*
-30. [Native Mobile Companion App](#native-mobile-companion-app) — *Phone & Remote*
-31. [Troubleshooting & FAQ](#troubleshooting-faq) — *Support*
-32. [AI Agent Guide & documentation.md](#ai-agent-guide-documentationmd) — *Support*
+
+1. [Overview & Philosophy](#1-overview--philosophy)
+2. [Architecture & Module Map](#2-architecture--module-map)
+3. [Data Models (`ChromeModels.kt`)](#3-data-models-chromemodelskt)
+4. [Preferences Reference (`ChromePrefs.kt`)](#4-preferences-reference-chromeprefskt)
+5. [Local Persistence (`ChromeStore.kt`)](#5-local-persistence-chromestorekt)
+6. [Main Browser Shell (`MainActivity.kt`)](#6-main-browser-shell-mainactivitykt)
+7. [New Tab Page, Omnibox & Animations](#7-new-tab-page-omnibox--animations)
+8. [Tabs, Tab Groups & Incognito Mode](#8-tabs-tab-groups--incognito-mode)
+9. [Productivity Manager Activities](#9-productivity-manager-activities)
+10. [Chrome-Style Settings (`SettingsActivity.kt`)](#10-chrome-style-settings-settingsactivitykt)
+11. [Steroids on Chrome AI System (`SteroidsAiRouter.kt`)](#11-steroids-on-chrome-ai-system-steroidsairouterkt)
+12. [Privacy, Ad Blocking & Cookie Dismissal (`AdBlocker.kt`)](#12-privacy-ad-blocking--cookie-dismissal-adblockerkt)
+13. [Security, Encryption & Transport Guards (`KeystoreCrypto`, `NetworkPolicy`)](#13-security-encryption--transport-guards-keystorecrypto-networkpolicy)
+14. [In-App APK Updater & Installer (`ChromeUpdater.kt`)](#14-in-app-apk-updater--installer-chromeupdaterkt)
+15. [Android 6.0+ Compatibility Strategy](#15-android-60-compatibility-strategy)
+16. [Resources, XML Layouts & Custom Assets](#16-resources-xml-layouts--custom-assets)
+17. [Showcase Website & 37-Guide Help Center](#17-showcase-website--37-guide-help-center)
+18. [CI/CD, Signing, Fastlane & Release Automation](#18-cicd-signing-fastlane--release-automation)
+19. [Build, Testing & Debugging Guide](#19-build-testing--debugging-guide)
+20. [Troubleshooting Matrix](#20-troubleshooting-matrix)
+21. [Glossary & Maintenance Checklist](#21-glossary--maintenance-checklist)
 
 ---
 
-## Getting Started & Installation
-*Section: Start Here • Web Page: `help/getting-started.html`*
+## 1. Overview & Philosophy
 
-Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) or newer.
+**Chrome on Steroids** delivers a faithful 1:1 recreation of Google Chrome's mobile Android experience without shipping Compose runtime overhead, proprietary telemetry, forced accounts, or cloud lock-in. It swaps Chrome's Gemini entry point for **Steroids on Chrome**, a playful bottom-sheet AI assistant powered by a keyless-first multi-provider router (`SteroidsAiRouter.kt`) with optional encrypted BYOK overrides for **Sandbase**, **Google Gemini**, and **custom OpenAI-compatible endpoints**.
 
-### System Requirements
-- **OS:** Android 6.0 (Marshmallow, API 23) or later on Android TV or Google TV.
-- **Input:** D-Pad remote, air-mouse, or game controller recommended.
-- **Network:** Required only for browsing, updates, remote pairing, cloud AI, and network shares. Core launcher features work fully offline.
-- **Play Services:** Not required for local launcher features.
+### Core Engineering Pillars
 
-> [!NOTE]
-> The `-github` APK supports in-app updates directly from GitHub Releases and GitHub Pages (`update.json`). F-Droid builds receive updates only through F-Droid-compatible stores.
-
-### Option 1: Send Files to TV (Recommended)
-1. Install **Send Files to TV (SFTV)** on both your TV and Android phone.
-2. Download `RNA-v4.2.4-github.apk` from the [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) page or the main website.
-3. Open SFTV on your TV (select **Receive**) and on your phone (select **Send**), then transfer the APK over local Wi-Fi.
-4. Open the transferred file on your TV, allow **Install from unknown sources** for your file manager when prompted, and click **Install**.
-
-> [!WARNING]
-> If Google Play Protect blocks sideloading during installation, temporarily disable Play Store under **Settings → Apps → See all apps → Google Play Store → Disable**, finish installing RNA. TV, and re-enable Play Store afterward.
-
-### Option 2: Install Over ADB
-```bash
-adb connect <TV_IP_ADDRESS>:5555
-adb install -r RNA-v4.2.4-github.apk
-```
-To verify your download before installing, compare it against `SHA256SUMS.txt` on the release page:
-```bash
-sha256sum -c SHA256SUMS.txt
-```
-
-### Essential First-Time Permissions
-| Permission | Used For |
-| --- | --- |
-| **Accessibility Service** | Home and Back button interception, remote key remapping, and optional Google Assistant replacement. |
-| **Display over other apps** | Floating PiP browser window, voice/AI overlays, and on-screen controls. |
-| **Usage Access** | Recent apps detection, Screen Time ledger, and daily per-app limits. |
-| **Install unknown apps** | In-app updates, More Apps installs, APK Editor output, and RNA Plugin. |
-| **Storage / media** | Local File Explorer, custom wallpapers, slideshow folders, and APK installs. |
+- **Zero Jetpack Compose:** Every activity, adapter, dialog, bottom sheet, and popup menu uses classic Android Views inflated from XML with `ViewBinding`. This keeps APK size compact, memory usage predictable, and scrolling responsive even on older dual-/quad-core phones.
+- **Android 6.0 Marshmallow First (`minSdk = 23`):** Modern platform APIs (`canRequestPackageInstalls`, `AppCompatDelegate`, adaptive launcher icons, edge-to-edge behavior) are guarded properly behind `Build.VERSION.SDK_INT` checks so older devices run stably without `NoSuchMethodError` crashes.
+- **Local-First Privacy:** Bookmarks, history, tabs, groups, downloads, AI logs, and settings stay strictly on the device. Optional user-provided AI API keys are encrypted at rest with Android Keystore (`AES/GCM/NoPadding`).
+- **No Personal Data or Bloat:** Zero hardcoded user names, zero mock accounts, zero advertising SDKs, zero analytics beacons, and no legacy launcher/plugin leftovers.
+- **Self-Updating via Verified GitHub Releases:** Built-in `ChromeUpdater.kt` checks `update.json` (with GitHub Releases API fallback), verifies `SHA-256` against `SHA256SUMS.txt`, and launches the Android system package installer through `FileProvider`.
 
 ---
 
-## First-Run Setup Wizard
-*Section: Start Here • Web Page: `help/setup-wizard.html`*
+## 2. Architecture & Module Map
 
-Configure core permissions, default launcher behavior, and optional Ultra Lite routing in one guided flow.
+Chrome on Steroids follows a clean, lightweight package layout under `app/src/main/java/com/frostysys/chrome/`:
 
-### What the Setup Wizard Covers
-On first launch, RNA. TV opens `TvFirstRunSetupWizardOverlay` so you can configure the launcher safely with a D-Pad remote:
-1. **Welcome & Mode Selection:** Choose between the **Standard** Jetpack Compose TV interface or **Ultra Lite Mode** (zero-Compose native Android Views for 1 GB RAM TVs).
-2. **Accessibility Service:** Enable **RNA. Home Interceptor Service** so pressing **Home** routes cleanly back to RNA. TV.
-3. **Overlay & Usage Access:** Grant **Display over other apps** (floating PiP & overlays) and **Usage Access** (Recent Apps & Screen Time).
-4. **Optional Setup:** Link your preferred input sources, enable **Auto-Load Wallpapers**, or pair a phone companion right away.
-
-### Re-Running or Skipping Steps
-- You can skip optional permissions and enable them later under **Control Panel → Settings / Functions**.
-- On low-RAM hardware where the stock launcher is slow or unstable, install [RNA Plugin](rna-plugin.html) before disabling the stock launcher.
-
-### RNA Plugin Setup Wizard
-The separate **RNA Plugin** (`com.frostysys.rnaplugin`) includes its own lightweight 3-step Java Setup Wizard (`1 / 3` through `3 / 3`) covering:
-1. Purpose overview and crash-loop protection rules.
-2. **Install Unknown Apps** and optional **Accessibility Service**.
-3. Optional **Emergency TCP ADB** host/port settings for recovery commands.
-
----
-
-## Home Screen & Docks
-*Section: Launcher & UI • Web Page: `help/home-screen.html`*
-
-Navigate the ad-free RNA. TV Home screen, docks, Recent Apps, HDMI switcher, and Continue Watching shelf.
-
-### Layout Structure
-- **Top Navigation Bar:** Switch smoothly across **Home**, **Apps**, **Search**, and the **Control Panel** with D-Pad left/right.
-- **Favorites Dock:** Shows your pinned apps in either a **Single-Row** horizontal dock or a **Two-Row** grid.
-- **Optional Home Widgets:** Clock, date, weather, network/storage status, Now Playing card, and optional YouTube search bar.
-- **Control Panel:** Press up/right or select the Control Panel button to access Settings, Profiles, Devices, Updates, and **Functions** (with **About** at the end of Functions).
-
-### Unified Continue Watching Shelf
-The **Continue Watching** shelf is **OFF by default** for a minimal Home screen. When enabled, it unifies:
-- Paused Android **Media Sessions**.
-- Local File Explorer and **SMB/WebDAV** video resume positions.
-- Closed **Floating PiP** video streams from RNA. Browser.
-
-### HDMI Input Switcher
-Switch directly to HDMI, AV, or Tuner inputs from the Home screen or Control Panel (`TvInputSourceManager`):
-- Rename inputs with friendly labels (for example, `PS5`, `Cable Box`, `PC`).
-- Assign custom icons for each input source.
-- Bind an HDMI input directly to a remote button in [Remote Key Remapper](key-remapper.html).
-
-### Startup App Blocker & Smart Picks
-- **Smart Time-of-Day Picks:** Optional Home recommendations powered strictly by local usage history.
-- **Startup App Blocker:** Prevents unwanted apps from auto-launching at boot.
-- **Auto-Back on USB Boot Detection (< 1 min):** Helps return cleanly to the launcher when a box boots with attached USB storage.
-
----
-
-## Favorites & Moving Apps
-*Section: Launcher & UI • Web Page: `help/favorites-and-moving.html`*
-
-Pin, unpin, and reorder your favorite apps smoothly on both Standard and Ultra Lite Home screens.
-
-### Pinning & Unpinning Apps
-1. Open the **Apps** tab or long-press an app tile on **Home**.
-2. Choose **Add to Favorites** (pin) or **Remove from Favorites** (unpin).
-3. You can also launch **App Info**, create shortcuts, or manage app settings directly from the action menu.
-
-### Moving Apps in Favorites
-1. Long-press (or open the tile menu for) a pinned favorite on **Home** and select **Move**.
-2. Use **D-Pad Left / Right** (and **Up / Down** in Two-Row mode) to shift the app into its new position.
-3. Press **OK / Center** (or **Back**) to confirm and exit Move mode.
-
-### Anchored Moving Behavior (v4.1.6 Fix)
-> [!TIP]
-> Starting in **v4.1.6**, moving an app in Favorites keeps the moving tile anchored near the **3rd visible slot** while neighboring apps scroll past it — preventing the tile from sliding off-screen or losing D-Pad focus.
-
-- In **Single-Row** mode, the list smoothly anchors around slot index `2` (the 3rd visible tile).
-- In **Two-Row** mode, the grid anchors around column `2` so both rows remain visible as you swap left/right.
-- **Faster Saving:** `moveAppInList` only writes the swapped index range (`minIdx..maxIdx`) to persistent storage instead of rewriting every app on every keypress, eliminating stutter on low-RAM TVs.
-
-### Favorites in RNA Plugin
-In [RNA Plugin](rna-plugin.html), the circular Favorites dock keeps **Restore RNA** pinned first at all times. You can pin additional apps via the **Add Apps** button, move them left/right, remove them, or open App Info.
-
----
-
-## Apps Drawer & Uninstalling
-*Section: Launcher & UI • Web Page: `help/apps-and-uninstalling.html`*
-
-Browse all installed TV, sideloaded, and .rna web apps, inspect details, disable bloatware, or uninstall.
-
-### Browsing All Apps
-Open the **Apps** tab to view every installed application:
-- Standard Android TV / Leanback apps.
-- Sideloaded phone APKs (shown with adapted icons so nothing stays hidden).
-- Custom website apps and imported `.rna` / `.wasm` bundles.
-- Fast cached loading avoids re-querying package icons on every visit.
-
-### App Tile Actions
-Long-press (or press Menu on) any app tile to access:
-- **Open:** Launch the app normally.
-- **Pin / Unpin Favorite:** Add or remove from the Home Favorites dock.
-- **Move:** Reorder directly when editing Favorites.
-- **App Info:** Jump straight to Android's system App Info page (force stop, clear cache, clear storage, permissions).
-- **Uninstall:** Trigger Android's standard package uninstall confirmation for user-installed apps.
-
-### Disabling or Uninstalling System Apps
-System apps cannot be removed through the standard uninstall dialog. To disable or remove preinstalled bloatware safely:
-1. Open **All Apps → RNA ADB** and connect local ADB.
-2. Open the **Apps** workspace inside RNA ADB (`RnaAdbTvAppScreen`).
-3. Toggle **Disable / Enable**, **Uninstall** (for user 0), or open the built-in **APK Editor**.
-
-> [!WARNING]
-> Before disabling or uninstalling your TV's stock launcher, install and set [RNA Plugin](rna-plugin.html) as the default HOME app to prevent boot-loop lockouts.
-
----
-
-## Creating Web & .rna Apps
-*Section: Launcher & UI • Web Page: `help/creating-apps.html`*
-
-Turn any website or local .rna / .wasm bundle into a standalone TV app with custom icons and per-app profiles.
-
-### RNA Studio (Website to TV App)
-Open **RNA Studio** (`TvRnaStudioScreen`) from the Control Panel or browser toolbar to wrap any website into a standalone launcher app:
-1. Enter the target **URL** and app **Name**.
-2. Choose or design an icon using the built-in **Logo Builder** — or let RNA. TV automatically detect the real website icon (`apple-touch-icon`, `manifest.json`, favicon, or `og:image`).
-3. Save to pin the new web app right into **Apps** and **Favorites**.
-
-### AI-Created Apps with Auto-Logo Detection
-When you ask [RNA. AI](rna-ai-assistant.html) to create a website app for you, it automatically extracts, downsamples, and saves the site's real logo locally even if no icon URL is provided in the prompt.
-
-### Sandboxed `.rna` & `.wasm` Runtime
-The **Web & Wasm Hub** (`RnaSandboxHubScreen`) imports and runs local `.rna` bundles and single-threaded WebAssembly (`.wasm`) apps:
-- Served via `WebViewAssetLoader` on a virtual HTTPS origin with explicit `application/wasm` MIME handling.
-- Strict WebView teardown releases memory when closing apps on 1–2 GB RAM TVs.
-- **Per-App Profiles:** Remember navigation mode (`Auto` / `Native` / `Spatial`), User-Agent, ad-block state, and zoom per app.
-- **Custom Remote-to-Key Mappings:** Bind remote buttons (Red/Green/Yellow/Blue, Rewind/FF, Menu) to keyboard keys (`Space`, `F`, `Esc`, etc.) inside each `.rna` app.
-
----
-
-## RNA. Browser Overview
-*Section: Browser • Web Page: `help/browser-overview.html`*
-
-Browse the web comfortably on a TV remote with standalone mode, unified D-Pad navigation, and virtual cursor.
-
-### Standalone Browser App Mode
-RNA. Browser runs as its own focused TV workspace with a clean toolbar — without a redundant Home button cluttering the address bar.
-
-### Unified D-Pad, Virtual Cursor & Passthrough
-`RnaWebViewDpadHelper` solves the toughest part of TV web browsing by supporting three selectable modes inside the browser Quick Menu:
-| Mode | Best For |
-| --- | --- |
-| **Auto** | Automatically balances native site focus with smart spatial navigation. |
-| **Native** | Sites with built-in keyboard/TV remote handlers (e.g., video players). |
-| **Spatial** | Complex desktop websites using cancelable `Arrow*` / `Enter` events, open Shadow DOM, and same-origin iframe scanning. |
-
-### Virtual Mouse Cursor & Controls
-- Switch smoothly between D-Pad mode and the **Virtual Cursor** (with customizable cursor designs including **Tactical Crosshair**).
-- Full **HTML5 fullscreen video** support.
-- Built-in **On-Screen D-Pad Keyboard** for entering URLs and search queries without a physical keyboard.
-- One-tap **Convert Website to RNA App** right from the browser menu.
-
----
-
-## Browser Settings & Profiles
-*Section: Browser • Web Page: `help/browser-settings.html`*
-
-Tune User-Agent, zoom, Browser Performance Mode, memory limits, downloads, and per-app profiles.
-
-### Key Browser Settings
-- **User-Agent Switching:** Toggle between **Desktop**, **Mobile**, or TV-optimized User-Agent per tab or per saved app.
-- **Zoom Controls:** Adjust text and page scale for comfortable couch viewing distances.
-- **Browser Performance Mode:** Reduces rendering overhead and visual effects on low-RAM Android TV boxes.
-- **Disable Browser Memory Limits:** Optional toggle for higher-RAM TVs that want more active background content without automatic tab freezing.
-- **Downloads:** Download files directly to local storage and access them inside [File Explorer](file-explorer-and-smb.html).
-
-### Per-App & Per-Site Profiles
-Every `.rna` app and converted website remembers its own settings independently:
-- Navigation mode (`Auto` / `Native` / `Spatial`)
-- User-Agent string
-- Ad-blocker enabled/disabled state
-- Zoom level
-- Custom remote-to-key bindings
-
-### Security Defaults in WebView
-- **Fail-Closed SSL Errors:** Invalid certificates are never silently bypassed.
-- **Disabled File & Mixed-Content Access:** Blocks unintended local file reads from remote webpages and blocks insecure mixed content.
-- **Isolated Profile Storage:** Separate offline profiles keep cookies, history, and bookmarks strictly separated.
-
----
-
-## Tabs, Sleeping Tabs, PiP & Adblock
-*Section: Browser • Web Page: `help/browser-tabs-pip-adblock.html`*
-
-Use up to 6 concurrent tabs with sleeping tab snapshots, ad/cookie blocking, Floating PiP, and Private mode.
-
-### 6-Tab Manager & Session Restore
-- Open up to **6 concurrent tabs** cleanly from the top tab strip.
-- **Session Restore:** Reopens your previous tabs automatically after returning to the browser.
-- **Sleeping Tabs:** Inactive background tabs freeze into lightweight snapshots to dramatically reduce RAM consumption on 1–2 GB TV boxes.
-
-### Ad, Tracker & Cookie-Banner Blocker
-`TvBrowserAdBlocker` filters noisy banners, known tracker domains, and intrusive cookie popups:
-- Toggle the **Shield** icon directly in the browser toolbar to inspect blocked counts or temporarily pause filtering on a specific site.
-- Can be configured independently for each `.rna` app profile.
-
-### Floating PiP Mini-WebView
-Keep a video stream playing in a corner overlay while switching apps or browsing the launcher:
-1. Open the browser Quick Menu and select **Floating PiP**.
-2. Move/cycle corners, **mute**, **close**, or **expand** back to full browser view.
-3. Closed PiP streams can appear in the [Continue Watching](home-screen.html) shelf when enabled.
-
-### Bookmarks, History & Private Mode
-- Save and organize **Bookmarks** (syncable from the phone/web companion).
-- View or clear **History** in `TvBrowserHistoryAndPrivate`.
-- Launch **Private Mode** when you do not want URLs or cookies saved.
-
----
-
-## Home Widgets, Clock & Search Bar
-*Section: Customization • Web Page: `help/widgets-and-clock.html`*
-
-Customize the Home screen with live clock, date, weather, network/storage status, Now Playing, and search.
-
-### Available Home Widgets (`TvHomeWidgets`)
-Toggle each widget independently to keep your Home screen minimal or informative:
-- **Clock & Date:** Crisp, large living-room clock with configurable font styling.
-- **Weather:** Local condition indicator when enabled.
-- **Network & Storage Status:** Quick glance at Wi-Fi/Ethernet status and free storage space.
-- **Now Playing Card:** Displays active playback metadata from Android Media Sessions.
-- **Optional YouTube Search Bar:** Quick jump to search video content directly from Home.
-
-### Universal Search
-Press the **Search** icon on the top bar (or bind a remote button in [Key Remapper](key-remapper.html)) to open `TvSearchDialog`:
-- Search installed apps immediately.
-- Search local files and web shortcuts.
-- Ask [RNA. AI](rna-ai-assistant.html) directly from the same pill.
-
-### Live Control Panel Telemetry
-Inside the **Control Panel**, you also get:
-- **Live Free-RAM Meter** to check available memory before opening heavy games/browsers.
-- **Live Network Speed Test** to verify streaming throughput on your TV.
-
----
-
-## Wallpapers & Auto-Loader
-*Section: Customization • Web Page: `help/wallpapers.html`*
-
-Switch between bundled dark wallpapers, auto-loaded online collections, custom local photos, and video loops.
-
-### Slim Bundled Set
-To keep the APK lightweight, RNA. TV bundles **5 core wallpapers**:
-`wp_03`, `wp_14`, `wp_24`, `wp_27`, and `wp_43`.
-
-### Auto-Load Wallpapers (`wp_list.txt`)
-- **Auto-Load Wallpapers** is **ON by default** and downloads the extended wallpaper collection from GitHub Pages (`wallpapers/wp_list.txt`).
-- Turn it off in Wallpaper settings if you prefer strictly bundled/offline wallpapers.
-- **Low-RAM Stability (v4.1.1+):** Uses `RGB_565` downsampled thumbnails and capped parallel decoding so browsing large galleries will not crash or lag low-memory TVs.
-
-### Custom Photos & Live Video Wallpapers
-- Add custom image files from local storage or USB using the file manager (`RnaWallpaperGalleryDialog`).
-- Any wallpaper that is bundled, downloaded, or added from the file manager is automatically available as a **Profile In-App Photo** in [Profiles](profiles-and-parental.html).
-- Supports **live video wallpapers** for animated living-room backdrops.
-
-### Wallpaper Slideshow
-Want wallpapers to cycle automatically? See [Ambient Mode & Photo Slideshow](ambient-and-slideshow.html).
-
----
-
-## Icon Shapes, Fonts & About
-*Section: Customization • Web Page: `help/icon-shapes-and-themes.html`*
-
-Personalize app tiles with 19 icon shapes, 50+ custom fonts, dark glass styling, and the built-in About screen.
-
-### 19 App Icon Shapes
-Customize your Home dock and Apps grid inside `TvWallpapersAndShapesEngine`:
-- Choose from **19 distinct icon shapes** (circle, squircle, rounded square, teardrop, hexagon, and more).
-- Changes apply across both the Home Favorites dock and All Apps grid immediately.
-
-### 50+ Custom Fonts
-- Pick from **50+ bundled/selectable fonts** for clocks, titles, and launcher labels.
-- Typography updates consistently across standard Material 3 TV cards.
-
-### Exact Dark Expressive TV Aesthetic
-- RNA. TV uses a dark Material 3 TV layout with crisp focus rings, pill navigation capsules, and clean spacing designed for 10-foot viewing.
-- On older hardware, enable [Ultra Lite Mode](ultra-lite-mode.html) for solid flat obsidian surfaces (`#0A0E17`) with zero overdraw.
-
-### Full-Screen About Screen (v4.1.6)
-Open **Control Panel → Functions → About** (placed at the very end of the Functions tab in both **Standard** and **Ultra Lite** modes) to view:
-- App version, package name, and creator (`frosty-sys` / `FrostySYS`).
-- Direct clickable links to the **Website**, **GitHub Repository**, **Releases**, **Help Center**, **Issues**, and **Security Policy**.
-- Architecture overview, open-source library attributions, and full **GPL-3.0** license summary.
-
----
-
-## Ultra Lite Mode (Zero-Compose)
-*Section: Performance • Web Page: `help/ultra-lite-mode.html`*
-
-Run RNA. TV at full speed on 1 GB RAM TVs using zero-Compose native Android Views.
-
-### Why Ultra Lite Mode Is So Fast
-When enabled, RNA. TV routes the launcher through `UltraLiteLauncherActivity`, bypassing Jetpack Compose completely:
-- **Flat Native Android Views:** Fixed-size recycled `RecyclerView`s with a shared `RecycledViewPool`.
-- **Zero Overdraw:** Pure solid backdrop (`#0A0E17`) instead of translucent blurs or layered gradients.
-- **8 MB Safe Icon Cache (`UltraIconLoader`):** Downsampled `RGB_565` lazy icon bitmaps prevent Out-Of-Memory crashes.
-- **Zero Default Animations/Shadows:** Instant D-Pad focus switching with minimal CPU usage.
-
-### Ultra Lite Controls
-| Toggle | Default | Effect |
-| --- | --- | --- |
-| **Ultra Lite Mode** | User choice | Routes launcher to native View engine. |
-| **Full Animations (Custom XML)** | OFF | Adds lightweight XML focus scale transitions. |
-| **Pure Solid Backdrop** | ON | Uses flat single-layer `#0A0E17` background. |
-| **Low-RAM Bitmaps (`RGB_565`)** | ON | Downsamples icons into an 8 MB LRU cache. |
-| **Ultra Lite File Manager** | OFF | Keeps full File Explorer enabled by default. |
-| **Ultra Lite AI App** | OFF | Keeps full RNA. AI enabled by default. |
-| **Continue Watching Shelf** | OFF | Keeps Home minimal until opted in. |
-
-> [!TIP]
-> Turning on Ultra Lite Mode does **not** disable RNA. AI or the full File Explorer. Lightweight variants are optional toggles inside Ultra Lite Controls.
-
-### Scheduled Auto-RAM Trim
-Pair Ultra Lite Mode with **Scheduled Auto-RAM Trim** and the **Startup App Blocker** inside Control Panel / Functions to keep background memory free during long TV sessions.
-
----
-
-## Profiles & Parental Controls
-*Section: Accounts & Safety • Web Page: `help/profiles-and-parental.html`*
-
-Create isolated offline user profiles with custom In-App Photos and PIN-protected parental controls.
-
-### Offline Multi-User Profiles (`TvProfileManager`)
-RNA. TV requires **no cloud accounts**. Create completely local profiles for family members:
-- Separate Home Favorites, layouts, and app visibility.
-- **Isolated Browser Data:** Each profile keeps its own cookies, history, and bookmarks.
-- Fast profile switching from the top bar or Control Panel.
-
-### Profile Avatars & In-App Photos (v4.1.1+)
-When changing a profile picture, select **In-App Photos** to pick from:
-1. All **5 bundled** default wallpapers.
-2. All **auto-loaded / downloaded** wallpapers from the gallery.
-3. Any custom image you selected from the **file manager** and added to wallpapers.
-4. Preset offline avatars or local files.
-
-### Parental Controls (`TvParentalControlsEngine`)
-- Protect parent/admin settings and restricted apps behind a **PIN lock**.
-- Restrict specific apps or browser access on child profiles.
-- Combine with per-app daily time limits in [Screen Time & Display](screen-time-and-display.html).
-
----
-
-## Screen Time, Night Filter & Display
-*Section: Performance • Web Page: `help/screen-time-and-display.html`*
-
-Track reboot-safe Screen Time, enforce daily app limits, reduce eye strain, and tune display DPI.
-
-### Persistent Screen Time Ledger (`TvScreenTimeAndDisplay`)
-- Tracks app usage time locally in a **reboot-safe** ledger (requires **Usage Access** permission).
-- View daily usage breakdowns per app inside the Screen Time panel.
-- **Per-App Daily Time Limits:** Set maximum minutes per day for games or streaming apps.
-
-### Warm Night Filter & Sleep Timer
-- **Warm Night Filter:** Adjustable amber blue-light filter intensity for comfortable late-night viewing.
-- **Automatic Sleep Timer:** Schedule TV rest timers from **15 to 90 minutes**.
-
-### Display Density (DPI) & Animation Speed
-Using [RNA ADB Tools](adb-wireless-tools.html), you can also adjust system-wide display settings without root:
-- **TV Display Density (DPI):** Quick presets for `240`, `320`, `360`, or `Reset`.
-- **System Animation Speed:** Set window/transition/animator scales to `0x` (snappiest), `0.5x`, or `1.0x`.
-
----
-
-## RNA. AI Assistant
-*Section: AI & Automation • Web Page: `help/rna-ai-assistant.html`*
-
-Use the split-pane RNA. AI TV app for answers, page summaries, launcher actions, and automatic app creation.
-
-### Split-Pane Living-Room UI (`RnaAiTvAppScreen`)
-Designed specifically for D-Pad remotes with a clean dark obsidian layout:
-- **Left Rail:** `+ New Chat`, **Chat**, **History**, **Settings**, and quick mode chips (**Voice**, **Agent**, **Incognito**).
-- **Main Pane:** Clear readable replies with clickable **Markdown tables and links**, quick prompts, and remote/voice composer.
-
-### Mode Chips
-| Chip | Behavior |
-| --- | --- |
-| **Voice** | Enables spoken voice input & optional Text-to-Speech replies. |
-| **Agent** | Activates [Autonomous Agent](autonomous-agent.html) tool actions (with safety confirmations for privileged commands). |
-| **Incognito** | Runs the current conversation without saving it to History. |
-
-### Built-In AI Capabilities
-- **Launcher Commands:** Open apps, switch performance modes, change settings, or navigate screens by natural language.
-- **Page Actions:** Summarize the current webpage inside RNA. Browser.
-- **File Writing:** Assist with creating notes or `.rna` bundles.
-- **Website App Creation with Auto-Logos:** When asked to create a website app, RNA. AI automatically detects, downsamples, and saves the site's real logo.
-
-### Cross-Device AI Management
-Manage providers, keys, and models uniformly from **TV**, the **Mobile Companion**, or the **Local Web Companion** via **Add AI API** and **Manage AI**.
-
----
-
-## AI Router, Free Tier & API Keys
-*Section: AI & Automation • Web Page: `help/ai-router-and-keys.html`*
-
-Configure keyless free-tier routing, Bring-Your-Own-Key Gemini, or custom OpenAI-compatible endpoints.
-
-### Keyless Free-Tier Routing (`RnaFreeAiRouter`)
-RNA. TV works out of the box with **zero hardcoded developer API keys** by routing through supported keyless free-tier options (with built-in rate-limit guards).
-
-### Adding Your Own API Key (BYOK)
-1. Open **RNA. AI → Settings → Add AI API** (or use **Manage AI** on your phone / Web Companion).
-2. Choose **Google Gemini** (`gemini-3.5-flash-lite` default) or a **custom endpoint**.
-3. Paste your API key. It is encrypted locally using hardware-backed **AES-256-GCM** via `RnaKeystoreCrypto`.
-
-### Model Controls
-- **Dynamic Model Fetching:** Pull available models from your configured provider.
-- **Single-Model Override:** Pin one specific model ID across all requests.
-- **Backup Exclusion:** When exporting a `.data` backup, you can exclude API keys so backups stay safe to share or archive.
-
----
-
-## Autonomous Agent & Safety
-*Section: AI & Automation • Web Page: `help/autonomous-agent.html`*
-
-Let RNA. AI perform multi-step launcher actions while keeping privileged ADB commands behind interactive confirmation.
-
-### What the Autonomous Agent Does (`RnaAutonomousAgent`)
-Enable the **Agent** chip inside RNA. AI to let it plan and execute safe launcher tools:
-- Launch installed apps and open system settings.
-- Toggle Ultra Lite / performance options.
-- Create `.rna` website apps with auto-detected logos.
-- Read/summarize webpages and assist inside **RNA ADB Shell**.
-
-### Dedicated ADB AI & Memory
-Inside **RNA ADB → Shell + AI** (`RnaAdbAiAssistant`), a dedicated assistant helps explain and draft ADB commands with an **Automatic AI Memory** manager for device-specific context.
-
-### Interactive Confirmation Gate (v4.1.5+ Security)
-> [!WARNING]
-> AI-suggested ADB commands **never** execute silently with elevated privileges. Every destructive or privileged ADB command requires explicit on-TV user confirmation before running.
-
-### AI & Agent Ambient Glow
-Customize the subtle screen-edge **AI & Agent Ambient Glow** indicator so you can always see at a glance when voice listening or the agent is active.
-
----
-
-## Voice AI & Built-In Keyboard IME
-*Section: AI & Automation • Web Page: `help/voice-and-keyboard.html`*
-
-Use fast voice dictation with spoken replies, replace Google Assistant, and type effortlessly with the D-Pad keyboard.
-
-### Voice AI & Text-to-Speech (`TvVoiceAssistantOverlay`)
-- **Fast Early Mic Init:** Reduces delay before Google STT starts listening.
-- **Spoken Replies (TTS):** Optional Text-to-Speech reads answers aloud from across the room.
-- **Phone Mic Voice Dictation:** Dictate straight from your phone using the [Web Companion](web-companion-remote.html) or Mobile Companion.
-
-### Replace Google Assistant
-You can optionally set **RNA. AI** to trigger instead of Google Assistant (requires the **Accessibility Service** and remote shortcut mapping).
-
-### Built-In D-Pad TV Keyboard (`RnaTvInputMethodService`)
-RNA. TV ships its own remote-friendly input method (IME):
-- Large, clear D-Pad-navigable keys designed for TV screens.
-- Works inside RNA. TV and across other Android TV apps when selected as the system IME.
-- **Password-Field Masking (v4.1.5+):** Sensitive password fields are strictly masked in IME/Accessibility handling and excluded from screenshots/logging.
-
----
-
-## Remote Key Remapper & Key Links
-*Section: Controls & Input • Web Page: `help/key-remapper.html`*
-
-Remap TV remote buttons for single, double, triple, and long presses without root access.
-
-### Supported Gestures (`TvKeyRemapperScreen`)
-Assign actions to physical buttons (including **HOME**, **MIC**, **MENU**, **VOLUME**, and OEM streaming shortcuts):
-- **Single Press**
-- **Double Press**
-- **Triple Press**
-- **Long Press**
-
-### Actions You Can Bind
-- Launch any installed app or `.rna` web app.
-- Open **RNA. AI**, **Universal Search**, **Recent Apps**, or **Quick Taskbar**.
-- Trigger [Macros](triggers-and-macros.html) or switch an **HDMI Input**.
-- Toggle **System-Wide Mouse Cursor Mode**.
-- Open **Ultra Lite Controls**, **File Explorer**, or **Web Remote QR**.
-
-### Key Links Editor & Back Button Safety
-- Use **Key Links Editor** (`TvKeyLinksEditorOverlay`) for quick multi-action button bindings.
-- The **Back Button** is listed unassigned by default with a **safety warning** before binding single press, preventing you from accidentally trapping yourself without a Back action.
-
----
-
-## AI Visual Triggers & Macros
-*Section: Controls & Input • Web Page: `help/triggers-and-macros.html`*
-
-Automate repetitive TV tasks using plain-English triggers, boot routines, and multi-step macros.
-
-### How Triggers Work (`RnaTriggersAndMacros`)
-Build simple **When → Do** automations right on your TV without writing code:
-- **Boot Routines:** Run actions automatically when your TV powers on.
-- **App-Launch Rules:** Trigger settings (for example, Night Filter or mouse cursor mode) when a specific app opens.
-- **Remote Macro Triggers:** Execute a sequence of actions from one button bound in [Remote Key Remapper](key-remapper.html).
-
-### Plain-English Creation
-Describe what you want in natural language (such as *"When I open Kodi at night, dim the blue-light filter"*) and review the generated trigger rule before enabling it.
-
----
-
-## File Explorer, SMB/WebDAV & APK Editor
-*Section: Files & Media • Web Page: `help/file-explorer-and-smb.html`*
-
-Browse local storage, USB drives, and NAS shares, stream MKV with subtitles, and edit/re-sign APKs on-TV.
-
-### Local, USB & Network Shares
-- **Local & USB Storage:** Browse, copy, move, delete, inspect, and install APK files directly (`RnaFileExplorerScreen`).
-- **SMB2/SMB3 & WebDAV (`RnaNetworkShareEngine`):** Connect to home NAS shares (`\\192.168.x.x`) over LAN.
-- **HTTP Range Streaming Proxy:** Stream large MKV/MP4 files smoothly with full seeking and resume positions linked to [Continue Watching](home-screen.html).
-- **MKV Embedded Subtitle Parsing (`MkvSubtitleParser`):** Reads embedded subtitle tracks during local/network playback.
-
-### Built-In APK Editor (`RnaApkEditorEngine`)
-Available inside **File Explorer** and **RNA ADB**:
-1. Select an installed app or local `.apk` file.
-2. Patch the **binary manifest app label** (rename the app).
-3. Swap the **launcher icon** with your own image.
-4. Automatically **re-sign** the edited APK using a persistent local signing key before reinstalling.
-
-> [!NOTE]
-> Re-signed APKs have a different signature from the original store APK. You may need to uninstall the original before installing the edited version, and store auto-updates will no longer apply to the modified copy.
-
----
-
-## Web Companion Remote (QR, Port 49215)
-*Section: Phone & Remote • Web Page: `help/web-companion-remote.html`*
-
-Control your TV from any phone or laptop browser with zero app install — secured by rotating codes and approval.
-
-### Zero-Install Pairing
-1. Connect your TV and phone/computer to the same local Wi-Fi network.
-2. Open **Control Panel → Devices & Controllers → RNA Controller** on your TV.
-3. Scan the on-screen QR code (opens `http://<tv-ip>:49215/?pin=...`) in your phone browser.
-
-### Hardened Pairing Security (v4.1.5+)
-- **6-Character Rotating Pairing Codes** replace guessable short PINs.
-- **5-Attempt Lockout** slows brute-force attempts.
-- **Mandatory On-TV Approval** prompts you before a new device can pair.
-- **256-Bit Bearer Tokens** stored encrypted in Android Keystore.
-- **Same-Origin CSRF Checks** & encrypted UDP remote packets protect LAN commands.
-
-### Features in the Web Companion
-- **D-Pad Remote:** Directional controls, OK, Back, Home, Volume slider, Mic, and Type mode.
-- **Air-Mouse Touchpad:** Drag to move the TV cursor, tap to click, two-finger scroll.
-- **Clip Beam & Clipboard Sync:** Paste long URLs, passwords, or text from your phone straight to TV.
-- **Tools & AI Manager:** Manage AI API keys, sync bookmarks/`.rna` apps, and access the **TV → Mobile ADB Bridge**.
-- **Install Tab:** Direct download link for the **main RNA. TV APK** only (never confused with the Plugin APK).
-
----
-
-## Virtual Gamepads (Xbox & PPSSPP)
-*Section: Phone & Remote • Web Page: `help/gamepads-xbox-ppsspp.html`*
-
-Turn phones into low-latency Xbox or PSP/PPSSPP virtual gamepads with multi-player slot support.
-
-### Supported Controller Layouts
-Available in both the **Web Companion** and the **Native Mobile Companion**:
-- **Xbox-Style Layout:** Dual analog sticks, D-Pad, ABXY, bumpers, triggers, Start/Select.
-- **PSP / PPSSPP Layout:** Ergonomic button spacing tailored for emulator gaming on TV.
-- **Multi-Player Slots (`P1`, `P2`, …):** Pair multiple phones simultaneously for couch co-op.
-
-### Handy Companion Extras
-- **One-Tap Fullscreen Mode:** Hides browser chrome on your phone for maximum thumb area.
-- **Bi-Directional Find My TV / Phone:** Trigger a quick chime/alert when the remote or phone goes missing.
-- **Low-Latency LAN Bridge:** Commands travel directly over local Wi-Fi via WebSocket/UDP (`RnaControllerNetworkBridge`).
-
----
-
-## RNA ADB Wireless Tools
-*Section: Advanced & Recovery • Web Page: `help/adb-wireless-tools.html`*
-
-Manage apps, shell commands with AI help, DPI, animation speed, RAM trim, and default HOME via local ADB.
-
-### Automatic Discovery & Onboarding
-`RnaAdbEngine` guides you through enabling **Developer Options → USB / Wireless Debugging** and automatically discovers local `_adb-tls-connect` services on your network.
-
-### The 4 Dedicated Workspaces (`RnaAdbTvAppScreen`)
-| Workspace | Tools Included |
-| --- | --- |
-| **Apps** | Disable/enable apps, uninstall (user 0), launch built-in **APK Editor**. |
-| **Shell + ADB AI** | Interactive ADB/Bash shell paired with `RnaAdbAiAssistant`, **Automatic AI Memory**, and mandatory confirmation for AI commands. |
-| **ADB Settings** | **System Default Home App** (Set Plugin as Default, Force Replace Stock Launcher, Restore Stock Home, safety-gated Kill Stock Launcher), **RAM & Closed-App Killer**, **Animation Speed** (`0x / 0.5x / 1.0x`), **TV DPI** (`240 / 320 / 360 / Reset`), **Lossless TV Screenshot**, **Reboot TV**. |
-| **Advanced** | ADB Remote Input, ADB Keyboard/Text Input, **RNA TV → Mobile ADB Bridge**, and RSA keypair/session management. |
-
-### Safety Gate for Stock Launcher Removal
-The **Kill Stock Launcher** option only unlocks its **Disable** (safer, reversible) and **Uninstall** actions after [RNA Plugin](rna-plugin.html) is installed.
-
----
-
-## RNA Plugin Failsafe Launcher (v0.04)
-*Section: Advanced & Recovery • Web Page: `help/rna-plugin.html`*
-
-Zero-dependency pure-Java failsafe launcher styled just like RNA. TV with crash-loop recovery and emergency ADB.
-
-### What RNA Plugin Is
-**RNA Plugin** (`com.frostysys.rnaplugin`, `v0.04`) is a separate, tiny **pure-Java + legacy XML Views** module with **zero external dependencies**. It protects your TV from boot loops if RNA. TV ever crashes repeatedly — especially if you disabled your stock launcher.
-
-### Redesigned RNA. TV-Style UI (v4.1.6)
-- Matches RNA. TV's dark glass look with a bundled dark wallpaper (`bg_wallpaper.jpg`).
-- **ONLY Home & Apps Tabs:** Zero profiles, zero browser, zero AI bloat.
-- **Top Bar:** Live clock, **About** button (opens popup with `frosty-sys` / `FrostySYS`, website/GitHub/Releases/Help links, architecture, and GPL-3.0 license), and **Settings** button (opens Android Settings).
-- **Circular Favorites Dock:** **Restore RNA** is always pinned first; pin additional favorite apps, reorder left/right, remove, or open App Info.
-- **Matching Setup Wizard:** 3-step Java onboarding flow (`1 / 3`–`3 / 3`) styled to match RNA. TV.
-
-### Crash-Loop Circuit Breaker & Recovery Ladder
-- Records launch timestamps with synchronous `SharedPreferences.commit()`.
-- Bounce-backs under **6000 ms** trip Safe Fallback Mode; healthy runs over **15000 ms** reset the counter.
-- Escalating recovery actions: **Restore RNA**, **Clear RNA Storage**, **Check Latest RNA TV APK**, **Uninstall**, and **Install Downloaded RNA TV**.
-- **Built-In Emergency TCP ADB Console:** Pure-Java ADB client (`CNXN`/`AUTH`/`OPEN`/`WRTE`/`OKAY`/`CLSE`) with persistent RSA-2048 keys and one-tap recovery presets.
-
-### How to Install RNA Plugin
-1. **From TV (Recommended):** Open **Control Panel → Functions → Updates → More Apps → RNA Plugin → Download RNA Plugin**.
-2. **From Website:** Click the small **Plugin icon button** next to **Download APK** on the main website (never mixed with the main RNA APK).
-3. **Manual ADB:**
-```bash
-adb install -r RNA-Plugin-v0.04-github.apk
-```
-Then open **RNA ADB → ADB Settings → System Default Home App → Set Plugin as Default Launcher**.
-
----
-
-## Updates, More Apps & SHA-256
-*Section: Advanced & Recovery • Web Page: `help/updates-and-checksums.html`*
-
-Keep RNA. TV and RNA Plugin updated automatically and verify every downloaded APK with SHA-256 checksums.
-
-### How In-App Updates Work (`RnaUpdateManager`)
-- Checks GitHub Pages **`update.json`** first (fast, lightweight) and falls back automatically to the **GitHub Releases API**.
-- Reads concise summaries inside `<!-- SUMMARY_START -->` ... `<!-- SUMMARY_END -->` tags on the update banner; click **See all** to read full release notes with clickable Markdown links and tables.
-- Uses smart reminder backoff (`1 → 2 → 4 → 8 days`) so notifications never nag constantly.
-
-### Strict APK Separation
-- **RNA. TV Update / Website Download APK / Web Companion Install Tab:** Always download **`RNA-vX.Y.Z-github.apk`**.
-- **RNA Plugin Icon Button / More Apps → RNA Plugin:** Always downloads **`RNA-Plugin-vX.YY-github.apk`** (tracked separately via `update/plugin.txt`).
-
-### More Apps Catalog (`apps/apps.txt`)
-RNA. TV reads `apps/apps.txt` (comma-separated folder names) from GitHub Pages so loading stays instantaneous without probing missing paths. Each folder contains `name.txt`, `description.txt`, and its APK.
-
-### Verifying Integrity (`SHA256SUMS.txt`)
-Every release generates a **`SHA256SUMS.txt`** checksum manifest. In-app downloads enforce:
-- Strict **HTTPS** only.
-- **SHA-256 checksum** validation when available.
-- **Signing-certificate verification** and **anti-downgrade** checks before invoking the installer.
-
-To verify manually on Linux/macOS:
-```bash
-sha256sum -c SHA256SUMS.txt
-```
-On Windows PowerShell:
-```powershell
-Get-FileHash .\RNA-v4.2.4-github.apk -Algorithm SHA256
-```
-
----
-
-## Backup, Restore & Security
-*Section: Accounts & Safety • Web Page: `help/backup-and-security.html`*
-
-Back up your entire launcher setup as a .data file and review RNA. TV's hardware-backed security architecture.
-
-### `.data` Backup & Restore (`TvBackupRestoreEngine`)
-Export and import your launcher configuration as a single `.data` archive via the Phone or Web Companion:
-- Home Favorites dock and layout preferences.
-- Remote Key Remapper bindings.
-- Per-app browser/`.rna` profiles.
-- Installed `.rna` web apps.
-- Option to **exclude API keys** before exporting.
-
-### Hardware-Backed Encryption (v4.1.5+)
-- **`RnaKeystoreCrypto`** encrypts API keys and pairing tokens using **Android Keystore AES-256-GCM** with transparent migration from legacy preferences.
-- Android Auto Backup excludes sensitive credential stores so secrets never leave the device.
-
-### Defense-in-Depth Hardening
-- **Network & Updates:** Strict HTTPS, SHA-256 & signing-cert checks, anti-downgrade protection.
-- **Web Companion:** 6-character rotating codes, 5-attempt lockout, mandatory on-TV approval, 256-bit bearer tokens, CSRF checks, encrypted UDP packets.
-- **WebView:** Fail-closed SSL errors, disabled file access, blocked mixed content.
-- **Accessibility / IME / UI:** Password-field masking in IME/Accessibility/screenshots and tapjacking protection (`filterTouchesWhenObscured`).
-- **Privacy:** 100% local storage for profiles, browser history, chats, and wallpapers — zero tracking telemetry.
-
-To report a security issue privately, see [SECURITY.md](https://github.com/frosty-sys/rnatv/blob/main/SECURITY.md) — never open a public issue for vulnerabilities.
-
----
-
-## Ambient Mode & Photo Slideshow
-*Section: Customization • Web Page: `help/ambient-and-slideshow.html`*
-
-Turn your TV into a calm photo frame or clock screensaver using local photos and folders.
-
-### Photo Slideshow (`TvSlideshowManager`)
-- Select individual images or entire folders from local storage or USB.
-- Enable **Shuffle** to randomize photo order.
-- Set the slideshow as your **Home** wallpaper or as your **Ambient Mode** screensaver.
-
-### Ambient Mode Screensaver
-- Displays a clean living-room **clock + photo gallery** when your TV sits idle.
-- Uses low-overhead image decoding to stay gentle on older hardware.
-
-### AI & Agent Ambient Glow
-While RNA. TV does **not** include a separate music-synced "Light Show" mode, it provides:
-- Customizable **AI & Agent Ambient Glow** around the screen edge during voice/agent activity.
-- Adjustable **Warm Night Filter** for eye-care dimming.
-
----
-
-## Native Mobile Companion App
-*Section: Phone & Remote • Web Page: `help/mobile-companion.html`*
-
-Install the exact same RNA. TV APK on your Android phone for an adaptive touch-first companion app.
-
-### One APK, Two Adaptive Interfaces
-Install **`RNA-v4.2.4-github.apk`** on your Android phone — RNA. TV automatically switches to a dedicated mobile companion UI.
-
-### Pairing with Your TV
-1. Ensure both devices share the same local Wi-Fi network.
-2. On TV, open **Control Panel → Devices & Controllers → RNA Controller**.
-3. On your phone, open **RNA.** and tap **Remote**.
-4. Enter the pairing code or TV IP address, then approve the request on your TV screen.
-
-### What You Can Do from Your Phone
-- Full D-Pad remote, Air-Mouse touchpad, and Xbox/PPSSPP virtual gamepads.
-- **Clip Beam** link/text sender and clipboard sync.
-- Phone mic **voice dictation** straight to TV.
-- Unified **Add AI API** / **Manage AI** synced with the TV.
-- Local **bookmark & `.rna` app sync** and `.data` backup/restore.
-- Share or download the main RNA. TV APK cleanly.
-
----
-
-## Troubleshooting & FAQ
-*Section: Support • Web Page: `help/troubleshooting.html`*
-
-Quick fixes for common Android TV setup, performance, ADB, pairing, and recovery issues.
-
-### App Lagging or Crashing on 1 GB RAM TVs
-- Enable [Ultra Lite Mode](ultra-lite-mode.html) and leave **Full Animations (Custom XML)** turned **OFF**.
-- Keep **Low-RAM Bitmaps (`RGB_565`)** and **Pure Solid Backdrop** turned **ON**.
-- Use the **RAM & Closed-App Killer** inside Control Panel / RNA ADB.
-- Turn off **Auto-Load Wallpapers** if storage or RAM is extremely tight.
-
-### Pressing Home Opens the Old Stock Launcher
-1. Open **Android Settings → Accessibility → RNA. Home Interceptor Service** and toggle it **ON**.
-2. Optionally set RNA. TV or [RNA Plugin](rna-plugin.html) as the default HOME app via **RNA ADB → ADB Settings → System Default Home App**.
-
-### Google Play Protect Blocks APK Installation
-- Temporarily disable **Google Play Store** (`Settings → Apps → See all apps → Google Play Store → Disable`), install the APK, then re-enable Play Store.
-
-### Phone Cannot Pair with Web Companion
-- Confirm TV and phone are on the **same Wi-Fi subnet** (guest Wi-Fi with AP isolation blocks port `49215`).
-- Check if you triggered the **5-attempt lockout** and wait before retrying with the fresh 6-character code.
-- Remember to **approve the prompt on your TV screen**.
-
-### Wireless ADB Will Not Connect
-- Re-enable **Developer Options → Wireless Debugging** and accept the RSA authorization prompt on your TV.
-- Try disconnecting stale ADB sessions inside **RNA ADB → Advanced**.
-
-### TV Stuck in a Crash Loop
-- If [RNA Plugin](rna-plugin.html) is installed, it automatically trips Safe Fallback Mode after bounce-backs under `6000 ms`.
-- Tap **Restore RNA**, **Clear RNA Storage**, or open the **Emergency TCP ADB Console** to re-enable your stock launcher.
-
-### Still Stuck?
-Open a bug report on GitHub with your **TV model**, **Android TV version**, **RNA. TV version (`v4.2.4`)**, and reproduction steps.
-
----
-
-## AI Agent Guide & documentation.md
-*Section: Support • Web Page: `help/ai-guide.html`*
-
-Give any AI assistant complete, up-to-date context on RNA. TV with one-click Copy or Download of documentation.md.
-
-### Complete Markdown Manual (`documentation.md`)
-Use the buttons below to copy or download the entire RNA. TV Help Center compiled into a single clean Markdown file (`documentation.md`) ready to paste into ChatGPT, Gemini, Claude, or any coding/support agent.
-
-  <button class="btn btn-primary" type="button" data-copy-docs-md>Copy documentation.md</button>
-
-### Recommended Prompt Template
 ```text
-You are helping me use and troubleshoot RNA. TV (v4.2.4) on Android TV.
-Use the attached documentation.md as your single source of truth.
-My TV model: <MODEL>
-Android TV version: <VERSION>
-My question: <YOUR QUESTION>
+com.frostysys.chrome
+├── ChromeApp.kt                    # Application class; applies saved theme & pre-warms AI catalogs
+├── ai/
+│   └── SteroidsAiRouter.kt         # Keyless multi-provider AI router + encrypted BYOK + metrics
+├── data/
+│   ├── ChromePrefs.kt              # SharedPreferences wrapper for all browser settings
+│   └── ChromeStore.kt              # JSON-backed store for tabs, groups, bookmarks, history, downloads
+├── model/
+│   └── ChromeModels.kt             # Immutable/mutable domain models & enums (TabGroupColor, SearchEngine)
+├── ui/
+│   ├── MainActivity.kt             # Primary browser shell, NTP, Omnibox, WebView, Tab Switcher, Menus
+│   ├── SettingsActivity.kt         # Grouped Chrome Settings, live search, AI manager & Updates screen
+│   ├── SteroidsSheetDialog.kt      # Rounded Chrome-style bottom sheet AI chat interface
+│   ├── BookmarksActivity.kt        # Saved bookmarks manager
+│   ├── HistoryActivity.kt          # Chronological browsing history manager
+│   ├── RecentTabsActivity.kt       # Recently closed tabs restorer
+│   ├── DownloadsActivity.kt        # Local downloads list & launcher
+│   ├── DeleteDataActivity.kt       # Selective clearing of history, cookies, cache & sessions
+│   ├── BrowserListRowAdapter.kt    # Reusable RecyclerView adapter for manager list screens
+│   ├── ChromeAdapters.kt           # Adapters for tabs, groups, shortcuts, Discover & AI messages
+│   └── UiAnimUtil.kt               # dp() helper & native spring/fade/slide view animations
+└── util/
+    ├── AdBlocker.kt                # Domain/path blocker + cookie-consent banner dismissal JS
+    ├── ChromeUpdater.kt            # HTTPS APK updater with SHA-256 verification & FileProvider installer
+    ├── FaviconLoader.kt            # Lightweight async favicon fetcher & in-memory cache
+    ├── KeystoreCrypto.kt           # Android Keystore AES/GCM secret storage & plaintext migration
+    └── NetworkPolicy.kt            # Public HTTPS vs. private LAN HTTP validator
 ```
 
-### Contributing Corrections or Missing Topics
-Found something outdated or missing in these docs?
-- Open an issue on [GitHub Issues](https://github.com/frosty-sys/rnatv/issues/new/choose).
-- Browse the source repository at [github.com/frosty-sys/rnatv](https://github.com/frosty-sys/rnatv).
+### Namespace vs. Application ID
+
+In `app/build.gradle.kts`:
+
+- `namespace = "com.frostysys"` — keeps generated `R` and `BuildConfig` imports stable across all classes under `com.frostysys.chrome.*`.
+- `applicationId = "com.frostysys.chromeonsteroids"` — unique package identifier on Android devices and `FileProvider` authority (`com.frostysys.chromeonsteroids.fileprovider`).
+- Product flavors define `distribution`: `github` (`isDefault = true`, `IS_FDROID = false`) and `fdroid` (`IS_FDROID = true`). Release automation in `.github/workflows/build.yml` builds **only `:app:assembleGithubRelease`** (no F-Droid artifact is produced or uploaded).
 
 ---
 
-## Security Hardening Summary (v4.1.7 / Plugin v0.02)
+## 3. Data Models (`ChromeModels.kt`)
 
-- **Pairing & LAN Transport (`RNA-01`, `RNA-05`, `RNA-07`)**: Removed unauthenticated loopback bypasses; added RAM-only ephemeral process token, per-IP persisted pairing lockout (max 64 IPs), native P-256 ECDH+PIN key agreement, `ENC2:` AES-256-GCM TCP/UDP frames with a 64-packet sliding bitmap replay window, strict Web Companion `Host`/`Origin` matching, WebSocket first-frame `AUTH` (no `?token=` in URLs), and HTTP LAN caution banners on API key forms.
-- **WebView & Sandbox Isolation (`RNA-02`, `RNA-04`, `RNA-06`, `RNA-09`)**: Set `WebContainerActivity` to `android:exported="false"` with internal launch nonce verification; isolated virtual-origin serving to `filesDir/rna_bundles/<id>/`; returned `403` outside sandboxed apps; validated `intent://` fallbacks strictly as non-virtual `http://`/`https://`; migrated supported WebViews to `WebViewCompat.addWebMessageListener` + document-start frozen `window.rna` shim.
-- **AI Agent, Storage, Backup & IME (`RNA-08`, `RNA-10`–`RNA-14`)**: Replaced blocklist-only ADB AI execution with a zero-metacharacter read-only allowlist, interactive confirmation (`/api/bridge/agent/confirm`), and `<untrusted_device_output>` prompt-injection delimiters; encrypted SMB/WebDAV passwords via Android Keystore with backup exclusion; clarified backup `integrityChecksum` and added PBKDF2-HMAC-SHA256 helper; expanded screen-capture blocking with bounded multi-window password BFS; required `https://` for public Custom OpenAI endpoints; removed unprotected `QUICKBOOT_*` receivers.
-- **RNA Plugin v0.02 (`RNA-03`)**: Disabled cleartext traffic, enforced a trusted HTTPS host allowlist across redirects, capped metadata fetches at 2 MB, and verified package name, signing certificate SHA-256, anti-downgrade, and `SHA256SUMS.txt`. Dedicated plugin changelog: `plugin/CHANGELOG.md`.
-- **CI & Dependencies**: Lowered GitHub Actions top-level `permissions:` to `contents: read` (job-level `contents: write` only where releasing/bumping) and upgraded `okhttp`/`logging-interceptor` to `4.12.0`.
+All domain models live cleanly in `app/src/main/java/com/frostysys/chrome/model/ChromeModels.kt`:
+
+### 3.1 `TabGroupColor` Enum
+
+Nine Chrome-faithful group palette chips mapped to XML color resources:
+
+| ID | Label | Resource |
+| :--- | :--- | :--- |
+| `grey` | Grey | `R.color.tab_group_grey` |
+| `blue` | Blue | `R.color.tab_group_blue` |
+| `red` | Red | `R.color.tab_group_red` |
+| `yellow` | Yellow | `R.color.tab_group_yellow` |
+| `green` | Green | `R.color.tab_group_green` |
+| `pink` | Pink | `R.color.tab_group_pink` |
+| `purple` | Purple | `R.color.tab_group_purple` |
+| `cyan` | Cyan | `R.color.tab_group_cyan` |
+| `orange` | Orange | `R.color.tab_group_orange` |
+
+Helper `TabGroupColor.fromId(id)` performs case-insensitive lookup with `GREY` fallback.
+
+### 3.2 `SearchEngine` Enum
+
+Five built-in search providers with query URL templates and badge colors:
+
+| ID | Display Name | Domain | Template | Badge Color |
+| :--- | :--- | :--- | :--- | :--- |
+| `google` | Google | `google.com` | `https://www.google.com/search?q=%s` | `#4285F4` |
+| `brave` | Brave | `search.brave.com` | `https://search.brave.com/search?q=%s` | `#FB542B` |
+| `bing` | Microsoft Bing | `bing.com` | `https://www.bing.com/search?q=%s` | `#008373` |
+| `yahoo` | Yahoo! | `search.yahoo.com` | `https://search.yahoo.com/search?p=%s` | `#6001D2` |
+| `duckduckgo` | DuckDuckGo | `duckduckgo.com` | `https://duckduckgo.com/?q=%s` | `#DE5833` |
+
+### 3.3 Core Entity Models
+
+| Data Class | Key Fields | Purpose |
+| :--- | :--- | :--- |
+| `BrowserTab` | `id`, `url`, `title`, `isIncognito`, `groupId`, `desktopMode`, `lastActiveAtMs` | Represents a single tab; defines `NEW_TAB_URL = "chrome://newtab"`, `INCOGNITO_URL = "chrome://incognito"`, and `isNewTab` helper |
+| `TabGroup` | `id`, `title`, `colorId`, `updatedAtMs`, `isIncognito` | Named, color-coded tab collection |
+| `BookmarkItem` | `id`, `title`, `url`, `folder` (default `"Mobile bookmarks"`), `createdAtMs` | Saved bookmark entry |
+| `HistoryItem` | `id`, `title`, `url`, `visitedAtMs` | Visited page record |
+| `ClosedTabItem` | `title`, `url`, `closedAtMs` | Entry displayed in Recently Closed Tabs |
+| `DownloadItem` | `id`, `fileName`, `url`, `filePath`, `sizeBytes`, `status`, `createdAtMs` | Local download tracking entry |
+| `ShortcutItem` | `id`, `title`, `url` | Quick-access circular tile on the New Tab Page |
+| `DiscoverStory` | `title`, `source`, `timeAgo`, `url`, `accentColor` | Discover card content displayed on the NTP |
+| `AiChatMessage` | `id`, `isUser`, `text`, `modelBadge`, `attachedTabTitle`, `isError`, `timestampMs` | Message item rendered inside `SteroidsSheetDialog` |
 
 ---
 
-## v4.2.4 Feature Reference
+## 4. Preferences Reference (`ChromePrefs.kt`)
 
-### 6-Character Pairing PIN & Unified TV Bridge (`pin-pairing-and-tv-bridge.html`)
-- Mobile pairing uses the TV's uppercase 6-character alphanumeric code displayed in a **2×3** layout (two rows of three).
-- **Auto** mode is removed from the mobile Tools tab. Connecting Remote automatically connects **TV Bridge**, and tapping **Connect** inside Tools keeps you in Tools after pairing.
-- When ADB is enabled on the TV, Tools automatically unlocks additional ADB functions through the bridge.
-- Stopping TV screen recording in Tools sends authenticated stop and MP4 download requests so recordings transfer cleanly to the phone.
-- Remote keys (D-Pad, OK, Back, Home, Volume, Text) dispatch via ADB shell input, active IME, and Accessibility fallbacks to work reliably across third-party apps.
+All user preferences live in `SharedPreferences("chrome_on_steroids_prefs", Context.MODE_PRIVATE)`. Values are read and written through strongly typed helpers on the `ChromePrefs` singleton:
 
-### Direct ADB Wireless Pairing (`direct-adb-wireless-pairing.html`)
-- In mobile Tools, expand **Advanced** and choose **Direct ADB (not recommended)** for unmanaged devices.
-- **Android 11+ / TV 13+**: Supports two-step SPAKE2 TLS wireless pairing (`adb pair` with pairing port + 6-digit pairing code, followed by `adb connect` on the separate connection port).
-- **Legacy (`adb tcpip 5555`)**: Leave the pairing code blank and connect directly via IP and port `5555`.
+### 4.1 Basics & Search
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `search_engine` | `String` | `"google"` | Default Omnibox search engine ID (`google`, `brave`, `bing`, `yahoo`, `duckduckgo`) |
 
-### Updater SHA-256, Cert Warnings & Reminders (`updater-sha256-and-notifications.html`)
-- Fixes fallback mirror filename lookup (`rna.apk` / `plugin.apk`) against canonical `SHA256SUMS.txt` entries.
-- Adds a **Disable SHA-256 check** toggle under **More Apps**, guarded by a warning dialog (**Turn Off Anyway** / **Cancel**).
-- Prompts **Install Anyway** / **Cancel** if a downloaded APK has a missing or mismatched signing certificate.
-- Prevents `RnaFileExplorerActivity` from intercepting RNA Plugin install intents from More Apps.
-- Adds exponential backoff for RNA Plugin update reminders (**Later**: 1 → 2 → 4 → 8 days) plus separate **Update notifications** and **Companion app notifications** toggles.
+### 4.2 Appearance & Navigation
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `theme_mode` | `String` | `"dark"` | `system`, `light`, or `dark`; applied immediately via `AppCompatDelegate.setDefaultNightMode` |
+| `address_bar_pos` | `String` | `"top"` | `top` or `bottom` Omnibox placement |
+| `address_shortcut_enabled` | `Boolean` | `true` | Shows customizable toolbar action shortcut button |
+| `address_shortcut` | `String` | `"auto"` | `auto`, `share`, `voice`, `translate`, `bookmark`, or `listen` |
+| `bottom_toolbar_enabled` | `Boolean` | `true` | Displays Chrome-style bottom navigation toolbar |
+| `show_steroids_toolbar` | `Boolean` | `true` | Toggles the Steroids AI button on the bottom toolbar |
+| `homepage_enabled` | `Boolean` | `true` | Enables the Home icon action |
+| `homepage_url` | `String` | `"chrome://newtab"` | Custom homepage URL (falls back to `chrome://newtab` when blank) |
+| `ntp_shortcuts` | `Boolean` | `true` | Shows shortcut tiles on the New Tab Page |
+| `ntp_discover` | `Boolean` | `true` | Shows Discover cards on the New Tab Page |
 
-### HDMI Inputs, Raw IDs & Wallpapers Toggle (`hdmi-input-customization.html`)
-- Raw Android `TvInputInfo` IDs are hidden by default inside the HDMI / Input selector.
-- The HDMI **Edit** dialog includes a **Hide** button alongside **Reset**, **Cancel**, and **Save**.
-- Control Panel (**System & AI**) includes **Show Raw HDMI IDs** and **Restore Hidden HDMI**.
-- **Auto-load Wallpapers** has moved from the **Home & Layout** tab to the top of the **Wallpapers & Ambient** tab.
+### 4.3 Privacy, Security & Site Controls
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `third_party_cookies` | `Boolean` | `true` | Controls third-party cookie acceptance in WebView |
+| `do_not_track` | `Boolean` | `true` | Sends Do Not Track preference header where supported |
+| `preload_pages` | `Boolean` | `true` | Enables optional page preloading hint |
+| `lock_incognito` | `Boolean` | `false` | Optional lock preference when returning to Incognito tabs |
+| `safe_browsing` | `String` | `"Enhanced protection"` | Safe Browsing protection mode label |
+| `pw_breach_warn` | `Boolean` | `true` | Password hygiene warning preference |
+| `https_first` | `Boolean` | `true` | Prefers HTTPS navigation upgrades |
+| `secure_dns` | `String` | `"Automatic"` | Secure DNS status preference |
+| `ad_block_enabled` | `Boolean` | `true` | Master switch for `AdBlocker.isAdOrTracker()` & cookie dismissal |
+| `js_enabled` | `Boolean` | `true` | Enables JavaScript execution inside WebView |
+| `block_popups` | `Boolean` | `true` | Blocks unsolicited pop-up windows |
+| `desktop_default` | `Boolean` | `false` | Requests desktop User-Agent on new tabs by default |
+| `dark_websites` | `Boolean` | `true` | Applies WebView dark rendering where supported |
+| `save_passwords` | `Boolean` | `true` | Password manager toggle |
 
-### Ultra Lite Control Panel & About Screen (`ultra-lite-control-panel-and-about.html`)
-- Pure Kotlin + Android Views (**zero Jetpack Compose**) matching the standard Control Panel 1:1: icon-badged left navigation rail, 2-column icon toggles with custom pill switches, 4-column 19-shape studio, and 3-column Functions grid.
-- **Pure Solid Backdrop** defaults to **OFF** so wallpapers remain visible by default; tiles, docks, and icon rings use softer translucent hairlines.
-- Ultra Lite **About** screen mirrors the full-screen standard About layout (navy gradient, circular back button, logo, version line, 3×2 link cards, and 4 info sections).
+### 4.4 Tabs, Groups & Accessibility
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `inactive_tab_days` | `Int` | `21` | Threshold for inactive tab management |
+| `auto_open_tab_groups` | `Boolean` | `false` | Automatically expands newly opened tab groups |
+| `default_zoom_pct` | `Int` | `100` | Default WebView page zoom clamped to `50..200` |
+| `show_zoom_in_menu` | `Boolean` | `false` | Surfaces quick zoom controls in the overflow menu |
+| `force_enable_zoom` | `Boolean` | `false` | Allows pinch-to-zoom even on viewport-locked pages |
+| `simplified_view` | `Boolean` | `false` | Optional simplified reading preference |
 
+### 4.5 Steroids Permissions, Languages & Downloads
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `steroids_location` | `Boolean` | `false` | Optional location sharing toggle for AI prompts |
+| `steroids_mic` | `Boolean` | `true` | Enables voice microphone trigger inside Steroids UI |
+| `steroids_share_tab` | `Boolean` | `true` | Attaches active tab context by default when opening Steroids |
+| `offer_translate` | `Boolean` | `true` | Shows Translate option inside browsing menus |
+| `ask_download_location` | `Boolean` | `false` | Prompts before saving downloads |
+| `preferred_languages` | `String` | `"English (US)||English (UK)||English"` | `||`-delimited preferred content languages list |
+
+---
+
+## 5. Local Persistence (`ChromeStore.kt`)
+
+`ChromeStore.kt` stores structured user collections strictly inside private app storage (`SharedPreferences` + JSON serialization via `org.json`):
+
+- **Open Tabs & Active Selection:** Persists normal tabs across app restarts while keeping Incognito tabs ephemeral/isolated.
+- **Tab Groups:** Persists group names, `TabGroupColor` IDs, and timestamps so groups survive process death.
+- **Bookmarks:** Add, update, check-if-bookmarked (for toggling `ic_star` vs. `ic_star_filled`), list, and delete entries.
+- **History:** Appends non-Incognito page loads with title, URL, and visit timestamp; supports search and single-item/full deletion.
+- **Recently Closed Tabs:** Pushes closed standard tabs onto a capped stack so users can restore accidentally closed pages instantly.
+- **Downloads:** Records metadata for files downloaded through the browser so `DownloadsActivity` displays file size, status, and tap-to-open actions.
+- **Custom NTP Shortcuts:** Supports adding, removing, and reordering quick-launch shortcut tiles displayed on the New Tab Page.
+
+Using `org.json` rather than a heavy ORM eliminates annotation processing, cuts build time, reduces APK size, and guarantees fast reads on Android 6.0 devices.
+
+---
+
+## 6. Main Browser Shell (`MainActivity.kt`)
+
+`MainActivity.kt` coordinates the entire primary browsing workspace inside `activity_main.xml`:
+
+1. **Dual Mode Rendering:** Switches smoothly between the native **New Tab Page (NTP)** / **Incognito NTP** overlay and the live `WebView` surface depending on `tab.isNewTab`.
+2. **Dynamic Toolbar Placement:** Reads `ChromePrefs.getAddressBarPosition(this)` so users can browse comfortably with either a **Top** or **Bottom** address bar.
+3. **WebView Configuration & Security:**
+   - Applies `ChromePrefs.isJsEnabled`, `isBlockPopupsEnabled`, `isThirdPartyCookiesEnabled`, `getDefaultZoomPercent`, `isForceEnableZoom`, and `isDarkWebsitesEnabled` (guarded for API level support).
+   - Intercepts subresource requests via `shouldInterceptRequest` and returns `AdBlocker.emptyResponse()` when `isAdBlockEnabled` is on and `AdBlocker.isAdOrTracker(url)` matches.
+   - Injects `AdBlocker.injectCookieDismiss(view)` after page load completes when ad/annoyance blocking is active.
+   - Respects per-tab `desktopMode` User-Agent toggling without restarting the entire app.
+4. **Pull-to-Refresh:** Wrapped cleanly with `SwipeRefreshLayout` so downward swipes reload the active page reliably without interfering with internal vertical scroll containers.
+5. **Find in Page:** Uses `WebView.findAllAsync()` and `findNext(forward)` with match count indicators and clear close action.
+6. **Overflow Menu (`popup_chrome_menu.xml`):** Anchors cleanly beside the `⋮` button with tactile fade/scale motion from `UiAnimUtil.kt`, providing single-tap access to every core Chrome feature.
+7. **Share & Translate:** Uses Android's native `Intent.ACTION_SEND` share sheet and opens Google Translate URL wrapping for quick one-tap page translation.
+8. **Tab Context Handoff:** Passes active tab title, URL, and extracted page text summary into `SteroidsSheetDialog` when `steroids_share_tab` is enabled.
+
+---
+
+## 7. New Tab Page, Omnibox & Animations
+
+### New Tab Page (NTP)
+- Rounded centerpiece visual and pill-shaped Omnibox (`bg_omnibox_pill.xml`).
+- Quick action buttons inside the Omnibox: `+` (new/attach), **Voice Search** (`ic_mic`), and **Visual Search / Lens** (`ic_lens`).
+- Pill buttons directly beneath the Omnibox (`bg_ntp_action_pill.xml`): **`AI Mode`** (opens Steroids on Chrome) and **`Incognito`** (opens an isolated Incognito tab).
+- Four-column circular **Shortcuts** container (`bg_chrome_card_24.xml`, `item_shortcut.xml`) with automatic favicons via `FaviconLoader.kt`.
+- **Discover** story cards (`item_discover_card.xml`) toggleable via **Customise NTP** (`dialog_customise_ntp.xml`).
+
+### Omnibox Smart Resolution
+When the user submits text inside the Omnibox:
+- Full URLs (`http://`, `https://`, `chrome://`) load directly.
+- Bare domain-like inputs (e.g., `wikipedia.org`, `192.168.1.1:8080`) prepend `https://` (or `http://` for private LAN hosts via `NetworkPolicy.isPrivateLanHost`).
+- Everything else is URL-encoded and substituted into `ChromePrefs.getSearchEngine(ctx).searchUrlTemplate`.
+
+### Live Suggestions (`item_omnibox_suggestion.xml`)
+As the user types, the Omnibox filters matching entries from **Bookmarks**, **History**, and **Shortcuts**, plus a quick "Search for …" row and insert-arrow button (`ic_arrow_insert.xml`).
+
+### Native XML Animations (`UiAnimUtil.kt`)
+All animations operate on hardware-accelerated view properties (`alpha`, `translationY`, `scaleX`, `scaleY`) with short, snappy durations so transitions remain fluid on 60 Hz Android 6.0 hardware and 120 Hz modern displays alike.
+
+---
+
+## 8. Tabs, Tab Groups & Incognito Mode
+
+### Tab Switcher Architecture
+The tab switcher presents three Chrome-faithful views selected via the top segmented toggle track (`bg_switcher_toggle_track.xml` / `bg_switcher_toggle_selected.xml`):
+
+1. **Standard Tabs:** Displays non-Incognito `BrowserTab` cards (`item_tab_card.xml`) with favicon, title, domain preview, active highlight (`bg_tab_card_selected.xml` vs. `bg_tab_card_normal.xml`), and close button.
+2. **Incognito Tabs:** Switches to dark Incognito surface styling (`ic_incognito`) keeping private tabs completely separated from normal browsing history and recently closed lists.
+3. **Tab Groups (`item_tab_group.xml`):** Renders named, color-coded group cards (`TabGroupColor` palette) showing member tab counts and one-tap expand/open actions.
+
+### Managing Tab Groups (`dialog_tab_group.xml`)
+- Tap **Add tab to group** in the overflow menu (or create a group in the Tab Groups pane).
+- Choose a custom title (optional) and one of the 9 Chrome group colors (`grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`).
+- Rename, recolor, add more tabs, or ungroup anytime without losing open tab URLs.
+- Closing a normal tab records it in `ClosedTabItem` so it can be restored immediately from **Recent tabs**.
+
+### Bottom Tab Count Badge
+The bordered rounded square (`bg_tab_count_box.xml`) in the toolbar displays the live count of open tabs in the active mode (normal or Incognito) and animates subtly on tab creation/closure.
+
+---
+
+## 9. Productivity Manager Activities
+
+Four dedicated activities share `activity_list_page.xml`, `item_browser_list_row.xml`, and `BrowserListRowAdapter.kt` for cohesive Chrome styling and minimal XML duplication, paired with `DeleteDataActivity.kt` for granular clearing:
+
+| Activity | Layout | Core Capabilities |
+| :--- | :--- | :--- |
+| **`BookmarksActivity`** | `activity_list_page.xml` | Displays saved `BookmarkItem` entries with favicons, folder label (`Mobile bookmarks`), search filter, tap-to-open back into `MainActivity`, and delete action |
+| **`HistoryActivity`** | `activity_list_page.xml` | Displays chronological `HistoryItem` rows with timestamps, live search filtering, tap-to-open, single-entry deletion, and quick link to **Delete browsing data** |
+| **`RecentTabsActivity`** | `activity_list_page.xml` | Displays `ClosedTabItem` records so users can reopen accidentally closed tabs in one tap |
+| **`DownloadsActivity`** | `activity_list_page.xml` | Displays `DownloadItem` records with file name, formatted byte size, completion status, and safe viewer handoff |
+| **`DeleteDataActivity`** | `activity_delete_data.xml` | Checkboxes for Browsing history, Cookies & site data, Cached images & files, and Closed tabs/sessions with explicit confirmation action |
+
+All secondary activities inherit the app's active Light/Dark theme via `ChromePrefs.applyThemeMode()` and provide clear back navigation to `MainActivity`.
+
+---
+
+## 10. Chrome-Style Settings (`SettingsActivity.kt`)
+
+`SettingsActivity.kt` implements Chrome's modern grouped rounded card aesthetic using four dedicated drawable backgrounds:
+- `bg_settings_item_single.xml` — standalone row with all 4 corners rounded
+- `bg_settings_item_top.xml` — first item in a multi-row card
+- `bg_settings_item_mid.xml` — middle item in a multi-row card
+- `bg_settings_item_bottom.xml` — final item in a multi-row card
+
+### Built-In Settings Search
+The top search input filters across all Settings screens and deep rows (including **Steroids in Chrome**, **Ad Blocker**, **Address bar position**, **Page zoom**, **Privacy & security**, and **Updates & installer**), allowing instant jump navigation without hunting through nested submenus.
+
+### Settings Screen Map
+| Screen ID / Section | Configurable Options |
+| :--- | :--- |
+| **Root Overview** | Search engine, Steroids in Chrome, Privacy & security, Safety Check, Appearance, Accessibility, Tabs & tab groups, Site settings, Languages, Downloads, **Updates & installer**, About Chrome on Steroids |
+| **Search Engine** | Radio selector across Google, Brave, Microsoft Bing, Yahoo!, and DuckDuckGo |
+| **Steroids in Chrome** | Routing summary badge; toggles for Kilo Gateway, OVHcloud AI, Pollinations.ai, AI Horde; encrypted API key dialogs for Sandbase, Google Gemini, and Custom OpenAI-compatible endpoints; live `/models` fetch; Single-Model Override picker; active-tab/mic/location defaults; metrics reset; usage log viewer |
+| **Privacy & Security** | Ad & tracker blocker toggle, HTTPS-first toggle, Do Not Track, Third-party cookies, Preload pages, Lock Incognito, Safe Browsing mode, Secure DNS mode, Password breach warnings, jump to **Delete browsing data** |
+| **Safety Check** | Local audit summary card (`bg_safety_good.xml`) verifying ad blocker status, HTTPS-first policy, safe browsing mode, and available app updates |
+| **Appearance** | Theme (`System`, `Light`, `Dark`), Address bar position (`Top` / `Bottom`), Toolbar shortcut toggle & action picker, Bottom toolbar toggle, Steroids button toggle, Homepage toggle & URL, Dark websites toggle, NTP shortcuts & Discover toggles |
+| **Accessibility** | Default page zoom (`50%–200%`), Show zoom in menu, Force enable zoom, Simplified view |
+| **Tabs & Tab Groups** | Inactive tab threshold (days), Auto-open tab groups toggle |
+| **Site Settings** | JavaScript toggle, Block pop-ups, Desktop site default |
+| **Languages** | Offer translate toggle, Preferred languages list |
+| **Downloads** | Ask where to save files toggle |
+| **`SCREEN_UPDATES` (`Updates & installer`)** | Installed version display (`v0.01` / `versionCode 1`), live **Check for updates** action querying `ChromeUpdater.checkForUpdates()`, latest release card with summary/size/SHA-256 status, **Download & Install** trigger with progress bar dialog, Android 8.0+ **Install unknown apps** permission status & Settings shortcut, and link to GitHub Releases |
+| **About** | App name (`Chrome on Steroids`), version (`0.01`), version code (`1`), distribution channel (`github`), quick **Check for updates** row, open-source GPL-3.0 notice, Help Center & repository links |
+
+---
+
+## 11. Steroids on Chrome AI System (`SteroidsAiRouter.kt`)
+
+For full architecture diagrams, scoring equations, and contributor instructions, see [AI_SYSTEM.md](AI_SYSTEM.md). Summary of key behaviors:
+
+- **UI Entry Point:** `SteroidsSheetDialog.kt` inflates `dialog_steroids_sheet.xml` and displays `item_ai_message.xml` bubbles inside a rounded Chrome-style bottom sheet featuring the custom `ic_steroids` vector logo.
+- **Default Keyless Tier Order:**
+  1. `kilo` — **Kilo Gateway** (`https://api.kilo.ai/api/gateway`, anonymous bearer)
+  2. `ovh` — **OVHcloud AI** (`https://oai.endpoints.kepler.ai.cloud.ovh.net/v1`, keyless)
+  3. `pollinations` — **Pollinations.ai** (`https://text.pollinations.ai/openai`, `"private": true`)
+  4. `aihorde` — **AI Horde** (`https://aihorde.net/api/v2/generate/text/async`, async polling)
+- **Optional Encrypted BYOK Providers:**
+  - `gemini` — **Google Gemini** (`https://generativelanguage.googleapis.com/v1beta`, default `gemini-2.5-flash-lite`)
+  - `sandbase` — **Sandbase** (`https://api.sandbase.ai/v1`, default `alibaba/qwen3.7-flash`)
+  - `custom_openai` — Any OpenAI-compatible `/v1` server (`https://` for public hosts; `http://` allowed for private LAN/loopback hosts)
+- **Adaptive Scoring & Failover:** Bayesian-smoothed reliability (`+ 2.0` prior weight), EWMA rate (`0.7 / 0.3`), rolling latency bonus (`+6` under 3s, `-8` over 12s), and cooldown penalty (`-60` for `60s` on HTTP 429 or `30s` after 2 consecutive failures).
+- **Live Catalog Pre-Warmup:** `ChromeApp.onCreate()` calls `SteroidsAiRouter.preWarmProviderCatalogs(this)` on `Dispatchers.IO` with a 30-minute TTL (`LIVE_CATALOG_TTL_MS`).
+- **Response Cleanup:** Strips `<think>...</think>` blocks and handles `reasoning_content` / legacy `text` fallbacks cleanly.
+- **Usage Log Cap:** Keeps the latest **60** request summaries (no full responses stored) with 70-character prompt snippets.
+
+---
+
+## 12. Privacy, Ad Blocking & Cookie Dismissal (`AdBlocker.kt`)
+
+`AdBlocker.kt` provides zero-dependency request interception directly inside the browser without requiring external filter downloads or background VPN services:
+
+### 12.1 Domain & Subdomain Matching (`BLOCK_DOMAINS`)
+Uses a constant-time `HashSet` of 55+ major ad networks, trackers, analytics pixels, and intrusive consent platforms — including `doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adnxs.com`, `rubiconproject.com`, `pubmatic.com`, `openx.net`, `criteo.com`, `taboola.com`, `outbrain.com`, `google-analytics.com`, `googletagmanager.com`, `hotjar.com`, `clarity.ms`, `mixpanel.com`, `amplitude.com`, `connect.facebook.net`, `ads.tiktok.com`, `cookiebot.com`, `onetrust.com`, and `usercentrics.eu`.
+
+Matching walks every parent domain suffix (`sub.a.example.com` → `a.example.com` → `example.com`) so tracker subdomains are caught automatically.
+
+### 12.2 Host Prefix & Path Heuristics
+- Blocks hosts starting with `ads.`, `adservice.`, or `telemetry.`.
+- Blocks URLs containing `/pagead/`, `/doubleclick/`, `/adsense/`, `/adserver/`, `/popunder`, `/prebid`, or `/openrtb`.
+- Returns `emptyResponse()` (`WebResourceResponse("text/plain", "utf-8", ByteArray(0))`) so blocked requests resolve instantaneously with zero network traffic.
+
+### 12.3 Cookie Consent Banner Dismissal (`injectCookieDismiss`)
+After page finish, `AdBlocker.injectCookieDismiss(webView)` runs an idempotent script (`window.__cosCookieCleaned`) targeting common consent overlays (`#onetrust-banner-sdk`, `#CybotCookiebotDialog`, `.fc-consent-root`, `.qc-cmp2-container`, `.cc-window`, `.cc-banner`, and generic `cookie-banner` IDs/classes) and re-runs once after `900 ms` to catch late-injected banners.
+
+---
+
+## 13. Security, Encryption & Transport Guards (`KeystoreCrypto`, `NetworkPolicy`)
+
+### 13.1 `KeystoreCrypto.kt`
+- Encrypts sensitive strings (Sandbase, Gemini, and Custom OpenAI API keys) inside `SharedPreferences` using Android Keystore (`AES/GCM/NoPadding`) with unique random IVs per write.
+- Provides `getDecryptedOrMigrate()` so any legacy plaintext value is transparently upgraded to encrypted storage on first read.
+- Provides safe handling across Android 6.0 (API 23) through Android 16 (API 36).
+
+### 13.2 `NetworkPolicy.kt`
+- `isPrivateLanHost(rawHost)` accurately identifies `localhost`, `127.0.0.1`, `::1`, `*.local`, `*.lan`, RFC 1918 IPv4 ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local `169.254.0.0/16`, and IPv6 link-local/ULA prefixes (`fe80:`, `fc`, `fd`).
+- `isHttpsOrPrivateLanUrl(url)` returns `true` only for `https://` URLs with non-blank hosts or `http://` URLs targeting private LAN hosts. Rejects `file://`, `javascript:`, `ftp://`, and public `http://` endpoints.
+
+### 13.3 Manifest & Provider Hardening
+- `FileProvider` is registered under `${applicationId}.fileprovider` with `android:exported="false"` and `android:grantUriPermissions="true"`, exposing only explicitly mapped cache paths via `res/xml/file_paths.xml` (`<cache-path name="cache" path="." />`).
+- `dependenciesInfo.includeInApk = false` in `app/build.gradle.kts` prevents encrypted dependency metadata blobs inside published release APKs.
+
+---
+
+## 14. In-App APK Updater & Installer (`ChromeUpdater.kt`)
+
+Modeled after the predecessor project's reliable updater, `ChromeUpdater.kt` delivers end-to-end self-updating without relying on any app store:
+
+### 14.1 Update Discovery Pipeline
+1. **Primary Feed (`fetchFromUpdateFeed`):** Fetches `https://frosty-sys.github.io/rnatv/update.json` via OkHttp with `Cache-Control: no-cache` and `User-Agent: ChromeOnSteroids/0.01`.
+2. **Fallback Feed (`fetchFromGitHubApi`):** If GitHub Pages is unreachable, queries `https://api.github.com/repos/frosty-sys/rnatv/releases/latest` directly.
+3. **Asset Scoring (`pick_best_apk` mirror logic):** Ignores any F-Droid APK and prefers `ChromeOnSteroids-v<ver>-github.apk` → `chromeonsteroids*github*.apk` → `*github*.apk` → any non-F-Droid APK.
+4. **Checksum Discovery:** Reads `sha256` directly from `update.json`, or downloads `SHA256SUMS.txt` from the matching release to extract the 64-hex lowercase digest for the exact APK filename.
+
+### 14.2 Upgrade Comparison (`isNewer`)
+- First checks `remoteCode > BuildConfig.VERSION_CODE` when `version_code` is provided by `update.json`.
+- Then compares numeric segments of `remoteVersion` vs. `BuildConfig.VERSION_NAME` (stripping leading `v`/`V`, splitting on `.`, `-`, `_`). Example: `0.02 > 0.01`, `1.0.1 > 1.0`.
+
+### 14.3 Streaming Download & Fail-Closed SHA-256 Verification
+- Enforces HTTPS (`require(info.apkUrl.startsWith("https://"))`).
+- Cleans older APKs inside `context.cacheDir/updates/` so cache never accumulates stale binaries.
+- Streams bytes through a 16 KB buffer into `<apkName>.part` while updating `MessageDigest.getInstance("SHA-256")` incrementally.
+- Reports live progress (`downloadedBytes`, `totalBytes`, status string) to a non-cancelable-outside horizontal `ProgressBar` dialog with an explicit **Cancel** button that cancels the coroutine `Job`.
+- Compares actual vs. expected SHA-256 digest when published; on mismatch, deletes `.part` immediately and refuses to launch the installer.
+- Atomically renames `.part` to the final APK file only after download and checksum verification succeed.
+
+### 14.4 Android 6.0+ & Android 8.0+ Installer Handoff
+- `canInstallApks(context)` returns `true` automatically below Android 8.0 (`API < 26`), and checks `packageManager.canRequestPackageInstalls()` on Android 8.0+.
+- When unknown-source permission is disabled, displays a clear confirmation dialog launching `Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES` scoped to `package:${activity.packageName}`.
+- Once allowed, creates a scoped `content://` URI via `FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apkFile)` and starts `Intent.ACTION_VIEW` with MIME type `application/vnd.android.package-archive`, `FLAG_ACTIVITY_NEW_TASK`, and `FLAG_GRANT_READ_URI_PERMISSION`.
+
+---
+
+## 15. Android 6.0+ Compatibility Strategy
+
+Chrome on Steroids is built specifically to stay reliable across **14 Android API generations (`API 23` → `API 36`)**:
+
+| Platform Area | API 23–25 (Android 6.0–7.1) | API 26+ (Android 8.0+) |
+| :--- | :--- | :--- |
+| **APK Signing Schemes** | `v1` (JAR signing) required | `v2` & `v3` verified in CI (`build.yml`) |
+| **Unknown-Source Installs** | System global toggle (no per-app API) | `REQUEST_INSTALL_PACKAGES` + `canRequestPackageInstalls()` |
+| **APK Installer URI** | `FileProvider` `content://` (no `FileUriExposedException` anywhere) | `FileProvider` `content://` with `FLAG_GRANT_READ_URI_PERMISSION` |
+| **Vector Drawables** | `vectorDrawables.useSupportLibrary = true` | Native vector rendering |
+| **App Launcher Icon** | Legacy `mipmap-*` fallback assets | Adaptive icon foreground/background layers |
+| **Theme Switching** | `AppCompatDelegate.setDefaultNightMode()` | `AppCompatDelegate` + system dark sync |
+| **Networking** | `OkHttp` + `HttpURLConnection` (Java 11 bytecode target) | Same unified stack |
+
+---
+
+## 16. Resources, XML Layouts & Custom Assets
+
+### 16.1 Complete Layout Inventory (17 XML Layouts)
+| Layout File | Used By |
+| :--- | :--- |
+| `activity_main.xml` | `MainActivity` (NTP, Omnibox, WebView, bottom bar, tab switcher overlay) |
+| `activity_settings.xml` | `SettingsActivity` (toolbar, search field, scrollable grouped cards) |
+| `activity_list_page.xml` | `BookmarksActivity`, `HistoryActivity`, `RecentTabsActivity`, `DownloadsActivity` |
+| `activity_delete_data.xml` | `DeleteDataActivity` |
+| `dialog_customise_ntp.xml` | Customise New Tab Page modal |
+| `dialog_steroids_sheet.xml` | `SteroidsSheetDialog` bottom sheet AI assistant |
+| `dialog_tab_group.xml` | Tab group create/edit/color modal |
+| `item_ai_message.xml` | Message bubble row in `SteroidsSheetDialog` |
+| `item_browser_list_row.xml` | Shared row layout for Bookmarks, History, Recent Tabs & Downloads |
+| `item_discover_card.xml` | Discover story card on New Tab Page |
+| `item_omnibox_suggestion.xml` | Live suggestion row beneath Omnibox |
+| `item_settings_row.xml` | Single clickable/toggleable row inside grouped Settings cards |
+| `item_settings_section.xml` | Section header label inside `SettingsActivity` |
+| `item_shortcut.xml` | Circular favicon shortcut tile on NTP |
+| `item_tab_card.xml` | Tab preview card in Tab Switcher |
+| `item_tab_group.xml` | Expandable Tab Group header row |
+| `popup_chrome_menu.xml` | Overflow `⋮` popup menu mirroring Chrome |
+
+### 16.2 Key Drawable & Graphic Assets
+- **Branding & Logos:** `ic_chrome_steroids_src.jpg`, `img_steroids_hero_logo.jpg`, `ic_launcher_foreground.xml`, `ic_launcher_background.xml`, `ic_steroids.xml`.
+- **Card & Pill Shapes:** `bg_chrome_card_24.xml`, `bg_chrome_menu.xml`, `bg_circle_surface.xml`, `bg_ntp_action_pill.xml`, `bg_omnibox_pill.xml`, `bg_safety_good.xml`, `bg_settings_item_{top,mid,bottom,single}.xml`, `bg_steroids_input.xml`, `bg_steroids_sheet.xml`, `bg_switcher_add_pill.xml`, `bg_switcher_toggle_{selected,track}.xml`, `bg_tab_card_{normal,selected}.xml`, `bg_tab_count_box.xml`, `bg_tab_group_row.xml`.
+- **Icons:** Complete crisp vector set (`ic_add`, `ic_ai_search`, `ic_arrow_back`, `ic_arrow_forward`, `ic_arrow_insert`, `ic_check`, `ic_check_circle`, `ic_close`, `ic_delete`, `ic_desktop`, `ic_download`, `ic_download_done`, `ic_edit`, `ic_expand_more`, `ic_find_in_page`, `ic_folder`, `ic_globe`, `ic_google_g`, `ic_help`, `ic_history`, `ic_home`, `ic_incognito`, `ic_info`, `ic_lens`, `ic_lock`, `ic_mic`, `ic_more_vert`, `ic_new_window`, `ic_person`, `ic_plus_box`, `ic_prompt_arrow`, `ic_recent_tabs`, `ic_refresh`, `ic_search`, `ic_send_up`, `ic_settings`, `ic_share`, `ic_star`, `ic_star_filled`, `ic_steroids`, `ic_tab_groups`, `ic_translate`, `ic_tune`).
+
+---
+
+## 17. Showcase Website & 37-Guide Help Center
+
+### 17.1 Showcase & Download Site (`website/`)
+- Pure static HTML (`index.html`), CSS (`styles.css`), and vanilla JS (`app.js`) — **zero npm, bundler, or Node build step**.
+- Automatically adapts between **Light** and **Dark** themes.
+- Renders interactive HTML/CSS replicas of Chrome on Steroids screens (NTP/Omnibox, Steroids AI sheet, Tabs & Groups, Overflow Menu, Privacy/Appearance, Accessibility Zoom) while real device screenshots are prepared (**"Screenshots coming soon"** placeholder).
+- Fetches live release metadata from `update.json` (with fallback defaults synchronized by `bump_version.py`), displaying version (`v0.01`), download button for `ChromeOnSteroids-v0.01-github.apk`, source archive link, and SHA-256 verification info.
+
+### 17.2 Searchable 37-Guide Help Center (`website/help/`)
+Contains **37 dedicated guide HTML pages**, plus `index.html`, `search-index.js`, `help.css`, and `help.js`:
+- **Onboarding & Installs:** `getting-started.html`, `first-launch-overview.html`, `android-6-compatibility.html`, `installation-and-apk.html`, `updates-and-checksums.html`
+- **NTP & Omnibox:** `new-tab-page.html`, `customise-ntp.html`, `shortcuts-and-discover.html`, `omnibox-and-search.html`, `voice-and-visual-search.html`, `address-bar-position.html`
+- **Tabs & Browsing Tools:** `tabs-and-switcher.html`, `tab-groups.html`, `incognito-mode.html`, `recently-closed-tabs.html`, `overflow-menu.html`, `find-in-page.html`, `desktop-site-and-zoom.html`, `share-and-translate.html`
+- **Saved Data:** `bookmarks.html`, `browsing-history.html`, `downloads-manager.html`, `delete-browsing-data.html`
+- **Steroids AI:** `steroids-overview.html`, `free-ai-router.html`, `attached-tab-context.html`, `byok-sandbase-gemini.html`, `custom-openai-endpoint.html`
+- **Privacy, Settings & Help:** `privacy-and-security.html`, `ad-and-tracker-blocker.html`, `safety-check.html`, `site-settings-and-languages.html`, `settings-overview.html`, `appearance-and-themes.html`, `accessibility-and-zoom.html`, `default-browser-and-notifications.html`, `troubleshooting-and-faq.html`
+
+---
+
+## 18. CI/CD, Signing, Fastlane & Release Automation
+
+### 18.1 Workflows (`.github/workflows/`)
+| Workflow | Trigger | Actions Performed |
+| :--- | :--- | :--- |
+| **`build.yml`** | Push / PR / Tag (`v*`) / Manual dispatch | Auto-detects `VERSION_NAME` & `VERSION_CODE` from `app/build.gradle.kts`; validates Fastlane metadata (`fastlane/metadata/android/en-US/`); builds **`:app:assembleGithubRelease`** only (no F-Droid artifact); locates APK cleanly across `github/release`, `release`, and fallback `find`; decodes keystore (`KEYSTORE_BASE64`), runs `zipalign` + `apksigner` (`v1 + v2 + v3`); packages `ChromeOnSteroids-v${VERSION_NAME}.source-code.zip`; writes `SHA256SUMS.txt`; uploads build artifacts; creates/updates GitHub Release from `app/releases/RELEASE_NOTES_v${VERSION_NAME}.md`; attaches missing assets to the newest published release automatically |
+| **`deploy-website.yml`** | Push to `website/`, `app/releases/`, or after `build.yml` | Copies `website/` + `website/help/`; executes `.github/scripts/generate_update_feed.py` to generate `update.json`, `description.txt`, `description.html`, and mirrored `SHA256SUMS.txt`; deploys to GitHub Pages |
+| **`bump-version.yml`** | Manual `workflow_dispatch` | Runs `.github/scripts/bump_version.py` to keep version numbers synchronized across the repository |
+
+### 18.2 Root Cause of Previous `build.yml` Failure (Fixed)
+Previously, an external commit replaced `build.yml` with a legacy workflow running `:app:assembleRelease` and searching only `app/build/outputs/apk/release`, which does not exist when Gradle `productFlavors` (`github`, `fdroid`) are defined — outputs live at `app/build/outputs/apk/github/release/`. The rewritten `build.yml` builds `:app:assembleGithubRelease` explicitly, auto-detects the real version from `app/build.gradle.kts`, drops F-Droid outputs completely, validates Fastlane metadata, and checks flavor output paths reliably.
+
+### 18.3 Required GitHub Actions Secrets (For Signed Releases)
+| Secret | Purpose |
+| :--- | :--- |
+| `KEYSTORE_BASE64` | Base64-encoded release `.jks` keystore |
+| `KEYSTORE_PASSWORD` *(or `STORE_PASSWORD`)* | Keystore password |
+| `KEY_PASSWORD` | Signing key password |
+| `KEY_ALIAS` | Key alias (defaults to `upload` if omitted) |
+
+### 18.4 Fastlane Metadata (`fastlane/metadata/android/en-US/`)
+- `title.txt` — `Chrome on Steroids`
+- `short_description.txt` — Concise listing summary (`<= 80` characters)
+- `full_description.txt` — Full feature overview
+- `changelogs/<versionCode>.txt` — Release notes matching `app/build.gradle.kts` `versionCode` (starting with `changelogs/1.txt` for `v0.01`)
+
+### 18.5 Automation Scripts (`.github/scripts/`)
+- `bump_version.py` — Updates or verifies (`--sync-current`) `versionName` / `versionCode` across Gradle, `website/index.html`, `website/app.js`, all `website/help/*.html`, `.github/ISSUE_TEMPLATE/bug_report.yml`, `SECURITY.md`, and `ChromeUpdater.kt` `USER_AGENT`.
+- `generate_update_feed.py` — Builds `update.json`, `description.txt`, `description.html`, and mirrors `SHA256SUMS.txt` from the latest GitHub Release or falls back to local `app/releases/RELEASE_NOTES_v*.md`. Extracts crisp one-sentence summaries between `<!-- SUMMARY_START -->` and `<!-- SUMMARY_END -->`.
+- `append_release_changelog.py` — Appends commit summaries to release notes markdown files during automated releases.
+
+---
+
+## 19. Build, Testing & Debugging Guide
+
+### Standard Local Commands
+```bash
+# Build debug APK (GitHub flavor)
+./gradlew :app:assembleGithubDebug
+
+# Install debug build on connected device / emulator
+adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
+
+# Build release APK locally (unsigned unless signing env vars are set)
+./gradlew :app:assembleGithubRelease
+
+# Run local JVM / Robolectric unit tests
+./gradlew :app:testGithubDebugUnitTest
+
+# Check Python release scripts syntax
+python3 -m py_compile .github/scripts/*.py
+
+# Check version sync across repo without modifying files
+python3 .github/scripts/bump_version.py --sync-current
+
+# Serve showcase site & 37-guide Help Center locally
+python3 -m http.server -d website 8080
+```
+
+### Viewing Logs via `adb logcat`
+```bash
+adb logcat | grep -iE "chromeonsteroids|ChromeUpdater|SteroidsAi|AndroidRuntime"
+```
+
+### Verifying APK Signatures & Checksums
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+apksigner verify --verbose --print-certs ChromeOnSteroids-v0.01-github.apk
+```
+
+---
+
+## 20. Troubleshooting Matrix
+
+| Symptom | Probable Cause | Recommended Solution |
+| :--- | :--- | :--- |
+| APK refuses to install ("App not installed") | Signature conflict with debug build, low storage, or corrupted download | Verify `SHA256SUMS.txt`, free storage, uninstall differently signed builds first |
+| Android 8.0+ blocks in-app update | Unknown-source permission disabled for Chrome on Steroids | Tap **Open Settings** when prompted and toggle **Allow from this source** |
+| Updater reports "SHA-256 checksum mismatch" | Interrupted download or mismatched checksum on mirror | Retry download on stable Wi-Fi or grab APK directly from GitHub Releases |
+| `update.json` unreachable | Temporary GitHub Pages outage | `ChromeUpdater` automatically falls back to GitHub Releases REST API |
+| Steroids AI says all providers disabled | All toggles switched off in Settings | Enable at least one free provider in **Settings → Steroids in Chrome** |
+| Custom OpenAI URL rejected | Public endpoint used `http://` instead of `https://` | Use `https://` for public domains; `http://` is allowed only on private LAN IPs |
+| Website renders blank or outdated JS on Android 6.0 | Outdated Android System WebView | Update System WebView on supported devices or toggle Desktop Site |
+| Ad blocker hides part of a legitimate site layout | Overly broad selector or third-party script dependency | Temporarily toggle off **Ad & tracker blocker** in **Settings → Privacy & security** |
+| Release workflow fails finding APK | Looking in `outputs/apk/release` instead of flavor path | Always build `:app:assembleGithubRelease` and inspect `app/build/outputs/apk/github/release/` |
+
+---
+
+## 21. Glossary & Maintenance Checklist
+
+### Glossary
+- **BYOK (Bring Your Own Key):** Optional user-supplied API key stored encrypted on-device via `KeystoreCrypto.kt` for Sandbase, Google Gemini, or a custom OpenAI-compatible server.
+- **EWMA:** Exponentially Weighted Moving Average used by `SteroidsAiRouter` to blend recent success/latency observations smoothly.
+- **`FileProvider`:** Android Support/AndroidX content provider that shares app-private cache APKs safely with the system package installer using temporary read grants.
+- **NTP (New Tab Page):** Default landing screen displaying Omnibox, shortcut tiles, quick action pills, and Discover feed cards.
+- **Omnibox:** Chrome's unified search and URL address bar.
+- **Steroids on Chrome:** Chrome on Steroids' bottom-sheet AI assistant powered by `SteroidsAiRouter.kt`.
+- **ViewBinding:** Compile-time safe binding between XML layouts and Kotlin code without reflection or Jetpack Compose.
+
+### Pre-Release Checklist (Maintainers)
+1. Confirm zero Jetpack Compose imports and clean `:app:assembleGithubRelease` build.
+2. Run `python3 .github/scripts/bump_version.py --version <X.Y>` (updates Gradle, website, Help Center, templates, `SECURITY.md`, and `ChromeUpdater.kt`).
+3. Write `app/releases/RELEASE_NOTES_v<X.Y>.md` using `app/releases/TEMPLATE.md` including `<!-- SUMMARY_START -->` / `<!-- SUMMARY_END -->`.
+4. Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+5. Update `CHANGELOG.md` and relevant docs (`README.md`, `documentation.md`, `AI_SYSTEM.md`, `website/help/`).
+6. Verify Python scripts with `python3 -m py_compile .github/scripts/*.py`.
+7. Push and tag `v<X.Y>` so GitHub Actions builds, validates Fastlane metadata, signs `ChromeOnSteroids-v<X.Y>-github.apk`, packages `ChromeOnSteroids-v<X.Y>.source-code.zip`, writes `SHA256SUMS.txt`, and deploys GitHub Pages `update.json`.
+
+---
+
+## 22. End-to-End User Flows & State Transitions
+
+This section traces the primary user journeys through the Kotlin + XML codebase so contributors and reviewers can follow every intent, store mutation, and UI update.
+
+### 22.1 First Launch Flow
+1. `ChromeApp.onCreate()` runs `ChromePrefs.applyThemeMode(this)` to apply the saved Light/Dark/System mode before the first frame paints, then starts `SteroidsAiRouter.preWarmProviderCatalogs(this)` asynchronously on `Dispatchers.IO`.
+2. `MainActivity.onCreate()` inflates `activity_main.xml` via `ViewBinding`, initializes `ChromeStore`, loads persisted tabs (creating a default `chrome://newtab` tab if none exist), configures `WebView` settings, attaches click/swipe listeners, and renders the New Tab Page.
+3. No login screen, no telemetry consent nag, no personal account banner, and no blocking startup network call slows first launch.
+
+### 22.2 Omnibox Navigation Flow
+1. User taps the Omnibox pill on either the NTP or an active webpage.
+2. Live suggestions appear in `item_omnibox_suggestion.xml` rows filtered across `ChromeStore` bookmarks, history, and shortcuts.
+3. Submitting text executes URL resolution:
+   - Explicit scheme (`https://`, `http://`, `chrome://`) → load directly.
+   - Domain-like token → prepend `https://` (or `http://` when `NetworkPolicy.isPrivateLanHost(host)` is true).
+   - Freeform search query → format into `ChromePrefs.getSearchEngine(this).searchUrlTemplate`.
+4. `MainActivity` updates `activeTab.url`, hides the NTP overlay, shows the loading progress bar, calls `webView.loadUrl(resolvedUrl)`, and records non-Incognito page loads into `ChromeStore` history once `onPageFinished` fires.
+
+### 22.3 Steroids on Chrome Assistant Flow
+1. User taps the **Steroids** button on the bottom toolbar, the **AI Mode** pill on the NTP, or **Steroids on Chrome** inside the `⋮` overflow menu.
+2. `SteroidsSheetDialog` opens using `dialog_steroids_sheet.xml` with smooth slide-up motion (`UiAnimUtil.kt`).
+3. If `ChromePrefs.isSteroidsShareTabDefault(ctx)` is enabled and the active tab is not an NTP, a subtle attached-tab chip shows the active page title/URL.
+4. User taps a starter prompt chip or types a custom question.
+5. `SteroidsSheetDialog` launches a lifecycle-safe coroutine calling `SteroidsAiRouter.generate(ctx, systemPrompt, userPrompt)`.
+6. When `Result.success(outcome)` returns, `item_ai_message.xml` renders the response along with a compact badge showing provider, model name, latency (`ms`), and reliability percentage.
+
+### 22.4 Tab Group Lifecycle Flow
+1. From an open tab, user taps **⋮ Menu → Add tab to group** (or opens the **Groups** tab in the Tab Switcher).
+2. `dialog_tab_group.xml` lets the user pick an existing group or create a new one with a title and one of the 9 `TabGroupColor` swatches.
+3. `activeTab.groupId` updates and `ChromeStore` persists both the tab and the group atomically.
+4. Returning to the Tab Switcher shows the updated count inside the group card (`item_tab_group.xml`).
+
+### 22.5 In-App Update & Install Flow
+1. User navigates to **⋮ Menu → Settings → Updates & installer** (or **Settings → About → Check for updates**).
+2. `SettingsActivity` invokes `ChromeUpdater.checkForUpdates()`.
+3. `ChromeUpdater` queries `update.json` (fallback: GitHub Releases API), checks `SHA256SUMS.txt` if needed, and computes `isUpdateAvailable` via `isNewer(remoteVersion, remoteCode)`.
+4. If an update is available, user taps **Download & Install** → `ChromeUpdater.startUpdateDownloadDialog()`.
+5. Download streams over HTTPS into `cacheDir/updates/<apkName>.part` while updating `MessageDigest("SHA-256")` and the live horizontal `ProgressBar`.
+6. After successful checksum match, the final APK is renamed into place and the user sees **Update ready to install** with **Install Now**.
+7. On Android 8.0+, if `canInstallApks()` is false, the user is guided cleanly to **Install unknown apps** settings; once permitted, `FileProvider` hands the APK URI to Android's native Package Installer.
+
+---
+
+## 23. Detailed CI/CD Workflow Specification (`.github/workflows/build.yml`)
+
+Below is the exact contract enforced by `.github/workflows/build.yml` on every push, pull request, release tag (`v*`), and manual dispatch:
+
+### 23.1 Permissions & Triggers
+- Default workflow permission: `contents: read`.
+- Release / asset-attachment steps elevate only as required with the repository `GITHUB_TOKEN`.
+- Supports `push`, `pull_request`, `workflow_dispatch`, and `v*` tag pushes.
+
+### 23.2 Step-by-Step Pipeline Execution
+| Step | Action | Output / Guarantee |
+| :---: | :--- | :--- |
+| **1** | Checkout repository | Full source tree including `app/`, `fastlane/`, `.github/scripts/` |
+| **2** | Set up JDK 17 + Gradle | Cached dependencies for fast incremental CI runs |
+| **3** | Auto-detect Version | Parses `versionName` and `versionCode` directly from `app/build.gradle.kts` (no literal `vX.X` anywhere) |
+| **4** | Validate Fastlane Metadata | Verifies `title.txt`, `short_description.txt` (`<= 80` chars), `full_description.txt`, and `changelogs/<versionCode>.txt` exist and are non-empty |
+| **5** | Build Release Variant | Runs `./gradlew :app:assembleGithubRelease` (**no F-Droid build**) |
+| **6** | Locate APK Reliably | Checks `app/build/outputs/apk/github/release/`, then `app/build/outputs/apk/release/`, then fallback `find` excluding `*fdroid*` |
+| **7** | Sign & Align (when secrets set) | Decodes `KEYSTORE_BASE64`, runs `zipalign -p 4`, signs via `apksigner` with `v1 + v2 + v3` enabled, and verifies signatures |
+| **8** | Package Release Artifacts | Produces `ChromeOnSteroids-v${VERSION_NAME}-github.apk`, `ChromeOnSteroids-v${VERSION_NAME}.source-code.zip`, and `SHA256SUMS.txt` |
+| **9** | Upload Workflow Artifacts | Saves APK, source zip, and checksums to GitHub Actions artifacts |
+| **10** | Publish / Attach to Release | On tag push, creates/updates the release using `app/releases/RELEASE_NOTES_v${VERSION_NAME}.md`; also ensures missing assets are attached to the newest published release |
+
+### 23.3 Why Flavor Path Lookup Matters
+Because `app/build.gradle.kts` declares:
+```kotlin
+flavorDimensions += "distribution"
+productFlavors {
+    create("github") { isDefault = true; dimension = "distribution" }
+    create("fdroid") { dimension = "distribution" }
+}
+```
+Gradle **never** writes release APKs to `app/build/outputs/apk/release/`. It writes them to `app/build/outputs/apk/github/release/`. The previous external workflow ran `:app:assembleRelease` and searched only `app/build/outputs/apk/release/`, causing the exact failure screenshot reported during development (`find: 'app/build/outputs/apk/release': No such file or directory`). Building `:app:assembleGithubRelease` explicitly and searching `github/release` first eliminates that failure completely.
+
+---
+
+## 24. `update.json` Feed Schema (`generate_update_feed.py`)
+
+When `.github/workflows/deploy-website.yml` runs, `.github/scripts/generate_update_feed.py` writes `update.json` with the following exact JSON schema consumed by both `website/app.js` and `ChromeUpdater.kt`:
+
+```json
+{
+  "tag_name": "v0.01",
+  "version": "0.01",
+  "version_code": 1,
+  "name": "Chrome on Steroids v0.01",
+  "summary": "Initial release of Chrome on Steroids (v0.01, versionCode 1)...",
+  "first_sentence": "Initial release of Chrome on Steroids (v0.01, versionCode 1)...",
+  "body": "# Chrome on Steroids v0.01\n\n...",
+  "published_at": "2026-12-25T00:00:00Z",
+  "html_url": "https://github.com/frosty-sys/rnatv/releases/tag/v0.01",
+  "apk_url": "https://github.com/frosty-sys/rnatv/releases/download/v0.01/ChromeOnSteroids-v0.01-github.apk",
+  "apk_name": "ChromeOnSteroids-v0.01-github.apk",
+  "apk_size": 0,
+  "sha256": "<64-hex-sha256-when-available>",
+  "sha256sums_url": "https://github.com/frosty-sys/rnatv/releases/download/v0.01/SHA256SUMS.txt",
+  "source": "GitHub Releases"
+}
+```
+
+### Legacy Mirror Files
+For compatibility with simple curl/script consumers, `generate_update_feed.py` also generates:
+- `description.txt` — plain-text release tag, summary, and body.
+- `description.html` — HTML mirror path containing release notes.
+- `SHA256SUMS.txt` and `update/SHA256SUMS.txt` — mirrored checksum files when available from GitHub Releases or repository root.
+
+### Summary Tag Extraction Rule
+Release notes files under `app/releases/RELEASE_NOTES_v<ver>.md` wrap the single-sentence banner summary in HTML comments:
+```markdown
+<!-- SUMMARY_START -->
+> **Concise release summary shown in update.json and website release cards.**
+<!-- SUMMARY_END -->
+```
+`generate_update_feed.py` strips HTML comments from `body` while extracting the crisp text inside the summary markers into `summary` and `first_sentence`.
+
+---
+
+## 25. Repository Cleanup & Migration Audit (`v0.01`)
+
+To establish a clean, single-purpose codebase for **Chrome on Steroids**, the following legacy components from the predecessor repository were removed during the `v0.01` migration:
+
+| Removed Path / Component | Reason Removed |
+| :--- | :--- |
+| Legacy TV launcher & Jetpack Compose source files | Replaced with pure Kotlin + XML Views browser (`com.frostysys.chrome.*`) |
+| Standalone failsafe launcher plugin module | Not applicable to a standalone mobile browser |
+| Local Web Companion server & assets | Out of scope for Chrome on Steroids |
+| `website/wallpapers/` | Old TV wallpaper gallery assets unused by browser website |
+| `website/apps/` & `website/update/plugin.txt` | Old plugin catalog and update feed |
+| Old TV screenshots (`shot-*.png`) | Replaced by clean "Screenshots coming soon" placeholder |
+| Old release notes (`RELEASE_NOTES_v3.*`, `v4.*`) | Replaced with `app/releases/RELEASE_NOTES_v0.01.md` & `TEMPLATE.md` |
+| `.github/workflows/fdroid-repo.yml` | No F-Droid distribution artifact requested |
+| `.github/workflows/build4.yml`, `BUILD_TEST.yml`, `screenshots.yml` | Redundant legacy CI workflows replaced by unified `build.yml` |
+| Hardcoded personal names / accounts | Removed completely across app UI, defaults, website, and docs |
+
+### Preserved Core Files
+- `.github/workflows/build.yml` (rewritten & fixed for Chrome on Steroids)
+- `.github/workflows/deploy-website.yml` (updated for Chrome on Steroids website & Help Center)
+- `.github/workflows/bump-version.yml` + `.github/scripts/*.py` (updated for Chrome on Steroids)
+- `website/` showcase site (refactored) & `website/help/` (37 new Chrome on Steroids guides)
+- `AI_SYSTEM.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `README.md`, `documentation.md`, `LICENSE` (rewritten & expanded)
+- `app/build.gradle.kts` `signingConfigs` & `debug.keystore*` (preserved untouched for safe signing)
+
+---
+
+## 26. Dependency Catalog & APK Size Discipline
+
+All dependencies are declared centrally in `gradle/libs.versions.toml` and referenced in `app/build.gradle.kts`:
+
+| Dependency | Purpose | Runtime Size Impact |
+| :--- | :--- | :--- |
+| `androidx.core:core-ktx` | AndroidX compatibility & Kotlin helpers | Low |
+| `androidx.appcompat:appcompat` | Android 6.0+ Activity/Toolbar/Theme support | Moderate |
+| `com.google.android.material:material` | Material pills, dialogs, bottom sheets | Moderate |
+| `androidx.constraintlayout:constraintlayout` | Flat responsive XML layouts | Low |
+| `androidx.recyclerview:recyclerview` | Efficient scrolling for tabs, history, bookmarks, AI chat | Low |
+| `androidx.swiperefreshlayout:swiperefreshlayout` | Native pull-to-refresh on WebView | Very Low |
+| `androidx.activity:activity-ktx` | Modern Activity result APIs | Very Low |
+| `androidx.lifecycle:lifecycle-runtime-ktx` | Coroutine lifecycle integration | Very Low |
+| `androidx.webkit:webkit` | Safe WebView feature checks across API 23–36 | Very Low |
+| `com.squareup.okhttp3:okhttp` | Streaming HTTPS APK updater & redirects | Low |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-*` | Non-blocking IO/Main concurrency | Low |
+| **Test only:** `junit`, `androidx.test.*`, `kotlinx-coroutines-test`, `robolectric` | Fast local JVM unit & Robolectric tests | Zero APK impact |
+
+### Packaging Rules
+- Excluded duplicate metadata (`META-INF/DEPENDENCIES`, `META-INF/LICENSE*`, `META-INF/NOTICE*`, `META-INF/INDEX.LIST`, `META-INF/*.kotlin_module`).
+- `vectorDrawables.useSupportLibrary = true` avoids generating dozens of redundant raster PNGs for crisp icons.
+- `isCrunchPngs = false` speeds up CI release builds without degrading custom artwork.
+
+---
+
+## 27. Accessibility & Ergonomics Standards
+
+Every screen and interactive element in **Chrome on Steroids** follows practical mobile accessibility standards:
+
+- **Touch Targets:** Primary toolbar buttons, Omnibox actions, tab close icons, and Settings rows maintain comfortable `>= 48dp` interactive targets.
+- **Content Descriptions:** Image buttons and vector icons expose concise `contentDescription` strings for TalkBack screen readers.
+- **Text & Page Scaling:** `ChromePrefs.getDefaultZoomPercent()` adjusts page zoom smoothly between `50%` and `200%`, and `isForceEnableZoom()` overrides pages that disable pinch-to-zoom.
+- **Light & Dark Contrast:** Colors in `res/values/colors.xml` and `res/values-night/` maintain readable contrast ratios across NTP cards, Incognito dark surfaces, Omnibox hints, popup menus, and Settings rows.
+- **One-Handed Reach:** Users on tall modern screens can switch **Address bar position** to **Bottom** in Settings while keeping tab switching and Steroids AI within thumb reach.
+
+---
+
+## 28. Manual QA Test Matrix (`v0.01`)
+
+Before cutting any tagged release, test the following critical scenarios across at least one older device/emulator (API 23–28) and one modern device (API 33–36):
+
+| # | Test Area | Action | Expected Result |
+| :-: | :--- | :--- | :--- |
+| 1 | **Cold Start** | Launch freshly installed app | NTP appears immediately in Dark theme with zero crashes and no personal names |
+| 2 | **Omnibox Search** | Type `"android developer docs"` and press enter | Opens configured default search engine (`Google` / `Brave` / `Bing` / `Yahoo!` / `DuckDuckGo`) |
+| 3 | **Direct URL** | Type `wikipedia.org` | Prepends `https://` and loads page with progress indicator |
+| 4 | **Ad Blocker** | Visit an ad-heavy news article with Ad Blocker ON | Known ad/tracker hosts return empty responses and cookie overlays dismiss |
+| 5 | **Tabs & Groups** | Open 3 tabs, group 2 with Blue color & title `"Docs"` | Group card appears in Tab Switcher with count `2`; survives app restart |
+| 6 | **Incognito** | Open Incognito tab and visit a site | Does not appear in standard History or Recently Closed Tabs |
+| 7 | **Bookmarks / History** | Star a page, open Bookmarks & History | Entry appears in both lists; delete removes cleanly |
+| 8 | **Find in Page** | Run Find in Page on a long article | Highlights matches and cycles cleanly forward/backward |
+| 9 | **Steroids AI (Keyless)** | Tap Steroids icon and send a prompt | Free auto-router answers with provider/model/latency badge |
+| 10 | **Steroids AI (BYOK)** | Configure Gemini / Sandbase / local Ollama | API key encrypts via `KeystoreCrypto`; `/models` fetch succeeds |
+| 11 | **Settings Search** | Type `"zoom"` or `"update"` in Settings search | Immediately filters and opens matching sub-screen |
+| 12 | **In-App Updater** | Open **Settings → Updates & installer** → **Check for updates** | Reads `update.json` (or GitHub API fallback) and reports current/latest version |
+| 13 | **Unknown-App Gate** | Trigger install with permission disabled (API 26+) | Opens system toggle for `com.frostysys.chromeonsteroids` |
+| 14 | **Checksum Fail-Closed** | Tampered APK / mismatched SHA-256 | `ChromeUpdater` deletes `.part` and blocks installation |
+| 15 | **Website & Help Center** | Open `website/index.html` & `website/help/index.html` | Light/Dark toggles work; instant search indexes all 37 guides |
+| 16 | **CI Build Workflow** | Trigger `.github/workflows/build.yml` | Builds `:app:assembleGithubRelease`, validates Fastlane, outputs real-version APK + source zip + `SHA256SUMS.txt` |
+
+---
+
+## 29. Version Synchronization Reference
+
+Never edit version strings in only one file. Use `.github/scripts/bump_version.py` so every location stays aligned atomically:
+
+| Target File | Synchronized Field |
+| :--- | :--- |
+| `app/build.gradle.kts` | `versionName` and `versionCode` |
+| `website/index.html` | Hero pill, floating pill, release tag, release title, APK links, cache-busting `?v=` params |
+| `website/app.js` | `DEFAULT_TAG` constant |
+| `website/help/*.html` | APK download links and `help.css` / `help.js` / `search-index.js` `?v=` params |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Version placeholder (`e.g., v0.01`) |
+| `SECURITY.md` | Supported Versions table row (`Latest`) |
+| `app/src/main/java/com/frostysys/chrome/util/ChromeUpdater.kt` | `USER_AGENT` string |
+
+Run verification anytime without mutating files:
+```bash
+python3 .github/scripts/bump_version.py --sync-current
+```
+Expected result when everything matches `app/build.gradle.kts`: `DONE (changed=False)`.
+
+---
+
+## 30. Complete 37-Guide Help Center Index
+
+Every guide under `website/help/` is linked from `website/help/index.html` and indexed inside `website/help/search-index.js` for zero-latency client-side search:
+
+### 30.1 Getting Started & Installation
+1. `getting-started.html` — Quick orientation to Chrome on Steroids `v0.01`
+2. `first-launch-overview.html` — What happens on first launch (theme, NTP, AI pre-warmup)
+3. `android-6-compatibility.html` — Android 6.0 Marshmallow (`API 23`) support and WebView notes
+4. `installation-and-apk.html` — Installing `ChromeOnSteroids-v0.01-github.apk` via browser or ADB
+5. `updates-and-checksums.html` — Using the in-app updater and verifying `SHA256SUMS.txt`
+
+### 30.2 New Tab Page & Omnibox
+6. `new-tab-page.html` — Touring the Chrome-style NTP header, Omnibox pill, and action pills
+7. `customise-ntp.html` — Toggling shortcuts, Discover cards, and NTP visual options
+8. `shortcuts-and-discover.html` — Adding, editing, and managing circular shortcut tiles and cards
+9. `omnibox-and-search.html` — Unified URL/search input, suggestions, and default search engines
+10. `voice-and-visual-search.html` — Using Voice and Lens triggers from the Omnibox
+11. `address-bar-position.html` — Switching between Top and Bottom address bar placement
+
+### 30.3 Tabs, Groups & In-Page Controls
+12. `tabs-and-switcher.html` — Managing open tabs across Grid and List switcher views
+13. `tab-groups.html` — Creating, naming, recoloring, and organizing color-coded Tab Groups
+14. `incognito-mode.html` — Private browsing sessions separated from standard history
+15. `recently-closed-tabs.html` — Restoring closed tabs from the Recent tabs manager
+16. `overflow-menu.html` — Full breakdown of every action inside the `⋮` popup menu
+17. `find-in-page.html` — Searching within loaded webpages and stepping across matches
+18. `desktop-site-and-zoom.html` — Requesting Desktop User-Agent and adjusting zoom per tab
+19. `share-and-translate.html` — Sharing links via Android Share sheet and quick translation
+
+### 30.4 Saved Data & Productivity Managers
+20. `bookmarks.html` — Starring, organizing, searching, and removing saved bookmarks
+21. `browsing-history.html` — Reviewing, filtering, opening, and deleting visited URLs
+22. `downloads-manager.html` — Viewing downloaded files, sizes, status, and safe opening
+23. `delete-browsing-data.html` — Selective clearing of history, cookies, cache, and sessions
+
+### 30.5 Steroids on Chrome AI
+24. `steroids-overview.html` — Introducing the Steroids on Chrome bottom sheet assistant
+25. `free-ai-router.html` — How Kilo, OVHcloud, Pollinations, and AI Horde failover works
+26. `attached-tab-context.html` — Sharing active tab title/URL/context with prompts
+27. `byok-sandbase-gemini.html` — Configuring encrypted Sandbase and Google Gemini API keys
+28. `custom-openai-endpoint.html` — Connecting Ollama, LM Studio, or any OpenAI-compatible server
+
+### 30.6 Privacy, Security & Site Controls
+29. `privacy-and-security.html` — Local-first privacy, Keystore storage, and HTTPS policy
+30. `ad-and-tracker-blocker.html` — Domain blocking and automatic cookie-banner dismissal
+31. `safety-check.html` — Running local security and update health checks
+32. `site-settings-and-languages.html` — JavaScript, pop-ups, desktop defaults, and preferred languages
+
+### 30.7 Appearance, System & Troubleshooting
+33. `settings-overview.html` — Navigating grouped Settings cards and using Settings search
+34. `appearance-and-themes.html` — Light, Dark, System themes, toolbar toggles, and dark websites
+35. `accessibility-and-zoom.html` — Default zoom (`50%–200%`), force-enable zoom, and simplified view
+36. `default-browser-and-notifications.html` — Setting Chrome on Steroids as default browser
+37. `troubleshooting-and-faq.html` — Solving install, WebView, AI routing, and updater issues
+
+---
+
+## 31. `AndroidManifest.xml` & Component Checklist
+
+When reviewing manifest changes in pull requests, confirm every item below remains accurate:
+
+- **Permissions:**
+  - `android.permission.INTERNET` (required for browsing, favicons, AI routing, and updates)
+  - `android.permission.ACCESS_NETWORK_STATE` (optional connectivity awareness)
+  - `android.permission.REQUEST_INSTALL_PACKAGES` (required on Android 8.0+ for user-initiated in-app updates via `ChromeUpdater.kt`)
+  - No broad media/storage scraping permissions (`READ_MEDIA_*`, `MANAGE_EXTERNAL_STORAGE`), no SMS, no contacts, no background location, no `AccessibilityService`.
+- **Exported Activities:**
+  - Only `MainActivity` exposes the `LAUNCHER` / browser intent filters.
+  - Secondary screens (`SettingsActivity`, `BookmarksActivity`, `HistoryActivity`, `RecentTabsActivity`, `DownloadsActivity`, `DeleteDataActivity`) remain internal (`exported="false"`).
+- **`FileProvider` Declaration:**
+  - Authority: `${applicationId}.fileprovider`
+  - `android:exported="false"`
+  - `android:grantUriPermissions="true"`
+  - Meta-data `@xml/file_paths` mapping `<cache-path name="cache" path="." />` so downloaded update APKs in `cacheDir/updates/` share safely with Android's system Package Installer.
+
+---
+
+## 32. Complete Kotlin Source File Index
+
+```text
+app/src/main/java/com/frostysys/chrome/
+├── ChromeApp.kt
+│   └── Application entry point: theme init + non-blocking AI catalog pre-warmup
+├── ai/
+│   └── SteroidsAiRouter.kt
+│       └── 4 free tiers + Sandbase/Gemini/Custom OpenAI + EWMA scoring + cooldowns
+├── data/
+│   ├── ChromePrefs.kt
+│   │   └── Strongly typed SharedPreferences wrapper for every Settings screen
+│   └── ChromeStore.kt
+│       └── JSON persistence for tabs, tab groups, bookmarks, history, closed tabs, downloads, shortcuts
+├── model/
+│   └── ChromeModels.kt
+│       └── TabGroupColor, SearchEngine, BrowserTab, TabGroup, BookmarkItem, HistoryItem, etc.
+├── ui/
+│   ├── BookmarksActivity.kt
+│   │   └── Saved bookmarks list, search, open & remove
+│   ├── BrowserListRowAdapter.kt
+│   │   └── Shared RecyclerView adapter for manager activities
+│   ├── ChromeAdapters.kt
+│   │   └── Adapters for Tab cards, Tab Groups, Shortcuts, Discover, Omnibox suggestions, AI chat
+│   ├── DeleteDataActivity.kt
+│   │   └── Selective browsing data wipe screen
+│   ├── DownloadsActivity.kt
+│   │   └── Downloads list, metadata & open actions
+│   ├── HistoryActivity.kt
+│   │   └── Timestamped browsing history list & search
+│   ├── MainActivity.kt
+│   │   └── Primary browser shell, NTP, Omnibox, WebView, Find in Page, Overflow Menu, Tab Switcher
+│   ├── RecentTabsActivity.kt
+│   │   └── Recently closed tabs restorer
+│   ├── SettingsActivity.kt
+│   │   └── Grouped Chrome Settings, live search, AI provider manager, Updates & installer, About
+│   ├── SteroidsSheetDialog.kt
+│   │   └── Rounded Chrome-style AI bottom sheet with active-tab context & prompt chips
+│   └── UiAnimUtil.kt
+│       └── dp() helper & native spring/fade/slide view animations
+└── util/
+    ├── AdBlocker.kt
+    │   └── Domain/path blocker + idempotent cookie-banner dismissal script
+    ├── ChromeUpdater.kt
+    │   └── update.json + GitHub API updater, SHA-256 verification & FileProvider installer
+    ├── FaviconLoader.kt
+    │   └── Async favicon fetching & lightweight memory cache
+    ├── KeystoreCrypto.kt
+    │   └── Android Keystore AES/GCM secret storage with legacy plaintext migration
+    └── NetworkPolicy.kt
+        └── Public HTTPS enforcement vs. private LAN / loopback HTTP allowances
+```
+
+---
+
+## 33. Code Style & Review Guidelines
+
+### Kotlin & XML Rules
+- Prefer explicit, descriptive resource IDs (`snake_case`) and string entries in `res/values/strings.xml`.
+- Keep all UI code in classic Android XML + `ViewBinding` — **never** add `@Composable` functions or Compose compiler plugins.
+- Always guard API-level methods above `minSdk = 23` using `Build.VERSION.SDK_INT`.
+- Use `applicationContext` in singletons (`ChromePrefs`, `ChromeStore`, `SteroidsAiRouter`, `ChromeUpdater`) to prevent `Activity` memory leaks.
+- Keep `try`/`catch` blocks tight and surface readable error messages to users when network operations fail.
+- Never log full API keys, bearer tokens, cookies, or private browsing history to `logcat`.
+
+### Documentation Sync Rules
+When adding or modifying a user-visible feature:
+1. Update the matching HTML guide under `website/help/` (and `website/help/search-index.js` if title/keywords change).
+2. Add or update the corresponding row in `README.md` and `documentation.md`.
+3. If the change affects AI routing or providers, update `AI_SYSTEM.md`.
+4. If the change affects permissions, crypto, WebView policy, or updater verification, update `SECURITY.md`.
+5. Record the change in `CHANGELOG.md` and the upcoming `app/releases/RELEASE_NOTES_vX.Y.md`.
+
+---
+
+## 34. Licensing, Attribution & Privacy Statement
+
+- **License:** GNU General Public License v3.0 (`GPL-3.0`) — see the root `LICENSE` file for full terms.
+- **Community Standards:** Governed by `CODE_OF_CONDUCT.md` (Contributor Covenant v2.1).
+- **Security Disclosures:** Governed by `SECURITY.md` (private GitHub Security Advisories recommended).
+- **Data Privacy:** Chrome on Steroids collects zero telemetry and requires no account. All local data stays strictly on your Android device. External websites and third-party AI providers follow their own privacy policies and terms of service.

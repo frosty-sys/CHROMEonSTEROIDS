@@ -92,7 +92,7 @@ def _api_request(url: str, token: str, method: str = "GET", payload: Optional[di
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "rnatv-release-changelog-appender",
+        "User-Agent": "chrome-on-steroids-release-changelog-appender",
     }
     if data is not None:
         headers["Content-Type"] = "application/json"

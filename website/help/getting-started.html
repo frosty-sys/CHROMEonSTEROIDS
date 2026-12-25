@@ -3,50 +3,47 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Getting Started &amp; Installation — RNA. TV Help Center</title>
-  <meta name="description" content="Official documentation for RNA. TV v4.2.4 and RNA Plugin v0.04." />
-  <link rel="icon" type="image/png" href="../assets/rna-logo.png" />
+  <title>Getting Started — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Quick overview of Chrome on Steroids, its pure Kotlin + XML architecture, and what makes it different." />
+  <link rel="icon" type="image/png" href="../assets/chrome-steroids-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("rna_site_theme");
+        var saved = localStorage.getItem("cos_site_theme");
         if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="help.css?v=4.2.4" />
+  <link rel="stylesheet" href="help.css?v=0.01" />
 </head>
 <body>
   <header class="help-topbar">
     <div class="topbar-left">
-      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle docs menu" aria-expanded="false" aria-controls="help-sidebar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
       </button>
       <div class="brand-group">
         <a class="brand" href="../index.html">
-          <img src="../assets/rna-logo.png" alt="RNA. TV" width="30" height="30" />
-          <span>RNA. TV</span>
+          <img src="../assets/chrome-steroids-logo.png" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
         </a>
-        <a class="brand-badge" href="./index.html">Help</a>
+        <a class="brand-badge" href="index.html">Help</a>
       </div>
     </div>
 
     <div class="topbar-search-wrap">
-      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
-      <input id="help-search-input" class="search-input" type="search" placeholder="Search 32+ guides… (press /)" autocomplete="off" aria-label="Search documentation" />
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 37 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
       <div id="help-search-results" class="search-results" role="listbox"></div>
     </div>
 
     <div class="topbar-right">
-      <a class="nav-back-link" href="../index.html">Website</a>
-      <button class="icon-btn" type="button" data-copy-docs-md title="Copy full documentation.md for AI agents">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      </button>
-      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle color theme" title="Theme: Auto">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
         <span id="help-theme-label">Auto</span>
       </button>
     </div>
@@ -55,144 +52,133 @@
   <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 
   <div class="help-shell">
-    <aside id="help-sidebar" class="help-sidebar" aria-label="Documentation Navigation">
-      <div class="sidebar-group">
-<h4 class="sidebar-group-title">Start Here</h4>
-<a class="sidebar-link" href="index.html">Help Center Home</a>
-<a class="sidebar-link active" href="getting-started.html">Getting Started &amp; Installation</a>
-<a class="sidebar-link" href="setup-wizard.html">First-Run Setup Wizard</a>
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+<div class="sidebar-group">
+<div class="sidebar-group-title">Help Center</div>
+<a class="sidebar-link" href="index.html">Overview (37 Guides)</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Launcher &amp; UI</h4>
-<a class="sidebar-link" href="home-screen.html">Home Screen &amp; Docks</a>
-<a class="sidebar-link" href="favorites-and-moving.html">Favorites &amp; Moving Apps</a>
-<a class="sidebar-link" href="apps-and-uninstalling.html">Apps Drawer &amp; Uninstalling</a>
-<a class="sidebar-link" href="creating-apps.html">Creating Web &amp; .rna Apps</a>
+<div class="sidebar-group-title">Start Here</div>
+<a class="sidebar-link active" href="getting-started.html">Getting Started</a>
+<a class="sidebar-link" href="installation-and-apk.html">Installation &amp; APK Files</a>
+<a class="sidebar-link" href="first-launch-overview.html">First Launch Overview</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Browser</h4>
-<a class="sidebar-link" href="browser-overview.html">RNA. Browser Overview</a>
-<a class="sidebar-link" href="browser-settings.html">Browser Settings &amp; Profiles</a>
-<a class="sidebar-link" href="browser-tabs-pip-adblock.html">Tabs, Sleeping Tabs, PiP &amp; Adblock</a>
+<div class="sidebar-group-title">Browsing &amp; NTP</div>
+<a class="sidebar-link" href="new-tab-page.html">New Tab Page</a>
+<a class="sidebar-link" href="shortcuts-and-discover.html">Shortcuts &amp; Discover Feed</a>
+<a class="sidebar-link" href="omnibox-and-search.html">Omnibox &amp; Search Engines</a>
+<a class="sidebar-link" href="voice-and-visual-search.html">Voice &amp; Visual Search</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Customization</h4>
-<a class="sidebar-link" href="widgets-and-clock.html">Home Widgets, Clock &amp; Search Bar</a>
-<a class="sidebar-link" href="wallpapers.html">Wallpapers &amp; Auto-Loader</a>
-<a class="sidebar-link" href="icon-shapes-and-themes.html">Icon Shapes, Fonts &amp; About</a>
-<a class="sidebar-link" href="ambient-and-slideshow.html">Ambient Mode &amp; Photo Slideshow</a>
+<div class="sidebar-group-title">Tabs &amp; Groups</div>
+<a class="sidebar-link" href="tabs-and-switcher.html">Tabs &amp; Tab Switcher</a>
+<a class="sidebar-link" href="tab-groups.html">Tab Groups</a>
+<a class="sidebar-link" href="incognito-mode.html">Incognito Mode</a>
+<a class="sidebar-link" href="recently-closed-tabs.html">Recently Closed Tabs</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Performance</h4>
-<a class="sidebar-link" href="ultra-lite-mode.html">Ultra Lite Mode (Zero-Compose)</a>
-<a class="sidebar-link" href="screen-time-and-display.html">Screen Time, Night Filter &amp; Display</a>
+<div class="sidebar-group-title">Page Tools &amp; Menu</div>
+<a class="sidebar-link" href="overflow-menu.html">Overflow Menu Guide</a>
+<a class="sidebar-link" href="find-in-page.html">Find in Page</a>
+<a class="sidebar-link" href="desktop-site-and-zoom.html">Desktop Site &amp; Page Zoom</a>
+<a class="sidebar-link" href="share-and-translate.html">Share &amp; Translate</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">AI &amp; Automation</h4>
-<a class="sidebar-link" href="rna-ai-assistant.html">RNA. AI Assistant</a>
-<a class="sidebar-link" href="ai-router-and-keys.html">AI Router, Free Tier &amp; API Keys</a>
-<a class="sidebar-link" href="autonomous-agent.html">Autonomous Agent &amp; Safety</a>
-<a class="sidebar-link" href="voice-and-keyboard.html">Voice AI &amp; Built-In Keyboard IME</a>
+<div class="sidebar-group-title">Collections</div>
+<a class="sidebar-link" href="bookmarks.html">Bookmarks</a>
+<a class="sidebar-link" href="browsing-history.html">Browsing History</a>
+<a class="sidebar-link" href="downloads-manager.html">Downloads Manager</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Controls &amp; Input</h4>
-<a class="sidebar-link" href="key-remapper.html">Remote Key Remapper &amp; Key Links</a>
-<a class="sidebar-link" href="triggers-and-macros.html">AI Visual Triggers &amp; Macros</a>
+<div class="sidebar-group-title">Steroids AI</div>
+<a class="sidebar-link" href="steroids-overview.html">Steroids on Chrome Overview</a>
+<a class="sidebar-link" href="free-ai-router.html">Free AI Routing Strategy</a>
+<a class="sidebar-link" href="attached-tab-context.html">Attached Tab Context</a>
+<a class="sidebar-link" href="byok-sandbase-gemini.html">Sandbase &amp; Gemini BYOK</a>
+<a class="sidebar-link" href="custom-openai-endpoint.html">Custom OpenAI Endpoint</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Files &amp; Media</h4>
-<a class="sidebar-link" href="file-explorer-and-smb.html">File Explorer, SMB/WebDAV &amp; APK Editor</a>
+<div class="sidebar-group-title">Settings &amp; Appearance</div>
+<a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
+<a class="sidebar-link" href="appearance-and-themes.html">Appearance &amp; Themes</a>
+<a class="sidebar-link" href="address-bar-position.html">Address Bar Position &amp; Shortcut</a>
+<a class="sidebar-link" href="customise-ntp.html">Customise New Tab Page</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Phone &amp; Remote</h4>
-<a class="sidebar-link" href="web-companion-remote.html">Web Companion Remote (QR, Port 49215)</a>
-<a class="sidebar-link" href="gamepads-xbox-ppsspp.html">Virtual Gamepads (Xbox &amp; PPSSPP)</a>
-<a class="sidebar-link" href="mobile-companion.html">Native Mobile Companion App</a>
+<div class="sidebar-group-title">Privacy &amp; Security</div>
+<a class="sidebar-link" href="privacy-and-security.html">Privacy &amp; Security</a>
+<a class="sidebar-link" href="ad-and-tracker-blocker.html">Ad &amp; Tracker Blocker</a>
+<a class="sidebar-link" href="delete-browsing-data.html">Delete Browsing Data</a>
+<a class="sidebar-link" href="safety-check.html">Safety Check &amp; Autofill</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Accounts &amp; Safety</h4>
-<a class="sidebar-link" href="profiles-and-parental.html">Profiles &amp; Parental Controls</a>
-<a class="sidebar-link" href="backup-and-security.html">Backup, Restore &amp; Security</a>
+<div class="sidebar-group-title">Accessibility &amp; System</div>
+<a class="sidebar-link" href="accessibility-and-zoom.html">Accessibility &amp; Zoom</a>
+<a class="sidebar-link" href="site-settings-and-languages.html">Site Settings &amp; Languages</a>
+<a class="sidebar-link" href="default-browser-and-notifications.html">Default Browser &amp; System</a>
 </div>
 <div class="sidebar-group">
-<h4 class="sidebar-group-title">Advanced &amp; Recovery</h4>
-<a class="sidebar-link" href="adb-wireless-tools.html">RNA ADB Wireless Tools</a>
-<a class="sidebar-link" href="rna-plugin.html">RNA Plugin Failsafe Launcher (v0.04)</a>
-<a class="sidebar-link" href="updates-and-checksums.html">Updates, More Apps &amp; SHA-256</a>
-</div>
-<div class="sidebar-group">
-<h4 class="sidebar-group-title">Support</h4>
-<a class="sidebar-link" href="troubleshooting.html">Troubleshooting &amp; FAQ</a>
-<a class="sidebar-link" href="ai-guide.html">AI Agent Guide &amp; documentation.md</a>
+<div class="sidebar-group-title">Support &amp; Releases</div>
+<a class="sidebar-link" href="updates-and-checksums.html">Updates &amp; SHA-256 Checksums</a>
+<a class="sidebar-link" href="android-6-compatibility.html">Android 6.0+ Compatibility</a>
+<a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
 </div>
     </aside>
 
     <main class="help-main">
       <div class="mobile-search-wrap">
-        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
-        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search documentation…" autocomplete="off" aria-label="Search documentation" />
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 37 guides…" autocomplete="off" aria-label="Search help guides" />
         <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
       </div>
 
-      <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="index.html">Help Center</a><span>/</span><span>Start Here</span></nav>
-
       <article class="doc-article">
-        <div class="doc-badge">Start Here</div>
-<h1>Getting Started &amp; Installation</h1>
-<p class="doc-lead">Install RNA. TV on Android TV or Google TV devices running Android 6.0 (API 23) or newer.</p>
-<h2>System Requirements</h2>
-<ul>
-<li><strong>OS:</strong> Android 6.0 (Marshmallow, API 23) or later on Android TV or Google TV.</li>
-<li><strong>Input:</strong> D-Pad remote, air-mouse, or game controller recommended.</li>
-<li><strong>Network:</strong> Required only for browsing, updates, remote pairing, cloud AI, and network shares. Core launcher features work fully offline.</li>
-<li><strong>Play Services:</strong> Not required for local launcher features.</li>
-</ul>
-<div class="callout "><strong>Note</strong>The <code>-github</code> APK supports in-app updates directly from GitHub Releases and GitHub Pages (<code>update.json</code>). F-Droid builds receive updates only through F-Droid-compatible stores.</div>
-<h2>Option 1: Send Files to TV (Recommended)</h2>
-<ol>
-<li>Install <strong>Send Files to TV (SFTV)</strong> on both your TV and Android phone.</li>
-<li>Download <code>RNA-v4.2.4-github.apk</code> from the <a href="https://github.com/frosty-sys/rnatv/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> page or the main website.</li>
-<li>Open SFTV on your TV (select <strong>Receive</strong>) and on your phone (select <strong>Send</strong>), then transfer the APK over local Wi-Fi.</li>
-<li>Open the transferred file on your TV, allow <strong>Install from unknown sources</strong> for your file manager when prompted, and click <strong>Install</strong>.</li>
-</ol>
-<div class="callout warn"><strong>Warning</strong>If Google Play Protect blocks sideloading during installation, temporarily disable Play Store under <strong>Settings → Apps → See all apps → Google Play Store → Disable</strong>, finish installing RNA. TV, and re-enable Play Store afterward.</div>
-<h2>Option 2: Install Over ADB</h2>
-<pre><code class="lang-bash">adb connect &lt;TV_IP_ADDRESS&gt;:5555
-adb install -r RNA-v4.2.4-github.apk</code></pre>
-<p>To verify your download before installing, compare it against <code>SHA256SUMS.txt</code> on the release page:</p>
-<pre><code class="lang-bash">sha256sum -c SHA256SUMS.txt</code></pre>
-<h2>Essential First-Time Permissions</h2>
-<div class="doc-table-wrap"><table><thead><tr><th>Permission</th><th>Used For</th></tr></thead><tbody>
-<tr><td><strong>Accessibility Service</strong></td><td>Home and Back button interception, remote key remapping, and optional Google Assistant replacement.</td></tr>
-<tr><td><strong>Display over other apps</strong></td><td>Floating PiP browser window, voice/AI overlays, and on-screen controls.</td></tr>
-<tr><td><strong>Usage Access</strong></td><td>Recent apps detection, Screen Time ledger, and daily per-app limits.</td></tr>
-<tr><td><strong>Install unknown apps</strong></td><td>In-app updates, More Apps installs, APK Editor output, and RNA Plugin.</td></tr>
-<tr><td><strong>Storage / media</strong></td><td>Local File Explorer, custom wallpapers, slideshow folders, and APK installs.</td></tr>
-</tbody></table></div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Start Here</span> <span>/</span>
+          <span>Getting Started</span>
+        </nav>
+        <div class="doc-badge">Start Here • Guide 1 of 37</div>
+        <h1>Getting Started</h1>
+        <p class="doc-lead">Quick overview of Chrome on Steroids, its pure Kotlin + XML architecture, and what makes it different.</p>
+        <h2>What is Chrome on Steroids?</h2>
+        <p>Chrome on Steroids is a fast, open-source Android browser modeled closely after Chrome Beta's familiar interface while replacing Jetpack Compose overhead with lean Kotlin + XML Views. It runs smoothly on Android 6.0 (API 23) through Android 16 (API 36).</p>
+        <h2>Key Highlights</h2>
+        <ul>
+          <li>Familiar New Tab Page, Omnibox, Tab Switcher, Tab Groups, Incognito, Bookmarks, History, Downloads, and overflow menu.</li>
+          <li>Keyless <strong>Steroids on Chrome</strong> AI bottom sheet powered by free multi-provider routing with automatic failover.</li>
+          <li>Optional Android Keystore-encrypted BYOK support for Sandbase, Google Gemini, or any Custom OpenAI endpoint.</li>
+          <li>Built-in Ad &amp; Tracker Blocker, HTTPS-First upgrades, Do Not Track, and one-handed bottom address bar.</li>
+        </ul>
+        <h2>First Steps</h2>
+        <ul>
+          <li>Install <code>ChromeOnSteroids-v0.01-github.apk</code> from the latest GitHub Release.</li>
+          <li>Choose your preferred search engine and Light/Dark/System theme.</li>
+          <li>Tap the Steroids icon on the bottom toolbar or menu to test keyless AI chat with active tab context.</li>
+        </ul>
+        <div class="doc-help-box">
+          <div><strong>Need the APK or found an issue?</strong><p>Grab the latest universal release or ask on GitHub.</p></div>
+          <div class="btn-row" style="margin:0">
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/rnatv/releases/download/v0.01/ChromeOnSteroids-v0.01-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn" href="https://github.com/frosty-sys/rnatv/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
+          </div>
+        </div>
+        <nav class="doc-pager" aria-label="Guide pagination">
+          <a class="pager-card" href="index.html"><div class="pager-label">Overview</div><div class="pager-title">← All 37 Guides</div></a>
+          <a class="pager-card next" href="installation-and-apk.html"><div class="pager-label">Next</div><div class="pager-title">Installation &amp; APK Files →</div></a>
+        </nav>
       </article>
 
-      <section class="doc-help-box">
-        <div>
-          <strong>Need more help?</strong>
-          <p>Report a bug, request a feature, or grab the complete Markdown docs for AI agents.</p>
-        </div>
-        <div class="btn-row" style="margin:0">
-          <button class="btn" type="button" data-copy-docs-md>Copy .md</button>
-          <a class="btn" href="./documentation.md" download="documentation.md" data-download-docs-md>Download .md</a>
-          <a class="btn btn-primary" href="https://github.com/frosty-sys/rnatv/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue on GitHub</a>
-        </div>
-      </section>
-
-      <nav class="doc-pager" aria-label="Page navigation"><a class="pager-card" href="index.html"><div class="pager-label">Previous</div><div class="pager-title">← Help Center Home</div></a><a class="pager-card next" href="setup-wizard.html"><div class="pager-label">Next</div><div class="pager-title">First-Run Setup Wizard →</div></a></nav>
-
       <footer class="help-footer">
-        <span>RNA. TV v4.2.4 • RNA Plugin v0.04 • Licensed under GPL-3.0</span>
-        <span>Created by <a href="https://github.com/frosty-sys" target="_blank" rel="noopener noreferrer">frosty-sys</a> • <a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">Releases</a></span>
+        <span>Chrome on Steroids Help Center • 37 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
       </footer>
     </main>
   </div>
 
-  <script src="search-index.js?v=4.2.4" defer></script>
-  <script src="help.js?v=4.2.4" defer></script>
+  <script src="search-index.js?v=0.01"></script>
+  <script src="help.js?v=0.01"></script>
 </body>
 </html>

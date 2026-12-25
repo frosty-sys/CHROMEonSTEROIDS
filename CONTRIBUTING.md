@@ -1,34 +1,36 @@
-# Contributing to RNA. TV
+# Contributing to Chrome on Steroids
 
-Thank you for your interest in contributing to **RNA. TV**! Whether you are reporting a bug on a specific Android TV box, proposing a new AI tool or launcher layout, or submitting a pull request, your contributions help make RNA. TV faster, smarter, and better for everyone.
+Thank you for your interest in contributing to **Chrome on Steroids**! Whether you are reporting a bug on an older Android 6.0 phone or a flagship tablet, refining a 1:1 Chrome XML layout, improving the **Steroids on Chrome** multi-provider AI router, writing Help Center documentation, or submitting a pull request, your contributions help keep the browser fast, private, and fun for everyone.
 
 ---
 
 ## 🧭 Code of Conduct
 
-Please keep all discussions, issues, and code reviews respectful, constructive, and welcoming. Focus on technical merit and helping fellow contributors.
+Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md). Keep all discussions, issues, and code reviews respectful, constructive, and welcoming, and never share private browsing data, personal accounts, or API keys in issues or pull requests.
 
 ---
 
 ## 🐞 Reporting Bugs
 
-Before opening a new issue, please search existing [Issues](https://github.com/frosty-sys/rnatv/issues) to avoid duplicates. When submitting a bug report, please include:
+Before opening a new issue, please search existing [Issues](https://github.com/frosty-sys/rnatv/issues) to avoid duplicates. Use the **Bug Report** issue template (`.github/ISSUE_TEMPLATE/bug_report.yml`) and include:
 
-* **Device & OS Details:** TV model or streaming box (e.g., Chromecast with Google TV, Nvidia Shield, Mi Box, Sony Bravia) and Android TV version (Android 10+).
-* **App Version:** The exact release tag (e.g., `v4.2.4`) or commit hash.
-* **Steps to Reproduce:** Clear step-by-step instructions (including whether Accessibility Service or RNA. Keyboard IME was active).
+* **Device & OS Details:** Phone or tablet model, RAM class, Android version (Android 6.0 / API 23 through Android 16 / API 36), and Android System WebView version.
+* **App Version:** The exact release tag shown in **Settings → About** (e.g., `v0.01`) or commit hash.
+* **Feature Area:** NTP/Omnibox, Tabs & Groups, Incognito, Bookmarks/History/Downloads, Steroids AI Router, Ad Blocker, Settings, In-App Updater, Website, or CI/Workflow.
+* **Steps to Reproduce:** Clear step-by-step instructions (including whether Incognito mode, Desktop Site, Ad Blocker, or a custom AI endpoint was enabled).
 * **Expected vs. Actual Behavior:** What you expected to happen and what actually occurred.
-* **Logs / Screenshots:** Relevant `adb logcat` snippets or screenshots/photos of the TV screen if applicable.
+* **Logs / Screenshots:** Redacted `adb logcat` snippets or screenshots/screen recordings if applicable.
 
 ---
 
 ## 💡 Suggesting Features
 
-We welcome ideas for new launcher widgets, remote remapping actions, `.rna` web container APIs, and keyless AI improvements. Open a feature request issue describing:
+We welcome ideas for Chrome-faithful UI refinements, tab productivity features, ad-blocking rules, accessibility improvements, Help Center articles, and keyless AI provider support. Open a feature request issue (`.github/ISSUE_TEMPLATE/feature_request.yml`) describing:
 
-* The problem or TV workflow you want to improve.
-* How the feature should behave using a standard TV D-Pad remote.
-* Any performance or memory considerations for low-RAM TV devices.
+* The browsing problem or workflow you want to improve.
+* How the feature fits Chrome's native mobile design language and XML View layouts.
+* Any Android 6.0 (API 23) compatibility, memory, or battery considerations.
+* Whether the feature touches privacy, network permissions, or `KeystoreCrypto`.
 
 ---
 
@@ -36,43 +38,59 @@ We welcome ideas for new launcher widgets, remote remapping actions, `.rna` web 
 
 ### Prerequisites
 
-* **Android Studio** (latest stable version with Kotlin 2.4+ support)
-* **JDK 17** or newer
-* **Android SDK 29+** (Android 10 minimum target)
-* An **Android TV / Google TV Emulator** or a physical Android TV device connected via ADB (`adb connect <TV_IP>:5555`)
+* **Android Studio** (latest stable release with Kotlin and Gradle Kotlin DSL support)
+* **JDK 11–17** (project compiles with Java 11 bytecode compatibility)
+* **Android SDK 36** installed (with `minSdk = 23` / Android 6.0 compatibility)
+* **Python 3.10+** (for release/version helper scripts under `.github/scripts/`)
+* A physical Android phone/tablet or emulator running Android 6.0 (API 23) or newer
+* ADB access for side-by-side device testing (`adb devices`)
 
 ### Local Setup
 
 1. **Fork & Clone** the repository:
    ```bash
    git clone https://github.com/frosty-sys/rnatv.git
-   cd rn-tv
+   cd rnatv
    ```
-2. **Environment Configuration:** If your local build uses environment properties, copy `.env.example` to `.env` (never commit real secrets or keys).
-3. **Sync & Build:** Open the project in Android Studio, let Gradle (`build.gradle.kts`) sync dependencies, and run the `app` configuration on your Android TV target.
+2. **Sync & Open:** Open the repository root in Android Studio and let Gradle sync using `gradle/libs.versions.toml`.
+3. **Do Not Commit Secrets:** Never create or commit `.env` secrets, upload keystores (`*.jks`), passwords, or real AI API keys. Debug builds use `debug.keystore`.
+4. **Build the GitHub Debug APK:**
+   ```bash
+   ./gradlew :app:assembleGithubDebug
+   ```
+5. **Install on a Connected Device:**
+   ```bash
+   adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
+   ```
 
 ---
 
-## 🧪 Testing
+## 🧪 Testing & Verification
 
-Run the JVM and instrumented test suites before opening a pull request:
-
-```bash
-./gradlew test
-./gradlew connectedAndroidTest
-```
-
-* `app/src/test/` contains local unit and Robolectric tests.
-* `app/src/androidTest/` contains on-device instrumented tests.
-* Test on both a 1080p TV emulator and a 4K physical or virtual target when changing layouts or TV navigation.
-* Verify D-Pad navigation using `Up`, `Down`, `Left`, `Right`, `Center/OK`, and `Back`.
-* Build the debug APK locally with:
+Run the local JVM test suite and release-style checks before opening a pull request:
 
 ```bash
-./gradlew assembleDebug
+# Run local unit and Robolectric tests
+./gradlew :app:testGithubDebugUnitTest
+
+# Check Kotlin/XML compilation for the GitHub release flavor (unsigned locally)
+./gradlew :app:assembleGithubRelease
+
+# Validate GitHub Python helper scripts
+python3 -m py_compile .github/scripts/bump_version.py .github/scripts/generate_update_feed.py .github/scripts/append_release_changelog.py
 ```
 
-For UI changes, include screenshots or a short recording that demonstrates D-Pad navigation and TV behavior.
+### Manual QA Checklist
+
+When changing UI, navigation, AI routing, or the updater, verify:
+
+* **Pure XML Views:** Zero Jetpack Compose imports or `@Composable` annotations added.
+* **Android 6.0+ Safety:** API 24+ / 26+ / 29+ / 33+ calls are guarded by `Build.VERSION.SDK_INT` checks (for example, `canRequestPackageInstalls()` on API 26+).
+* **Light & Dark Themes:** Check NTP, Omnibox, Tab Switcher, Overflow Menu, Steroids AI Sheet, and Settings in both light and dark modes.
+* **Animations & Responsiveness:** Ensure transitions via `UiAnimUtil.kt` feel crisp without dropped frames or leaked views.
+* **Accessibility & Zoom:** Verify `contentDescription` labels, `48dp` minimum touch targets, and live page zoom controls.
+* **Updater Safety:** Confirm `ChromeUpdater.kt` keeps HTTPS enforcement and SHA-256 verification intact.
+* **No Personal Data:** Ensure no author names, accounts, or personal screenshots slip into resources, defaults, or docs.
 
 ---
 
@@ -81,57 +99,95 @@ For UI changes, include screenshots or a short recording that demonstrates D-Pad
 ```text
 rnatv/
 ├── app/
+│   ├── releases/                   # Release notes archive (RELEASE_NOTES_v*.md) & TEMPLATE.md
 │   ├── src/
-│   │   ├── main/                 # Application source and resources
-│   │   │   ├── assets/           # Wallpapers and live wallpaper media
-│   │   │   ├── java/com/example/ # Activities, services, UI, data, and utilities
-│   │   │   └── res/              # Android resources, themes, icons, and XML configs
-│   │   ├── test/                 # Local JVM and Robolectric tests
-│   │   └── androidTest/          # Instrumented Android tests
-│   └── build.gradle.kts          # App module configuration
-├── assets/                       # Repository release assets
-├── fastlane/                     # Android store metadata
-├── public/                       # Public web assets
-├── gradle/                       # Gradle version catalog and wrapper
-├── build.gradle.kts              # Project-level Gradle configuration
-└── settings.gradle.kts           # Gradle module settings
+│   │   ├── main/
+│   │   │   ├── java/com/frostysys/chrome/
+│   │   │   │   ├── ChromeApp.kt            # Application entry point & startup hooks
+│   │   │   │   ├── ai/                     # SteroidsAiRouter (free multi-provider + BYOK)
+│   │   │   │   ├── data/                   # ChromePrefs & ChromeStore local persistence
+│   │   │   │   ├── model/                  # Tab, Group, Bookmark, History & Download models
+│   │   │   │   ├── ui/                     # Activities, Dialogs, Adapters & UiAnimUtil
+│   │   │   │   └── util/                   # AdBlocker, ChromeUpdater, FaviconLoader, KeystoreCrypto, NetworkPolicy
+│   │   │   ├── res/
+│   │   │   │   ├── drawable/               # Chrome-faithful vector icons, backgrounds & launcher art
+│   │   │   │   ├── layout/                 # Pure XML ViewBinding layouts (17 layout files)
+│   │   │   │   ├── values/                 # Colors, themes, styles & strings
+│   │   │   │   └── xml/                    # FileProvider paths & backup rules
+│   │   │   └── AndroidManifest.xml
+│   │   └── test/                           # Local JVM & Robolectric tests
+│   ├── proguard-rules.pro
+│   └── build.gradle.kts
+├── fastlane/metadata/android/en-US/        # Store listing metadata & per-version changelogs
+├── website/                                # Showcase & download site + 37-guide Help Center
+│   ├── assets/                             # Chrome on Steroids & Steroids AI logos
+│   └── help/                               # 37 Help Center HTML guides, index, search-index.js
+├── .github/
+│   ├── ISSUE_TEMPLATE/                     # Bug report & feature request forms
+│   ├── scripts/                            # bump_version.py, generate_update_feed.py, append_release_changelog.py
+│   └── workflows/                          # build.yml, bump-version.yml, deploy-website.yml
+├── AI_SYSTEM.md                            # Steroids on Chrome AI routing & provider reference
+├── CHANGELOG.md                            # Keep-a-Changelog release history
+├── CODE_OF_CONDUCT.md                      # Community standards
+├── CONTRIBUTING.md                         # This guide
+├── documentation.md                        # Deep technical reference manual
+├── SECURITY.md                             # Security policy & vulnerability reporting
+├── LICENSE                                 # GNU GPL v3.0
+└── README.md                               # Project overview & installation guide
 ```
-
-Key areas in `app/src/main/java/com/example/`:
-
-* `ui/tabs/` — Main TV tab screens and phone controller UI.
-* `ui/tv/` — Launcher, AI agent, browser, remapper, controller bridge, and wallpaper features.
-* `ui/theme/` — Material 3 Expressive Compose theme definitions.
-* `ui/wizard/` — App creation wizard and logo builder components.
-* `data/` — Room database entities, DAO, and repository logic.
-* `util/` — Package, shortcut, app-check, and helper utilities.
 
 ---
 
-## 🎨 Coding & TV UX Standards
+## 🎨 Coding & Architecture Standards
 
-Because **RNA. TV** runs on living-room televisions with varying hardware specs, all pull requests must follow these core principles:
+To keep **Chrome on Steroids** lightweight, fast, and maintainable across Android 6.0 through Android 16:
 
-1. **100% D-Pad First Navigation:** Every new screen, dialog, keyboard overlay, and button must be fully navigable and clearly highlighted using only a 5-way D-Pad (`Up`, `Down`, `Left`, `Right`, `Center/OK`, `Back`) without requiring a mouse or touchscreen.
-2. **Low-RAM & Performance Mode Friendly:** Respect the global **Performance Mode** toggle by disabling heavy animations when enabled, and avoid memory leaks in background services (Accessibility, IME, Live Wallpapers, and WebView containers).
-3. **Zero Hardcoded Developer API Keys:** Never commit API keys, tokens, or credentials. Any new AI provider or service integration must work via keyless public endpoints or user-supplied keys stored locally on-device.
-4. **Local-First Privacy:** User profiles, browser sessions, clipboard history, and telemetry must remain 100% local on the user's device.
-5. **Idiomatic Kotlin & Jetpack Compose:** Follow standard Kotlin style conventions, keep composables modular and stateless where possible, and test across both 1080p and 4K TV aspect ratios.
+1. **Pure Kotlin + XML Views Only:** Use `AppCompat`, Material Components, `ViewBinding`, `RecyclerView`, `ConstraintLayout`, and `SwipeRefreshLayout`. Do **not** introduce Jetpack Compose dependencies.
+2. **1:1 Chrome Visual Fidelity:** Match Chrome's spacing, pill radii, card grouping (`bg_settings_item_*`), typography hierarchy, overflow menu structure, and smooth animations (`UiAnimUtil.kt`).
+3. **Zero Hardcoded Developer Keys:** All AI integrations must work through keyless public endpoints in `SteroidsAiRouter.kt` or user-supplied keys encrypted with `KeystoreCrypto.kt`.
+4. **Local-First Privacy:** Never add third-party analytics, crash-reporting trackers, or cloud sync requirements without explicit project consensus.
+5. **Flavor Awareness:** Remember that `app/build.gradle.kts` produces outputs under flavor paths (`app/build/outputs/apk/github/release/`). Keep `.github/workflows/build.yml` focused on `:app:assembleGithubRelease` (no F-Droid artifact).
+6. **Version Consistency:** Never hardcode version tags like `vX.X` in workflows or release notes. Use `.github/scripts/bump_version.py` so `app/build.gradle.kts`, website download links, Help Center cache-busting tags, `SECURITY.md`, and `ChromeUpdater.kt` stay synchronized.
+
+---
+
+## 🌐 Website & Help Center Contributions
+
+The showcase site (`website/`) and 37-article Help Center (`website/help/`) are pure HTML, CSS, and JavaScript with **no bundler or build step**:
+
+* Keep light and dark themes working cleanly via CSS custom properties in `website/styles.css` and `website/help/help.css`.
+* When adding or editing a Help Center guide, keep `website/help/index.html` and `website/help/search-index.js` synchronized so instant search works accurately.
+* Do not add unredacted personal screenshots; use the placeholder gallery section until official captures are ready.
+* Test locally by serving `website/` with `python3 -m http.server -d website 8080`.
+
+---
+
+## 🔀 Release & Version Bump Checklist (Maintainers)
+
+1. Update version references cleanly:
+   ```bash
+   python3 .github/scripts/bump_version.py --version 0.02
+   ```
+2. Add `app/releases/RELEASE_NOTES_v0.02.md` using `app/releases/TEMPLATE.md` (keep the `<!-- SUMMARY_START -->` / `<!-- SUMMARY_END -->` block).
+3. Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+4. Add a matching section to `CHANGELOG.md`.
+5. Commit, push, and tag `v0.02` so `.github/workflows/build.yml` builds, validates Fastlane metadata, signs `ChromeOnSteroids-v0.02-github.apk`, packages `ChromeOnSteroids-v0.02.source-code.zip`, writes `SHA256SUMS.txt`, and publishes the release.
 
 ---
 
 ## 🔀 Pull Request Process
 
-1. Create a descriptive feature or fix branch from `main`:
+1. Create a descriptive branch from `main`:
    ```bash
    git checkout -b feat/your-feature-name
    ```
-2. Keep commits focused, atomic, and clearly written.
-3. Verify that the project builds cleanly without new warnings or regressions on an Android TV target.
-4. Open a **Pull Request** against `main` with a clear summary of your changes, linked issues, and screenshots/videos demonstrating D-Pad navigation on TV.
+2. Keep commits focused, atomic, and well-described.
+3. Confirm `:app:assembleGithubDebug` and relevant tests pass cleanly.
+4. Update documentation (`README.md`, `documentation.md`, `AI_SYSTEM.md`, or `website/help/`) when behavior or settings change.
+5. Open a **Pull Request** against `main` using `.github/pull_request_template.md`, including screenshots or recordings for visual changes and noting any Android 6.0+ checks performed.
 
 ---
 
 ## ⚖️ License
 
-By contributing to **RNA. TV**, you agree that your contributions will be licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for full details.
+By contributing to **Chrome on Steroids**, you agree that your contributions will be licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for complete details.

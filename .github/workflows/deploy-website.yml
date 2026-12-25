@@ -8,16 +8,13 @@ on:
       - "documentation.md"
       - "app/releases/**"
       - "app/build.gradle.kts"
-      - "plugin/build.gradle.kts"
       - ".github/scripts/generate_update_feed.py"
       - ".github/workflows/deploy-website.yml"
   release:
     types: [published, edited, released]
   workflow_run:
     workflows:
-      - "Create and build signed apks and code V3"
-      - "Create and build signed apks and code OG"
-      - "Create and build signed apks and code V4 No Shrinking"
+      - "Create and build signed APK and source code"
     types: [completed]
   workflow_dispatch:
 
