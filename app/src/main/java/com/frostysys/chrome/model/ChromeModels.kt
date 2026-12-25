@@ -144,3 +144,11 @@ data class AiChatMessage(
     val isError: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 )
+
+data class AiChatSession(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val messages: List<AiChatMessage>,
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+

@@ -4,7 +4,7 @@
   var REPO = "frosty-sys/rnatv";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var FEED_URL = "./update.json";
-  var DEFAULT_TAG = "v0.02";
+  var DEFAULT_TAG = "v0.03";
   var THEME_KEY = "cos_site_theme";
 
   var ENGINES = {
@@ -624,7 +624,8 @@
   function pickPreferredApk(assets) {
     if (!Array.isArray(assets) || !assets.length) return "";
     var apks = assets.filter(function (a) {
-      return a && /\.apk$/i.test(String(a.name || ""));
+      var name = String((a && a.name) || "");
+      return /chromeonsteroids/i.test(name) && /\.apk$/i.test(name) && !/f-?droid/i.test(name);
     });
     var cosGithub = apks.find(function (a) { return /chromeonsteroids-v.*github/i.test(a.name || ""); });
     var githubApk = apks.find(function (a) { return /github/i.test(a.name || ""); });
@@ -680,7 +681,11 @@
       })
       .then(function (feed) {
         var feedTag = normalizeTag(feed.tag_name || feed.version || feed.versionName || feed.tag || DEFAULT_TAG);
-        var feedApk = feed.apk_url || feed.downloadUrl || feed.apkUrl || "";
+        var feedApkName = String(feed.apk_name || "");
+        var feedApk = String(feed.apk_url || feed.downloadUrl || feed.apkUrl || "");
+        if ((feedApkName && !/chromeonsteroids/i.test(feedApkName)) || (feedApk && !/chromeonsteroids/i.test(feedApk))) {
+          throw new Error("ignoring non-Chrome on Steroids feed entry");
+        }
         applyReleaseData({
           tag: feedTag,
           title: feed.name || feed.title || ("Chrome on Steroids " + feedTag),
@@ -698,12 +703,14 @@
             return r.json();
           })
           .then(function (rel) {
+            var matchedApk = pickPreferredApk(rel.assets);
+            if (!matchedApk) throw new Error("latest release has no Chrome on Steroids APK");
             var relTag = normalizeTag(rel.tag_name || DEFAULT_TAG);
             applyReleaseData({
               tag: relTag,
               title: rel.name || ("Chrome on Steroids " + relTag),
               notes: rel.body || "",
-              apkUrl: pickPreferredApk(rel.assets) || buildDirectApkUrl(relTag),
+              apkUrl: matchedApk,
               releaseUrl: rel.html_url || ("https://github.com/" + REPO + "/releases/tag/" + relTag),
               publishedAt: rel.published_at || "",
               sourceLabel: "Synced via GitHub Releases API"
@@ -711,7 +718,7 @@
           })
           .catch(function () {
             var relMeta = byId("release-meta");
-            if (relMeta) relMeta.textContent = "Showing bundled " + DEFAULT_TAG + " notes • Offline fallback active";
+            if (relMeta) relMeta.textContent = "Showing bundled " + DEFAULT_TAG + " notes • Waiting for Chrome on Steroids GitHub release";
           });
       });
   }

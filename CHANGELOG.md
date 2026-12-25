@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.03] - 2026-12-25 (`versionCode 3`)
+
+Transparency, agentic AI UX, standalone Web Apps, DNS, YouTube AdBlock, View Source stability, and strict updater protection upgrade for **Chrome on Steroids**, keeping pure **Kotlin + XML Views** (zero Jetpack Compose) and **Android 6.0+ (`minSdk = 23`)** compatibility.
+
+### Added
+- **Transparent Vector Logos & Launcher App Name Toggle**:
+  - Added pure transparent vector emblems (`logo_chrome_steroids_vector.xml`, `logo_classic_chrome_vector.xml`) and matching transparent SVGs (`website/assets/chrome-steroids-logo.svg`, `classic-chrome-logo.svg`). White background lives strictly on the phone launcher adaptive icon layer (`ic_launcher_background.xml`).
+  - Trimmed built-in logo picker presets to **Chrome on Steroids** and **Classic Chrome** (plus zero-permission Photo Picker custom image).
+  - Added **Launcher app name** toggle (`Chrome on Steroids` ↔ `Chrome`) using manifest `<activity-alias>` entries.
+- **Modern AI Dropdowns & Aurora-Dark Chat History (`SteroidsSheetDialog`, `ChromeStore`)**:
+  - Replaced flat `AlertDialog` menus in the AI sheet with rounded dark popups and a modern quick model picker bottom sheet.
+  - Added persistent `AiChatSession` storage and a matching aurora-dark **Chat History** bottom sheet to browse, reopen, delete, or clear saved chats.
+- **Agentic Text Chat & Compact Voice Agent (`BrowserAgentHelper`, `VoiceAgentDialog`)**:
+  - Tapping the microphone button inside normal AI chat launches the compact `VoiceAgentDialog`.
+  - Enabled agentic browser command execution directly inside normal text chat, plus clean `**bold**` markdown formatting in AI replies (`ChromeAdapters.kt`).
+- **Standalone Web Apps & Chrome-Style Install / Shortcut Sheet (`WebAppActivity`, `dialog_install_shortcut.xml`)**:
+  - Added **Fullscreen** action to the overflow menu top quick-action row.
+  - Added **Install and create shortcut** sheet (all sites) offering **Install as Web App** (standalone `WebAppActivity` with ongoing top notification featuring **Open in Chrome on Steroids** and **Copy URL** actions, requesting `POST_NOTIFICATIONS` on Android 13+) and **Create shortcut** (**Open in Chrome on Steroids** vs **Separate WebView window**).
+- **YouTube Extra AdBlock Dot Injection (`AdBlocker.maybeInjectYouTubeDot`)**:
+  - Automatically injects a trailing dot after `.com` on YouTube URLs when AdBlocker is enabled, guarding against redirect loops.
+- **Modern 17-Provider Secure DNS Selector (`DnsCatalog.kt`)**:
+  - Replaced plain DNS dialog with a modern bottom sheet featuring 17 DoH providers (Cloudflare, AdGuard, Quad9, Control D, Mullvad, NextDNS, OpenDNS, Google, plus Custom DoH URL) with color-coded filter badges.
+
+### Changed & Fixed
+- **Strict Updater & Website Guard (`ChromeUpdater.kt`, `generate_update_feed.py`, `website/app.js`)**:
+  - Fixed updater and website accidentally matching/downloading legacy `RNA-v4.x-github.apk` assets. All three now strictly require `chromeonsteroids` in APK asset names, scan recent releases when `/releases/latest` is legacy, and fall back safely to local Gradle metadata (`website/update.json`).
+  - Added `packageManager.getPackageArchiveInfo(apk)?.packageName == context.packageName` verification before accepting downloads or launching the system installer.
+- **View Source Crash Fix & Toolbar Actions (`ViewSourceActivity`, `activity_view_source.xml`)**:
+  - Fixed Binder `TransactionTooLargeException` crash by passing HTML via cache file (`EXTRA_HTML_FILE`) instead of raw Intent string extras; added off-thread syntax highlighting plus **Copy**, **Download (`.html`)**, **Share**, and **Word Wrap** buttons.
+- **Removed Opaque Square Logo PNGs**: Deleted `logo_serum_white.png`, `logo_serum_dark.png`, `logo_turbine_white.png`, and `logo_turbine_dark.png` from `res/drawable-nodpi/`.
+- **Website SVG Branding**: Updated `website/index.html` and all 37 Help Center pages to render transparent `chrome-steroids-logo.svg`.
+- **Version Sync**: Bumped `app/build.gradle.kts` (`versionCode = 3`, `versionName = "0.03"`), website, Help Center, `SECURITY.md`, issue templates, `website/update.json`, `app/releases/RELEASE_NOTES_v0.03.md`, and `fastlane/metadata/android/en-US/changelogs/3.txt`.
+
+---
+
 ## [0.02] - 2026-12-25 (`versionCode 2`)
 
 Major polish, branding, onboarding, security, and browser-engine upgrade for **Chrome on Steroids**, keeping pure **Kotlin + XML Views** (zero Jetpack Compose) and **Android 6.0+ (`minSdk = 23`)** compatibility.

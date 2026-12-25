@@ -229,8 +229,28 @@ class AiMessageAdapter : RecyclerView.Adapter<AiMessageAdapter.VH>() {
             h.userBubble.visibility = View.GONE
             h.aiGroup.visibility = View.VISIBLE
             h.badge.text = m.modelBadge.ifBlank { "Steroids" }
-            h.body.text = m.text
+            h.body.text = formatSimpleMarkdown(m.text)
             h.body.setTextColor(if (m.isError) Color.parseColor("#F28B82") else Color.parseColor("#E8EAED"))
         }
+    }
+
+    private fun formatSimpleMarkdown(raw: String): CharSequence {
+        val ssb = android.text.SpannableStringBuilder()
+        val boldPattern = Regex("\\*\\*(.+?)\\*\\*")
+        var last = 0
+        boldPattern.findAll(raw).forEach { match ->
+            ssb.append(raw.substring(last, match.range.first))
+            val start = ssb.length
+            ssb.append(match.groupValues[1])
+            ssb.setSpan(
+                android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                start,
+                ssb.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            last = match.range.last + 1
+        }
+        if (last < raw.length) ssb.append(raw.substring(last))
+        return ssb
     }
 }

@@ -104,6 +104,26 @@ object AdBlocker {
         return emptyResponse(mime)
     }
 
+    fun maybeInjectYouTubeDot(rawUrl: String): String? {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) return null
+        val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.US) ?: return null
+        if (host.endsWith(".")) return null
+        val isYt = host == "youtube.com" || host == "m.youtube.com" || host == "www.youtube.com" || host == "music.youtube.com"
+        if (!isYt) return null
+        val path = uri.encodedPath.orEmpty()
+        // Focus on YouTube video/shorts/channel/watch/home pages, avoid API/redirect endpoints
+        if (path.startsWith("/api/") || path.startsWith("/oembed") || path.startsWith("/embed/")) return null
+        val newHost = "$host."
+        return runCatching {
+            val schemeEnd = trimmed.indexOf("://") + 3
+            val hostIdx = trimmed.indexOf(host, startIndex = schemeEnd, ignoreCase = true)
+            if (hostIdx < 0) return null
+            trimmed.substring(0, hostIdx) + newHost + trimmed.substring(hostIdx + host.length)
+        }.getOrNull()
+    }
+
     fun injectCosmeticAndCookieDismiss(webView: WebView?) {
         webView ?: return
         webView.evaluateJavascript(JS_COSMETIC_AND_COOKIES, null)

@@ -137,7 +137,7 @@ def read_gradle_version(
 
 
 def pick_best_apk(assets: list[dict]) -> dict | None:
-    """Pick the best Chrome on Steroids APK asset (prefer github universal release)."""
+    """Pick the best Chrome on Steroids APK asset (strictly ignore legacy/unrelated APKs)."""
     best = None
     best_score = -1
     for a in assets:
@@ -146,16 +146,16 @@ def pick_best_apk(assets: list[dict]) -> dict | None:
         lower = name.lower()
         if not lower.endswith(".apk") or not url:
             continue
+        if "chromeonsteroids" not in lower:
+            continue
+        if "fdroid" in lower or "f-droid" in lower:
+            continue
         if lower.startswith("chromeonsteroids-v") and ("-github.apk" in lower or "_github.apk" in lower):
             score = 5
         elif "chromeonsteroids" in lower and ("-github.apk" in lower or "_github.apk" in lower):
             score = 4
-        elif "-github.apk" in lower or "_github.apk" in lower:
-            score = 3
-        elif "fdroid" not in lower and "f-droid" not in lower:
-            score = 2
         else:
-            score = 0
+            score = 3
         if score > best_score:
             best_score = score
             best = a
@@ -250,8 +250,16 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     gradle_ver, gradle_code = read_gradle_version()
     release = fetch_latest_release()
+    best_apk = pick_best_apk(release.get("assets") or []) if release else None
+    if release and not best_apk:
+        print(
+            f"WARN: Latest GitHub release {release.get('tag_name')} has no ChromeOnSteroids APK asset; "
+            f"falling back to local Gradle v{gradle_ver}.",
+            file=sys.stderr,
+        )
+        release = None
 
-    if release:
+    if release and best_apk:
         tag_name = str(release.get("tag_name") or f"v{gradle_ver}").strip()
         ver_norm = tag_name.lstrip("vV")
         title = str(release.get("name") or f"Chrome on Steroids {tag_name}").strip()
@@ -259,15 +267,9 @@ def main() -> int:
         body = strip_html_comments(raw_body)
         html_url = str(release.get("html_url") or f"https://github.com/{REPO}/releases/latest")
         published_at = str(release.get("published_at") or "")
-        best_apk = pick_best_apk(release.get("assets") or [])
-        default_apk_name = f"ChromeOnSteroids-{tag_name}-github.apk"
-        apk_url = (
-            str(best_apk.get("browser_download_url"))
-            if best_apk
-            else f"https://github.com/{REPO}/releases/download/{tag_name}/{default_apk_name}"
-        )
-        apk_name = str(best_apk.get("name")) if best_apk else default_apk_name
-        apk_size = int(best_apk.get("size") or 0) if best_apk else 0
+        apk_url = str(best_apk.get("browser_download_url"))
+        apk_name = str(best_apk.get("name"))
+        apk_size = int(best_apk.get("size") or 0)
         source = "GitHub Releases"
     else:
         tag_name = f"v{gradle_ver}"

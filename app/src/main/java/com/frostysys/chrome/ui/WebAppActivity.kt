@@ -1,0 +1,290 @@
+package com.frostysys.chrome.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.frostysys.R
+import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.util.AdBlocker
+import com.frostysys.chrome.util.FaviconLoader
+
+/**
+ * Standalone chromeless WebView window launched from "Install as Web App" or
+ * "Separate WebView window" shortcuts.
+ * Posts a compact top notification with "Open in Chrome on Steroids" and "Copy URL"
+ * so users can seamlessly move to the full browser without reloading or losing state.
+ */
+class WebAppActivity : AppCompatActivity() {
+
+    companion object {
+        const val ACTION_OPEN_WEBAPP = "com.frostysys.chrome.ACTION_OPEN_WEBAPP"
+        const val EXTRA_URL = "extra_webapp_url"
+        const val EXTRA_TITLE = "extra_webapp_title"
+        const val CHANNEL_ID = "cos_webapp_controls"
+        const val NOTIF_ID = 9031
+    }
+
+    private lateinit var webView: WebView
+    private lateinit var swipeRefresh: SwipeRefreshLayout
+    private lateinit var progressBar: ProgressBar
+    private var currentUrl: String = ""
+    private var currentTitle: String = ""
+
+    private val notifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) postWebAppNotification()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_webapp)
+        UiAnimUtil.applySystemBarInsets(findViewById(R.id.webAppRoot))
+
+        webView = findViewById(R.id.webAppWebView)
+        swipeRefresh = findViewById(R.id.webAppSwipeRefresh)
+        progressBar = findViewById(R.id.webAppProgress)
+
+        currentUrl = intent?.getStringExtra(EXTRA_URL)
+            ?.takeIf { it.isNotBlank() }
+            ?: intent?.dataString
+            ?: "https://www.google.com"
+        currentTitle = intent?.getStringExtra(EXTRA_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: FaviconLoader.displayHost(currentUrl)
+
+        swipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.chrome_accent))
+        swipeRefresh.setOnRefreshListener { webView.reload() }
+
+        webView.settings.apply {
+            javaScriptEnabled = ChromePrefs.isJsEnabled(this@WebAppActivity)
+            domStorageEnabled = true
+            databaseEnabled = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            setSupportZoom(true)
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+            }
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(
+            webView,
+            ChromePrefs.isThirdPartyCookiesEnabled(this)
+        )
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val u = request?.url?.toString().orEmpty()
+                val isMain = request?.isForMainFrame == true
+                if (ChromePrefs.isAdBlockEnabled(this@WebAppActivity) && AdBlocker.isAdOrTracker(u, isMain)) {
+                    return AdBlocker.emptyResponseForUrl(u)
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                if (scheme == "http" || scheme == "https") {
+                    if (ChromePrefs.isAdBlockEnabled(this@WebAppActivity)) {
+                        val ytDot = AdBlocker.maybeInjectYouTubeDot(uri.toString())
+                        if (ytDot != null) {
+                            view?.loadUrl(ytDot)
+                            return true
+                        }
+                    }
+                    return false
+                }
+                return runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                }.getOrDefault(false)
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (!url.isNullOrBlank()) {
+                    currentUrl = url
+                    progressBar.visibility = View.VISIBLE
+                    postWebAppNotification()
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                swipeRefresh.isRefreshing = false
+                progressBar.visibility = View.GONE
+                if (!url.isNullOrBlank()) {
+                    currentUrl = url
+                    currentTitle = view?.title?.takeIf { it.isNotBlank() } ?: FaviconLoader.displayHost(url)
+                    if (ChromePrefs.isAdBlockEnabled(this@WebAppActivity)) {
+                        AdBlocker.injectCosmeticAndCookieDismiss(view)
+                    }
+                    postWebAppNotification()
+                }
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progressBar.progress = newProgress
+                progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                if (!title.isNullOrBlank()) {
+                    currentTitle = title
+                    postWebAppNotification()
+                }
+            }
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
+
+        val initialUrl = if (ChromePrefs.isAdBlockEnabled(this)) {
+            AdBlocker.maybeInjectYouTubeDot(currentUrl) ?: currentUrl
+        } else currentUrl
+        webView.loadUrl(initialUrl)
+
+        requestNotificationPermissionAndPost()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val url = intent.getStringExtra(EXTRA_URL) ?: intent.dataString ?: return
+        if (url != currentUrl) {
+            currentUrl = url
+            val target = if (ChromePrefs.isAdBlockEnabled(this)) {
+                AdBlocker.maybeInjectYouTubeDot(url) ?: url
+            } else url
+            webView.loadUrl(target)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        postWebAppNotification()
+    }
+
+    override fun onDestroy() {
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(NOTIF_ID)
+        }
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun requestNotificationPermissionAndPost() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        postWebAppNotification()
+    }
+
+    private fun postWebAppNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                CHANNEL_ID,
+                "Web App Window Controls",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Quickly switch web app windows to Chrome on Steroids or copy the URL."
+                setShowBadge(false)
+            }
+            nm.createNotificationChannel(ch)
+        }
+
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+
+        val openInBrowserIntent = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse(currentUrl)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val openPending = PendingIntent.getActivity(this, 101, openInBrowserIntent, flags)
+
+        val copyIntent = Intent(this, WebAppActionReceiver::class.java).apply {
+            action = WebAppActionReceiver.ACTION_COPY_URL
+            putExtra(WebAppActionReceiver.EXTRA_URL, currentUrl)
+        }
+        val copyPending = PendingIntent.getBroadcast(this, 102, copyIntent, flags)
+
+        val host = FaviconLoader.displayHost(currentUrl)
+        val notif = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_globe)
+            .setContentTitle(currentTitle.ifBlank { host })
+            .setContentText(host)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(R.drawable.ic_new_window, "Open in Chrome on Steroids", openPending)
+            .addAction(R.drawable.ic_share, "Copy URL", copyPending)
+            .build()
+
+        runCatching { nm.notify(NOTIF_ID, notif) }
+    }
+}
+
+class WebAppActionReceiver : BroadcastReceiver() {
+    companion object {
+        const val ACTION_COPY_URL = "com.frostysys.chrome.ACTION_WEBAPP_COPY_URL"
+        const val EXTRA_URL = "extra_copy_url"
+    }
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == ACTION_COPY_URL) {
+            val url = intent.getStringExtra(EXTRA_URL).orEmpty()
+            if (url.isNotBlank()) {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("URL", url))
+                Toast.makeText(context, "URL copied", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}

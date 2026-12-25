@@ -590,6 +590,9 @@ class MainActivity : AppCompatActivity() {
         if (ChromePrefs.isHttpsFirstEnabled(this) && target.startsWith("http://", true)) {
             target = "https://" + target.removePrefix("http://")
         }
+        if (ChromePrefs.isAdBlockEnabled(this)) {
+            AdBlocker.maybeInjectYouTubeDot(target)?.let { target = it }
+        }
         tab.url = target
         tab.lastActiveAtMs = System.currentTimeMillis()
         val wv = getOrCreateWebView(tab)
@@ -670,7 +673,16 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
                     val scheme = uri.scheme?.lowercase().orEmpty()
-                    if (scheme == "http" || scheme == "https") return false
+                    if (scheme == "http" || scheme == "https") {
+                        if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
+                            val ytDot = AdBlocker.maybeInjectYouTubeDot(uri.toString())
+                            if (ytDot != null) {
+                                view?.loadUrl(ytDot)
+                                return true
+                            }
+                        }
+                        return false
+                    }
                     return runCatching {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
                         true
@@ -1324,7 +1336,9 @@ class MainActivity : AppCompatActivity() {
                 openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java))
             }
             menuView.findViewById<View>(R.id.menuBtnReload).setOnClickListener { wv?.reload(); popup.dismiss() }
+            menuView.findViewById<View>(R.id.menuBtnFullscreen).setOnClickListener { popup.dismiss(); toggleFullscreenMode() }
 
+            menuView.findViewById<View>(R.id.menuInstallShortcut).setOnClickListener { popup.dismiss(); showInstallAndShortcutSheet() }
             menuView.findViewById<View>(R.id.menuShare).setOnClickListener { popup.dismiss(); shareCurrentPage() }
             menuView.findViewById<View>(R.id.menuFindInPage).setOnClickListener { popup.dismiss(); openFindBar() }
             menuView.findViewById<View>(R.id.menuTranslate).setOnClickListener { popup.dismiss(); translateCurrentPage() }
@@ -1443,9 +1457,170 @@ class MainActivity : AppCompatActivity() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(b.etFindQuery, InputMethodManager.SHOW_IMPLICIT)
     }
 
-    // ── Helpers: Steroids Sheet, Voice Agent, Google Lens, Site Info, View Source ─────────────
+    // ── Helpers: Steroids Sheet, Voice Agent, Google Lens, Site Info, View Source, Web App ────
+    private var isFullscreenActive = false
+
+    private fun toggleFullscreenMode() {
+        isFullscreenActive = !isFullscreenActive
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (isFullscreenActive) {
+            controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            b.topWebToolbar.visibility = View.GONE
+            b.bottomToolbar.visibility = View.GONE
+            Toast.makeText(this, "Fullscreen ON — press Back to exit", Toast.LENGTH_SHORT).show()
+        } else {
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            if (activeTab()?.isNewTab == false) b.topWebToolbar.visibility = View.VISIBLE
+            b.bottomToolbar.visibility = if (ChromePrefs.isBottomToolbarEnabled(this)) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun showInstallAndShortcutSheet() {
+        val tab = activeTab() ?: return
+        if (tab.isNewTab) {
+            Toast.makeText(this, "Open a website first to install or create a shortcut", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialog = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val v = layoutInflater.inflate(R.layout.dialog_install_shortcut, null)
+        dialog.setContentView(v)
+
+        val ivInstallFav = v.findViewById<ImageView>(R.id.ivInstallFavicon)
+        val ivShortcutFav = v.findViewById<ImageView>(R.id.ivShortcutFavicon)
+        val ivCorner = v.findViewById<ImageView>(R.id.ivShortcutCornerBadge)
+        FaviconLoader.load(ivInstallFav, tab.url, tab.title)
+        FaviconLoader.load(ivShortcutFav, tab.url, tab.title)
+        com.frostysys.chrome.util.LogoHelper.applySelectedLogo(this, ivCorner)
+
+        // Card 1: Install / launch as separate standalone WebView window (works on ALL sites!)
+        v.findViewById<View>(R.id.cardInstallWebApp).setOnClickListener {
+            dialog.dismiss()
+            pinSiteShortcut(tab.title, tab.url, openInWebApp = true)
+            val appIntent = Intent(this, WebAppActivity::class.java).apply {
+                action = WebAppActivity.ACTION_OPEN_WEBAPP
+                putExtra(WebAppActivity.EXTRA_URL, tab.url)
+                putExtra(WebAppActivity.EXTRA_TITLE, tab.title)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            }
+            startActivity(appIntent)
+        }
+
+        // Card 2: Create shortcut — ask Browser vs Separate WebView Window
+        v.findViewById<View>(R.id.cardCreateShortcut).setOnClickListener {
+            dialog.dismiss()
+            val sheet = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_steroids_sheet)
+                val p = UiAnimUtil.dp(this, 20)
+                setPadding(p, UiAnimUtil.dp(this, 16), p, UiAnimUtil.dp(this, 26))
+            }
+            root.addView(TextView(this).apply {
+                text = "How should this shortcut open?"
+                textSize = 18f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, UiAnimUtil.dp(this, 14))
+            })
+
+            fun addChoice(iconRes: Int, title: String, subtitle: String, onPick: () -> Unit) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.bg_cosmic_card)
+                    val cp = UiAnimUtil.dp(this, 14)
+                    setPadding(cp, cp, cp, cp)
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 10) }
+                    setOnClickListener { sheet.dismiss(); onPick() }
+                }
+                val iv = ImageView(this).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(Color.parseColor("#22D3EE"))
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = UiAnimUtil.dp(this@MainActivity, 12)
+                    }
+                }
+                col.addView(TextView(this).apply {
+                    text = title
+                    textSize = 15f
+                    paint.isFakeBoldText = true
+                    setTextColor(Color.WHITE)
+                })
+                col.addView(TextView(this).apply {
+                    text = subtitle
+                    textSize = 12.5f
+                    setTextColor(Color.parseColor("#B0B8C4"))
+                })
+                card.addView(iv, LinearLayout.LayoutParams(UiAnimUtil.dp(this, 24), UiAnimUtil.dp(this, 24)))
+                card.addView(col)
+                root.addView(card)
+            }
+
+            addChoice(R.drawable.ic_globe, "Open in Chrome on Steroids", "Opens inside a normal browser tab") {
+                pinSiteShortcut(tab.title, tab.url, openInWebApp = false)
+            }
+            addChoice(R.drawable.ic_new_window, "Separate WebView window", "Clean standalone app window with quick switch notification") {
+                pinSiteShortcut(tab.title, tab.url, openInWebApp = true)
+            }
+            sheet.setContentView(root)
+            sheet.show()
+        }
+        dialog.show()
+    }
+
+    private fun pinSiteShortcut(title: String, url: String, openInWebApp: Boolean) {
+        val label = title.ifBlank { FaviconLoader.displayHost(url) }.take(28)
+        val launchIntent = if (openInWebApp) {
+            Intent(this, WebAppActivity::class.java).apply {
+                action = WebAppActivity.ACTION_OPEN_WEBAPP
+                putExtra(WebAppActivity.EXTRA_URL, url)
+                putExtra(WebAppActivity.EXTRA_TITLE, label)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            }
+        } else {
+            Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(url)
+            }
+        }
+        val shortcutId = "cos_${url.hashCode()}_${if (openInWebApp) "app" else "tab"}"
+        val iconRes = com.frostysys.chrome.util.LogoHelper.getSelectedLogoRes(this)
+        val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, shortcutId)
+            .setShortLabel(label)
+            .setLongLabel(label)
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, iconRes))
+            .setIntent(launchIntent)
+            .build()
+        val supported = androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)
+        if (supported) {
+            androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+            Toast.makeText(
+                this,
+                if (openInWebApp) "Adding Web App shortcut…" else "Adding browser shortcut…",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(this, "Launcher does not support pinned shortcuts", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun showAskSteroidsSheet() {
-        SteroidsSheetDialog(this, activeTab(), currentWebView()) { cb -> launchVoiceSearch(cb) }.show()
+        SteroidsSheetDialog(
+            hostActivity = this,
+            currentTab = activeTab(),
+            activeWebView = currentWebView(),
+            onExecuteAgentAction = { action, value -> executeAgentAction(action, value) },
+            onOpenVoiceAgent = { launchVoiceAgent() }
+        ).show()
     }
 
     private fun launchVoiceAgent() {
@@ -1455,20 +1630,30 @@ class MainActivity : AppCompatActivity() {
                 return@ensureRuntimePermission
             }
             VoiceAgentDialog(this) { action, value ->
-                when (action) {
-                    "open_url" -> if (value.isNotBlank()) loadInActiveTab(value)
-                    "search" -> if (value.isNotBlank()) loadInActiveTab(buildSearchUrl(value))
-                    "go_back" -> currentWebView()?.takeIf { it.canGoBack() }?.goBack()
-                    "go_forward" -> currentWebView()?.takeIf { it.canGoForward() }?.goForward()
-                    "reload" -> currentWebView()?.reload()
-                    "new_tab" -> createNewTab(BrowserTab.NEW_TAB_URL, false)
-                    "new_incognito_tab" -> createNewTab(BrowserTab.INCOGNITO_URL, true)
-                    "close_tab" -> activeTab()?.let { closeTab(it) }
-                    "scroll_down" -> currentWebView()?.pageDown(false)
-                    "scroll_up" -> currentWebView()?.pageUp(false)
-                    "summarize_page" -> showAskSteroidsSheet()
-                }
+                executeAgentAction(action, value)
             }.show()
+        }
+    }
+
+    private fun executeAgentAction(action: String, value: String) {
+        when (action) {
+            "open_url" -> if (value.isNotBlank()) loadInActiveTab(value)
+            "search" -> if (value.isNotBlank()) loadInActiveTab(buildSearchUrl(value))
+            "go_back" -> currentWebView()?.takeIf { it.canGoBack() }?.goBack()
+            "go_forward" -> currentWebView()?.takeIf { it.canGoForward() }?.goForward()
+            "reload" -> currentWebView()?.reload()
+            "new_tab" -> createNewTab(BrowserTab.NEW_TAB_URL, false)
+            "new_incognito_tab" -> createNewTab(BrowserTab.INCOGNITO_URL, true)
+            "close_tab" -> activeTab()?.let { closeTab(it) }
+            "scroll_down" -> currentWebView()?.pageDown(false)
+            "scroll_up" -> currentWebView()?.pageUp(false)
+            "fullscreen" -> toggleFullscreenMode()
+            "view_source" -> openViewSourceForCurrentTab()
+            "open_history" -> openUrlLauncher.launch(Intent(this, HistoryActivity::class.java))
+            "open_bookmarks" -> openUrlLauncher.launch(Intent(this, BookmarksActivity::class.java))
+            "open_downloads" -> openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java))
+            "open_settings" -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
+            "summarize_page" -> showAskSteroidsSheet()
         }
     }
 
@@ -1500,10 +1685,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
         wv.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { raw ->
-            val decoded = runCatching { JSONTokener(raw).nextValue()?.toString().orEmpty() }.getOrDefault("")
+            val decoded = runCatching {
+                if (raw.isNullOrBlank() || raw == "null") "" else JSONTokener(raw).nextValue()?.toString().orEmpty()
+            }.getOrDefault("")
+            // Save to cache file to avoid Binder TransactionTooLargeException crashes on real pages!
+            val cacheFile = File(cacheDir, "view_source_temp.html")
+            runCatching { cacheFile.writeText(decoded, Charsets.UTF_8) }
             val intent = Intent(this, ViewSourceActivity::class.java)
                 .putExtra(ViewSourceActivity.EXTRA_URL, tab.url)
-                .putExtra(ViewSourceActivity.EXTRA_HTML, decoded)
+                .putExtra(ViewSourceActivity.EXTRA_HTML_FILE, cacheFile.absolutePath)
             UiAnimUtil.startSlideActivity(this, intent)
         }
     }
@@ -1665,6 +1855,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    isFullscreenActive -> toggleFullscreenMode()
                     activePopup?.isShowing == true -> activePopup?.dismiss()
                     b.tabSwitcherOverlay.visibility == View.VISIBLE -> closeTabSwitcher()
                     b.omniboxOverlay.visibility == View.VISIBLE -> closeOmnibox()

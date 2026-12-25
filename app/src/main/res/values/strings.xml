@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Chrome on Steroids</string>
+    <string name="app_name_short">Chrome</string>
     <string name="search_or_type_url">Search Google or type URL</string>
     <string name="ai_mode">AI Mode</string>
     <string name="incognito">Incognito</string>
@@ -65,4 +66,9 @@
     <string name="setup_ai_disable">Don\'t enable AI features</string>
     <string name="setup_ai_enable">Enable AI features</string>
     <string name="setup_all_set">You are all set</string>
+    <string name="install_and_shortcut">Install and create shortcut</string>
+    <string name="fullscreen">Fullscreen</string>
+    <string name="chat_history">Chat history</string>
+    <string name="app_name_picker">App name</string>
+    <string name="secure_dns">Use secure DNS</string>
 </resources>

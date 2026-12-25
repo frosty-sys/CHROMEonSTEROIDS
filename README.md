@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="website/assets/chrome-steroids-logo.png" alt="Chrome on Steroids logo" width="128" height="128">
+  <img src="website/assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="128" height="128">
 
   # Chrome on Steroids
 
   ***A 1:1 Chrome-styled Android browser built with pure Kotlin + XML Views, Android 6.0+ support, ad blocking, and Steroids on Chrome free multi-provider AI routing***
 
   [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
-  [![Version v0.02](https://img.shields.io/badge/Release-v0.02-1A73E8?style=flat-square)](https://github.com/frosty-sys/rnatv/releases/latest)
+  [![Version v0.03](https://img.shields.io/badge/Release-v0.03-1A73E8?style=flat-square)](https://github.com/frosty-sys/rnatv/releases/latest)
   [![Android 6.0+](https://img.shields.io/badge/Android-6.0%2B%20(API%2023)-2B3137?style=flat-square&logo=android)](https://developer.android.com/about/versions/marshmallow)
   [![Pure Kotlin + XML](https://img.shields.io/badge/UI-Kotlin%20%2B%20XML%20Views-0F9D58?style=flat-square)](#architecture-and-tech-stack)
   [![Zero Compose](https://img.shields.io/badge/Jetpack%20Compose-None-EA4335?style=flat-square)](#architecture-and-tech-stack)
@@ -15,7 +15,7 @@
 
 <br>
 
-**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.02`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, introduces the **Turbo Serum** logo (with a built-in Settings logo picker + zero-permission Photo Picker), a **5-step Comet-style onboarding wizard**, a **Voice Agent** triggered from hardware volume keys, **View Source** HTML viewer, **Site Info SSL & per-origin permissions**, upgraded **Ad & Tracker Blocker**, Chrome-style **Downloads** management, **Steroids on Chrome** free multi-provider AI routing (plus optional **Sandbase**, **Google Gemini**, or **custom OpenAI-compatible endpoints**), and a verified in-app APK updater and installer.
+**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.03`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, featuring transparent vector logos (**Chrome on Steroids** and **Classic Chrome**, plus custom Photo Picker) with a **launcher app name toggle** (`Chrome on Steroids` ↔ `Chrome`), a **5-step Comet-style onboarding wizard**, **Steroids on Chrome** modern dark AI dropdowns with persistent **Chat History**, a **compact Voice Agent** with **agentic browser commands in both voice and normal text chat**, **YouTube extra trailing-dot AdBlock**, crash-free **View Source** HTML viewer with Copy/Download/Share/Wrap, **standalone Web App windows** with persistent notification controls, a modern **17-provider Secure DNS selector**, **Site Info SSL & per-origin permissions**, Chrome-style **Downloads** management, and a strictly verified in-app APK updater and installer.
 
 > **Quick links:** [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) · [Help Center (37 Guides)](website/help/index.html) · [Changelog](CHANGELOG.md) · [Technical Documentation](documentation.md) · [AI System Guide](AI_SYSTEM.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
@@ -43,17 +43,17 @@ Official **Chrome on Steroids** screenshots are **coming soon**. The showcase we
 - **Clean New Tab Page (NTP):** Features the **Turbo Serum** app mark, authentic **Plus Jakarta Sans** Google wordmark and full-color vector icons for Bing, DuckDuckGo, Brave, and Yahoo!, pill-shaped Omnibox with Voice and real Google Lens app launch (`com.google.ar.lens` with fallback), rounded **`AI Mode`** and **`Incognito`** action pills, and customizable shortcut grid (`item_shortcut.xml`) — with zero fake news/Discover bloat.
 - **Adaptive Bottom Toolbar & Tab Badge:** Quick Home, **Steroids on Chrome** AI button, New Tab (`+`), and live bordered Tab Count badge (`bg_tab_count_box.xml`). Automatically hides the duplicate top-bar plus button when the bottom toolbar is enabled.
 - **Smooth Native Transitions (`UiAnimUtil.kt`):** Spring/fade/slide transitions for menus, tab cards, bottom sheets, and dialog surfaces matching Chrome's tactile motion language.
-- **Turbo Serum Logo & Settings Logo Picker:** Adaptive launcher icon and legacy mipmaps updated to the Turbo Serum emblem on a crisp white background, plus **Settings → Appearance → App logo** to switch between 4 built-in styles (Serum White, Serum Dark, Turbine White, Turbine Dark) or pick a custom image via Android's zero-permission Photo Picker (`PickVisualMedia`).
+- **Transparent Vector Logos & Launcher Name Toggle:** Adaptive launcher icons use a crisp white background layer strictly on the phone home screen, while all in-app emblems are pure transparent vector/SVG drawables (`logo_chrome_steroids_vector.xml`, `logo_classic_chrome_vector.xml`). Switch between the 2 built-in logos (+ custom Photo Picker image) and toggle the launcher app name between **Chrome on Steroids** and **Chrome** right from **Settings → Appearance**.
 - **5-Step Comet-Style First-Time Setup Wizard (`SetupWizardActivity`):** Sleek cosmic onboarding covering Welcome Slider, AI toggle (*"Do you want AI slop?"* — opt-in/opt-out), default search engine picker, home bookmarks toggle, and optional Google Assistant login with animated *"You are all set"* completion screen.
-- **Voice Agent (`VoiceAgentDialog`):** Comet-style dark bottom sheet with live equalizer bars, `SpeechRecognizer` STT, `TextToSpeech` TTS, and `SteroidsAiRouter` silent JSON browser actions — triggered from hardware volume button double-tap / long-press (configurable in Settings).
-- **View Source, Site Info & Chrome-Style Downloads:** Inspect raw HTML source from the overflow menu (`ViewSourceActivity`), check SSL/TLS certificates and per-origin Camera/Mic/Location toggles or open **About this site** without leaving your tab (`dialog_site_info.xml`), and manage files in the redesigned `DownloadsActivity` with `StatFs` storage header and **All / Videos / Audio / Images / Pages / Other** filter chips.
+- **Compact Voice Agent & Agentic Text Chat (`VoiceAgentDialog`, `BrowserAgentHelper`):** Comet-style dark bottom sheet with live equalizer bars, `SpeechRecognizer` STT, `TextToSpeech` TTS, and `SteroidsAiRouter` silent JSON browser actions — triggered from hardware volume keys or the microphone button inside normal AI chat. Normal text chat also executes agentic browser commands and formats inline `**bold**` markdown cleanly.
+- **View Source, Fullscreen, Standalone Web Apps & Downloads:** Inspect raw HTML source crash-free (`EXTRA_HTML_FILE` + off-thread syntax highlighting) with **Copy**, **Download (`.html`)**, **Share**, and **Word Wrap** (`ViewSourceActivity`); toggle **Fullscreen** from the menu; install any site as a standalone **Web App** (`WebAppActivity`) with persistent notification controls (**Open in Chrome on Steroids** + **Copy URL**) or pin a home screen shortcut; check SSL/TLS certificates and per-origin Camera/Mic/Location toggles (`dialog_site_info.xml`); and manage files in the redesigned `DownloadsActivity` with `StatFs` storage header and **All / Videos / Audio / Images / Pages / Other** filter chips.
 - **Zero Personal Data:** No hardcoded personal names, sample accounts, or placeholder profiles appear anywhere in the app.
 
 ### Tabs, Tab Groups, Incognito & Browsing Suite
 - **Multi-Tab Switcher:** Switch seamlessly between **Grid**, **List**, and **Tab Groups** views using the Chrome-style segmented toggle track (`bg_switcher_toggle_track.xml`).
 - **Color-Coded Tab Groups (`dialog_tab_group.xml`):** Organize tabs into named, colored groups, add the current tab to a group directly from the overflow menu, and expand/collapse groups inside the switcher.
 - **Isolated Incognito Mode:** Open Incognito tabs with dedicated dark Incognito surfaces and isolated browsing sessions that keep history separate from standard browsing.
-- **Complete Overflow Menu (`popup_chrome_menu.xml`):** New tab, New Incognito tab, Add tab to group, New window, History, Delete browsing data, Downloads, Bookmarks, Recent tabs, **Steroids on Chrome**, Settings, Customise new tab page, Find in page, Desktop site, Share, Translate shortcut, and Help.
+- **Complete Overflow Menu (`popup_chrome_menu.xml`):** Quick-action row with **Fullscreen**, plus New tab, New Incognito tab, Add tab to group, New window, History, Delete browsing data, Downloads, Bookmarks, Recent tabs, **Install and create shortcut**, **View Source**, **Steroids on Chrome**, Settings, Customise new tab page, Find in page, Desktop site, Share, Translate shortcut, and Help.
 - **Productivity Managers:**
   - **Bookmarks (`BookmarksActivity`):** Save, star, inspect, launch, and remove bookmarks.
   - **History (`HistoryActivity`):** Timestamped local browsing history with fast search, open, and clear tools.
@@ -63,7 +63,7 @@ Official **Chrome on Steroids** screenshots are **coming soon**. The showcase we
   - **Customise New Tab Page (`dialog_customise_ntp.xml`):** Toggle shortcuts, Discover feed, and NTP appearance.
 
 ### Steroids on Chrome — Free Multi-Provider AI Assistant
-Instead of a locked-in chatbot, the AI button opens the Chrome-styled **Steroids on Chrome** bottom sheet (`SteroidsSheetDialog.kt`, `dialog_steroids_sheet.xml`) with the custom `ic_steroids` vector logo and smart multi-provider routing (`SteroidsAiRouter.kt`):
+Instead of a locked-in chatbot, the AI button opens the Chrome-styled **Steroids on Chrome** bottom sheet (`SteroidsSheetDialog.kt`, `dialog_steroids_sheet.xml`) with the transparent **Chrome on Steroids** emblem, modern rounded dropdown menus, persistent aurora-dark **Chat History** sheet (view, reopen, delete, or clear saved chats), inline bold markdown formatting, agentic browser command execution, and smart multi-provider routing (`SteroidsAiRouter.kt`):
 - **Works Out of the Box (Zero API Key Required):** Automatically routes across 4 free-tier public provider tiers with live catalog warmup (`preWarmProviderCatalogs`):
   1. **Tier 1 — Kilo Gateway** (`kilo-auto/free`, Nemotron 3 Nano, Qwen3 Coder)
   2. **Tier 2 — OVHcloud AI** (Qwen3.5 9B, Llama 3.3 70B, Mistral Small 3.2, GPT Oss 20B)
@@ -75,27 +75,27 @@ Instead of a locked-in chatbot, the AI button opens the Chrome-styled **Steroids
 - **Encrypted Storage (`KeystoreCrypto.kt`):** Optional API keys are encrypted locally using Android Keystore (`AES/GCM/NoPadding`).
 - See [AI_SYSTEM.md](AI_SYSTEM.md) for the complete architecture, provider table, scoring formula, and security guards.
 
-### Settings, Privacy Shield & Accessibility
+### Settings, Privacy Shield, Secure DNS & Accessibility
 - **Chrome-Style Grouped Settings (`SettingsActivity.kt`):** Rounded section cards (`bg_settings_item_top/mid/bottom/single.xml`) with live Settings search covering:
   - **Search Engine** selection
   - **Steroids in Chrome** AI router, providers, API keys, model fetching, metrics & logs
-  - **Privacy & Security** (ad/tracker blocker, HTTPS policy, Delete browsing data)
-  - **Appearance & Theme** (Light, Dark, System default, toolbar options)
+  - **Privacy & Security** (ad/tracker blocker with YouTube trailing-dot injection, modern 17-provider **Secure DNS** bottom sheet with color-coded filter badges & Custom DoH URL, HTTPS policy, Delete browsing data)
+  - **Appearance & Theme** (Light, Dark, System default, transparent logo picker, launcher app name toggle, toolbar options)
   - **Accessibility** (live page zoom & text scaling)
   - **New Tab Page** customization
   - **Downloads** preferences
   - **Site Settings** & **Languages**
-  - **Updates & Installer** (check updates, download APK, verify SHA-256, manage unknown-app permission)
-  - **About** (`v0.01`, `versionCode 1`, quick update check, links)
-- **Built-In Ad & Tracker Blocker (`AdBlocker.kt`):** Filters advertising and tracking requests inside `WebViewClient` interception.
+  - **Updates & Installer** (check updates, download APK, verify SHA-256 + `packageName`, manage unknown-app permission)
+  - **About** (`v0.03`, `versionCode 3`, quick update check, links)
+- **Built-In Ad & Tracker Blocker (`AdBlocker.kt`):** Filters advertising and tracking requests inside `WebViewClient` interception and automatically injects a trailing dot after `.com` on YouTube URLs when enabled.
 - **Strict Network Policy (`NetworkPolicy.kt`):** Enforces HTTPS for public AI endpoints while allowing HTTP only on private LAN/loopback hosts.
 
 ### In-App APK Updater & Installer (`ChromeUpdater.kt`)
 Built directly into **Settings → Updates & installer** and **Settings → About**:
-1. Queries `https://frosty-sys.github.io/rnatv/update.json` first and falls back cleanly to the GitHub Releases REST API (`releases/latest`).
-2. Compares both `versionCode` and semantic `versionName` components to detect real upgrades reliably.
+1. Queries `https://frosty-sys.github.io/rnatv/update.json` first and falls back cleanly to the GitHub Releases REST API (`releases/latest`, scanning recent releases if latest is a legacy non-Chrome on Steroids release).
+2. Strictly rejects any non-`ChromeOnSteroids` APK asset name and compares both `versionCode` and semantic `versionName` components to detect real upgrades reliably.
 3. Streams **`ChromeOnSteroids-v<ver>-github.apk`** over HTTPS via OkHttp into `cacheDir/updates/` with a live horizontal progress dialog (percentage, MB downloaded, cancel support).
-4. Computes **SHA-256** on the fly and verifies it against `update.json` / `SHA256SUMS.txt` before allowing installation.
+4. Computes **SHA-256** on the fly, verifies it against `update.json` / `SHA256SUMS.txt`, and verifies `packageManager.getPackageArchiveInfo(apk)?.packageName == context.packageName` before allowing installation.
 5. Handles **Android 8.0+ (`O`)** `REQUEST_INSTALL_PACKAGES` permission flows gracefully and launches the Android system package installer via **`FileProvider`** (`${applicationId}.fileprovider`) on **Android 6.0+**.
 
 ### Showcase Website & 37-Guide Help Center

@@ -7,14 +7,14 @@
     android:background="@color/chrome_bg"
     android:orientation="vertical">
 
-    <!-- Top Toolbar -->
+    <!-- Top Toolbar with Copy, Download, Share, and Word Wrap -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:background="@color/chrome_toolbar_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="6dp">
+        android:paddingHorizontal="4dp">
 
         <ImageButton
             android:id="@+id/btnSourceBack"
@@ -28,7 +28,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="2dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -39,7 +39,7 @@
                 android:maxLines="1"
                 android:text="@string/view_source"
                 android:textColor="@color/chrome_text_primary"
-                android:textSize="17sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -49,7 +49,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/chrome_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <ImageButton
@@ -67,6 +67,24 @@
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Copy HTML source"
+            android:src="@drawable/ic_copy"
+            app:tint="@color/chrome_icon_tint" />
+
+        <ImageButton
+            android:id="@+id/btnSourceDownload"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Download HTML file"
+            android:src="@drawable/ic_download"
+            app:tint="@color/chrome_icon_tint" />
+
+        <ImageButton
+            android:id="@+id/btnSourceShare"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_share"
             android:src="@drawable/ic_share"
             app:tint="@color/chrome_icon_tint" />
     </LinearLayout>

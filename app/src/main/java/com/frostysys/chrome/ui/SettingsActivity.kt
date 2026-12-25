@@ -3,6 +3,7 @@ package com.frostysys.chrome.ui
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -355,12 +356,142 @@ class SettingsActivity : AppCompatActivity() {
             }.show()
         }
         addRow(7, 9, "Always use secure connections", "Upgrade HTTP links to HTTPS", checked = ChromePrefs.isHttpsFirstEnabled(this), onToggle = { ChromePrefs.setHttpsFirstEnabled(this, it) })
-        addRow(8, 9, "Use secure DNS", ChromePrefs.getSecureDnsMode(this), showChevron = true) {
-            val modes = arrayOf("Automatic", "Cloudflare (1.1.1.1)", "Google (8.8.8.8)", "Quad9 (9.9.9.9)")
-            AlertDialog.Builder(this).setTitle("Secure DNS").setItems(modes) { _, w ->
-                ChromePrefs.setSecureDnsMode(this, modes[w]); renderCurrent()
-            }.show()
+        addRow(8, 9, "Use secure DNS", com.frostysys.chrome.util.DnsCatalog.find(ChromePrefs.getSecureDnsMode(this)).name, R.drawable.ic_dns, showChevron = true) {
+            showModernDnsSelector()
         }
+    }
+
+    private fun showModernDnsSelector() {
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+            val hp = UiAnimUtil.dp(this, 20)
+            setPadding(hp, UiAnimUtil.dp(this, 14), hp, UiAnimUtil.dp(this, 24))
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_pill_white)
+            alpha = 0.32f
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 38), UiAnimUtil.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 14)
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Secure DNS (DoH)"
+            textSize = 20f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+        })
+        root.addView(TextView(this).apply {
+            text = "Choose an encrypted resolver with optional ad, malware, or family filtering."
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, UiAnimUtil.dp(this, 4), 0, UiAnimUtil.dp(this, 12))
+        })
+
+        val currentId = ChromePrefs.getSecureDnsMode(this)
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        com.frostysys.chrome.util.DnsCatalog.PROVIDERS.forEach { opt ->
+            val selected = opt.id.equals(currentId, true) || opt.name.equals(currentId, true)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(if (selected) R.drawable.bg_cosmic_card_selected else R.drawable.bg_cosmic_card)
+                val cp = UiAnimUtil.dp(this, 14)
+                setPadding(cp, UiAnimUtil.dp(this, 12), cp, UiAnimUtil.dp(this, 12))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 8) }
+                setOnClickListener {
+                    if (opt.id == "Custom") {
+                        val et = EditText(this@SettingsActivity).apply {
+                            hint = "https://dns.example.com/dns-query"
+                            setText(ChromePrefs.getCustomDnsUrl(this@SettingsActivity))
+                        }
+                        AlertDialog.Builder(this@SettingsActivity)
+                            .setTitle("Custom DoH Endpoint")
+                            .setView(et)
+                            .setPositiveButton("Save") { _, _ ->
+                                val url = et.text.toString().trim()
+                                if (url.startsWith("https://")) {
+                                    ChromePrefs.setCustomDnsUrl(this@SettingsActivity, url)
+                                    ChromePrefs.setSecureDnsMode(this@SettingsActivity, "Custom")
+                                    sheet.dismiss()
+                                    renderCurrent()
+                                } else {
+                                    Toast.makeText(this@SettingsActivity, "Enter a valid https:// DoH URL", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    } else {
+                        ChromePrefs.setSecureDnsMode(this@SettingsActivity, opt.id)
+                        sheet.dismiss()
+                        renderCurrent()
+                    }
+                }
+            }
+            val tc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(TextView(this).apply {
+                text = opt.name
+                textSize = 14.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+            })
+            val badge = TextView(this).apply {
+                text = opt.badge
+                textSize = 10.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+                setBackgroundResource(R.drawable.bg_pill_glass)
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor(opt.badgeColorHex))
+                setPadding(UiAnimUtil.dp(this, 7), UiAnimUtil.dp(this, 2), UiAnimUtil.dp(this, 7), UiAnimUtil.dp(this, 2))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = UiAnimUtil.dp(this@SettingsActivity, 8)
+                }
+            }
+            titleRow.addView(badge)
+            tc.addView(titleRow)
+            tc.addView(TextView(this).apply {
+                text = if (opt.id == "Custom" && ChromePrefs.getCustomDnsUrl(this@SettingsActivity).isNotBlank()) {
+                    ChromePrefs.getCustomDnsUrl(this@SettingsActivity)
+                } else opt.subtitle
+                textSize = 12f
+                setTextColor(Color.parseColor("#94A3B8"))
+                setPadding(0, UiAnimUtil.dp(this, 2), 0, 0)
+            })
+            card.addView(tc)
+            if (selected) {
+                card.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_check_circle)
+                    imageTintList = ColorStateList.valueOf(Color.parseColor("#22D3EE"))
+                    layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 20), UiAnimUtil.dp(this, 20))
+                })
+            }
+            listCol.addView(card)
+        }
+
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(listCol)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.56f).toInt()
+            )
+        }
+        root.addView(scroll)
+        sheet.setContentView(root)
+        sheet.show()
     }
 
     private fun renderSafetyCheck() {
@@ -456,7 +587,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun renderLogoPicker() {
-        tvTitle.text = getString(R.string.logo_picker)
+        tvTitle.text = "App logo & name"
         val preview = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -468,26 +599,44 @@ class SettingsActivity : AppCompatActivity() {
             contentDescription = getString(R.string.logo_picker)
         }
         LogoHelper.applySelectedLogo(this, ivPreview)
-        preview.addView(ivPreview, LinearLayout.LayoutParams(UiAnimUtil.dp(preview, 96), UiAnimUtil.dp(preview, 96)))
+        preview.addView(ivPreview, LinearLayout.LayoutParams(UiAnimUtil.dp(preview, 84), UiAnimUtil.dp(preview, 84)))
+        val nameLabel = if (ChromePrefs.getAppNameMode(this) == LogoHelper.APP_NAME_SHORT) "Chrome" else "Chrome on Steroids"
         preview.addView(TextView(this).apply {
-            text = LogoHelper.selectedLogoLabel(this@SettingsActivity)
-            textSize = 15f
+            text = "$nameLabel · ${LogoHelper.selectedLogoLabel(this@SettingsActivity)}"
+            textSize = 14.5f
             paint.isFakeBoldText = true
             setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
             setPadding(0, UiAnimUtil.dp(this, 10), 0, 0)
         })
         content.addView(preview)
 
-        val current = ChromePrefs.getSelectedLogoStyle(this)
-        addSection("Built-in Turbo Serum & Turbine styles")
+        val current = LogoHelper.normalizeStyleId(ChromePrefs.getSelectedLogoStyle(this))
+        addSection("Plain transparent logos (zero background box)")
         LogoHelper.PRESETS.forEachIndexed { idx, preset ->
             addRow(idx, LogoHelper.PRESETS.size, preset.title, preset.subtitle, iconRes = preset.drawableRes, tintIcon = false, radioChecked = current == preset.id) {
                 ChromePrefs.setSelectedLogoStyle(this, preset.id)
+                LogoHelper.applyLauncherIdentity(this, ChromePrefs.getAppNameMode(this), preset.id)
+                Toast.makeText(this, "Logo updated (home screen may refresh shortly)", Toast.LENGTH_SHORT).show()
                 renderCurrent()
             }
         }
 
-        addSection("Custom image")
+        val currentName = ChromePrefs.getAppNameMode(this)
+        addSection("Launcher app name")
+        addRow(0, 2, "Chrome on Steroids", "Full playful launcher label", radioChecked = currentName == LogoHelper.APP_NAME_FULL) {
+            ChromePrefs.setAppNameMode(this, LogoHelper.APP_NAME_FULL)
+            LogoHelper.applyLauncherIdentity(this, LogoHelper.APP_NAME_FULL, current)
+            Toast.makeText(this, "App name set to Chrome on Steroids", Toast.LENGTH_SHORT).show()
+            renderCurrent()
+        }
+        addRow(1, 2, "Chrome", "Short stealth launcher label", radioChecked = currentName == LogoHelper.APP_NAME_SHORT) {
+            ChromePrefs.setAppNameMode(this, LogoHelper.APP_NAME_SHORT)
+            LogoHelper.applyLauncherIdentity(this, LogoHelper.APP_NAME_SHORT, current)
+            Toast.makeText(this, "App name set to Chrome", Toast.LENGTH_SHORT).show()
+            renderCurrent()
+        }
+
+        addSection("Custom in-app image")
         addRow(0, 1, "Pick from device photos", "Uses Android Photo Picker (no storage permission)", R.drawable.ic_image, radioChecked = current == LogoHelper.LOGO_CUSTOM) {
             customLogoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }

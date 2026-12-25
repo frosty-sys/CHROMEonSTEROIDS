@@ -1,0 +1,10 @@
+v0.03 (versionCode 3)
+- Transparent vector logos (zero square background boxes in-app), trimmed to Chrome on Steroids + Classic Chrome + Photo Picker
+- Settings toggle to switch launcher app name between Chrome on Steroids and Chrome
+- Modern rounded AI dropdowns, aurora-dark Chat History sheet (view/reopen/delete/clear)
+- Compact Voice Agent opened from AI chat mic button + agentic browser commands in normal text chat + bold markdown rendering
+- Strict updater, feed generator & website guard: blocks legacy RNA APKs and verifies packageName before installing
+- YouTube extra trailing-dot AdBlock injection when AdBlocker is enabled
+- Fixed View Source crash (file extra + off-thread highlight) + Copy, Download (.html), Share & Wrap buttons
+- Fullscreen button in overflow menu + Chrome-style Install and create shortcut sheet with standalone Web App windows & persistent notification controls
+- Modern 17-provider Secure DNS selector bottom sheet with color-coded badges and Custom DoH URL

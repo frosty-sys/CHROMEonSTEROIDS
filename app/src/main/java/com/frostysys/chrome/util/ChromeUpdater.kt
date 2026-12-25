@@ -76,6 +76,14 @@ object ChromeUpdater {
         }
     }
 
+    private fun isValidCosApkName(name: String): Boolean {
+        val lower = name.trim().lowercase(Locale.ROOT)
+        return lower.endsWith(".apk") &&
+            lower.contains("chromeonsteroids") &&
+            !lower.contains("fdroid") &&
+            !lower.contains("f-droid")
+    }
+
     private fun fetchFromUpdateFeed(): ChromeUpdateInfo {
         val req = Request.Builder()
             .url(UPDATE_FEED_URL)
@@ -91,8 +99,14 @@ object ChromeUpdater {
             val ver = json.optString("version").ifBlank { tag.removePrefix("v").removePrefix("V") }.trim()
             val verCode = json.optInt("version_code", 0)
             val apkName = json.optString("apk_name").ifBlank { "ChromeOnSteroids-v$ver-github.apk" }
+            if (!isValidCosApkName(apkName)) {
+                error("Ignoring non-Chrome on Steroids update feed entry ($apkName).")
+            }
             val apkUrl = json.optString("apk_url").ifBlank {
                 "https://github.com/$REPO/releases/download/$tag/$apkName"
+            }
+            if (!apkUrl.lowercase(Locale.ROOT).contains("chromeonsteroids")) {
+                error("Ignoring non-Chrome on Steroids APK URL.")
             }
             val shaUrl = json.optString("sha256sums_url").ifBlank {
                 "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
@@ -125,83 +139,119 @@ object ChromeUpdater {
         }
     }
 
+    private fun parseReleaseObject(json: JSONObject): ChromeUpdateInfo? {
+        if (json.optBoolean("draft", false)) return null
+        val tag = json.optString("tag_name").trim()
+        if (tag.isBlank()) return null
+        val ver = tag.removePrefix("v").removePrefix("V")
+        val assets = json.optJSONArray("assets") ?: return null
+
+        var bestName = ""
+        var bestUrl = ""
+        var bestSize = 0L
+        var bestScore = -1
+        var sumsUrl = "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
+
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            val name = a.optString("name").trim()
+            val url = a.optString("browser_download_url").trim()
+            val lower = name.lowercase(Locale.ROOT)
+            if (lower == "sha256sums.txt" && url.startsWith("https://")) {
+                sumsUrl = url
+            }
+            if (url.isBlank() || !isValidCosApkName(name)) continue
+            val score = when {
+                lower.startsWith("chromeonsteroids-v") && lower.contains("github") -> 5
+                lower.contains("chromeonsteroids") && lower.contains("github") -> 4
+                lower.contains("chromeonsteroids") -> 3
+                else -> -1
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestName = name
+                bestUrl = url
+                bestSize = a.optLong("size", 0L)
+            }
+        }
+
+        if (bestName.isBlank() || bestUrl.isBlank()) return null
+
+        val sha = runCatching { fetchExpectedSha256(sumsUrl, bestName) }.getOrDefault("")
+        val rawNotes = json.optString("body").replace("\r\n", "\n").trim()
+        val cleanSummary = rawNotes
+            .lineSequence()
+            .map { it.trim().trimStart('#', '>', '-', '*').trim() }
+            .firstOrNull { it.isNotBlank() && !it.startsWith("<!--") }
+            .orEmpty()
+            .take(360)
+
+        return ChromeUpdateInfo(
+            version = ver,
+            tagName = tag,
+            versionCode = 0,
+            title = json.optString("name").ifBlank { "Chrome on Steroids $tag" },
+            summary = cleanSummary.ifBlank { "New GitHub release available." },
+            apkName = bestName,
+            apkUrl = ensureHttps(bestUrl),
+            apkSize = bestSize,
+            sha256 = sha,
+            sha256SumsUrl = ensureHttps(sumsUrl),
+            releaseUrl = ensureHttps(json.optString("html_url").ifBlank { "$RELEASES_PAGE_URL/tag/$tag" }),
+            publishedAt = json.optString("published_at"),
+            source = "GitHub Releases API",
+            isUpdateAvailable = isNewer(ver, 0)
+        )
+    }
+
     private fun fetchFromGitHubApi(): ChromeUpdateInfo {
-        val req = Request.Builder()
+        val latestReq = Request.Builder()
             .url(GITHUB_LATEST_API_URL)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", USER_AGENT)
             .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("GitHub Releases API returned HTTP ${resp.code}")
-            val body = resp.body?.string().orEmpty()
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name").trim()
-            val ver = tag.removePrefix("v").removePrefix("V")
-            val assets = json.optJSONArray("assets")
-
-            var bestName = ""
-            var bestUrl = ""
-            var bestSize = 0L
-            var bestScore = -1
-            var sumsUrl = "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
-
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    val name = a.optString("name").trim()
-                    val url = a.optString("browser_download_url").trim()
-                    val lower = name.lowercase(Locale.ROOT)
-                    if (lower == "sha256sums.txt" && url.startsWith("https://")) {
-                        sumsUrl = url
-                    }
-                    if (!lower.endsWith(".apk") || url.isBlank()) continue
-                    if (lower.contains("fdroid") || lower.contains("f-droid")) continue
-                    val score = when {
-                        lower.startsWith("chromeonsteroids-v") && lower.contains("github") -> 5
-                        lower.contains("chromeonsteroids") && lower.contains("github") -> 4
-                        lower.contains("github") -> 3
-                        else -> 2
-                    }
-                    if (score > bestScore) {
-                        bestScore = score
-                        bestName = name
-                        bestUrl = url
-                        bestSize = a.optLong("size", 0L)
-                    }
+        client.newCall(latestReq).execute().use { resp ->
+            if (resp.isSuccessful) {
+                val body = resp.body?.string().orEmpty()
+                if (body.isNotBlank()) {
+                    parseReleaseObject(JSONObject(body))?.let { return it }
                 }
             }
-
-            if (bestName.isBlank()) {
-                bestName = "ChromeOnSteroids-v$ver-github.apk"
-                bestUrl = "https://github.com/$REPO/releases/download/$tag/$bestName"
-            }
-
-            val sha = runCatching { fetchExpectedSha256(sumsUrl, bestName) }.getOrDefault("")
-            val rawNotes = json.optString("body").replace("\r\n", "\n").trim()
-            val cleanSummary = rawNotes
-                .lineSequence()
-                .map { it.trim().trimStart('#', '>', '-', '*').trim() }
-                .firstOrNull { it.isNotBlank() && !it.startsWith("<!--") }
-                .orEmpty()
-                .take(360)
-
-            return ChromeUpdateInfo(
-                version = ver,
-                tagName = tag,
-                versionCode = 0,
-                title = json.optString("name").ifBlank { "Chrome on Steroids $tag" },
-                summary = cleanSummary.ifBlank { "New GitHub release available." },
-                apkName = bestName,
-                apkUrl = ensureHttps(bestUrl),
-                apkSize = bestSize,
-                sha256 = sha,
-                sha256SumsUrl = ensureHttps(sumsUrl),
-                releaseUrl = ensureHttps(json.optString("html_url").ifBlank { "$RELEASES_PAGE_URL/tag/$tag" }),
-                publishedAt = json.optString("published_at"),
-                source = "GitHub Releases API",
-                isUpdateAvailable = isNewer(ver, 0)
-            )
         }
+
+        // Latest release may be a legacy non-Chrome on Steroids release; scan recent releases.
+        val listReq = Request.Builder()
+            .url("https://api.github.com/repos/$REPO/releases?per_page=15")
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        client.newCall(listReq).execute().use { resp ->
+            if (!resp.isSuccessful) error("GitHub Releases API returned HTTP ${resp.code}")
+            val body = resp.body?.string().orEmpty()
+            val arr = org.json.JSONArray(body)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                parseReleaseObject(obj)?.let { return it }
+            }
+        }
+
+        // No Chrome on Steroids APK published on GitHub yet; report up to date safely.
+        return ChromeUpdateInfo(
+            version = BuildConfig.VERSION_NAME,
+            tagName = "v${BuildConfig.VERSION_NAME}",
+            versionCode = BuildConfig.VERSION_CODE,
+            title = "Chrome on Steroids v${BuildConfig.VERSION_NAME}",
+            summary = "No newer Chrome on Steroids APK is published on GitHub Releases yet. Legacy releases are ignored for your safety.",
+            apkName = "ChromeOnSteroids-v${BuildConfig.VERSION_NAME}-github.apk",
+            apkUrl = "$RELEASES_PAGE_URL",
+            apkSize = 0L,
+            sha256 = "",
+            sha256SumsUrl = "",
+            releaseUrl = RELEASES_PAGE_URL,
+            publishedAt = "",
+            source = "Local version (no matching release yet)",
+            isUpdateAvailable = false
+        )
     }
 
     private fun fetchExpectedSha256(sumsUrl: String, apkName: String): String {
@@ -295,6 +345,13 @@ object ChromeUpdater {
                     tmpFile.delete()
                     error("SHA-256 checksum mismatch!\nExpected: ${info.sha256.take(16)}…\nActual: ${actualSha.take(16)}…")
                 }
+                val archivePkg = context.packageManager
+                    .getPackageArchiveInfo(tmpFile.absolutePath, 0)
+                    ?.packageName
+                if (!archivePkg.isNullOrBlank() && archivePkg != context.packageName) {
+                    tmpFile.delete()
+                    error("Downloaded APK belongs to a different app ($archivePkg) and was blocked.")
+                }
                 if (outFile.exists()) outFile.delete()
                 check(tmpFile.renameTo(outFile)) { "Could not finalize downloaded APK file." }
             }
@@ -322,6 +379,14 @@ object ChromeUpdater {
     fun launchInstaller(activity: Activity, apkFile: File): Boolean {
         if (!apkFile.exists() || apkFile.length() <= 0L) {
             Toast.makeText(activity, "Downloaded APK file is missing.", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val archivePkg = activity.packageManager
+            .getPackageArchiveInfo(apkFile.absolutePath, 0)
+            ?.packageName
+        if (!archivePkg.isNullOrBlank() && archivePkg != activity.packageName) {
+            apkFile.delete()
+            Toast.makeText(activity, "Blocked APK for a different app ($archivePkg).", Toast.LENGTH_LONG).show()
             return false
         }
         if (!canInstallApks(activity)) {

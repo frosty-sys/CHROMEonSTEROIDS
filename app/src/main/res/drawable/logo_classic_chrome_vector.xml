@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Pure transparent background — Authentic Classic Chrome sphere logo -->
+    <group>
+        <clip-path android:pathData="M54,10 A44,44 0 1,1 53.99,10 Z" />
+
+        <!-- Red (top) -->
+        <path
+            android:fillColor="#EA4335"
+            android:pathData="M10,10 L98,10 L98,35 L54,35 L36.5,54 L15.5,18 Z" />
+
+        <!-- Yellow (right/bottom) -->
+        <path
+            android:fillColor="#FBBC05"
+            android:pathData="M54,35 L98,35 L98,98 L49,98 L70.4,63.5 L54,35 Z" />
+
+        <!-- Green (left/bottom) -->
+        <path
+            android:fillColor="#34A853"
+            android:pathData="M10,10 L35.5,54 L54,73 L70.4,63.5 L49,98 L10,98 Z" />
+
+        <!-- Subtle edge shadow -->
+        <path
+            android:fillColor="#22000000"
+            android:pathData="M14,22 L37.8,63.4 L43,60.5 L18.5,18 Z" />
+
+        <!-- Inner white separator ring -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z" />
+
+        <!-- Center blue circle -->
+        <path
+            android:fillColor="#4285F4"
+            android:pathData="M54,37 A17,17 0 1,1 53.99,37 Z" />
+    </group>
+</vector>

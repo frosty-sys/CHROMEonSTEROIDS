@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.frostysys.chrome.model.AiChatMessage
+import com.frostysys.chrome.model.AiChatSession
 import com.frostysys.chrome.model.BookmarkItem
 import com.frostysys.chrome.model.BrowserTab
 import com.frostysys.chrome.model.ClosedTabItem
@@ -414,4 +415,86 @@ object ChromeStore {
     }
 
     fun clearAiChat(ctx: Context) = p(ctx).edit().remove("steroids_chat_json").apply()
+
+    // ── Steroids Multi-Session Chat History ───────────────────────────────────────────────────
+    fun loadAiSessions(ctx: Context): MutableList<AiChatSession> {
+        val raw = p(ctx).getString("steroids_sessions_json", null) ?: return mutableListOf()
+        val out = mutableListOf<AiChatSession>()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val msgsArr = o.optJSONArray("messages") ?: JSONArray()
+                val msgs = mutableListOf<AiChatMessage>()
+                for (j in 0 until msgsArr.length()) {
+                    val m = msgsArr.optJSONObject(j) ?: continue
+                    msgs.add(
+                        AiChatMessage(
+                            id = m.optString("id"),
+                            isUser = m.optBoolean("isUser", false),
+                            text = m.optString("text"),
+                            modelBadge = m.optString("modelBadge"),
+                            attachedTabTitle = m.optString("attachedTabTitle"),
+                            isError = m.optBoolean("isError", false),
+                            timestampMs = m.optLong("timestampMs", 0L)
+                        )
+                    )
+                }
+                if (msgs.isNotEmpty()) {
+                    out.add(
+                        AiChatSession(
+                            id = o.optString("id"),
+                            title = o.optString("title", "New chat"),
+                            messages = msgs,
+                            updatedAtMs = o.optLong("updatedAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun upsertAiSession(ctx: Context, session: AiChatSession) {
+        if (session.messages.isEmpty()) return
+        val list = loadAiSessions(ctx)
+        list.removeAll { it.id == session.id }
+        list.add(0, session)
+        saveAiSessions(ctx, list.take(50))
+    }
+
+    fun deleteAiSession(ctx: Context, sessionId: String) {
+        val list = loadAiSessions(ctx).filterNot { it.id == sessionId }
+        saveAiSessions(ctx, list)
+    }
+
+    fun clearAiSessions(ctx: Context) {
+        p(ctx).edit().remove("steroids_sessions_json").apply()
+    }
+
+    private fun saveAiSessions(ctx: Context, sessions: List<AiChatSession>) {
+        val arr = JSONArray()
+        sessions.forEach { s ->
+            val msgsArr = JSONArray()
+            s.messages.takeLast(60).forEach { m ->
+                msgsArr.put(JSONObject().apply {
+                    put("id", m.id)
+                    put("isUser", m.isUser)
+                    put("text", m.text)
+                    put("modelBadge", m.modelBadge)
+                    put("attachedTabTitle", m.attachedTabTitle)
+                    put("isError", m.isError)
+                    put("timestampMs", m.timestampMs)
+                })
+            }
+            arr.put(JSONObject().apply {
+                put("id", s.id)
+                put("title", s.title)
+                put("updatedAtMs", s.updatedAtMs)
+                put("messages", msgsArr)
+            })
+        }
+        p(ctx).edit().putString("steroids_sessions_json", arr.toString()).apply()
+    }
 }
+

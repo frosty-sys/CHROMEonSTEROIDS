@@ -106,8 +106,8 @@
                 android:layout_width="76dp"
                 android:layout_height="76dp"
                 android:contentDescription="@string/ask_steroids"
-                android:scaleType="centerCrop"
-                android:src="@drawable/img_steroids_hero_logo" />
+                android:scaleType="fitCenter"
+                android:src="@drawable/logo_chrome_steroids_vector" />
 
             <TextView
                 android:layout_width="wrap_content"

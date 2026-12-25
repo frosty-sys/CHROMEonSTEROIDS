@@ -239,8 +239,8 @@ class SetupWizardActivity : AppCompatActivity() {
             tvSub.text = s
             val imgRes = when (welcomeSlide) {
                 0 -> { LogoHelper.applySelectedLogo(this, ivLogo); null }
-                1 -> R.drawable.logo_turbine_dark
-                else -> R.drawable.logo_serum_dark
+                1 -> R.drawable.logo_classic_chrome_vector
+                else -> R.drawable.logo_chrome_steroids_vector
             }
             if (imgRes != null) ivLogo.setImageResource(imgRes)
 

@@ -7,7 +7,7 @@
   <meta name="description" content="Chrome on Steroids is a fast, open-source Android 6.0+ browser crafted with pure Kotlin and XML Views, featuring Chrome-faithful tabs, groups, bookmarks, privacy shield, and keyless Steroids on Chrome AI routing." />
   <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-  <link rel="icon" type="image/png" href="assets/chrome-steroids-logo.png" />
+  <link rel="icon" type="image/svg+xml" href="assets/chrome-steroids-logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -21,14 +21,14 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=0.02" />
+  <link rel="stylesheet" href="styles.css?v=0.03" />
 </head>
 <body>
   <!-- Sticky Translucent Top Bar (Mobile: Logo + Theme Icon + Hamburger ONLY) -->
   <header class="topbar" role="banner">
     <div class="container topbar-inner">
       <a class="brand" href="#top" aria-label="Chrome on Steroids Home">
-        <img class="brand-logo" src="assets/chrome-steroids-logo.png" alt="Chrome on Steroids logo" width="32" height="32" />
+        <img class="brand-logo" src="assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="32" height="32" />
         <span>Chrome on Steroids</span>
       </a>
 
@@ -57,7 +57,7 @@
           <span id="theme-label" class="theme-label">Auto</span>
         </button>
 
-        <a id="nav-download-btn" class="btn btn-primary btn-sm nav-cta" href="https://github.com/frosty-sys/rnatv/releases/download/v0.02/ChromeOnSteroids-v0.02-github.apk" rel="noopener noreferrer">
+        <a id="nav-download-btn" class="btn btn-primary btn-sm nav-cta" href="https://github.com/frosty-sys/rnatv/releases/download/v0.03/ChromeOnSteroids-v0.03-github.apk" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
@@ -85,7 +85,7 @@
     <a href="#faq">FAQ</a>
     <a href="help/index.html">Help Center (37 Guides)</a>
     <a href="https://github.com/frosty-sys/rnatv" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-    <a id="drawer-download-btn" class="btn btn-primary drawer-cta" href="https://github.com/frosty-sys/rnatv/releases/download/v0.02/ChromeOnSteroids-v0.02-github.apk" rel="noopener noreferrer">Download Latest APK</a>
+    <a id="drawer-download-btn" class="btn btn-primary drawer-cta" href="https://github.com/frosty-sys/rnatv/releases/download/v0.03/ChromeOnSteroids-v0.03-github.apk" rel="noopener noreferrer">Download Latest APK</a>
   </nav>
 
   <main id="top">
@@ -95,7 +95,7 @@
       <div class="container">
         <div class="badge-pill">
           <span class="badge-dot" aria-hidden="true"></span>
-          <span id="hero-version-pill">Chrome on Steroids v0.02 • Open Source</span>
+          <span id="hero-version-pill">Chrome on Steroids v0.03 • Open Source</span>
         </div>
 
         <h1 class="hero-title">
@@ -109,7 +109,7 @@
 
         <div class="hero-ctas">
           <div class="download-pair">
-            <a id="hero-download-btn" class="btn btn-primary btn-download-compact" href="https://github.com/frosty-sys/rnatv/releases/download/v0.02/ChromeOnSteroids-v0.02-github.apk" rel="noopener noreferrer">
+            <a id="hero-download-btn" class="btn btn-primary btn-download-compact" href="https://github.com/frosty-sys/rnatv/releases/download/v0.03/ChromeOnSteroids-v0.03-github.apk" rel="noopener noreferrer">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
@@ -236,7 +236,7 @@
                 <div class="cos-ai-sheet">
                   <div class="cos-ai-hdr">
                     <div class="cos-ai-brand">
-                      <img src="assets/steroids-ai-logo.png" alt="Steroids AI emblem" width="28" height="28" />
+                      <img src="assets/chrome-steroids-logo.svg" alt="Steroids AI emblem" width="28" height="28" />
                       <div>
                         <strong>Steroids on Chrome</strong>
                         <small id="cos-ai-route-label">Kilo → OVHcloud → Pollinations → AI Horde</small>
@@ -497,13 +497,13 @@
         <article class="release-card">
           <div class="release-top">
             <div class="release-title-group">
-              <div class="badge-pill" id="release-tag-pill">v0.02</div>
-              <h3 id="release-title">Chrome on Steroids v0.02 — Turbo Serum, Setup Wizard &amp; Voice Agent</h3>
+              <div class="badge-pill" id="release-tag-pill">v0.03</div>
+              <h3 id="release-title">Chrome on Steroids v0.03 — Transparent Icons, Agentic AI &amp; Web Apps</h3>
               <div class="release-meta" id="release-meta">Checking latest GitHub Pages update feed…</div>
             </div>
             <div class="release-actions">
               <div class="download-pair">
-                <a id="release-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/rnatv/releases/download/v0.02/ChromeOnSteroids-v0.02-github.apk" rel="noopener noreferrer">Download APK</a>
+                <a id="release-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/rnatv/releases/download/v0.03/ChromeOnSteroids-v0.03-github.apk" rel="noopener noreferrer">Download APK</a>
               </div>
               <a id="release-page-btn" class="btn btn-ghost btn-sm" href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">All Releases</a>
             </div>
@@ -511,10 +511,10 @@
 
           <div class="release-body" id="release-body">
             <ul>
-              <li><strong>Turbo Serum Logo &amp; Settings Logo Picker</strong>: New Turbo Serum adaptive launcher icon, legacy mipmaps, home mark, and website branding — plus 4 built-in presets and zero-permission Photo Picker custom logo selection.</li>
-              <li><strong>5-Step Comet-Style Setup Wizard</strong>: Swipeable cosmic onboarding with AI toggle, search engine picker (Plus Jakarta Sans Google wordmark + full-color Bing/DuckDuckGo/Brave/Yahoo! icons), home bookmarks toggle, and optional Google Assistant login.</li>
-              <li><strong>Voice Agent &amp; Volume Button Trigger</strong>: Animated equalizer voice bottom sheet with speech recognition, TTS, silent browser actions via <code>SteroidsAiRouter</code>, and double-tap/long-press volume key trigger.</li>
-              <li><strong>Browser Engine, Security &amp; Downloads</strong>: Removed fake news feed, fixed overflow menu alignment, hid duplicate New Tab button with bottom toolbar, added real Google Lens launch, <strong>View Source</strong> HTML viewer, SSL <strong>Site Info</strong> with per-origin Camera/Mic/Location permissions, upgraded AdBlocker, and Chrome-style <strong>Downloads</strong> with filter chips and storage header.</li>
+              <li><strong>Transparent Vector Logos &amp; App Name Toggle</strong>: Removed opaque square logo backgrounds in-app, trimmed presets to 2 transparent vectors (Chrome on Steroids + Classic Chrome), plus a Settings toggle to switch the launcher name between <strong>Chrome on Steroids</strong> and <strong>Chrome</strong>.</li>
+              <li><strong>Modern AI Dropdowns, Chat History &amp; Compact Agentic Voice/Text AI</strong>: Rounded dark dropdowns, matching aurora-dark Chat History sheet, compact Voice Agent launched from the AI mic button, markdown bold rendering, and agentic browser commands directly inside normal text chat.</li>
+              <li><strong>Strict Updater Guard</strong>: Updater, <code>generate_update_feed.py</code>, and website now strictly require <code>ChromeOnSteroids</code> APK assets and verify <code>packageName</code> before installing so legacy APKs can never hijack updates.</li>
+              <li><strong>YouTube Extra AdBlock, View Source Fix, Web Apps &amp; 17 DNS Providers</strong>: Automatic YouTube trailing-dot injection when AdBlock is on, fixed View Source Binder crash with Copy/Download/Share/Wrap, fullscreen action in menu, Install &amp; Create Shortcut standalone Web App windows with persistent notification controls, and a modern 17-provider Secure DNS bottom sheet.</li>
             </ul>
           </div>
         </article>
@@ -555,7 +555,7 @@
               <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </summary>
             <div class="faq-answer">
-              Download <code>ChromeOnSteroids-v0.02-github.apk</code> using any Download APK button on this page. Every release also attaches <code>ChromeOnSteroids-v0.01.source-code.zip</code> and <code>SHA256SUMS.txt</code> so you can verify checksums before installing.
+              Download <code>ChromeOnSteroids-v0.03-github.apk</code> using any Download APK button on this page. Every release also attaches <code>ChromeOnSteroids-v0.03.source-code.zip</code> and <code>SHA256SUMS.txt</code> so you can verify checksums before installing.
             </div>
           </details>
 
@@ -588,10 +588,10 @@
   <!-- Floating Bottom CTA Pill -->
   <div id="floating-cta" class="floating-cta" aria-hidden="true">
     <div class="floating-cta-brand">
-      <img src="assets/chrome-steroids-logo.png" alt="" width="28" height="28" />
-      <span id="floating-version-text">Chrome on Steroids v0.02</span>
+      <img src="assets/chrome-steroids-logo.svg" alt="" width="28" height="28" />
+      <span id="floating-version-text">Chrome on Steroids v0.03</span>
     </div>
-    <a id="floating-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/rnatv/releases/download/v0.02/ChromeOnSteroids-v0.02-github.apk" rel="noopener noreferrer">Download APK</a>
+    <a id="floating-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/rnatv/releases/download/v0.03/ChromeOnSteroids-v0.03-github.apk" rel="noopener noreferrer">Download APK</a>
   </div>
 
   <!-- Footer -->
@@ -600,7 +600,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <div class="brand">
-            <img class="brand-logo" src="assets/chrome-steroids-logo.png" alt="Chrome on Steroids logo" width="28" height="28" />
+            <img class="brand-logo" src="assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="28" height="28" />
             <span>Chrome on Steroids</span>
           </div>
           <p>Fast, open-source Android 6.0+ browser crafted with pure Kotlin &amp; XML Views, Chrome-faithful navigation, and keyless Steroids on Chrome AI routing.</p>
@@ -609,7 +609,7 @@
         <div class="footer-col">
           <h5>Downloads</h5>
           <ul>
-            <li><a id="footer-dl-link" href="https://github.com/frosty-sys/rnatv/releases/download/v0.02/ChromeOnSteroids-v0.02-github.apk" rel="noopener noreferrer">Latest APK Download</a></li>
+            <li><a id="footer-dl-link" href="https://github.com/frosty-sys/rnatv/releases/download/v0.03/ChromeOnSteroids-v0.03-github.apk" rel="noopener noreferrer">Latest APK Download</a></li>
             <li><a href="https://github.com/frosty-sys/rnatv/releases" target="_blank" rel="noopener noreferrer">Release History</a></li>
             <li><a href="update.json">Update Feed (JSON)</a></li>
             <li><a href="help/updates-and-checksums.html">SHA-256 Verification</a></li>
@@ -640,11 +640,11 @@
 
       <div class="footer-bottom">
         <span>Licensed under GPL-3.0 • Open-source Android 6.0+ browser</span>
-        <span id="footer-version-label">v0.02</span>
+        <span id="footer-version-label">v0.03</span>
       </div>
     </div>
   </footer>
 
-  <script src="app.js?v=0.02" defer></script>
+  <script src="app.js?v=0.03" defer></script>
 </body>
 </html>

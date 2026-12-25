@@ -81,9 +81,12 @@ object ChromePrefs {
     fun isVolumeTriggerEnabled(ctx: Context): Boolean = p(ctx).getBoolean("voice_volume_trigger", true)
     fun setVolumeTriggerEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_volume_trigger", enabled).apply()
 
-    // Logo Picker
-    fun getSelectedLogoStyle(ctx: Context): String = p(ctx).getString("selected_logo_style", "serum_white") ?: "serum_white"
+    // Logo Picker & App Name
+    fun getSelectedLogoStyle(ctx: Context): String = p(ctx).getString("selected_logo_style", "serum") ?: "serum"
     fun setSelectedLogoStyle(ctx: Context, style: String) = p(ctx).edit().putString("selected_logo_style", style).apply()
+
+    fun getAppNameMode(ctx: Context): String = p(ctx).getString("app_name_mode", "chrome_on_steroids") ?: "chrome_on_steroids"
+    fun setAppNameMode(ctx: Context, mode: String) = p(ctx).edit().putString("app_name_mode", mode).apply()
 
     fun getCustomLogoPath(ctx: Context): String = p(ctx).getString("custom_logo_path", "") ?: ""
     fun setCustomLogoPath(ctx: Context, path: String) = p(ctx).edit().putString("custom_logo_path", path).apply()
@@ -135,6 +138,9 @@ object ChromePrefs {
 
     fun getSecureDnsMode(ctx: Context): String = p(ctx).getString("secure_dns", "Automatic") ?: "Automatic"
     fun setSecureDnsMode(ctx: Context, mode: String) = p(ctx).edit().putString("secure_dns", mode).apply()
+
+    fun getCustomDnsUrl(ctx: Context): String = p(ctx).getString("custom_dns_url", "") ?: ""
+    fun setCustomDnsUrl(ctx: Context, url: String) = p(ctx).edit().putString("custom_dns_url", url.trim()).apply()
 
     fun isAdBlockEnabled(ctx: Context): Boolean = p(ctx).getBoolean("ad_block_enabled", true)
     fun setAdBlockEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ad_block_enabled", enabled).apply()

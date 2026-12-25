@@ -6,7 +6,7 @@ Security updates, regression fixes, and privacy improvements are actively provid
 
 | Version | Status | Support Details |
 | :--- | :---: | :--- |
-| **`v0.02`** *(Latest)* | ✅ | Active security patches, bug fixes, and verified GitHub Release APKs (`versionCode 1`) |
+| **`v0.03`** *(Latest)* | ✅ | Active security patches, bug fixes, and verified GitHub Release APKs (`versionCode 1`) |
 | **`< v0.01`** | ❌ | No prior Chrome on Steroids releases supported |
 
 Legacy predecessor builds are no longer maintained in this repository. Users should install and stay up to date with official **Chrome on Steroids** `-github` APKs built directly by GitHub Actions.

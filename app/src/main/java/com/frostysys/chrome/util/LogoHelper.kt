@@ -1,6 +1,8 @@
 package com.frostysys.chrome.util
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -19,18 +21,34 @@ data class LogoPreset(
 )
 
 object LogoHelper {
-    const val LOGO_SERUM_WHITE = "serum_white"
-    const val LOGO_SERUM_DARK = "serum_dark"
-    const val LOGO_TURBINE_WHITE = "turbine_white"
-    const val LOGO_TURBINE_DARK = "turbine_dark"
+    const val LOGO_SERUM = "serum"
+    const val LOGO_CHROME = "chrome"
     const val LOGO_CUSTOM = "custom"
 
+    const val APP_NAME_FULL = "chrome_on_steroids"
+    const val APP_NAME_SHORT = "chrome"
+
+    // Trimmed to 2 crisp transparent vector presets (zero black/white background boxes in-app!)
     val PRESETS = listOf(
-        LogoPreset(LOGO_SERUM_WHITE, "Turbo Serum (White)", "Default syringe emblem on crisp white", R.drawable.logo_serum_white),
-        LogoPreset(LOGO_SERUM_DARK, "Turbo Serum (Dark)", "Glowing serum emblem on dark obsidian", R.drawable.logo_serum_dark),
-        LogoPreset(LOGO_TURBINE_WHITE, "Clean Turbine (White)", "Minimal browser wheel on white", R.drawable.logo_turbine_white),
-        LogoPreset(LOGO_TURBINE_DARK, "Clean Turbine (Dark)", "Minimal browser wheel on dark obsidian", R.drawable.logo_turbine_dark)
+        LogoPreset(
+            LOGO_SERUM,
+            "Chrome on Steroids (Serum)",
+            "Plain transparent Chrome wheel + Turbo Serum syringe",
+            R.drawable.logo_chrome_steroids_vector
+        ),
+        LogoPreset(
+            LOGO_CHROME,
+            "Classic Chrome",
+            "Plain transparent authentic Chrome icon",
+            R.drawable.logo_classic_chrome_vector
+        )
     )
+
+    fun normalizeStyleId(raw: String?): String = when (raw) {
+        LOGO_CHROME, "turbine_white", "turbine_dark" -> LOGO_CHROME
+        LOGO_CUSTOM -> LOGO_CUSTOM
+        else -> LOGO_SERUM
+    }
 
     fun getCustomLogoFile(ctx: Context): File = File(ctx.filesDir, "custom_app_logo.png")
 
@@ -57,7 +75,9 @@ object LogoHelper {
     }
 
     fun applySelectedLogo(ctx: Context, imageView: ImageView) {
-        val style = ChromePrefs.getSelectedLogoStyle(ctx)
+        val style = normalizeStyleId(ChromePrefs.getSelectedLogoStyle(ctx))
+        imageView.background = null
+        imageView.imageTintList = null
         if (style == LOGO_CUSTOM) {
             val path = ChromePrefs.getCustomLogoPath(ctx)
             val file = if (path.isNotBlank()) File(path) else getCustomLogoFile(ctx)
@@ -74,9 +94,47 @@ object LogoHelper {
     }
 
     fun selectedLogoLabel(ctx: Context): String {
-        val style = ChromePrefs.getSelectedLogoStyle(ctx)
+        val style = normalizeStyleId(ChromePrefs.getSelectedLogoStyle(ctx))
         if (style == LOGO_CUSTOM && getCustomLogoFile(ctx).exists()) return "Custom image"
         return PRESETS.firstOrNull { it.id == style }?.title ?: PRESETS.first().title
+    }
+
+    fun getSelectedLogoRes(ctx: Context): Int = when (normalizeStyleId(ChromePrefs.getSelectedLogoStyle(ctx))) {
+        LOGO_CHROME -> R.drawable.logo_classic_chrome_vector
+        else -> R.drawable.logo_chrome_steroids_vector
+    }
+
+    fun applyLauncherIdentity(ctx: Context, appNameMode: String, logoStyle: String) {
+        val pm = ctx.packageManager
+        val pkg = ctx.packageName
+        val normStyle = normalizeStyleId(logoStyle)
+        val useShort = appNameMode == APP_NAME_SHORT
+        val useChromeIcon = normStyle == LOGO_CHROME
+
+        val targetAlias = when {
+            !useShort && !useChromeIcon -> "$pkg.LauncherSerumFull"
+            useShort && !useChromeIcon -> "$pkg.LauncherSerumShort"
+            !useShort && useChromeIcon -> "$pkg.LauncherChromeFull"
+            else -> "$pkg.LauncherChromeShort"
+        }
+
+        val allAliases = listOf(
+            "$pkg.LauncherSerumFull",
+            "$pkg.LauncherSerumShort",
+            "$pkg.LauncherChromeFull",
+            "$pkg.LauncherChromeShort"
+        )
+        allAliases.forEach { className ->
+            val cn = ComponentName(pkg, className)
+            val state = if (className == targetAlias) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            runCatching {
+                pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
+            }
+        }
     }
 
     fun getSearchEngineIconRes(engine: SearchEngine): Int = when (engine) {

@@ -73,6 +73,16 @@
                 android:contentDescription="@string/cd_reload"
                 android:src="@drawable/ic_refresh"
                 app:tint="@color/chrome_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/menuBtnFullscreen"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/fullscreen"
+                android:src="@drawable/ic_fullscreen"
+                app:tint="@color/chrome_icon_tint" />
         </LinearLayout>
 
         <View
@@ -162,6 +172,13 @@
             android:visibility="gone">
 
             <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
+
+            <LinearLayout
+                android:id="@+id/menuInstallShortcut"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_install_app" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="@string/install_and_shortcut" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/menuShare"

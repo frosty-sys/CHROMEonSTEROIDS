@@ -223,7 +223,7 @@
                             android:contentDescription="@string/app_name"
                             android:focusable="true"
                             android:scaleType="fitCenter"
-                            android:src="@drawable/logo_serum_white" />
+                            android:src="@drawable/logo_chrome_steroids_vector" />
 
                         <View
                             android:layout_width="0dp"

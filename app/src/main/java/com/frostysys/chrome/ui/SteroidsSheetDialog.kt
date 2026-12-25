@@ -2,10 +2,13 @@ package com.frostysys.chrome.ui
 
 import android.animation.ObjectAnimator
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import android.speech.RecognizerIntent
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebView
 import android.widget.EditText
@@ -13,44 +16,58 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.frostysys.R
+import com.frostysys.chrome.ai.BrowserAgentHelper
 import com.frostysys.chrome.ai.SteroidsAiRouter
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.data.ChromeStore
 import com.frostysys.chrome.model.AiChatMessage
+import com.frostysys.chrome.model.AiChatSession
 import com.frostysys.chrome.model.BrowserTab
 import com.frostysys.chrome.util.FaviconLoader
+import com.frostysys.chrome.util.LogoHelper
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONTokener
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 /**
  * Chrome-exact bottom sheet for "Steroids on Chrome" AI assistant.
- * Features aurora dark sheet chrome, skeleton shimmer reveal, context-aware prompt rows,
- * removable attached tab chip, live DOM text extraction, and keyless multi-provider routing
- * (Kilo -> OVHcloud -> Pollinations -> AI Horde) plus optional Sandbase / Gemini / Custom OpenAI.
+ * v0.03 upgrades:
+ * - Modern rounded dark dropdown menu & model selector (no legacy AlertDialog boxes)
+ * - Full AI Chat History view matching the aurora-dark AI design
+ * - Mic button launches the compact VoiceAgentDialog (same AI agent)
+ * - Full agentic browser command execution directly inside normal text chat
+ * - Plain transparent SVG/vector logo (zero square background)
  */
 class SteroidsSheetDialog(
     private val hostActivity: MainActivity,
     private val currentTab: BrowserTab?,
     private val activeWebView: WebView?,
-    private val onRequestVoice: ((String) -> Unit) -> Unit
+    private val onExecuteAgentAction: (action: String, value: String) -> Unit,
+    private val onOpenVoiceAgent: () -> Unit
 ) : BottomSheetDialog(hostActivity, R.style.Theme_ChromeOnSteroids_BottomSheet) {
 
+    private var sessionId: String = UUID.randomUUID().toString()
     private val messages = mutableListOf<AiChatMessage>()
     private val adapter = AiMessageAdapter()
     private var attachedTab: BrowserTab? = null
     private var isSending = false
     private var shimmerAnim: ObjectAnimator? = null
+    private var activePopup: PopupWindow? = null
 
     private lateinit var tvProviderBadge: TextView
     private lateinit var shimmerView: View
@@ -67,7 +84,6 @@ class SteroidsSheetDialog(
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_steroids_sheet)
 
-        // Expand sheet to comfortable height
         findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
             val lp = sheet.layoutParams
             lp.height = (hostActivity.resources.displayMetrics.heightPixels * 0.78f).toInt()
@@ -77,6 +93,8 @@ class SteroidsSheetDialog(
                 skipCollapsed = true
             }
         }
+
+        findViewById<ImageView>(R.id.ivSteroidsHeroLogo)?.let { LogoHelper.applySelectedLogo(context, it) }
 
         tvProviderBadge = findViewById(R.id.tvSheetProviderBadge)!!
         shimmerView = findViewById(R.id.steroidsShimmer)!!
@@ -95,17 +113,15 @@ class SteroidsSheetDialog(
         tvProviderBadge.text = SteroidsAiRouter.getActiveRoutingSummary(context)
         SteroidsAiRouter.preWarmProviderCatalogs(context)
 
-        // Attach current webpage tab by default if preference enabled
         if (currentTab != null && !currentTab.isNewTab && ChromePrefs.isSteroidsShareTabDefault(context)) {
             attachedTab = currentTab
             renderAttachedChip()
         }
 
-        // Load existing conversation
+        // Load active conversation
         messages.clear()
         messages.addAll(ChromeStore.loadAiChat(context))
 
-        // Setup context-aware prompt suggestions (matching Video 1 Chrome Gemini sheet)
         val hasPage = currentTab != null && !currentTab.isNewTab
         val prompts = if (hasPage) {
             listOf(
@@ -115,7 +131,7 @@ class SteroidsSheetDialog(
             )
         } else {
             listOf(
-                "Write a quick Python script to organize files",
+                "Open YouTube",
                 "Give me 5 productivity tips for studying",
                 "Explain how DNS works in plain English"
             )
@@ -125,13 +141,13 @@ class SteroidsSheetDialog(
         bindPrompt(R.id.promptRow3, R.id.tvPrompt3, prompts[2])
 
         findViewById<ImageButton>(R.id.btnSheetClose)?.setOnClickListener { dismiss() }
-        findViewById<ImageButton>(R.id.btnSheetMore)?.setOnClickListener { showSheetMenu() }
-        findViewById<ImageButton>(R.id.btnSteroidsModels)?.setOnClickListener { showQuickModelPicker() }
+        val btnMore = findViewById<ImageButton>(R.id.btnSheetMore)!!
+        btnMore.setOnClickListener { showModernSheetMenu(btnMore) }
+        findViewById<ImageButton>(R.id.btnSteroidsModels)?.setOnClickListener { showModernModelPicker() }
+        // Clicking the microphone in normal AI chat opens the compact Voice Agent!
         findViewById<ImageButton>(R.id.btnSteroidsMic)?.setOnClickListener {
-            onRequestVoice { spoken ->
-                etInput.setText(spoken)
-                etInput.setSelection(spoken.length)
-            }
+            dismiss()
+            onOpenVoiceAgent()
         }
         findViewById<ImageView>(R.id.btnRemoveAttachedTab)?.setOnClickListener {
             attachedTab = null
@@ -145,13 +161,12 @@ class SteroidsSheetDialog(
             } else false
         }
 
-        // Chrome-style brief shimmer skeleton reveal animation
         shimmerView.visibility = View.VISIBLE
         heroView.visibility = View.GONE
         rvMessages.visibility = View.GONE
         shimmerAnim = UiAnimUtil.startShimmerPulse(shimmerView)
         hostActivity.lifecycleScope.launch {
-            delay(420L)
+            delay(300L)
             shimmerAnim?.cancel()
             shimmerView.visibility = View.GONE
             refreshMessagesUi()
@@ -159,6 +174,7 @@ class SteroidsSheetDialog(
     }
 
     override fun onStop() {
+        activePopup?.dismiss()
         shimmerAnim?.cancel()
         super.onStop()
     }
@@ -194,6 +210,23 @@ class SteroidsSheetDialog(
         }
     }
 
+    private fun persistCurrentSession() {
+        ChromeStore.saveAiChat(context, messages)
+        if (messages.isNotEmpty()) {
+            val firstUser = messages.firstOrNull { it.isUser }?.text.orEmpty()
+            val title = firstUser.take(44).ifBlank { "Conversation" }
+            ChromeStore.upsertAiSession(
+                context,
+                AiChatSession(
+                    id = sessionId,
+                    title = title,
+                    messages = messages.toList(),
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
     private fun sendCurrentInput() {
         if (isSending) return
         val prompt = etInput.text.toString().trim()
@@ -208,10 +241,23 @@ class SteroidsSheetDialog(
                 attachedTabTitle = tabForCtx?.title.orEmpty()
             )
         )
-        ChromeStore.saveAiChat(context, messages)
+        persistCurrentSession()
         refreshMessagesUi()
-        setSending(true)
 
+        // Fast-path deterministic agentic browser commands (e.g. "open google.com", "search cats", "new tab")
+        val fastCmd = BrowserAgentHelper.tryLocalCommand(prompt)
+        if (fastCmd != null) {
+            messages.add(AiChatMessage(isUser = false, text = fastCmd.reply, modelBadge = "Agent"))
+            persistCurrentSession()
+            refreshMessagesUi()
+            onExecuteAgentAction(fastCmd.action, fastCmd.value)
+            if (fastCmd.action in listOf("open_url", "search", "new_tab", "new_incognito_tab", "view_source", "open_history", "open_bookmarks", "open_downloads", "open_settings")) {
+                dismiss()
+            }
+            return
+        }
+
+        setSending(true)
         if (tabForCtx != null && activeWebView != null && !tabForCtx.isNewTab) {
             extractPageText(activeWebView) { pageText ->
                 executeGeneration(prompt, tabForCtx, pageText)
@@ -235,13 +281,7 @@ class SteroidsSheetDialog(
     }
 
     private fun executeGeneration(userPrompt: String, tab: BrowserTab?, pageText: String) {
-        val systemPrompt = buildString {
-            append("You are Steroids on Chrome, a sharp, concise, helpful browser AI assistant built into Chrome on Steroids. ")
-            append("Respond clearly in plain text (short paragraphs or bullet points).")
-            if (tab != null && pageText.isNotBlank()) {
-                append("\n\nAttached tab context:\nTitle: ${tab.title}\nURL: ${tab.url}\nPage text excerpt:\n$pageText")
-            }
-        }
+        val systemPrompt = BrowserAgentHelper.buildAgentSystemPrompt(hostActivity, tab, pageText)
         val historyContext = messages.takeLast(6).dropLast(1).joinToString("\n") {
             if (it.isUser) "User: ${it.text}" else "Assistant: ${it.text.take(400)}"
         }
@@ -250,22 +290,34 @@ class SteroidsSheetDialog(
         hostActivity.lifecycleScope.launch {
             val res = SteroidsAiRouter.generate(context, systemPrompt, finalPrompt)
             setSending(false)
+            var actionToRun: Pair<String, String>? = null
             res.onSuccess { outcome ->
-                val badge = "${outcome.provider} · ${outcome.modelName} · ${outcome.latencyMs / 1000.0}s"
-                messages.add(AiChatMessage(isUser = false, text = outcome.text, modelBadge = badge))
+                val directive = BrowserAgentHelper.parseDirective(outcome.text)
+                val badge = if (directive.action != "reply") {
+                    "Agent · ${outcome.provider} · ${outcome.latencyMs / 1000.0}s"
+                } else {
+                    "${outcome.provider} · ${outcome.modelName} · ${outcome.latencyMs / 1000.0}s"
+                }
+                messages.add(AiChatMessage(isUser = false, text = directive.reply, modelBadge = badge))
+                if (directive.action != "reply") {
+                    actionToRun = directive.action to directive.value
+                }
             }.onFailure { err ->
                 messages.add(
                     AiChatMessage(
                         isUser = false,
-                        text = err.message ?: "No AI provider responded. Check your connection or open Settings → Steroids in Chrome.",
+                        text = err.message ?: "No AI provider responded. Check Settings → Steroids in Chrome.",
                         modelBadge = "Error",
                         isError = true
                     )
                 )
             }
-            ChromeStore.saveAiChat(context, messages)
+            persistCurrentSession()
             refreshMessagesUi()
             tvProviderBadge.text = SteroidsAiRouter.getActiveRoutingSummary(context)
+            actionToRun?.let { (act, v) ->
+                onExecuteAgentAction(act, v)
+            }
         }
     }
 
@@ -275,80 +327,345 @@ class SteroidsSheetDialog(
         pbSending.visibility = if (sending) View.VISIBLE else View.GONE
     }
 
-    private fun showSheetMenu() {
-        val options = arrayOf(
-            "New chat (clear history)",
-            "Choose AI provider / model",
-            if (attachedTab != null) "Detach current page" else "Attach current page",
-            "Steroids in Chrome settings"
-        )
-        AlertDialog.Builder(context)
-            .setTitle("Steroids on Chrome")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> {
-                        messages.clear()
-                        ChromeStore.clearAiChat(context)
-                        refreshMessagesUi()
-                    }
-                    1 -> showQuickModelPicker()
-                    2 -> {
-                        attachedTab = if (attachedTab != null) null else currentTab?.takeIf { !it.isNewTab }
-                        renderAttachedChip()
-                    }
-                    3 -> {
-                        dismiss()
-                        val i = Intent(hostActivity, SettingsActivity::class.java)
-                            .putExtra(SettingsActivity.EXTRA_SCREEN, SettingsActivity.SCREEN_STEROIDS)
-                        UiAnimUtil.startSlideActivity(hostActivity, i)
-                    }
+    // Modern rounded dark dropdown menu (replaces ugly flat AlertDialog)
+    private fun showModernSheetMenu(anchor: View) {
+        activePopup?.dismiss()
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_modern_dropdown)
+            val padV = UiAnimUtil.dp(context, 8)
+            setPadding(0, padV, 0, padV)
+            elevation = 20f
+        }
+
+        val popup = PopupWindow(
+            container,
+            UiAnimUtil.dp(context, 250),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            animationStyle = R.style.ChromePopupMenuAnimation
+        }
+        activePopup = popup
+
+        fun addMenuRow(iconRes: Int, label: String, onClick: () -> Unit) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val h = UiAnimUtil.dp(context, 16)
+                val v = UiAnimUtil.dp(context, 12)
+                setPadding(h, v, h, v)
+                minimumHeight = UiAnimUtil.dp(context, 48)
+                val tv = android.util.TypedValue()
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                setBackgroundResource(tv.resourceId)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { popup.dismiss(); onClick() }
+            }
+            val iv = ImageView(context).apply {
+                setImageResource(iconRes)
+                imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#CBD5E1"))
+            }
+            val txt = TextView(context).apply {
+                text = label
+                textSize = 14.5f
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = UiAnimUtil.dp(context, 14)
                 }
             }
-            .show()
+            row.addView(iv, LinearLayout.LayoutParams(UiAnimUtil.dp(context, 20), UiAnimUtil.dp(context, 20)))
+            row.addView(txt)
+            container.addView(row)
+        }
+
+        fun addDivider() {
+            container.addView(View(context).apply {
+                setBackgroundColor(Color.parseColor("#1FFFFFFF"))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiAnimUtil.dp(context, 1)).apply {
+                    topMargin = UiAnimUtil.dp(context, 4)
+                    bottomMargin = UiAnimUtil.dp(context, 4)
+                    marginStart = UiAnimUtil.dp(context, 16)
+                    marginEnd = UiAnimUtil.dp(context, 16)
+                }
+            })
+        }
+
+        addMenuRow(R.drawable.ic_add, "New chat") {
+            persistCurrentSession()
+            sessionId = UUID.randomUUID().toString()
+            messages.clear()
+            ChromeStore.clearAiChat(context)
+            refreshMessagesUi()
+        }
+        addMenuRow(R.drawable.ic_history, "Chat history") {
+            showAiHistorySheet()
+        }
+        addDivider()
+        addMenuRow(R.drawable.ic_steroids, "Choose AI provider / model") {
+            showModernModelPicker()
+        }
+        addMenuRow(R.drawable.ic_globe, if (attachedTab != null) "Detach current page" else "Attach current page") {
+            attachedTab = if (attachedTab != null) null else currentTab?.takeIf { !it.isNewTab }
+            renderAttachedChip()
+        }
+        addDivider()
+        addMenuRow(R.drawable.ic_settings, "Steroids in Chrome settings") {
+            dismiss()
+            val i = Intent(hostActivity, SettingsActivity::class.java)
+                .putExtra(SettingsActivity.EXTRA_SCREEN, SettingsActivity.SCREEN_STEROIDS)
+            UiAnimUtil.startSlideActivity(hostActivity, i)
+        }
+
+        popup.showAsDropDown(anchor, -UiAnimUtil.dp(context, 200), UiAnimUtil.dp(context, 4))
     }
 
-    private fun showQuickModelPicker() {
-        val labels = mutableListOf("Auto-Route (best available)")
-        val ids = mutableListOf("")
+    // Matching AI History sheet styled identically to the Steroids aurora-dark UI
+    private fun showAiHistorySheet() {
+        persistCurrentSession()
+        val sheet = BottomSheetDialog(hostActivity, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+            val hp = UiAnimUtil.dp(context, 20)
+            setPadding(hp, UiAnimUtil.dp(context, 14), hp, UiAnimUtil.dp(context, 22))
+        }
+
+        // Drag handle
+        root.addView(View(context).apply {
+            setBackgroundResource(R.drawable.bg_pill_white)
+            alpha = 0.32f
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(context, 38), UiAnimUtil.dp(context, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiAnimUtil.dp(context, 14)
+            }
+        })
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(context).apply {
+            text = "Chat history"
+            textSize = 20f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val listContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val fmt = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
+
+        fun populateHistory() {
+            listContainer.removeAllViews()
+            val sessions = ChromeStore.loadAiSessions(context)
+            if (sessions.isEmpty()) {
+                listContainer.addView(TextView(context).apply {
+                    text = "No saved AI conversations yet.\nStart chatting with Steroids on Chrome!"
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(0, UiAnimUtil.dp(context, 32), 0, UiAnimUtil.dp(context, 32))
+                })
+                return
+            }
+            sessions.forEach { s ->
+                val card = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.bg_cosmic_card)
+                    val cp = UiAnimUtil.dp(context, 14)
+                    setPadding(cp, cp, UiAnimUtil.dp(context, 6), cp)
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = UiAnimUtil.dp(context, 8) }
+                    setOnClickListener {
+                        sessionId = s.id
+                        messages.clear()
+                        messages.addAll(s.messages)
+                        ChromeStore.saveAiChat(context, messages)
+                        refreshMessagesUi()
+                        sheet.dismiss()
+                    }
+                }
+                val textCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                textCol.addView(TextView(context).apply {
+                    text = s.title
+                    textSize = 15f
+                    paint.isFakeBoldText = true
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(Color.WHITE)
+                })
+                val lastReply = s.messages.lastOrNull()?.text.orEmpty().replace("**", "").take(70)
+                textCol.addView(TextView(context).apply {
+                    text = "${fmt.format(Date(s.updatedAtMs))} · ${s.messages.size} msgs" + if (lastReply.isNotBlank()) " — $lastReply" else ""
+                    textSize = 12f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(0, UiAnimUtil.dp(context, 3), 0, 0)
+                })
+                val btnDel = ImageButton(context).apply {
+                    setImageResource(R.drawable.ic_delete)
+                    background = null
+                    imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#94A3B8"))
+                    contentDescription = "Delete conversation"
+                    setOnClickListener {
+                        ChromeStore.deleteAiSession(context, s.id)
+                        populateHistory()
+                    }
+                }
+                card.addView(textCol)
+                card.addView(btnDel, LinearLayout.LayoutParams(UiAnimUtil.dp(context, 48), UiAnimUtil.dp(context, 48)))
+                listContainer.addView(card)
+            }
+        }
+
+        val btnClearAll = TextView(context).apply {
+            text = "Clear all"
+            textSize = 13f
+            setTextColor(Color.parseColor("#F28B82"))
+            val hp = UiAnimUtil.dp(context, 12)
+            setPadding(hp, hp, hp, hp)
+            minimumHeight = UiAnimUtil.dp(context, 48)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                ChromeStore.clearAiSessions(context)
+                populateHistory()
+            }
+        }
+        header.addView(btnClearAll)
+        root.addView(header)
+
+        val scroll = ScrollView(context).apply {
+            addView(listContainer)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (hostActivity.resources.displayMetrics.heightPixels * 0.48f).toInt()
+            ).apply { topMargin = UiAnimUtil.dp(context, 12) }
+        }
+        root.addView(scroll)
+        populateHistory()
+        sheet.setContentView(root)
+        sheet.show()
+    }
+
+    // Modern bottom-sheet AI provider/model selector
+    private fun showModernModelPicker() {
+        val items = mutableListOf<Triple<String, String, String>>()
+        items.add(Triple("", "Auto-Route (Best Available)", "Automatic failover across active free providers"))
         if (SteroidsAiRouter.isGeminiEnabled(context)) {
             SteroidsAiRouter.getGeminiModels(context).take(4).forEach {
-                labels.add("Gemini · ${it.displayName}")
-                ids.add(it.id)
+                items.add(Triple(it.id, it.displayName, "Google Gemini"))
             }
         }
         if (SteroidsAiRouter.getSandbaseKey(context).isNotBlank()) {
             SteroidsAiRouter.getSandbaseModels(context).take(4).forEach {
-                labels.add("Sandbase · ${it.displayName}")
-                ids.add(it.id)
+                items.add(Triple(it.id, it.displayName, "Sandbase"))
             }
         }
         if (SteroidsAiRouter.isCustomConfigured(context)) {
             SteroidsAiRouter.getCustomModels(context).take(4).forEach {
-                labels.add("Custom · ${it.displayName}")
-                ids.add(it.id)
+                items.add(Triple(it.id, it.displayName, "Custom OpenAI"))
             }
         }
         SteroidsAiRouter.FREE_CATALOG.forEach {
-            labels.add("${SteroidsAiRouter.prettyProvider(it.provider)} · ${it.displayName}")
-            ids.add(it.id)
+            items.add(Triple(it.id, it.displayName, SteroidsAiRouter.prettyProvider(it.provider)))
         }
         val current = SteroidsAiRouter.getSingleModelOverride(context)
-        val checked = ids.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(context)
-            .setTitle("AI Routing Model")
-            .setSingleChoiceItems(labels.toTypedArray(), checked) { d, which ->
-                SteroidsAiRouter.setSingleModelOverride(context, ids[which])
-                tvProviderBadge.text = SteroidsAiRouter.getActiveRoutingSummary(context)
-                Toast.makeText(context, "Active: ${labels[which]}", Toast.LENGTH_SHORT).show()
-                d.dismiss()
+
+        val sheet = BottomSheetDialog(hostActivity, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+            val hp = UiAnimUtil.dp(context, 20)
+            setPadding(hp, UiAnimUtil.dp(context, 14), hp, UiAnimUtil.dp(context, 22))
+        }
+        root.addView(View(context).apply {
+            setBackgroundResource(R.drawable.bg_pill_white)
+            alpha = 0.32f
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(context, 38), UiAnimUtil.dp(context, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiAnimUtil.dp(context, 14)
             }
-            .setNeutralButton("Settings") { _, _ ->
-                dismiss()
-                val i = Intent(hostActivity, SettingsActivity::class.java)
-                    .putExtra(SettingsActivity.EXTRA_SCREEN, SettingsActivity.SCREEN_STEROIDS)
-                UiAnimUtil.startSlideActivity(hostActivity, i)
+        })
+        root.addView(TextView(context).apply {
+            text = "Choose AI model"
+            textSize = 19f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, UiAnimUtil.dp(context, 12))
+        })
+
+        val listCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        items.forEach { (id, title, sub) ->
+            val selected = id == current
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(if (selected) R.drawable.bg_cosmic_card_selected else R.drawable.bg_cosmic_card)
+                val cp = UiAnimUtil.dp(context, 14)
+                setPadding(cp, cp, cp, cp)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = UiAnimUtil.dp(context, 8) }
+                setOnClickListener {
+                    SteroidsAiRouter.setSingleModelOverride(context, id)
+                    tvProviderBadge.text = SteroidsAiRouter.getActiveRoutingSummary(context)
+                    Toast.makeText(context, "Active: $title", Toast.LENGTH_SHORT).show()
+                    sheet.dismiss()
+                }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            val tc = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            tc.addView(TextView(context).apply {
+                text = title
+                textSize = 14.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+            })
+            tc.addView(TextView(context).apply {
+                text = sub
+                textSize = 12f
+                setTextColor(Color.parseColor("#94A3B8"))
+            })
+            card.addView(tc)
+            if (selected) {
+                card.addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_check_circle)
+                    imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#22D3EE"))
+                    layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(context, 20), UiAnimUtil.dp(context, 20))
+                })
+            }
+            listCol.addView(card)
+        }
+        val scroll = ScrollView(context).apply {
+            addView(listCol)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (hostActivity.resources.displayMetrics.heightPixels * 0.5f).toInt()
+            )
+        }
+        root.addView(scroll)
+        sheet.setContentView(root)
+        sheet.show()
     }
 }

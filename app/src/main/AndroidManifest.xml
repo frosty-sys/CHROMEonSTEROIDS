@@ -17,6 +17,7 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -68,10 +69,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -145,6 +142,83 @@
             android:exported="false"
             android:label="@string/view_source"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".chrome.ui.WebAppActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:documentLaunchMode="intoExisting"
+            android:exported="true"
+            android:theme="@style/Theme.ChromeOnSteroids">
+            <intent-filter>
+                <action android:name="com.frostysys.chrome.ACTION_OPEN_WEBAPP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".chrome.ui.WebAppActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.frostysys.chrome.ACTION_WEBAPP_COPY_URL" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Dynamic Launcher Aliases (Switch App Name & Icon) -->
+        <activity-alias
+            android:name=".LauncherSerumFull"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".chrome.ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherSerumShort"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name_short"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".chrome.ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherChromeFull"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_chrome"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_chrome_round"
+            android:targetActivity=".chrome.ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherChromeShort"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_chrome"
+            android:label="@string/app_name_short"
+            android:roundIcon="@mipmap/ic_launcher_chrome_round"
+            android:targetActivity=".chrome.ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
     </application>
 </manifest>
