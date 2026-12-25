@@ -1,0 +1,2 @@
+70ca058939f0dcfa7f6e290ab75c26fd452f38a1aa863fc8ae1b560c61915407  ChromeOnSteroids-v0.03-github.apk
+09f8623e79b20158e63c9da204e1deda766eef67c240cc7d3d2fd85055c724bd  ChromeOnSteroids-v0.03.source-code.zip

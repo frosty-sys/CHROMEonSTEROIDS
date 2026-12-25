@@ -420,6 +420,8 @@ class SettingsActivity : AppCompatActivity() {
                                 if (url.startsWith("https://")) {
                                     ChromePrefs.setCustomDnsUrl(this@SettingsActivity, url)
                                     ChromePrefs.setSecureDnsMode(this@SettingsActivity, "Custom")
+                                    com.frostysys.chrome.util.SecureDnsResolver.clearCache()
+                                    Toast.makeText(this@SettingsActivity, "Custom DoH enabled", Toast.LENGTH_SHORT).show()
                                     sheet.dismiss()
                                     renderCurrent()
                                 } else {
@@ -430,6 +432,8 @@ class SettingsActivity : AppCompatActivity() {
                             .show()
                     } else {
                         ChromePrefs.setSecureDnsMode(this@SettingsActivity, opt.id)
+                        com.frostysys.chrome.util.SecureDnsResolver.clearCache()
+                        Toast.makeText(this@SettingsActivity, "DNS set to ${opt.name}", Toast.LENGTH_SHORT).show()
                         sheet.dismiss()
                         renderCurrent()
                     }
@@ -490,6 +494,64 @@ class SettingsActivity : AppCompatActivity() {
             )
         }
         root.addView(scroll)
+
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = UiAnimUtil.dp(this@SettingsActivity, 12) }
+        }
+        val tvTestStatus = TextView(this).apply {
+            text = "Test active DoH"
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(Color.parseColor("#22D3EE"))
+            setBackgroundResource(R.drawable.bg_cosmic_card)
+            gravity = Gravity.CENTER
+            minimumHeight = UiAnimUtil.dp(this, 44)
+            setPadding(UiAnimUtil.dp(this, 12), 0, UiAnimUtil.dp(this, 12), 0)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = UiAnimUtil.dp(this@SettingsActivity, 8)
+            }
+            setOnClickListener {
+                text = "Testing…"
+                lifecycleScope.launch {
+                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.frostysys.chrome.util.SecureDnsResolver.testResolver(this@SettingsActivity)
+                    }
+                    text = if (res.ok) "✓ ${res.latencyMs}ms" else "✗ Failed"
+                    Toast.makeText(this@SettingsActivity, "${res.resolverName}: ${res.detail}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        val btnSysDns = TextView(this).apply {
+            text = "System Private DNS"
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+            setBackgroundResource(R.drawable.bg_cosmic_card)
+            gravity = Gravity.CENTER
+            minimumHeight = UiAnimUtil.dp(this, 44)
+            setPadding(UiAnimUtil.dp(this, 12), 0, UiAnimUtil.dp(this, 12), 0)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                }.onFailure {
+                    Toast.makeText(this@SettingsActivity, "Open Android Settings → Network → Private DNS", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        actionRow.addView(tvTestStatus)
+        actionRow.addView(btnSysDns)
+        root.addView(actionRow)
+
         sheet.setContentView(root)
         sheet.show()
     }
@@ -724,9 +786,10 @@ class SettingsActivity : AppCompatActivity() {
     private fun renderSteroidsPermissions() {
         tvTitle.text = "Permissions"
         addSection("Steroids context permissions")
-        addRow(0, 3, "Share current tab by default", "Attach active page text when opening Steroids", checked = ChromePrefs.isSteroidsShareTabDefault(this), onToggle = { ChromePrefs.setSteroidsShareTabDefault(this, it) })
-        addRow(1, 3, "Microphone", "Allow voice prompts inside Steroids", checked = ChromePrefs.isSteroidsMicEnabled(this), onToggle = { ChromePrefs.setSteroidsMicEnabled(this, it) })
-        addRow(2, 3, "Precise location", "Allow location context for local queries", checked = ChromePrefs.isSteroidsLocationEnabled(this), onToggle = { ChromePrefs.setSteroidsLocationEnabled(this, it) })
+        addRow(0, 4, "Share current tab by default", "Attach active page text when opening Steroids", checked = ChromePrefs.isSteroidsShareTabDefault(this), onToggle = { ChromePrefs.setSteroidsShareTabDefault(this, it) })
+        addRow(1, 4, "Save voice assistant history", "Keep voice commands & replies in AI chat history", checked = ChromePrefs.isSaveVoiceHistoryEnabled(this), onToggle = { ChromePrefs.setSaveVoiceHistoryEnabled(this, it) })
+        addRow(2, 4, "Microphone", "Allow voice prompts inside Steroids", checked = ChromePrefs.isSteroidsMicEnabled(this), onToggle = { ChromePrefs.setSteroidsMicEnabled(this, it) })
+        addRow(3, 4, "Precise location", "Allow location context for local queries", checked = ChromePrefs.isSteroidsLocationEnabled(this), onToggle = { ChromePrefs.setSteroidsLocationEnabled(this, it) })
     }
 
     private fun renderSteroidsProviders() {

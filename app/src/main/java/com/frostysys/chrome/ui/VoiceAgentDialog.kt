@@ -16,19 +16,25 @@ import androidx.lifecycle.lifecycleScope
 import com.frostysys.R
 import com.frostysys.chrome.ai.BrowserAgentHelper
 import com.frostysys.chrome.ai.SteroidsAiRouter
+import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.data.ChromeStore
+import com.frostysys.chrome.model.AiChatMessage
+import com.frostysys.chrome.model.AiChatSession
 import com.frostysys.chrome.model.BrowserTab
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Compact Comet-style live Voice Agent using SpeechRecognizer (STT) + TextToSpeech (TTS)
  * + shared BrowserAgentHelper + SteroidsAiRouter.
- * Parses silent JSON directives so raw command syntax is NEVER displayed or spoken.
+ * Sends visible clickable webpage elements to the AI so it can actually press buttons & navigate sites.
+ * Saves voice conversations into Chat History by default (unless Incognito or turned off in Settings).
  */
 class VoiceAgentDialog(
     private val host: MainActivity,
-    private val onExecuteAction: (action: String, value: String) -> Unit
+    private val onExecuteAction: (action: String, value: String, extra: String) -> Unit
 ) : BottomSheetDialog(host, R.style.Theme_ChromeOnSteroids_BottomSheet) {
 
     private var speechRecognizer: SpeechRecognizer? = null
@@ -38,6 +44,8 @@ class VoiceAgentDialog(
     private var waveAnimator: ValueAnimator? = null
     private val waveBars = mutableListOf<View>()
     private var activeLevel = 0.2f
+    private val voiceSessionId: String = UUID.randomUUID().toString()
+    private val voiceMessages = mutableListOf<AiChatMessage>()
 
     private lateinit var tvStatus: TextView
     private lateinit var tvSubStatus: TextView
@@ -55,6 +63,7 @@ class VoiceAgentDialog(
         btnMute = findViewById(R.id.btnVoiceMute)!!
         waveContainer = findViewById(R.id.voiceWaveContainer)!!
 
+        tvSubStatus.visibility = View.GONE
         buildWaveBars()
         startWaveAnimation()
 
@@ -120,7 +129,7 @@ class VoiceAgentDialog(
     private fun startListening() {
         tts?.stop()
         tvStatus.text = "Listening…"
-        tvSubStatus.text = "Say \"Open YouTube\", \"Search…\", \"New tab\""
+        tvSubStatus.visibility = View.GONE
         tvTranscript.text = "Go ahead, I'm listening."
         activeLevel = 0.35f
 
@@ -178,41 +187,79 @@ class VoiceAgentDialog(
 
     private fun handleCommand(utterance: String) {
         tvStatus.text = "Working…"
-        tvSubStatus.text = "Executing in background"
+        tvSubStatus.visibility = View.GONE
 
         val fast = BrowserAgentHelper.tryLocalCommand(utterance)
         if (fast != null) {
-            applyDirective(fast.action, fast.value, fast.reply)
+            applyDirective(utterance, fast.action, fast.value, fast.extra, fast.reply)
             return
         }
 
-        host.lifecycleScope.launch {
-            val activeTab: BrowserTab? = host.getActiveTabForAgent()
-            val system = BrowserAgentHelper.buildAgentSystemPrompt(host, activeTab)
-            val outcome = SteroidsAiRouter.generate(
-                ctx = host,
-                systemPrompt = system,
-                userPrompt = utterance
-            )
-            outcome.onSuccess { res ->
-                val parsed = BrowserAgentHelper.parseDirective(res.text)
-                applyDirective(parsed.action, parsed.value, parsed.reply)
-            }.onFailure {
-                applyDirective("search", utterance, "Searching for $utterance.")
+        val activeTab: BrowserTab? = host.getActiveTabForAgent()
+        val wv = host.getActiveWebViewForAgent()
+        // Extract visible clickable buttons/links/inputs on the current webpage before calling the AI
+        BrowserAgentHelper.extractInteractiveElements(wv) { elements ->
+            host.lifecycleScope.launch {
+                val system = BrowserAgentHelper.buildAgentSystemPrompt(
+                    host = host,
+                    activeTab = activeTab,
+                    interactiveElements = elements
+                )
+                val outcome = SteroidsAiRouter.generate(
+                    ctx = host,
+                    systemPrompt = system,
+                    userPrompt = utterance
+                )
+                outcome.onSuccess { res ->
+                    val parsed = BrowserAgentHelper.parseDirective(res.text)
+                    applyDirective(utterance, parsed.action, parsed.value, parsed.extra, parsed.reply)
+                }.onFailure {
+                    applyDirective(utterance, "search", utterance, "", "Searching for $utterance.")
+                }
             }
         }
     }
 
-    private fun applyDirective(action: String, value: String, speakText: String) {
+    private fun applyDirective(
+        userText: String,
+        action: String,
+        value: String,
+        extra: String,
+        speakText: String
+    ) {
+        val cleanReply = speakText.replace("**", "")
         activeLevel = 0.45f
         tvStatus.text = "Done"
-        tvSubStatus.text = "Tap mic for another command"
-        tvTranscript.text = speakText.replace("**", "")
+        tvSubStatus.visibility = View.GONE
+        tvTranscript.text = cleanReply
+
+        val isIncognitoTab = host.getActiveTabForAgent()?.isIncognito == true
+        if (!isIncognitoTab && ChromePrefs.isSaveVoiceHistoryEnabled(host)) {
+            voiceMessages.add(AiChatMessage(isUser = true, text = userText))
+            voiceMessages.add(
+                AiChatMessage(
+                    isUser = false,
+                    text = cleanReply,
+                    modelBadge = if (action != "reply") "Voice Agent" else "Voice"
+                )
+            )
+            val title = "🎙 " + (voiceMessages.firstOrNull { it.isUser }?.text?.take(38) ?: "Voice chat")
+            ChromeStore.upsertAiSession(
+                host,
+                AiChatSession(
+                    id = voiceSessionId,
+                    title = title,
+                    messages = voiceMessages.toList(),
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        }
+
         if (action != "reply") {
-            onExecuteAction(action, value)
+            onExecuteAction(action, value, extra)
         }
         if (!isMuted && ttsReady) {
-            tts?.speak(speakText.replace("**", ""), TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply")
+            tts?.speak(cleanReply, TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply")
         }
     }
 

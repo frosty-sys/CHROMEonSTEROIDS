@@ -56,8 +56,8 @@ data class ChromeUpdateInfo(
  */
 object ChromeUpdater {
     private val USER_AGENT = "ChromeOnSteroids/${BuildConfig.VERSION_NAME}"
-    const val REPO = "frosty-sys/rnatv"
-    const val UPDATE_FEED_URL = "https://frosty-sys.github.io/rnatv/update.json"
+    const val REPO = "frosty-sys/CHROMEonSTEROIDS"
+    const val UPDATE_FEED_URL = "https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json"
     const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/$REPO/releases/latest"
     const val RELEASES_PAGE_URL = "https://github.com/$REPO/releases"
 

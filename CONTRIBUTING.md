@@ -12,7 +12,7 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md). Keep all discu
 
 ## 🐞 Reporting Bugs
 
-Before opening a new issue, please search existing [Issues](https://github.com/frosty-sys/rnatv/issues) to avoid duplicates. Use the **Bug Report** issue template (`.github/ISSUE_TEMPLATE/bug_report.yml`) and include:
+Before opening a new issue, please search existing [Issues](https://github.com/frosty-sys/CHROMEonSTEROIDS/issues) to avoid duplicates. Use the **Bug Report** issue template (`.github/ISSUE_TEMPLATE/bug_report.yml`) and include:
 
 * **Device & OS Details:** Phone or tablet model, RAM class, Android version (Android 6.0 / API 23 through Android 16 / API 36), and Android System WebView version.
 * **App Version:** The exact release tag shown in **Settings → About** (e.g., `v0.01`) or commit hash.
@@ -49,7 +49,7 @@ We welcome ideas for Chrome-faithful UI refinements, tab productivity features, 
 
 1. **Fork & Clone** the repository:
    ```bash
-   git clone https://github.com/frosty-sys/rnatv.git
+   git clone https://github.com/frosty-sys/CHROMEonSTEROIDS.git
    cd rnatv
    ```
 2. **Sync & Open:** Open the repository root in Android Studio and let Gradle sync using `gradle/libs.versions.toml`.
@@ -97,7 +97,7 @@ When changing UI, navigation, AI routing, or the updater, verify:
 ## 📁 Project Structure
 
 ```text
-chrome-on-steroids/  (GitHub repo: frosty-sys/rnatv)
+chrome-on-steroids/  (GitHub repo: frosty-sys/CHROMEonSTEROIDS)
 ├── app/
 │   ├── releases/                   # Release notes archive (RELEASE_NOTES_v*.md) & TEMPLATE.md
 │   ├── src/

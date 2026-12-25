@@ -85,6 +85,11 @@ class WebAppActivity : AppCompatActivity() {
             ?: FaviconLoader.displayHost(currentUrl)
 
         swipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.chrome_accent))
+        swipeRefresh.setDistanceToTriggerSync(UiAnimUtil.dp(this, 170))
+        swipeRefresh.setSlingshotDistance(UiAnimUtil.dp(this, 110))
+        swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            webView.scrollY > 0 || webView.canScrollVertically(-1)
+        }
         swipeRefresh.setOnRefreshListener { webView.reload() }
 
         webView.settings.apply {
@@ -110,8 +115,14 @@ class WebAppActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val u = request?.url?.toString().orEmpty()
                 val isMain = request?.isForMainFrame == true
-                if (ChromePrefs.isAdBlockEnabled(this@WebAppActivity) && AdBlocker.isAdOrTracker(u, isMain)) {
+                if (!isMain && ChromePrefs.isAdBlockEnabled(this@WebAppActivity) && AdBlocker.isAdOrTracker(u, false)) {
                     return AdBlocker.emptyResponseForUrl(u)
+                }
+                if (!isMain) {
+                    val host = request?.url?.host.orEmpty()
+                    if (host.isNotBlank() && com.frostysys.chrome.util.SecureDnsResolver.isBlockedByActiveDns(this@WebAppActivity, host)) {
+                        return AdBlocker.emptyResponseForUrl(u)
+                    }
                 }
                 return super.shouldInterceptRequest(view, request)
             }

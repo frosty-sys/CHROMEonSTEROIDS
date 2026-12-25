@@ -44,3 +44,6 @@ Released: 2026-12-25 · Android `versionCode 3` · Minimum OS: Android 6.0 (API 
 - Pure Kotlin + Android XML Views (`ViewBinding`, zero Jetpack Compose).
 - Compatible with Android 6.0 Marshmallow (API 23) through Android 16 (API 36).
 - Artifact: `ChromeOnSteroids-v0.03-github.apk` + `ChromeOnSteroids-v0.03.source-code.zip` + `SHA256SUMS.txt`.
+
+
+**Full Changelog**: https://github.com/frosty-sys/CHROMEonSTEROIDS/compare/v0.02...v0.03

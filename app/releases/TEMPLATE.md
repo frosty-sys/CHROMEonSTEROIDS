@@ -38,4 +38,4 @@
 sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
-**Full Changelog**: https://github.com/frosty-sys/rnatv/compare/vPREV...vX.Y
+**Full Changelog**: https://github.com/frosty-sys/CHROMEonSTEROIDS/compare/vPREV...vX.Y

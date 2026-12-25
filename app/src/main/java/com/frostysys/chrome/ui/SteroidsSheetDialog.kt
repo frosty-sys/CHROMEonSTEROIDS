@@ -57,17 +57,20 @@ class SteroidsSheetDialog(
     private val hostActivity: MainActivity,
     private val currentTab: BrowserTab?,
     private val activeWebView: WebView?,
-    private val onExecuteAgentAction: (action: String, value: String) -> Unit,
+    private val onExecuteAgentAction: (action: String, value: String, extra: String) -> Unit,
     private val onOpenVoiceAgent: () -> Unit
 ) : BottomSheetDialog(hostActivity, R.style.Theme_ChromeOnSteroids_BottomSheet) {
 
     private var sessionId: String = UUID.randomUUID().toString()
+    private val isLockedIncognito: Boolean = currentTab?.isIncognito == true
+    private var isIncognitoChat: Boolean = isLockedIncognito
     private val messages = mutableListOf<AiChatMessage>()
     private val adapter = AiMessageAdapter()
     private var attachedTab: BrowserTab? = null
     private var isSending = false
     private var shimmerAnim: ObjectAnimator? = null
     private var activePopup: PopupWindow? = null
+    private var btnIncognito: ImageButton? = null
 
     private lateinit var tvProviderBadge: TextView
     private lateinit var shimmerView: View
@@ -110,7 +113,7 @@ class SteroidsSheetDialog(
         rvMessages.layoutManager = LinearLayoutManager(context).apply { stackFromEnd = true }
         rvMessages.adapter = adapter
 
-        tvProviderBadge.text = SteroidsAiRouter.getActiveRoutingSummary(context)
+        updateHeaderBadge()
         SteroidsAiRouter.preWarmProviderCatalogs(context)
 
         if (currentTab != null && !currentTab.isNewTab && ChromePrefs.isSteroidsShareTabDefault(context)) {
@@ -118,9 +121,11 @@ class SteroidsSheetDialog(
             renderAttachedChip()
         }
 
-        // Load active conversation
+        // Load active conversation (never load normal history when locked to Incognito)
         messages.clear()
-        messages.addAll(ChromeStore.loadAiChat(context))
+        if (!isIncognitoChat) {
+            messages.addAll(ChromeStore.loadAiChat(context))
+        }
 
         val hasPage = currentTab != null && !currentTab.isNewTab
         val prompts = if (hasPage) {
@@ -140,7 +145,28 @@ class SteroidsSheetDialog(
         bindPrompt(R.id.promptRow2, R.id.tvPrompt2, prompts[1])
         bindPrompt(R.id.promptRow3, R.id.tvPrompt3, prompts[2])
 
-        findViewById<ImageButton>(R.id.btnSheetClose)?.setOnClickListener { dismiss() }
+        btnIncognito = findViewById(R.id.btnSheetIncognito)
+        updateIncognitoIcon()
+        btnIncognito?.setOnClickListener {
+            if (isLockedIncognito) {
+                Toast.makeText(context, "AI is locked to Incognito inside Incognito tabs", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            isIncognitoChat = !isIncognitoChat
+            sessionId = UUID.randomUUID().toString()
+            messages.clear()
+            if (!isIncognitoChat) {
+                messages.addAll(ChromeStore.loadAiChat(context))
+            }
+            updateIncognitoIcon()
+            updateHeaderBadge()
+            refreshMessagesUi()
+            Toast.makeText(
+                context,
+                if (isIncognitoChat) "Incognito AI chat — not saved to history" else "Returned to normal AI chat",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         val btnMore = findViewById<ImageButton>(R.id.btnSheetMore)!!
         btnMore.setOnClickListener { showModernSheetMenu(btnMore) }
         findViewById<ImageButton>(R.id.btnSteroidsModels)?.setOnClickListener { showModernModelPicker() }
@@ -210,7 +236,23 @@ class SteroidsSheetDialog(
         }
     }
 
+    private fun updateIncognitoIcon() {
+        btnIncognito?.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (isIncognitoChat) Color.parseColor("#C084FC") else Color.parseColor("#9AA0A6")
+        )
+    }
+
+    private fun updateHeaderBadge() {
+        val route = SteroidsAiRouter.getActiveRoutingSummary(context)
+        tvProviderBadge.text = when {
+            isLockedIncognito -> "Incognito (Locked) · $route"
+            isIncognitoChat -> "Incognito · $route"
+            else -> route
+        }
+    }
+
     private fun persistCurrentSession() {
+        if (isIncognitoChat) return
         ChromeStore.saveAiChat(context, messages)
         if (messages.isNotEmpty()) {
             val firstUser = messages.firstOrNull { it.isUser }?.text.orEmpty()
@@ -250,7 +292,7 @@ class SteroidsSheetDialog(
             messages.add(AiChatMessage(isUser = false, text = fastCmd.reply, modelBadge = "Agent"))
             persistCurrentSession()
             refreshMessagesUi()
-            onExecuteAgentAction(fastCmd.action, fastCmd.value)
+            onExecuteAgentAction(fastCmd.action, fastCmd.value, fastCmd.extra)
             if (fastCmd.action in listOf("open_url", "search", "new_tab", "new_incognito_tab", "view_source", "open_history", "open_bookmarks", "open_downloads", "open_settings")) {
                 dismiss()
             }
@@ -260,10 +302,12 @@ class SteroidsSheetDialog(
         setSending(true)
         if (tabForCtx != null && activeWebView != null && !tabForCtx.isNewTab) {
             extractPageText(activeWebView) { pageText ->
-                executeGeneration(prompt, tabForCtx, pageText)
+                BrowserAgentHelper.extractInteractiveElements(activeWebView) { elements ->
+                    executeGeneration(prompt, tabForCtx, pageText, elements)
+                }
             }
         } else {
-            executeGeneration(prompt, null, "")
+            executeGeneration(prompt, null, "", "")
         }
     }
 
@@ -280,8 +324,8 @@ class SteroidsSheetDialog(
         }.onFailure { cb("") }
     }
 
-    private fun executeGeneration(userPrompt: String, tab: BrowserTab?, pageText: String) {
-        val systemPrompt = BrowserAgentHelper.buildAgentSystemPrompt(hostActivity, tab, pageText)
+    private fun executeGeneration(userPrompt: String, tab: BrowserTab?, pageText: String, interactiveElements: String) {
+        val systemPrompt = BrowserAgentHelper.buildAgentSystemPrompt(hostActivity, tab, pageText, interactiveElements)
         val historyContext = messages.takeLast(6).dropLast(1).joinToString("\n") {
             if (it.isUser) "User: ${it.text}" else "Assistant: ${it.text.take(400)}"
         }
@@ -290,7 +334,7 @@ class SteroidsSheetDialog(
         hostActivity.lifecycleScope.launch {
             val res = SteroidsAiRouter.generate(context, systemPrompt, finalPrompt)
             setSending(false)
-            var actionToRun: Pair<String, String>? = null
+            var actionToRun: Triple<String, String, String>? = null
             res.onSuccess { outcome ->
                 val directive = BrowserAgentHelper.parseDirective(outcome.text)
                 val badge = if (directive.action != "reply") {
@@ -300,7 +344,7 @@ class SteroidsSheetDialog(
                 }
                 messages.add(AiChatMessage(isUser = false, text = directive.reply, modelBadge = badge))
                 if (directive.action != "reply") {
-                    actionToRun = directive.action to directive.value
+                    actionToRun = Triple(directive.action, directive.value, directive.extra)
                 }
             }.onFailure { err ->
                 messages.add(
@@ -314,9 +358,9 @@ class SteroidsSheetDialog(
             }
             persistCurrentSession()
             refreshMessagesUi()
-            tvProviderBadge.text = SteroidsAiRouter.getActiveRoutingSummary(context)
-            actionToRun?.let { (act, v) ->
-                onExecuteAgentAction(act, v)
+            updateHeaderBadge()
+            actionToRun?.let { (act, v, ext) ->
+                onExecuteAgentAction(act, v, ext)
             }
         }
     }

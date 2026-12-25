@@ -104,17 +104,34 @@ object AdBlocker {
         return emptyResponse(mime)
     }
 
+    private val recentYtDotRewrites = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val YT_REWRITE_COOLDOWN_MS = 20_000L
+
+    /**
+     * Only injects the trailing dot after `.com` for YouTube video links (`/watch?v=...` or `/shorts/<id>`).
+     * Never modifies the YouTube homepage, search results, feeds, or non-video routes, and uses a
+     * per-video cooldown guard so carrier/server redirects can never cause an infinite reload loop.
+     */
     fun maybeInjectYouTubeDot(rawUrl: String): String? {
         val trimmed = rawUrl.trim()
         if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) return null
         val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
         val host = uri.host?.lowercase(Locale.US) ?: return null
         if (host.endsWith(".")) return null
-        val isYt = host == "youtube.com" || host == "m.youtube.com" || host == "www.youtube.com" || host == "music.youtube.com"
+        val isYt = host == "youtube.com" || host == "m.youtube.com" || host == "www.youtube.com"
         if (!isYt) return null
-        val path = uri.encodedPath.orEmpty()
-        // Focus on YouTube video/shorts/channel/watch/home pages, avoid API/redirect endpoints
-        if (path.startsWith("/api/") || path.startsWith("/oembed") || path.startsWith("/embed/")) return null
+
+        val path = uri.encodedPath.orEmpty().lowercase(Locale.US)
+        val isWatchVideo = path == "/watch" && !uri.getQueryParameter("v").isNullOrBlank()
+        val isShortVideo = path.startsWith("/shorts/") && path.removePrefix("/shorts/").trim('/').isNotBlank()
+        if (!isWatchVideo && !isShortVideo) return null
+
+        val guardKey = if (isWatchVideo) "v:${uri.getQueryParameter("v")}" else "s:${path.removePrefix("/shorts/").trim('/')}"
+        val now = System.currentTimeMillis()
+        val last = recentYtDotRewrites[guardKey]
+        if (last != null && now - last < YT_REWRITE_COOLDOWN_MS) return null
+        recentYtDotRewrites[guardKey] = now
+
         val newHost = "$host."
         return runCatching {
             val schemeEnd = trimmed.indexOf("://") + 3
@@ -122,6 +139,19 @@ object AdBlocker {
             if (hostIdx < 0) return null
             trimmed.substring(0, hostIdx) + newHost + trimmed.substring(hostIdx + host.length)
         }.getOrNull()
+    }
+
+    /** If a trailing-dot YouTube host fails to load on a network/carrier DNS, strip it cleanly to recover. */
+    fun stripYouTubeDot(rawUrl: String): String? {
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.US) ?: return null
+        if (!host.endsWith(".")) return null
+        val bare = host.dropLast(1)
+        if (bare != "youtube.com" && bare != "m.youtube.com" && bare != "www.youtube.com" && bare != "music.youtube.com") return null
+        val schemeEnd = rawUrl.indexOf("://") + 3
+        val hostIdx = rawUrl.indexOf(host, startIndex = schemeEnd, ignoreCase = true)
+        if (hostIdx < 0) return null
+        return rawUrl.substring(0, hostIdx) + bare + rawUrl.substring(hostIdx + host.length)
     }
 
     fun injectCosmeticAndCookieDismiss(webView: WebView?) {

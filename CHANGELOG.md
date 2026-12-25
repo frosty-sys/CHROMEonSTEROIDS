@@ -6,6 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.04] - 2026-12-25 (`versionCode 4`)
+
+Polish, bug fixes, interactive webpage agent control, Incognito AI chats, real DoH DNS blocking, swipe-to-close tabs, and scroll ergonomics for **Chrome on Steroids**.
+
+### Added
+- **Interactive Webpage Agent Control (`BrowserAgentHelper`, `VoiceAgentDialog`, `SteroidsSheetDialog`)**:
+  - Extracts up to 60 visible clickable controls (buttons, links, tabs, inputs) on the active webpage and injects them into the AI prompt.
+  - Added `click_element` and `type_text` agent actions so both voice and text AI can press exact buttons and fill/submit forms on live websites.
+- **Incognito AI Chats**:
+  - Added an **Incognito** toggle button next to the three-dots menu in `dialog_steroids_sheet.xml`. Normal mode lets you start ephemeral AI chats that aren't saved to history; inside an Incognito browser tab, AI is **locked to Incognito**.
+- **Voice Assistant History Saved by Default**:
+  - Voice conversations are saved to `ChromeStore` AI Chat History automatically unless Incognito or disabled in **Settings → Steroids in Chrome → Permissions → Save voice assistant history**.
+- **Active Secure DNS (`SecureDnsResolver.kt`)**:
+  - Wired all 17 DoH providers + Custom DoH URL into `WebView` subresource interception with an LRU cache to enforce DNS-level ad/malware/adult blocking, cleared cache on switch, and added **Test active DoH** + **System Private DNS** shortcut buttons.
+- **Swipe-to-Close Tabs (`MainActivity.kt`)**:
+  - Added smooth horizontal swipe dismissal (`ItemTouchHelper`) with fade animation on tab cards inside the tab switcher.
+
+### Changed & Fixed
+- **Seamless Logo & Fixed Launcher Icon Zoom**:
+  - Removed the dark diagonal hairline seam between the green and red segments in `logo_chrome_steroids_vector.xml`, `logo_classic_chrome_vector.xml`, `website/assets/*.svg`, and all 20 regenerated legacy launcher mipmaps (`mdpi`–`xxxhdpi`).
+  - Increased adaptive icon foreground inset to `26dp` so the mobile launcher icon fits cleanly with generous white padding.
+- **Repository URL Updated Everywhere**: Updated all in-app, website, Help Center, script, and documentation links to `https://github.com/frosty-sys/CHROMEonSTEROIDS` and `https://frosty-sys.github.io/CHROMEonSTEROIDS/`.
+- **YouTube Watch-Only Trailing-Dot AdBlock (`AdBlocker.kt`)**:
+  - Fixed the blank reload loop by restricting trailing-dot injection strictly to `/watch?v=...` and `/shorts/<id>` video URLs, adding a per-video cooldown guard, and adding `onReceivedError` recovery via `stripYouTubeDot()`.
+- **Cleaner AI Sheet UI**: Removed the redundant `X` close button from `dialog_steroids_sheet.xml` and removed the *"Say Open YouTube…"* subheading from `dialog_voice_agent.xml`.
+- **Fixed Pull-to-Refresh Sensitivity**: Raised `SwipeRefreshLayout` drag threshold and added `onChildScrollUpCallback` checks in `MainActivity` and `WebAppActivity` so scrolling up never triggers accidental reloads.
+- **Version Sync**: Bumped to **`v0.04` (`versionCode = 4`)** across Gradle, website, Help Center, `website/update.json`, `SECURITY.md`, issue templates, and Fastlane metadata.
+
+---
+
 ## [0.03] - 2026-12-25 (`versionCode 3`)
 
 Transparency, agentic AI UX, standalone Web Apps, DNS, YouTube AdBlock, View Source stability, and strict updater protection upgrade for **Chrome on Steroids**, keeping pure **Kotlin + XML Views** (zero Jetpack Compose) and **Android 6.0+ (`minSdk = 23`)** compatibility.
@@ -110,7 +140,7 @@ Initial public release of **Chrome on Steroids** — a fast, 1:1 Chrome-styled A
 #### In-App APK Updater & Installer
 - **ChromeUpdater (`ChromeUpdater.kt`)**:
   - Dedicated **Settings → Updates & installer** screen and quick check trigger in **Settings → About**.
-  - Fetches `https://frosty-sys.github.io/rnatv/update.json` first and falls back cleanly to the GitHub Releases REST API (`releases/latest`).
+  - Fetches `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` first and falls back cleanly to the GitHub Releases REST API (`releases/latest`).
   - Compares both `versionCode` and semantic `versionName` components to avoid downgrade prompts and catch patch bumps reliably.
   - Streams `ChromeOnSteroids-v<ver>-github.apk` over HTTPS via OkHttp into `cacheDir/updates/` with a live horizontal progress dialog (percentage, MB downloaded, cancel support).
   - Automatically computes SHA-256 while downloading and verifies it against `update.json` / `SHA256SUMS.txt` before allowing installation.

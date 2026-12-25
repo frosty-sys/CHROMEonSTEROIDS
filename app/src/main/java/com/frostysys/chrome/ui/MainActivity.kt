@@ -181,6 +181,13 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         b.webSwipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.chrome_accent))
+        // Require a deliberate pull at scrollY == 0 so scrolling up on webpages never triggers accidental reload
+        b.webSwipeRefresh.setDistanceToTriggerSync(UiAnimUtil.dp(this, 170))
+        b.webSwipeRefresh.setSlingshotDistance(UiAnimUtil.dp(this, 110))
+        b.webSwipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            val wv = currentWebView()
+            wv != null && (wv.scrollY > 0 || wv.canScrollVertically(-1))
+        }
         b.webSwipeRefresh.setOnRefreshListener {
             currentWebView()?.reload() ?: run { b.webSwipeRefresh.isRefreshing = false }
         }
@@ -664,10 +671,30 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                     val u = request?.url?.toString().orEmpty()
                     val isMain = request?.isForMainFrame == true
-                    if (ChromePrefs.isAdBlockEnabled(this@MainActivity) && AdBlocker.isAdOrTracker(u, isMain)) {
+                    if (!isMain && ChromePrefs.isAdBlockEnabled(this@MainActivity) && AdBlocker.isAdOrTracker(u, false)) {
                         return AdBlocker.emptyResponseForUrl(u)
                     }
+                    if (!isMain) {
+                        val host = request?.url?.host.orEmpty()
+                        if (host.isNotBlank() && com.frostysys.chrome.util.SecureDnsResolver.isBlockedByActiveDns(this@MainActivity, host)) {
+                            return AdBlocker.emptyResponseForUrl(u)
+                        }
+                    }
                     return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        val failedUrl = request.url?.toString().orEmpty()
+                        AdBlocker.stripYouTubeDot(failedUrl)?.let { fallback ->
+                            view?.post { view.loadUrl(fallback) }
+                        }
+                    }
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -1090,6 +1117,54 @@ class MainActivity : AppCompatActivity() {
     private fun setupTabSwitcher() {
         b.rvTabGrid.layoutManager = GridLayoutManager(this, 2)
         b.rvTabGrid.adapter = tabGridAdapter
+        androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            0,
+            androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT
+        ) {
+            override fun onMove(
+                recyclerView: androidx.recyclerview.widget.RecyclerView,
+                viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                target: androidx.recyclerview.widget.RecyclerView.ViewHolder
+            ): Boolean = false
+
+            override fun onChildDraw(
+                c: android.graphics.Canvas,
+                recyclerView: androidx.recyclerview.widget.RecyclerView,
+                viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder,
+                dX: Float,
+                dY: Float,
+                actionState: Int,
+                isCurrentlyActive: Boolean
+            ) {
+                if (actionState == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_SWIPE) {
+                    val ratio = (kotlin.math.abs(dX) / viewHolder.itemView.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    viewHolder.itemView.alpha = 1f - ratio * 0.75f
+                }
+                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+            }
+
+            override fun clearView(
+                recyclerView: androidx.recyclerview.widget.RecyclerView,
+                viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder
+            ) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.alpha = 1f
+            }
+
+            override fun onSwiped(viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder, direction: Int) {
+                val pos = viewHolder.bindingAdapterPosition
+                if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
+                val inc = switcherMode == SWITCHER_INCOGNITO
+                val q = b.etSearchTabs.text.toString().trim().lowercase()
+                val visible = tabs.filter { it.isIncognito == inc }.filter {
+                    q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q)
+                }
+                visible.getOrNull(pos)?.let { tab ->
+                    closeTab(tab)
+                    Toast.makeText(this@MainActivity, "Tab closed", Toast.LENGTH_SHORT).show()
+                } ?: refreshSwitcherLists()
+            }
+        }).attachToRecyclerView(b.rvTabGrid)
         b.rvTabGroups.layoutManager = LinearLayoutManager(this)
         b.rvTabGroups.adapter = tabGroupAdapter
 
@@ -1613,12 +1688,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun getActiveWebViewForAgent(): WebView? = currentWebView()
+
     private fun showAskSteroidsSheet() {
         SteroidsSheetDialog(
             hostActivity = this,
             currentTab = activeTab(),
             activeWebView = currentWebView(),
-            onExecuteAgentAction = { action, value -> executeAgentAction(action, value) },
+            onExecuteAgentAction = { action, value, extra -> executeAgentAction(action, value, extra) },
             onOpenVoiceAgent = { launchVoiceAgent() }
         ).show()
     }
@@ -1629,14 +1706,31 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Microphone permission is required for the Voice Agent", Toast.LENGTH_SHORT).show()
                 return@ensureRuntimePermission
             }
-            VoiceAgentDialog(this) { action, value ->
-                executeAgentAction(action, value)
+            VoiceAgentDialog(this) { action, value, extra ->
+                executeAgentAction(action, value, extra)
             }.show()
         }
     }
 
-    private fun executeAgentAction(action: String, value: String) {
+    private fun executeAgentAction(action: String, value: String, extra: String = "") {
         when (action) {
+            "click_element" -> {
+                com.frostysys.chrome.ai.BrowserAgentHelper.clickElement(currentWebView(), value) { ok, label ->
+                    if (!ok) {
+                        Toast.makeText(this, "Couldn't find \"$value\" on this page", Toast.LENGTH_SHORT).show()
+                    } else if (label.isNotBlank()) {
+                        Toast.makeText(this, "Tapped: $label", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            "type_text" -> {
+                com.frostysys.chrome.ai.BrowserAgentHelper.typeIntoElement(
+                    currentWebView(),
+                    value,
+                    extra.ifBlank { value },
+                    submit = true
+                )
+            }
             "open_url" -> if (value.isNotBlank()) loadInActiveTab(value)
             "search" -> if (value.isNotBlank()) loadInActiveTab(buildSearchUrl(value))
             "go_back" -> currentWebView()?.takeIf { it.canGoBack() }?.goBack()

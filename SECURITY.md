@@ -6,7 +6,7 @@ Security updates, regression fixes, and privacy improvements are actively provid
 
 | Version | Status | Support Details |
 | :--- | :---: | :--- |
-| **`v0.03`** *(Latest)* | ✅ | Active security patches, bug fixes, and verified GitHub Release APKs (`versionCode 1`) |
+| **`v0.04`** *(Latest)* | ✅ | Active security patches, bug fixes, and verified GitHub Release APKs (`versionCode 1`) |
 | **`< v0.01`** | ❌ | No prior Chrome on Steroids releases supported |
 
 Legacy predecessor builds are no longer maintained in this repository. Users should install and stay up to date with official **Chrome on Steroids** `-github` APKs built directly by GitHub Actions.
@@ -22,7 +22,7 @@ Legacy predecessor builds are no longer maintained in this repository. Users sho
 * **Zero Hardcoded Developer API Keys:** No developer API keys, OAuth client secrets, or private signing credentials are embedded in source code or APKs. The **Steroids on Chrome** assistant (`SteroidsAiRouter.kt`) relies on keyless free-tier public endpoints by default (`Kilo Gateway`, `OVHcloud AI`, `Pollinations.ai`, `AI Horde`) or optional user-supplied keys stored locally.
 * **Strict Transport Policy (`NetworkPolicy`):** Custom OpenAI-compatible endpoints must use `https://` for public hosts (`NetworkPolicy.isHttpsOrPrivateLanUrl`). Plain `http://` is permitted only for private LAN / loopback hosts (e.g., local Ollama or LM Studio instances) to keep user prompts and keys encrypted in transit over the public internet.
 * **Built-In Ad, Tracker & Annoyance Blocking (`AdBlocker`):** WebView network interception filters known advertising and tracking domains before requests leave the device, cutting bandwidth usage, third-party script exposure, and fingerprinting surface.
-* **Verified Releases & Checksums:** Official signed APKs (`ChromeOnSteroids-v<ver>-github.apk`), matching source archives (`ChromeOnSteroids-v<ver>.source-code.zip`), and `SHA256SUMS.txt` files are built and published exclusively via GitHub Actions on [GitHub Releases](https://github.com/frosty-sys/rnatv/releases). Release APKs are signed with `v1 + v2 + v3` APK Signature Schemes to guarantee compatibility from Android 6.0 onward. Verify manually with:
+* **Verified Releases & Checksums:** Official signed APKs (`ChromeOnSteroids-v<ver>-github.apk`), matching source archives (`ChromeOnSteroids-v<ver>.source-code.zip`), and `SHA256SUMS.txt` files are built and published exclusively via GitHub Actions on [GitHub Releases](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases). Release APKs are signed with `v1 + v2 + v3` APK Signature Schemes to guarantee compatibility from Android 6.0 onward. Verify manually with:
 
   ```bash
   sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -30,7 +30,7 @@ Legacy predecessor builds are no longer maintained in this repository. Users sho
 
 * **Verified In-App APK Updater & Installer (`ChromeUpdater`):**
   * Accessible from **Settings → Updates & installer** and **Settings → About**.
-  * Queries `https://frosty-sys.github.io/rnatv/update.json` over HTTPS first, with automatic fallback to `https://api.github.com/repos/frosty-sys/rnatv/releases/latest`.
+  * Queries `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` over HTTPS first, with automatic fallback to `https://api.github.com/repos/frosty-sys/CHROMEonSTEROIDS/releases/latest`.
   * Refuses non-HTTPS APK download URLs (`ensureHttps` + `require(info.apkUrl.startsWith("https://"))`).
   * Streams downloads into an app-private cache directory (`cacheDir/updates/*.part`), automatically deletes stale APK files, and computes SHA-256 on the fly.
   * Compares the computed digest against the published hash from `update.json` or `SHA256SUMS.txt` and aborts installation immediately on mismatch.
@@ -70,7 +70,7 @@ To help security researchers prioritize reports effectively, the following table
 
 If you discover a security issue affecting WebView handling, `KeystoreCrypto`, `ChromeUpdater` / `FileProvider`, `SteroidsAiRouter`, `AdBlocker`, the showcase website, or GitHub Actions workflows, please report it privately using one of the following methods:
 
-1. **GitHub Private Vulnerability Reporting *(Recommended)*:** Navigate to the [**Security Advisories**](https://github.com/frosty-sys/rnatv/security/advisories) tab and click **"Report a vulnerability"** to submit a confidential report.
+1. **GitHub Private Vulnerability Reporting *(Recommended)*:** Navigate to the [**Security Advisories**](https://github.com/frosty-sys/CHROMEonSTEROIDS/security/advisories) tab and click **"Report a vulnerability"** to submit a confidential report.
 2. **Direct Maintainer Contact:** Reach out directly to [`@frosty-sys`](https://github.com/frosty-sys) with details of the issue and request a private coordination channel.
 
 ### 📋 What to Include in Your Report

@@ -6,7 +6,7 @@
 **Target / Compile SDK:** Android 16 (`API 36`)  
 **UI Stack:** Pure Kotlin + Android XML Views (`ViewBinding`, **zero Jetpack Compose**)  
 **License:** GNU General Public License v3.0 (`GPL-3.0`)  
-**Repository:** `https://github.com/frosty-sys/rnatv`
+**Repository:** `https://github.com/frosty-sys/CHROMEonSTEROIDS`
 
 ---
 
@@ -393,8 +393,8 @@ After page finish, `AdBlocker.injectCookieDismiss(webView)` runs an idempotent s
 Modeled after the predecessor project's reliable updater, `ChromeUpdater.kt` delivers end-to-end self-updating without relying on any app store:
 
 ### 14.1 Update Discovery Pipeline
-1. **Primary Feed (`fetchFromUpdateFeed`):** Fetches `https://frosty-sys.github.io/rnatv/update.json` via OkHttp with `Cache-Control: no-cache` and `User-Agent: ChromeOnSteroids/0.01`.
-2. **Fallback Feed (`fetchFromGitHubApi`):** If GitHub Pages is unreachable, queries `https://api.github.com/repos/frosty-sys/rnatv/releases/latest` directly.
+1. **Primary Feed (`fetchFromUpdateFeed`):** Fetches `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` via OkHttp with `Cache-Control: no-cache` and `User-Agent: ChromeOnSteroids/0.01`.
+2. **Fallback Feed (`fetchFromGitHubApi`):** If GitHub Pages is unreachable, queries `https://api.github.com/repos/frosty-sys/CHROMEonSTEROIDS/releases/latest` directly.
 3. **Asset Scoring (`pick_best_apk` mirror logic):** Ignores any F-Droid APK and prefers `ChromeOnSteroids-v<ver>-github.apk` → `chromeonsteroids*github*.apk` → `*github*.apk` → any non-F-Droid APK.
 4. **Checksum Discovery:** Reads `sha256` directly from `update.json`, or downloads `SHA256SUMS.txt` from the matching release to extract the 64-hex lowercase digest for the exact APK filename.
 
@@ -685,12 +685,12 @@ When `.github/workflows/deploy-website.yml` runs, `.github/scripts/generate_upda
   "first_sentence": "Initial release of Chrome on Steroids (v0.01, versionCode 1)...",
   "body": "# Chrome on Steroids v0.01\n\n...",
   "published_at": "2026-12-25T00:00:00Z",
-  "html_url": "https://github.com/frosty-sys/rnatv/releases/tag/v0.01",
-  "apk_url": "https://github.com/frosty-sys/rnatv/releases/download/v0.01/ChromeOnSteroids-v0.01-github.apk",
+  "html_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/tag/v0.01",
+  "apk_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.01/ChromeOnSteroids-v0.01-github.apk",
   "apk_name": "ChromeOnSteroids-v0.01-github.apk",
   "apk_size": 0,
   "sha256": "<64-hex-sha256-when-available>",
-  "sha256sums_url": "https://github.com/frosty-sys/rnatv/releases/download/v0.01/SHA256SUMS.txt",
+  "sha256sums_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.01/SHA256SUMS.txt",
   "source": "GitHub Releases"
 }
 ```

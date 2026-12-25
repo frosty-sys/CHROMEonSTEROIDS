@@ -54,9 +54,9 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Say &quot;Open YouTube&quot;, &quot;Search…&quot;, &quot;New tab&quot;"
                 android:textColor="#99FFFFFF"
-                android:textSize="11sp" />
+                android:textSize="11sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <ImageButton

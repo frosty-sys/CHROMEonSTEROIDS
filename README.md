@@ -6,18 +6,18 @@
   ***A 1:1 Chrome-styled Android browser built with pure Kotlin + XML Views, Android 6.0+ support, ad blocking, and Steroids on Chrome free multi-provider AI routing***
 
   [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
-  [![Version v0.03](https://img.shields.io/badge/Release-v0.03-1A73E8?style=flat-square)](https://github.com/frosty-sys/rnatv/releases/latest)
+  [![Version v0.04](https://img.shields.io/badge/Release-v0.04-1A73E8?style=flat-square)](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest)
   [![Android 6.0+](https://img.shields.io/badge/Android-6.0%2B%20(API%2023)-2B3137?style=flat-square&logo=android)](https://developer.android.com/about/versions/marshmallow)
   [![Pure Kotlin + XML](https://img.shields.io/badge/UI-Kotlin%20%2B%20XML%20Views-0F9D58?style=flat-square)](#architecture-and-tech-stack)
   [![Zero Compose](https://img.shields.io/badge/Jetpack%20Compose-None-EA4335?style=flat-square)](#architecture-and-tech-stack)
-  [![Issues](https://img.shields.io/github/issues/frosty-sys/rnatv?style=flat-square)](https://github.com/frosty-sys/rnatv/issues)
+  [![Issues](https://img.shields.io/github/issues/frosty-sys/CHROMEonSTEROIDS?style=flat-square)](https://github.com/frosty-sys/CHROMEonSTEROIDS/issues)
 </div>
 
 <br>
 
-**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.03`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, featuring transparent vector logos (**Chrome on Steroids** and **Classic Chrome**, plus custom Photo Picker) with a **launcher app name toggle** (`Chrome on Steroids` ↔ `Chrome`), a **5-step Comet-style onboarding wizard**, **Steroids on Chrome** modern dark AI dropdowns with persistent **Chat History**, a **compact Voice Agent** with **agentic browser commands in both voice and normal text chat**, **YouTube extra trailing-dot AdBlock**, crash-free **View Source** HTML viewer with Copy/Download/Share/Wrap, **standalone Web App windows** with persistent notification controls, a modern **17-provider Secure DNS selector**, **Site Info SSL & per-origin permissions**, Chrome-style **Downloads** management, and a strictly verified in-app APK updater and installer.
+**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.04`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, featuring seamless transparent vector logos (**Chrome on Steroids** and **Classic Chrome**, plus custom Photo Picker) with proper `26dp` adaptive launcher icon padding and a **launcher app name toggle** (`Chrome on Steroids` ↔ `Chrome`), a **5-step Comet-style onboarding wizard**, **Steroids on Chrome** modern dark AI dropdowns with persistent **Chat History** (voice history saved by default with Settings toggle), **Incognito AI chats** (locked inside Incognito tabs), **live webpage clickable-button & form control** in both Voice and Text AI, **watch-only YouTube trailing-dot AdBlock** with loop protection, crash-free **View Source** HTML viewer with Copy/Download/Share/Wrap, **standalone Web App windows** with persistent notification controls, active **17-provider Secure DNS (DoH)** blocking with live latency testing, **swipe-to-close tabs**, calibrated pull-to-refresh sensitivity, **Site Info SSL & per-origin permissions**, Chrome-style **Downloads** management, and a strictly verified in-app APK updater and installer.
 
-> **Quick links:** [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) · [Help Center (37 Guides)](website/help/index.html) · [Changelog](CHANGELOG.md) · [Technical Documentation](documentation.md) · [AI System Guide](AI_SYSTEM.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
+> **Quick links:** [Latest Release](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest) · [Help Center (37 Guides)](website/help/index.html) · [Changelog](CHANGELOG.md) · [Technical Documentation](documentation.md) · [AI System Guide](AI_SYSTEM.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ---
 
@@ -92,7 +92,7 @@ Instead of a locked-in chatbot, the AI button opens the Chrome-styled **Steroids
 
 ### In-App APK Updater & Installer (`ChromeUpdater.kt`)
 Built directly into **Settings → Updates & installer** and **Settings → About**:
-1. Queries `https://frosty-sys.github.io/rnatv/update.json` first and falls back cleanly to the GitHub Releases REST API (`releases/latest`, scanning recent releases if latest is a legacy non-Chrome on Steroids release).
+1. Queries `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` first and falls back cleanly to the GitHub Releases REST API (`releases/latest`, scanning recent releases if latest is a legacy non-Chrome on Steroids release).
 2. Strictly rejects any non-`ChromeOnSteroids` APK asset name and compares both `versionCode` and semantic `versionName` components to detect real upgrades reliably.
 3. Streams **`ChromeOnSteroids-v<ver>-github.apk`** over HTTPS via OkHttp into `cacheDir/updates/` with a live horizontal progress dialog (percentage, MB downloaded, cancel support).
 4. Computes **SHA-256** on the fly, verifies it against `update.json` / `SHA256SUMS.txt`, and verifies `packageManager.getPackageArchiveInfo(apk)?.packageName == context.packageName` before allowing installation.
@@ -122,7 +122,7 @@ Built directly into **Settings → Updates & installer** and **Settings → Abou
 ## 📥 Installation
 
 ### Option 1: Direct APK Download (Recommended)
-1. Open the [Latest Release](https://github.com/frosty-sys/rnatv/releases/latest) page or the project website (`website/index.html`).
+1. Open the [Latest Release](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest) page or the project website (`website/index.html`).
 2. Download **`ChromeOnSteroids-v0.01-github.apk`** (or the latest automatically versioned `-github` APK).
 3. *(Optional)* Verify integrity using the published `SHA256SUMS.txt`:
    ```bash
@@ -192,7 +192,7 @@ Chrome on Steroids is designed around local-first privacy with minimal permissio
 ### Clone & Build
 
 ```bash
-git clone https://github.com/frosty-sys/rnatv.git
+git clone https://github.com/frosty-sys/CHROMEonSTEROIDS.git
 cd rnatv
 ```
 
@@ -267,7 +267,7 @@ python3 .github/scripts/bump_version.py --sync-current
 ## 📂 Project Structure
 
 ```text
-chrome-on-steroids/  (GitHub repo: frosty-sys/rnatv)
+chrome-on-steroids/  (GitHub repo: frosty-sys/CHROMEonSTEROIDS)
 ├── app/
 │   ├── releases/
 │   │   ├── RELEASE_NOTES_v0.02.md          # Current release notes (v0.02)
@@ -339,14 +339,14 @@ chrome-on-steroids/  (GitHub repo: frosty-sys/rnatv)
 ## 🛠️ Troubleshooting
 
 ### App will not install on my device
-- Confirm you downloaded **`ChromeOnSteroids-v0.02-github.apk`** from the official [Releases page](https://github.com/frosty-sys/rnatv/releases).
+- Confirm you downloaded **`ChromeOnSteroids-v0.02-github.apk`** from the official [Releases page](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases).
 - On Android 8.0+, enable **Install unknown apps** for the browser, file manager, or Chrome on Steroids itself (when updating in-app).
 - Check free storage space and verify the download digest against `SHA256SUMS.txt`.
 - If switching from a differently signed debug build, uninstall the debug APK first (different signing keys cannot upgrade in place).
 
 ### In-app updater reports "SHA-256 checksum mismatch"
 - The downloaded APK was truncated or tampered with in transit. Chrome on Steroids refuses to install mismatched APKs automatically.
-- Retry on a stable Wi-Fi connection, or download directly from [GitHub Releases](https://github.com/frosty-sys/rnatv/releases/latest) and verify manually.
+- Retry on a stable Wi-Fi connection, or download directly from [GitHub Releases](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest) and verify manually.
 
 ### Steroids on Chrome AI returns no response or times out
 - Check your internet connection. Public free providers (`Kilo`, `OVHcloud`, `Pollinations`, `AI Horde`) occasionally throttle traffic — the router automatically cools down failing models and falls over to the next tier.
@@ -370,16 +370,16 @@ Contributions of code, XML layout polish, AI router improvements, Help Center ar
 
 Before opening a pull request:
 1. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-2. Search existing [issues](https://github.com/frosty-sys/rnatv/issues) to avoid duplicates.
+2. Search existing [issues](https://github.com/frosty-sys/CHROMEonSTEROIDS/issues) to avoid duplicates.
 3. Keep the UI 100% pure Kotlin + XML Views (zero Jetpack Compose).
 4. Respect Android 6.0+ (`minSdk 23`) compatibility and local-first privacy.
 5. Never commit API keys, signing keystores, passwords, or personal data.
 
 Useful links:
-- [Report a bug](https://github.com/frosty-sys/rnatv/issues/new/choose)
-- [Request a feature](https://github.com/frosty-sys/rnatv/issues/new/choose)
-- [Security Advisories](https://github.com/frosty-sys/rnatv/security/advisories)
-- [View Pull Requests](https://github.com/frosty-sys/rnatv/pulls)
+- [Report a bug](https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose)
+- [Request a feature](https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose)
+- [Security Advisories](https://github.com/frosty-sys/CHROMEonSTEROIDS/security/advisories)
+- [View Pull Requests](https://github.com/frosty-sys/CHROMEonSTEROIDS/pulls)
 
 ---
 
@@ -438,7 +438,7 @@ Open **⋮ Menu → Settings** (or use the built-in Settings search bar) to conf
 9. **Default Browser & Notifications:** Guidance for setting Chrome on Steroids as your default Android browser and managing notification preferences.
 10. **Updates & Installer (`ChromeUpdater.kt`):**
     - Shows installed `versionName` (`v0.01`) and `versionCode` (`1`).
-    - Checks `https://frosty-sys.github.io/rnatv/update.json` with automatic fallback to GitHub Releases REST API.
+    - Checks `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` with automatic fallback to GitHub Releases REST API.
     - Displays release summary, APK filename, download size, and SHA-256 verification status.
     - Offers one-tap **Download & Install** with live horizontal progress bar and Android 8.0+ unknown-source permission management.
 11. **About Chrome on Steroids:** Version metadata, build flavor, quick **Check for updates** row, open-source license, and links to GitHub Releases and the Help Center.
@@ -495,7 +495,7 @@ Confirm that `Verified using v1 scheme (JAR signing): true` and `v2`/`v3` are en
 No. Every screen, list row, popup menu, and dialog is built strictly with pure Kotlin and Android XML layouts using `ViewBinding`.
 
 **Why are there still `rnatv` references inside GitHub URLs?**
-The repository itself is hosted at `github.com/frosty-sys/rnatv` so GitHub Pages update feeds (`https://frosty-sys.github.io/rnatv/update.json`), existing stars/issues, and release history stay intact without breaking links. All app code, package IDs (`com.frostysys.chromeonsteroids`), APK filenames (`ChromeOnSteroids-v0.02-github.apk`), docs, website UI, and Help Center guides are fully branded for **Chrome on Steroids**.
+The repository itself is hosted at `github.com/frosty-sys/CHROMEonSTEROIDS` so GitHub Pages update feeds (`https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json`), existing stars/issues, and release history stay intact without breaking links. All app code, package IDs (`com.frostysys.chromeonsteroids`), APK filenames (`ChromeOnSteroids-v0.02-github.apk`), docs, website UI, and Help Center guides are fully branded for **Chrome on Steroids**.
 
 **Is an F-Droid build published?**
 No. By design, `.github/workflows/build.yml` builds and publishes only the signed `-github` universal APK (`:app:assembleGithubRelease`), its matching source archive, and `SHA256SUMS.txt`.

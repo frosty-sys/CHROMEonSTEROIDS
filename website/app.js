@@ -1,10 +1,10 @@
 (function () {
   "use strict";
 
-  var REPO = "frosty-sys/rnatv";
+  var REPO = "frosty-sys/CHROMEonSTEROIDS";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var FEED_URL = "./update.json";
-  var DEFAULT_TAG = "v0.03";
+  var DEFAULT_TAG = "v0.04";
   var THEME_KEY = "cos_site_theme";
 
   var ENGINES = {

@@ -1,20 +1,27 @@
 package com.frostysys.chrome.ai
 
+import android.webkit.WebView
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.model.BrowserTab
 import com.frostysys.chrome.ui.MainActivity
+import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.util.Locale
 
 data class AgentDirective(
     val action: String,
     val value: String,
-    val reply: String
+    val reply: String,
+    val extra: String = ""
 )
 
 /**
- * Shared agentic command parser & executor used by BOTH SteroidsSheetDialog (text chat)
- * and VoiceAgentDialog (voice agent). Executes browser actions silently with zero raw JSON leaks.
+ * Shared agentic command parser, DOM clickable-element extractor, and executor used by BOTH
+ * SteroidsSheetDialog (text chat) and VoiceAgentDialog (voice agent).
+ *
+ * When invoked on an active webpage, extracts indexed clickable controls (buttons, links, tabs,
+ * inputs) and injects them into the AI prompt so the agent can press exact buttons on live sites!
  */
 object BrowserAgentHelper {
 
@@ -98,16 +105,158 @@ object BrowserAgentHelper {
         }
     }
 
-    fun buildAgentSystemPrompt(host: MainActivity, activeTab: BrowserTab?, extraContext: String = ""): String =
+    /**
+     * Collects all visible clickable buttons, links, tabs, and inputs on the active WebView
+     * and stamps each with `data-cos-agent-id="<index>"` so `clickElementByIdOrText` can press
+     * the exact DOM element reliably!
+     */
+    fun extractInteractiveElements(webView: WebView?, cb: (String) -> Unit) {
+        if (webView == null) {
+            cb("")
+            return
+        }
+        val js = """
+            (function(){
+              try {
+                var nodes = document.querySelectorAll('a,button,[role="button"],[role="tab"],[role="menuitem"],input[type="submit"],input[type="button"],input[type="search"],input[type="text"],textarea,[onclick]');
+                var out = [];
+                var idx = 1;
+                for (var i = 0; i < nodes.length && idx <= 60; i++) {
+                  var el = nodes[i];
+                  var r = el.getBoundingClientRect();
+                  if (r.width < 8 || r.height < 8) continue;
+                  var st = window.getComputedStyle(el);
+                  if (st.visibility === 'hidden' || st.display === 'none' || parseFloat(st.opacity) === 0) continue;
+                  var tag = el.tagName.toLowerCase();
+                  var label = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+                  if (!label && tag === 'input') label = el.getAttribute('name') || el.getAttribute('type') || 'input';
+                  if (!label) continue;
+                  label = label.slice(0, 64);
+                  el.setAttribute('data-cos-agent-id', String(idx));
+                  var typeHint = (tag === 'input' || tag === 'textarea') ? '[input]' : '[' + tag + ']';
+                  out.push(idx + ': ' + typeHint + ' "' + label + '"');
+                  idx++;
+                }
+                return out.join('\n');
+              } catch(e) { return ''; }
+            })();
+        """.trimIndent()
+        runCatching {
+            webView.evaluateJavascript(js) { raw ->
+                val text = runCatching {
+                    if (raw == null || raw == "null") ""
+                    else JSONTokener(raw).nextValue()?.toString().orEmpty()
+                }.getOrDefault("")
+                cb(text)
+            }
+        }.onFailure { cb("") }
+    }
+
+    /** Clicks an element stamped by `extractInteractiveElements` using either its numeric id or fuzzy label text. */
+    fun clickElement(webView: WebView?, idOrText: String, onResult: ((Boolean, String) -> Unit)? = null) {
+        if (webView == null || idOrText.isBlank()) {
+            onResult?.invoke(false, "")
+            return
+        }
+        val escaped = JSONObject.quote(idOrText.trim())
+        val js = """
+            (function(target){
+              try {
+                var el = null;
+                if (/^\d+$/.test(target)) {
+                  el = document.querySelector('[data-cos-agent-id="' + target + '"]');
+                }
+                if (!el) {
+                  var q = target.toLowerCase();
+                  var nodes = document.querySelectorAll('[data-cos-agent-id],a,button,[role="button"],[role="tab"],input[type="submit"],input[type="button"]');
+                  for (var i = 0; i < nodes.length; i++) {
+                    var n = nodes[i];
+                    var txt = (n.getAttribute('aria-label') || n.innerText || n.value || n.getAttribute('title') || '').replace(/\s+/g,' ').trim().toLowerCase();
+                    if (txt && (txt === q || txt.indexOf(q) >= 0)) { el = n; break; }
+                  }
+                }
+                if (!el) return JSON.stringify({ok:false, label:''});
+                el.scrollIntoView({behavior:'smooth', block:'center'});
+                try { el.focus(); } catch(e){}
+                el.dispatchEvent(new MouseEvent('mousedown', {bubbles:true, cancelable:true}));
+                el.dispatchEvent(new MouseEvent('mouseup', {bubbles:true, cancelable:true}));
+                el.click();
+                var lbl = (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g,' ').trim().slice(0,50);
+                return JSON.stringify({ok:true, label:lbl});
+              } catch(e) { return JSON.stringify({ok:false, label:''}); }
+            })($escaped);
+        """.trimIndent()
+        runCatching {
+            webView.evaluateJavascript(js) { raw ->
+                val parsed = runCatching {
+                    val str = JSONTokener(raw ?: "{}").nextValue()?.toString().orEmpty()
+                    JSONObject(str)
+                }.getOrNull()
+                onResult?.invoke(parsed?.optBoolean("ok") == true, parsed?.optString("label").orEmpty())
+            }
+        }.onFailure { onResult?.invoke(false, "") }
+    }
+
+    /** Types text into a webpage input (by numeric id or label/placeholder) and submits the form if requested. */
+    fun typeIntoElement(webView: WebView?, idOrTarget: String, textToType: String, submit: Boolean = true) {
+        if (webView == null || textToType.isBlank()) return
+        val jsTarget = JSONObject.quote(idOrTarget.trim())
+        val jsText = JSONObject.quote(textToType)
+        val js = """
+            (function(target, val, doSubmit){
+              try {
+                var el = null;
+                if (/^\d+$/.test(target)) el = document.querySelector('[data-cos-agent-id="' + target + '"]');
+                if (!el) {
+                  var inputs = document.querySelectorAll('input[type="search"],input[type="text"],input:not([type]),textarea');
+                  var q = target.toLowerCase();
+                  for (var i = 0; i < inputs.length; i++) {
+                    var n = inputs[i];
+                    var hint = ((n.getAttribute('placeholder') || '') + ' ' + (n.getAttribute('aria-label') || '') + ' ' + (n.getAttribute('name') || '')).toLowerCase();
+                    if (!q || hint.indexOf(q) >= 0) { el = n; break; }
+                  }
+                  if (!el && inputs.length > 0) el = inputs[0];
+                }
+                if (!el) return 'not_found';
+                el.scrollIntoView({behavior:'smooth', block:'center'});
+                el.focus();
+                var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                if (setter && setter.set && el.tagName.toLowerCase() === 'input') setter.set.call(el, val);
+                else el.value = val;
+                el.dispatchEvent(new Event('input', {bubbles:true}));
+                el.dispatchEvent(new Event('change', {bubbles:true}));
+                if (doSubmit) {
+                  if (el.form && el.form.submit) el.form.submit();
+                  else el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', code:'Enter', keyCode:13, which:13, bubbles:true}));
+                }
+                return 'ok';
+              } catch(e) { return 'err'; }
+            })($jsTarget, $jsText, $submit);
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    fun buildAgentSystemPrompt(
+        host: MainActivity,
+        activeTab: BrowserTab?,
+        extraContext: String = "",
+        interactiveElements: String = ""
+    ): String =
         buildString {
             append("You are Steroids on Chrome, an agentic browser assistant built into Chrome on Steroids. ")
-            append("When the user wants to browse, open a site, search, navigate, open/close tabs, scroll, view source, toggle fullscreen, or open browser screens, ")
-            append("respond ONLY with a single raw JSON object (no markdown fences, no extra text): ")
-            append("{\"action\":\"open_url|search|go_back|go_forward|reload|new_tab|new_incognito_tab|close_tab|scroll_down|scroll_up|fullscreen|view_source|open_history|open_bookmarks|open_downloads|open_settings|reply\",\"value\":\"url or query or empty\",\"speak\":\"Short friendly plain-text reply\"}\n")
-            append("If the user is just asking a general question or asking to summarize/explain, use action=\"reply\" with a helpful plain-text answer in \"speak\" (no raw ** markdown).\n")
+            append("You can directly control the browser AND press buttons/links/inputs on the active website.\n")
+            append("When the user wants to perform a browser or webpage action, respond ONLY with a single raw JSON object (no markdown fences, no extra text):\n")
+            append("{\"action\":\"click_element|type_text|open_url|search|go_back|go_forward|reload|new_tab|new_incognito_tab|close_tab|scroll_down|scroll_up|fullscreen|view_source|open_history|open_bookmarks|open_downloads|open_settings|reply\",\"value\":\"element id/label OR url OR query\",\"text\":\"text to type when action=type_text\",\"speak\":\"Short friendly plain-text reply\"}\n")
+            append("Rules:\n")
+            append("- To click a button/link/tab on the current page, prefer action=\"click_element\" with \"value\" set to the numeric id from Interactive Elements below (or exact button text).\n")
+            append("- To type into a search/input box on the current page, use action=\"type_text\", \"value\"=element id (or empty), \"text\"=what to type.\n")
+            append("- If the user is just asking a general question or asking to summarize/explain, use action=\"reply\" with a helpful plain-text answer in \"speak\".\n")
             append("Active tab URL: ${activeTab?.url.orEmpty()}\n")
             append("Active tab title: ${activeTab?.title.orEmpty()}\n")
             append("Default search engine: ${ChromePrefs.getSearchEngine(host).displayName}")
+            if (interactiveElements.isNotBlank()) {
+                append("\n\nInteractive Elements on current page:\n$interactiveElements")
+            }
             if (extraContext.isNotBlank()) {
                 append("\n\nAttached page excerpt:\n$extraContext")
             }
@@ -122,8 +271,9 @@ object BrowserAgentHelper {
                 val obj = JSONObject(cleaned.substring(start, end + 1))
                 val action = obj.optString("action", "reply").ifBlank { "reply" }
                 val value = obj.optString("value", "")
+                val extra = obj.optString("text", "")
                 val speak = obj.optString("speak", obj.optString("reply", "Done.")).trim()
-                return AgentDirective(action, value, speak.ifBlank { "Done." })
+                return AgentDirective(action, value, speak.ifBlank { "Done." }, extra)
             }
         }
         return AgentDirective("reply", "", cleaned.ifBlank { "Done." })

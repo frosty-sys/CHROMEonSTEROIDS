@@ -1,0 +1,12 @@
+v0.04 (versionCode 4)
+- Fixed dark seam line between green and red logo wedges across vectors, SVGs, and legacy mipmaps
+- Fixed zoomed-in mobile launcher icon with generous 26dp safe-zone inset & regenerated all 20 legacy PNGs
+- Updated all repository & Pages URLs in-app, website, and docs to github.com/frosty-sys/CHROMEonSTEROIDS
+- Fixed YouTube dot injection loop: now only applies to video /watch?v= and /shorts/ links with cooldown + error fallback
+- Voice & text AI agents now extract visible webpage clickable buttons/inputs and can tap/type to navigate sites
+- Added Incognito AI chat toggle beside three dots (locked to Incognito inside Incognito tabs)
+- Voice assistant history now saves by default with a toggle in Settings -> Steroids -> Permissions
+- Removed redundant AI X close button and Voice Agent example subheading
+- Activated real DoH Secure DNS blocking with LRU cache, Test DNS button, and System Private DNS shortcut
+- Added horizontal swipe-to-close on tabs in the tab switcher
+- Fixed accidental pull-to-refresh while scrolling up on websites

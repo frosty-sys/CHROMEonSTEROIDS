@@ -190,6 +190,9 @@ object ChromePrefs {
     fun isSteroidsShareTabDefault(ctx: Context): Boolean = p(ctx).getBoolean("steroids_share_tab", true)
     fun setSteroidsShareTabDefault(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("steroids_share_tab", enabled).apply()
 
+    fun isSaveVoiceHistoryEnabled(ctx: Context): Boolean = p(ctx).getBoolean("save_voice_history", true)
+    fun setSaveVoiceHistoryEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("save_voice_history", enabled).apply()
+
     // Languages & Downloads
     fun isOfferTranslate(ctx: Context): Boolean = p(ctx).getBoolean("offer_translate", true)
     fun setOfferTranslate(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("offer_translate", enabled).apply()

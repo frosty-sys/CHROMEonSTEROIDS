@@ -157,7 +157,7 @@
           return r.text();
         })
         .catch(function () {
-          return fetch("https://raw.githubusercontent.com/frosty-sys/rnatv/main/documentation.md", { cache: "no-store" })
+          return fetch("https://raw.githubusercontent.com/frosty-sys/CHROMEonSTEROIDS/main/documentation.md", { cache: "no-store" })
             .then(function (r) {
               if (!r.ok) throw new Error("raw fetch failed");
               return r.text();

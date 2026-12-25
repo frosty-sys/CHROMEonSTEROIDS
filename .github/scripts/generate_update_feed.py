@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-REPO = os.environ.get("GITHUB_REPOSITORY", "frosty-sys/rnatv")
+REPO = os.environ.get("GITHUB_REPOSITORY", "frosty-sys/CHROMEonSTEROIDS")
 OUT_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "_site"
 
 
