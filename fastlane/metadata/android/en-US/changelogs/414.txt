@@ -1,6 +1,0 @@
-RNA. TV v4.1.4:
-- Removed all remaining legacy third-party branding, old host URLs, and anti-bot challenge/cookie code across the app, website, and docs.
-- Switched More Apps to fast GitHub Pages discovery via apps/apps.txt (comma-separated folder names with name.txt, description.txt, optional logo, and APK).
-- Added apps/plugin/ metadata folder and automatic apps/apps.json indexing in generate_update_feed.py.
-- Updated Mobile Explore Directory and About WebViews to load from GitHub Pages.
-- More Apps now saves downloaded APKs using their actual filename instead of app1.apk..app20.apk.

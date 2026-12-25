@@ -1,0 +1,824 @@
+package com.frostysys.chrome.ui
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.frostysys.BuildConfig
+import com.frostysys.R
+import com.frostysys.chrome.ai.SteroidsAiRouter
+import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.model.SearchEngine
+import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class SettingsActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_SCREEN = "extra_settings_screen"
+        const val SCREEN_ROOT = "root"
+        const val SCREEN_SEARCH_ENGINE = "search_engine"
+        const val SCREEN_PRIVACY = "privacy"
+        const val SCREEN_SAFETY_CHECK = "safety_check"
+        const val SCREEN_AUTOFILL = "autofill"
+        const val SCREEN_TABS = "tabs"
+        const val SCREEN_APPEARANCE = "appearance"
+        const val SCREEN_ADDRESS_BAR = "address_bar"
+        const val SCREEN_ADDRESS_SHORTCUT = "address_shortcut"
+        const val SCREEN_STEROIDS = "steroids"
+        const val SCREEN_STEROIDS_PERMISSIONS = "steroids_permissions"
+        const val SCREEN_STEROIDS_PROVIDERS = "steroids_providers"
+        const val SCREEN_ACCESSIBILITY = "accessibility"
+        const val SCREEN_SITE_SETTINGS = "site_settings"
+        const val SCREEN_LANGUAGES = "languages"
+        const val SCREEN_DOWNLOADS = "downloads"
+        const val SCREEN_ABOUT = "about"
+    }
+
+    private data class SearchEntry(val title: String, val summary: String, val targetScreen: String)
+
+    private val backStack = mutableListOf<String>()
+    private lateinit var tvTitle: TextView
+    private lateinit var searchBar: View
+    private lateinit var etSearch: EditText
+    private lateinit var btnClearSearch: ImageButton
+    private lateinit var content: LinearLayout
+    private lateinit var inflater: LayoutInflater
+
+    private val searchIndex = listOf(
+        SearchEntry("Search engine", "Google, Brave, Bing, Yahoo!, DuckDuckGo", SCREEN_SEARCH_ENGINE),
+        SearchEntry("Privacy and security", "Delete data, Ad blocker, HTTPS-First, Do Not Track", SCREEN_PRIVACY),
+        SearchEntry("Delete browsing data", "History, cookies, cache, AI chats", SCREEN_PRIVACY),
+        SearchEntry("Safety check", "Review browser protections", SCREEN_SAFETY_CHECK),
+        SearchEntry("Default browser", "Set Chrome on Steroids as default", SCREEN_ROOT),
+        SearchEntry("Autofill and passwords", "Save passwords and breach warnings", SCREEN_AUTOFILL),
+        SearchEntry("Tabs and tab groups", "Inactive tabs and group auto-open", SCREEN_TABS),
+        SearchEntry("Appearance", "Theme, address bar, toolbar, homepage", SCREEN_APPEARANCE),
+        SearchEntry("Address bar", "Top or Bottom placement", SCREEN_ADDRESS_BAR),
+        SearchEntry("Address bar shortcut", "Share, Voice, Translate, Bookmark", SCREEN_ADDRESS_SHORTCUT),
+        SearchEntry("Steroids in Chrome", "Free AI router, Sandbase, Gemini, Custom OpenAI", SCREEN_STEROIDS),
+        SearchEntry("AI permissions", "Location, microphone, share current tab", SCREEN_STEROIDS_PERMISSIONS),
+        SearchEntry("AI providers and keys", "Kilo, OVH, Pollinations, AI Horde, BYOK keys", SCREEN_STEROIDS_PROVIDERS),
+        SearchEntry("Accessibility", "Default zoom, force zoom, simplified view", SCREEN_ACCESSIBILITY),
+        SearchEntry("Site settings", "JavaScript, cookies, pop-ups, desktop site", SCREEN_SITE_SETTINGS),
+        SearchEntry("Languages", "Preferred languages and translation", SCREEN_LANGUAGES),
+        SearchEntry("Downloads", "Download location and prompts", SCREEN_DOWNLOADS),
+        SearchEntry("About Chrome", "Version v0.01 and device info", SCREEN_ABOUT)
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_settings)
+        UiAnimUtil.applySystemBarInsets(findViewById(R.id.settingsRoot))
+
+        inflater = LayoutInflater.from(this)
+        tvTitle = findViewById(R.id.tvSettingsTitle)
+        searchBar = findViewById(R.id.settingsSearchBar)
+        etSearch = findViewById(R.id.etSettingsSearch)
+        btnClearSearch = findViewById(R.id.btnSettingsSearchClear)
+        content = findViewById(R.id.settingsContent)
+
+        findViewById<ImageButton>(R.id.btnSettingsBack).setOnClickListener { navigateBack() }
+        findViewById<ImageButton>(R.id.btnSettingsHelp).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Help and feedback")
+                .setMessage("Chrome on Steroids v${BuildConfig.VERSION_NAME}\n\nA fast, clean Chromium-styled browser powered by Kotlin + XML Views and keyless multi-provider AI routing (plus optional Sandbase, Gemini, and Custom OpenAI keys).")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        btnClearSearch.setOnClickListener { etSearch.setText("") }
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                val q = s?.toString().orEmpty()
+                btnClearSearch.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                if (currentScreen() == SCREEN_ROOT) renderRoot(q)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { navigateBack() }
+        })
+
+        val initial = intent.getStringExtra(EXTRA_SCREEN) ?: SCREEN_ROOT
+        backStack.add(initial)
+        renderCurrent()
+    }
+
+    private fun currentScreen(): String = backStack.lastOrNull() ?: SCREEN_ROOT
+
+    private fun pushScreen(screen: String) {
+        if (currentScreen() == screen) return
+        backStack.add(screen)
+        content.translationX = 80f
+        content.alpha = 0.2f
+        renderCurrent()
+        content.animate().translationX(0f).alpha(1f).setDuration(190L).start()
+    }
+
+    private fun navigateBack() {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+            content.translationX = -60f
+            content.alpha = 0.2f
+            renderCurrent()
+            content.animate().translationX(0f).alpha(1f).setDuration(170L).start()
+        } else {
+            UiAnimUtil.finishWithSlide(this)
+        }
+    }
+
+    private fun renderCurrent() {
+        content.removeAllViews()
+        val screen = currentScreen()
+        searchBar.visibility = if (screen == SCREEN_ROOT) View.VISIBLE else View.GONE
+        when (screen) {
+            SCREEN_ROOT -> renderRoot(etSearch.text.toString())
+            SCREEN_SEARCH_ENGINE -> renderSearchEngine()
+            SCREEN_PRIVACY -> renderPrivacy()
+            SCREEN_SAFETY_CHECK -> renderSafetyCheck()
+            SCREEN_AUTOFILL -> renderAutofill()
+            SCREEN_TABS -> renderTabsSettings()
+            SCREEN_APPEARANCE -> renderAppearance()
+            SCREEN_ADDRESS_BAR -> renderAddressBar()
+            SCREEN_ADDRESS_SHORTCUT -> renderAddressShortcut()
+            SCREEN_STEROIDS -> renderSteroids()
+            SCREEN_STEROIDS_PERMISSIONS -> renderSteroidsPermissions()
+            SCREEN_STEROIDS_PROVIDERS -> renderSteroidsProviders()
+            SCREEN_ACCESSIBILITY -> renderAccessibility()
+            SCREEN_SITE_SETTINGS -> renderSiteSettings()
+            SCREEN_LANGUAGES -> renderLanguages()
+            SCREEN_DOWNLOADS -> renderDownloadsSettings()
+            SCREEN_ABOUT -> renderAbout()
+        }
+    }
+
+    // ── Helper Builders for Chrome M3 Segmented Grouped Cards ─────────────────────────────────
+    private fun addSection(title: String) {
+        val tv = inflater.inflate(R.layout.item_settings_section, content, false) as TextView
+        tv.text = title
+        content.addView(tv)
+    }
+
+    private fun bgForPos(idx: Int, count: Int): Int = when {
+        count <= 1 -> R.drawable.bg_settings_item_single
+        idx == 0 -> R.drawable.bg_settings_item_top
+        idx == count - 1 -> R.drawable.bg_settings_item_bottom
+        else -> R.drawable.bg_settings_item_mid
+    }
+
+    private fun addRow(
+        idx: Int,
+        total: Int,
+        title: String,
+        summary: String? = null,
+        iconRes: Int? = null,
+        badge: String? = null,
+        showChevron: Boolean = false,
+        checked: Boolean? = null,
+        radioChecked: Boolean? = null,
+        onToggle: ((Boolean) -> Unit)? = null,
+        onClick: (() -> Unit)? = null
+    ) {
+        val v = inflater.inflate(R.layout.item_settings_row, content, false)
+        v.setBackgroundResource(bgForPos(idx, total))
+        v.findViewById<TextView>(R.id.tvSettingTitle).text = title
+        val tvSum = v.findViewById<TextView>(R.id.tvSettingSummary)
+        if (!summary.isNullOrBlank()) {
+            tvSum.text = summary
+            tvSum.visibility = View.VISIBLE
+        }
+        val ivIcon = v.findViewById<ImageView>(R.id.ivSettingIcon)
+        if (iconRes != null) {
+            ivIcon.setImageResource(iconRes)
+            ivIcon.visibility = View.VISIBLE
+        }
+        val tvBadge = v.findViewById<TextView>(R.id.tvSettingBadge)
+        if (!badge.isNullOrBlank()) {
+            tvBadge.text = badge
+            tvBadge.visibility = View.VISIBLE
+        }
+        v.findViewById<View>(R.id.ivSettingChevron).visibility = if (showChevron) View.VISIBLE else View.GONE
+
+        val rb = v.findViewById<RadioButton>(R.id.rbSetting)
+        if (radioChecked != null) {
+            rb.visibility = View.VISIBLE
+            rb.isChecked = radioChecked
+        }
+
+        val sw = v.findViewById<MaterialSwitch>(R.id.swSetting)
+        if (checked != null && onToggle != null) {
+            sw.visibility = View.VISIBLE
+            sw.isChecked = checked
+            v.setOnClickListener {
+                val next = !sw.isChecked
+                sw.isChecked = next
+                onToggle(next)
+            }
+        } else {
+            v.setOnClickListener { onClick?.invoke() }
+        }
+        content.addView(v)
+    }
+
+    // ── ROOT SETTINGS ─────────────────────────────────────────────────────────────────────────
+    private fun renderRoot(rawQuery: String) {
+        tvTitle.setText(R.string.settings)
+        val q = rawQuery.trim().lowercase()
+        if (q.isNotEmpty()) {
+            val hits = searchIndex.filter { it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) }
+            addSection("Results")
+            if (hits.isEmpty()) {
+                addRow(0, 1, "No matching settings", "Try another keyword")
+            } else {
+                hits.forEachIndexed { idx, entry ->
+                    addRow(idx, hits.size, entry.title, entry.summary, showChevron = true) {
+                        etSearch.setText("")
+                        if (entry.targetScreen == SCREEN_ROOT && entry.title == "Default browser") {
+                            openDefaultBrowserChooser()
+                        } else {
+                            pushScreen(entry.targetScreen)
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        addSection("Basics")
+        addRow(0, 5, "Search engine", ChromePrefs.getSearchEngine(this).displayName, R.drawable.ic_search, showChevron = true) { pushScreen(SCREEN_SEARCH_ENGINE) }
+        addRow(1, 5, "Privacy and security", "Ad blocker, HTTPS-First, browsing data", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
+        addRow(2, 5, "Safety check", "Your browser looks good", R.drawable.ic_check_circle, showChevron = true) { pushScreen(SCREEN_SAFETY_CHECK) }
+        addRow(3, 5, "Default browser", "Set Chrome on Steroids as default", R.drawable.ic_globe, showChevron = true) { openDefaultBrowserChooser() }
+        addRow(4, 5, "Autofill and passwords", "Password options & breach alerts", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_AUTOFILL) }
+
+        addSection("Advanced")
+        addRow(0, 9, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
+        addRow(1, 9, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
+        addRow(2, 9, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
+        addRow(3, 9, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
+        addRow(4, 9, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
+        addRow(5, 9, "Site settings", "JavaScript, cookies, pop-ups, desktop site", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
+        addRow(6, 9, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
+        addRow(7, 9, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
+        addRow(8, 9, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
+    }
+
+    // ── BASICS SUB-PAGES ──────────────────────────────────────────────────────────────────────
+    private fun renderSearchEngine() {
+        tvTitle.text = "Search engine"
+        addSection("Search engine used in the address bar")
+        val current = ChromePrefs.getSearchEngine(this)
+        val engines = SearchEngine.entries
+        engines.forEachIndexed { idx, eng ->
+            addRow(idx, engines.size, eng.displayName, eng.domain, radioChecked = eng == current) {
+                ChromePrefs.setSearchEngine(this, eng)
+                renderCurrent()
+            }
+        }
+    }
+
+    private fun renderPrivacy() {
+        tvTitle.text = "Privacy and security"
+        addSection("Controls")
+        addRow(0, 9, "Delete browsing data", "History, cookies, cache, AI chats", R.drawable.ic_delete, showChevron = true) {
+            UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
+        }
+        addRow(1, 9, "Ad & Tracker Blocker", "Block ads, trackers & cookie banners", checked = ChromePrefs.isAdBlockEnabled(this), onToggle = { ChromePrefs.setAdBlockEnabled(this, it) })
+        addRow(2, 9, "Third-party cookies", "Allow cookies across sites", checked = ChromePrefs.isThirdPartyCookiesEnabled(this), onToggle = { ChromePrefs.setThirdPartyCookiesEnabled(this, it) })
+        addRow(3, 9, "Send \"Do Not Track\" request", "Include DNT header with requests", checked = ChromePrefs.isDoNotTrackEnabled(this), onToggle = { ChromePrefs.setDoNotTrackEnabled(this, it) })
+        addRow(4, 9, "Preload pages", "Faster browsing and searching", checked = ChromePrefs.isPreloadPagesEnabled(this), onToggle = { ChromePrefs.setPreloadPagesEnabled(this, it) })
+        addRow(5, 9, "Lock Incognito tabs", "Require confirmation when switching back", checked = ChromePrefs.isLockIncognitoEnabled(this), onToggle = { ChromePrefs.setLockIncognitoEnabled(this, it) })
+        addRow(6, 9, "Safe Browsing", ChromePrefs.getSafeBrowsingMode(this), showChevron = true) {
+            val modes = arrayOf("Enhanced protection", "Standard protection", "No protection")
+            AlertDialog.Builder(this).setTitle("Safe Browsing").setItems(modes) { _, w ->
+                ChromePrefs.setSafeBrowsingMode(this, modes[w]); renderCurrent()
+            }.show()
+        }
+        addRow(7, 9, "Always use secure connections", "Upgrade HTTP links to HTTPS", checked = ChromePrefs.isHttpsFirstEnabled(this), onToggle = { ChromePrefs.setHttpsFirstEnabled(this, it) })
+        addRow(8, 9, "Use secure DNS", ChromePrefs.getSecureDnsMode(this), showChevron = true) {
+            val modes = arrayOf("Automatic", "Cloudflare (1.1.1.1)", "Google (8.8.8.8)", "Quad9 (9.9.9.9)")
+            AlertDialog.Builder(this).setTitle("Secure DNS").setItems(modes) { _, w ->
+                ChromePrefs.setSecureDnsMode(this, modes[w]); renderCurrent()
+            }.show()
+        }
+    }
+
+    private fun renderSafetyCheck() {
+        tvTitle.text = "Safety check"
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_safety_good)
+            val p = UiAnimUtil.dp(this, 18)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = UiAnimUtil.dp(this@SettingsActivity, 8)
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 14)
+            }
+        }
+        val iv = ImageView(this).apply {
+            setImageResource(R.drawable.ic_check_circle)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_green))
+        }
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = UiAnimUtil.dp(this@SettingsActivity, 14)
+            }
+        }
+        textCol.addView(TextView(this).apply {
+            text = "Your browser looks good"
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_green))
+            textSize = 18f
+            paint.isFakeBoldText = true
+        })
+        textCol.addView(TextView(this).apply {
+            text = "Chrome on Steroids is protecting your browsing session"
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+            textSize = 13f
+        })
+        banner.addView(iv, LinearLayout.LayoutParams(UiAnimUtil.dp(banner, 28), UiAnimUtil.dp(banner, 28)))
+        banner.addView(textCol)
+        content.addView(banner)
+
+        addRow(0, 4, "Updates", "Chrome on Steroids v${BuildConfig.VERSION_NAME} is up to date", R.drawable.ic_check_circle)
+        addRow(1, 4, "Safe Browsing", ChromePrefs.getSafeBrowsingMode(this), R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
+        addRow(2, 4, "Ad & Tracker Blocker", if (ChromePrefs.isAdBlockEnabled(this)) "Active — blocking trackers" else "Paused", R.drawable.ic_check_circle, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
+        addRow(3, 4, "HTTPS-First", if (ChromePrefs.isHttpsFirstEnabled(this)) "Enabled" else "Off", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
+    }
+
+    private fun renderAutofill() {
+        tvTitle.text = "Autofill and passwords"
+        addSection("Passwords")
+        addRow(0, 2, "Offer to save passwords", "Ask before saving website sign-ins", checked = ChromePrefs.isSavePasswordsEnabled(this), onToggle = { ChromePrefs.setSavePasswordsEnabled(this, it) })
+        addRow(1, 2, "Password breach warning", "Alert if a password appears in a known leak", checked = ChromePrefs.isPasswordBreachWarningEnabled(this), onToggle = { ChromePrefs.setPasswordBreachWarningEnabled(this, it) })
+    }
+
+    // ── ADVANCED SUB-PAGES ────────────────────────────────────────────────────────────────────
+    private fun renderTabsSettings() {
+        tvTitle.text = "Tabs and tab groups"
+        addSection("Tab management")
+        addRow(0, 2, "Archive inactive tabs", "After ${ChromePrefs.getInactiveTabDays(this)} days", showChevron = true) {
+            val opts = arrayOf("7 days", "14 days", "21 days", "Never")
+            val vals = intArrayOf(7, 14, 21, 999)
+            AlertDialog.Builder(this).setTitle("Archive inactive tabs").setItems(opts) { _, w ->
+                ChromePrefs.setInactiveTabDays(this, vals[w]); renderCurrent()
+            }.show()
+        }
+        addRow(1, 2, "Auto-open tab groups", "Automatically show group view when switching", checked = ChromePrefs.isAutoOpenTabGroups(this), onToggle = { ChromePrefs.setAutoOpenTabGroups(this, it) })
+    }
+
+    private fun renderAppearance() {
+        tvTitle.text = "Appearance"
+        addSection("Display")
+        val themeLabel = when (ChromePrefs.getThemeMode(this)) {
+            ChromePrefs.THEME_LIGHT -> "Light"
+            ChromePrefs.THEME_DARK -> "Dark"
+            else -> "System default"
+        }
+        addRow(0, 6, "Theme", themeLabel, showChevron = true) {
+            val labels = arrayOf("System default", "Light", "Dark")
+            val vals = arrayOf(ChromePrefs.THEME_SYSTEM, ChromePrefs.THEME_LIGHT, ChromePrefs.THEME_DARK)
+            AlertDialog.Builder(this).setTitle("Theme").setItems(labels) { _, w ->
+                ChromePrefs.setThemeMode(this, vals[w])
+                recreate()
+            }.show()
+        }
+        addRow(1, 6, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
+        addRow(2, 6, "Address bar shortcut", ChromePrefs.getAddressBarShortcut(this).replaceFirstChar { it.uppercase() }, showChevron = true) { pushScreen(SCREEN_ADDRESS_SHORTCUT) }
+        addRow(3, 6, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
+        addRow(4, 6, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(5, 6, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
+    }
+
+    private fun renderAddressBar() {
+        tvTitle.text = "Address bar"
+        val cur = ChromePrefs.getAddressBarPosition(this)
+        addSection("Choose address bar placement")
+        addRow(0, 2, "Top", "Classic Chrome layout", radioChecked = cur == ChromePrefs.ADDRESS_BAR_TOP) {
+            ChromePrefs.setAddressBarPosition(this, ChromePrefs.ADDRESS_BAR_TOP); renderCurrent()
+        }
+        addRow(1, 2, "Bottom", "Easier one-handed reach", radioChecked = cur == ChromePrefs.ADDRESS_BAR_BOTTOM) {
+            ChromePrefs.setAddressBarPosition(this, ChromePrefs.ADDRESS_BAR_BOTTOM); renderCurrent()
+        }
+    }
+
+    private fun renderAddressShortcut() {
+        tvTitle.text = "Address bar shortcut"
+        val cur = ChromePrefs.getAddressBarShortcut(this)
+        val items = listOf(
+            ChromePrefs.SHORTCUT_AUTO to "Based on your usage",
+            ChromePrefs.SHORTCUT_SHARE to "Share",
+            ChromePrefs.SHORTCUT_VOICE to "Voice search",
+            ChromePrefs.SHORTCUT_TRANSLATE to "Translate",
+            ChromePrefs.SHORTCUT_BOOKMARK to "Bookmark"
+        )
+        addSection("Quick action button")
+        items.forEachIndexed { idx, (id, label) ->
+            addRow(idx, items.size, label, radioChecked = cur == id) {
+                ChromePrefs.setAddressBarShortcut(this, id); renderCurrent()
+            }
+        }
+    }
+
+    // ── STEROIDS IN CHROME (1:1 Gemini in Chrome layout + rnatv AI Router & BYOK) ─────────────
+    private fun renderSteroids() {
+        tvTitle.text = getString(R.string.steroids_in_chrome)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val pad = UiAnimUtil.dp(this, 20)
+            setPadding(pad, UiAnimUtil.dp(this, 12), pad, UiAnimUtil.dp(this, 18))
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.img_steroids_hero_logo)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        hero.addView(logo, LinearLayout.LayoutParams(UiAnimUtil.dp(hero, 78), UiAnimUtil.dp(hero, 78)))
+        hero.addView(TextView(this).apply {
+            text = getString(R.string.steroids_hero_title)
+            gravity = Gravity.CENTER
+            textSize = 22f
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
+            setPadding(0, UiAnimUtil.dp(this, 14), 0, UiAnimUtil.dp(this, 6))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Keyless multi-provider AI routing out of the box, with optional Sandbase, Gemini, or Custom OpenAI endpoints."
+            gravity = Gravity.CENTER
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+        })
+        content.addView(hero)
+
+        addSection("Preferences")
+        addRow(0, 3, "Show Steroids in toolbar", "Quick access button in bottom bar", R.drawable.ic_steroids, checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(1, 3, "Permissions", "Location, mic & share current tab by default", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_STEROIDS_PERMISSIONS) }
+        addRow(2, 3, "AI providers & API keys", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_STEROIDS_PROVIDERS) }
+
+        addSection("Diagnostics")
+        val logs = SteroidsAiRouter.getUsageLogs(this)
+        addRow(0, 2, "AI usage logs", "${logs.size} recent request${if (logs.size == 1) "" else "s"}", R.drawable.ic_history, showChevron = true) { showUsageLogsDialog() }
+        addRow(1, 2, "Reset router metrics", "Clear latency and failure cooldown stats", R.drawable.ic_refresh) {
+            SteroidsAiRouter.resetMetrics(this)
+            Toast.makeText(this, "AI router metrics reset", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun renderSteroidsPermissions() {
+        tvTitle.text = "Permissions"
+        addSection("Steroids context permissions")
+        addRow(0, 3, "Share current tab by default", "Attach active page text when opening Steroids", checked = ChromePrefs.isSteroidsShareTabDefault(this), onToggle = { ChromePrefs.setSteroidsShareTabDefault(this, it) })
+        addRow(1, 3, "Microphone", "Allow voice prompts inside Steroids", checked = ChromePrefs.isSteroidsMicEnabled(this), onToggle = { ChromePrefs.setSteroidsMicEnabled(this, it) })
+        addRow(2, 3, "Precise location", "Allow location context for local queries", checked = ChromePrefs.isSteroidsLocationEnabled(this), onToggle = { ChromePrefs.setSteroidsLocationEnabled(this, it) })
+    }
+
+    private fun renderSteroidsProviders() {
+        tvTitle.text = "AI providers & keys"
+        addSection("Free keyless auto-router (rnatv strategy)")
+        val providers = SteroidsAiRouter.FREE_PROVIDERS
+        providers.forEachIndexed { idx, p ->
+            addRow(
+                idx,
+                providers.size,
+                p.displayName,
+                "Tier ${idx + 1} · No API key required",
+                checked = SteroidsAiRouter.isProviderEnabled(this, p.id),
+                onToggle = { SteroidsAiRouter.setProviderEnabled(this, p.id, it) }
+            )
+        }
+
+        addSection("Optional BYOK providers (AES-256 encrypted)")
+        val sandSet = SteroidsAiRouter.getSandbaseKey(this).isNotBlank()
+        val gemSet = SteroidsAiRouter.getGeminiKey(this).isNotBlank()
+        val custSet = SteroidsAiRouter.isCustomConfigured(this)
+        addRow(0, 3, "Sandbase", if (sandSet) "Configured (${SteroidsAiRouter.getSandbaseModels(this).size} models)" else "Optional API key", badge = if (sandSet) "Active" else null, showChevron = true) { showSandbaseDialog() }
+        addRow(1, 3, "Google Gemini", if (gemSet) "Model: ${SteroidsAiRouter.getSelectedGeminiModel(this)}" else "Optional API key", badge = if (SteroidsAiRouter.isGeminiEnabled(this)) "Active" else null, showChevron = true) { showGeminiDialog() }
+        addRow(2, 3, "Custom OpenAI endpoint", if (custSet) SteroidsAiRouter.getCustomEndpoint(this) else "Ollama, LM Studio, OpenRouter, etc.", badge = if (custSet) "Active" else null, showChevron = true) { showCustomOpenAiDialog() }
+    }
+
+    private fun showSandbaseDialog() {
+        val et = EditText(this).apply {
+            hint = "Sandbase API key (leave empty to clear)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(SteroidsAiRouter.getSandbaseKey(this@SettingsActivity))
+        }
+        val pad = UiAnimUtil.dp(this, 20)
+        val wrap = LinearLayout(this).apply { setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0); addView(et) }
+        AlertDialog.Builder(this)
+            .setTitle("Sandbase API Key")
+            .setView(wrap)
+            .setPositiveButton("Save & Fetch") { _, _ ->
+                val key = et.text.toString().trim()
+                if (key.isBlank()) {
+                    SteroidsAiRouter.saveSandbaseKey(this, "")
+                    renderCurrent()
+                } else {
+                    SteroidsAiRouter.saveSandbaseKey(this, key)
+                    lifecycleScope.launch {
+                        val res = SteroidsAiRouter.fetchSandbaseModels(key)
+                        res.onSuccess {
+                            SteroidsAiRouter.saveSandbaseKey(this@SettingsActivity, key, it)
+                            Toast.makeText(this@SettingsActivity, "Saved · ${it.size} Sandbase models", Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            Toast.makeText(this@SettingsActivity, "Key saved (fetch failed: ${it.message})", Toast.LENGTH_SHORT).show()
+                        }
+                        renderCurrent()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showGeminiDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = UiAnimUtil.dp(this, 20)
+            setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0)
+        }
+        val etKey = EditText(this).apply {
+            hint = "Gemini API key (leave empty to clear)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(SteroidsAiRouter.getGeminiKey(this@SettingsActivity))
+        }
+        val etModel = EditText(this).apply {
+            hint = "Model ID (e.g. gemini-2.5-flash-lite)"
+            setText(SteroidsAiRouter.getSelectedGeminiModel(this@SettingsActivity))
+        }
+        box.addView(etKey)
+        box.addView(etModel)
+        AlertDialog.Builder(this)
+            .setTitle("Google Gemini BYOK")
+            .setView(box)
+            .setPositiveButton("Save & Fetch") { _, _ ->
+                val key = etKey.text.toString().trim()
+                val mod = etModel.text.toString().trim().ifBlank { "gemini-2.5-flash-lite" }
+                SteroidsAiRouter.saveGeminiKey(this, key, autoEnable = key.isNotBlank())
+                SteroidsAiRouter.setSelectedGeminiModel(this, mod)
+                if (key.isNotBlank()) {
+                    lifecycleScope.launch {
+                        val res = SteroidsAiRouter.fetchGeminiModels(key)
+                        res.onSuccess {
+                            SteroidsAiRouter.saveGeminiModels(this@SettingsActivity, it)
+                            Toast.makeText(this@SettingsActivity, "Gemini enabled · ${it.size} models", Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            Toast.makeText(this@SettingsActivity, "Key saved (fetch failed: ${it.message})", Toast.LENGTH_SHORT).show()
+                        }
+                        renderCurrent()
+                    }
+                } else {
+                    renderCurrent()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showCustomOpenAiDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = UiAnimUtil.dp(this, 20)
+            setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0)
+        }
+        val etUrl = EditText(this).apply {
+            hint = "Base URL (e.g. https://api.openai.com/v1)"
+            setText(SteroidsAiRouter.getCustomEndpoint(this@SettingsActivity))
+        }
+        val etKey = EditText(this).apply {
+            hint = "API key (optional for local LAN Ollama)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(SteroidsAiRouter.getCustomApiKey(this@SettingsActivity))
+        }
+        val etModel = EditText(this).apply {
+            hint = "Model IDs (comma-separated, optional auto-fetch)"
+            setText(SteroidsAiRouter.getCustomModels(this@SettingsActivity).joinToString(", ") { it.openAiModelId })
+        }
+        box.addView(etUrl)
+        box.addView(etKey)
+        box.addView(etModel)
+        AlertDialog.Builder(this)
+            .setTitle("Custom OpenAI Endpoint")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val url = etUrl.text.toString().trim()
+                val key = etKey.text.toString().trim()
+                val manual = etModel.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() }
+                if (url.isBlank()) {
+                    SteroidsAiRouter.saveCustomOpenAi(this, "", "", emptyList())
+                    renderCurrent()
+                } else if (manual.isNotEmpty()) {
+                    runCatching {
+                        SteroidsAiRouter.saveCustomOpenAi(this, url, key, manual)
+                        Toast.makeText(this, "Custom endpoint saved", Toast.LENGTH_SHORT).show()
+                    }.onFailure { Toast.makeText(this, it.message, Toast.LENGTH_LONG).show() }
+                    renderCurrent()
+                } else {
+                    lifecycleScope.launch {
+                        val res = SteroidsAiRouter.fetchCustomModels(url, key)
+                        res.onSuccess { ids ->
+                            runCatching {
+                                SteroidsAiRouter.saveCustomOpenAi(this@SettingsActivity, url, key, ids)
+                                Toast.makeText(this@SettingsActivity, "Fetched ${ids.size} models", Toast.LENGTH_SHORT).show()
+                            }.onFailure { Toast.makeText(this@SettingsActivity, it.message, Toast.LENGTH_LONG).show() }
+                        }.onFailure {
+                            Toast.makeText(this@SettingsActivity, "Fetch failed: ${it.message}", Toast.LENGTH_LONG).show()
+                        }
+                        renderCurrent()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showUsageLogsDialog() {
+        val logs = SteroidsAiRouter.getUsageLogs(this)
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        val text = if (logs.isEmpty()) "No AI requests logged yet." else logs.take(20).joinToString("\n\n") {
+            val status = if (it.success) "OK" else "FAIL"
+            "[${fmt.format(Date(it.timestampMs))}] $status · ${SteroidsAiRouter.prettyProvider(it.provider)} / ${it.modelName} (${it.latencyMs}ms)\n\"${it.promptSnippet}\""
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AI Usage Logs")
+            .setMessage(text)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Clear") { _, _ ->
+                SteroidsAiRouter.clearLogs(this)
+                renderCurrent()
+            }
+            .show()
+    }
+
+    // ── ACCESSIBILITY (with live "The Wonderful Wizard of Oz" zoom preview card!) ─────────────
+    private fun renderAccessibility() {
+        tvTitle.text = "Accessibility"
+        val curZoom = ChromePrefs.getDefaultZoomPercent(this)
+
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_chrome_card_24)
+            val p = UiAnimUtil.dp(this, 18)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = UiAnimUtil.dp(this@SettingsActivity, 8)
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 16)
+            }
+        }
+        val tvPrevTitle = TextView(this).apply {
+            text = "The Wonderful Wizard of Oz"
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
+            textSize = 18f * (curZoom / 100f)
+            paint.isFakeBoldText = true
+        }
+        val tvPrevBody = TextView(this).apply {
+            text = "Dorothy lived in the midst of the great Kansas prairies, with Uncle Henry, who was a farmer, and Aunt Em."
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+            textSize = 13f * (curZoom / 100f)
+            setPadding(0, UiAnimUtil.dp(this, 6), 0, 0)
+        }
+        val tvZoomPct = TextView(this).apply {
+            text = "Default zoom: $curZoom%"
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_accent))
+            textSize = 13f
+            setPadding(0, UiAnimUtil.dp(this, 12), 0, UiAnimUtil.dp(this, 4))
+        }
+        val seekBar = SeekBar(this).apply {
+            max = 150 // 50..200
+            progress = curZoom - 50
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
+                    val pct = 50 + prog
+                    tvZoomPct.text = "Default zoom: $pct%"
+                    tvPrevTitle.textSize = 18f * (pct / 100f)
+                    tvPrevBody.textSize = 13f * (pct / 100f)
+                    ChromePrefs.setDefaultZoomPercent(this@SettingsActivity, pct)
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        previewCard.addView(tvPrevTitle)
+        previewCard.addView(tvPrevBody)
+        previewCard.addView(tvZoomPct)
+        previewCard.addView(seekBar)
+        content.addView(previewCard)
+
+        addSection("Zoom & reading")
+        addRow(0, 3, "Show zoom option in main menu", "Quickly zoom pages from overflow menu", checked = ChromePrefs.isShowZoomInMenu(this), onToggle = { ChromePrefs.setShowZoomInMenu(this, it) })
+        addRow(1, 3, "Force enable zoom", "Override website zoom restrictions", checked = ChromePrefs.isForceEnableZoom(this), onToggle = { ChromePrefs.setForceEnableZoom(this, it) })
+        addRow(2, 3, "Simplified view for web pages", "Reader-friendly formatting option", checked = ChromePrefs.isSimplifiedViewEnabled(this), onToggle = { ChromePrefs.setSimplifiedViewEnabled(this, it) })
+    }
+
+    private fun renderSiteSettings() {
+        tvTitle.text = "Site settings"
+        addSection("Site permissions & rendering")
+        addRow(0, 4, "JavaScript", "Allowed (recommended)", checked = ChromePrefs.isJsEnabled(this), onToggle = { ChromePrefs.setJsEnabled(this, it) })
+        addRow(1, 4, "Block pop-ups and redirects", "Prevent unwanted pop-up tabs", checked = ChromePrefs.isBlockPopupsEnabled(this), onToggle = { ChromePrefs.setBlockPopupsEnabled(this, it) })
+        addRow(2, 4, "Desktop site by default", "Request full desktop version of sites", checked = ChromePrefs.isDesktopSiteDefault(this), onToggle = { ChromePrefs.setDesktopSiteDefault(this, it) })
+        addRow(3, 4, "Dark theme for websites", "Apply dark styling when supported", checked = ChromePrefs.isDarkWebsitesEnabled(this), onToggle = { ChromePrefs.setDarkWebsitesEnabled(this, it) })
+    }
+
+    private fun renderLanguages() {
+        tvTitle.text = "Languages"
+        addSection("Preferred languages")
+        val langs = ChromePrefs.getPreferredLanguages(this)
+        langs.forEachIndexed { idx, lang ->
+            addRow(idx, langs.size + 1, lang, if (idx == 0) "Primary language" else "Tap to remove") {
+                if (langs.size > 1) {
+                    val updated = langs.toMutableList().apply { removeAt(idx) }
+                    ChromePrefs.setPreferredLanguages(this, updated)
+                    renderCurrent()
+                }
+            }
+        }
+        addRow(langs.size, langs.size + 1, "Add language", "Add a preferred browsing language", R.drawable.ic_add) {
+            val all = arrayOf("English (United States)", "English (India)", "Spanish", "French", "German", "Hindi", "Japanese", "Chinese (Simplified)")
+            AlertDialog.Builder(this).setTitle("Add language").setItems(all) { _, w ->
+                val updated = (langs + all[w]).distinct()
+                ChromePrefs.setPreferredLanguages(this, updated)
+                renderCurrent()
+            }.show()
+        }
+        addSection("Translation")
+        addRow(0, 1, "Offer to send pages in other languages", "Use Google Translate wrapper", checked = ChromePrefs.isOfferTranslate(this), onToggle = { ChromePrefs.setOfferTranslate(this, it) })
+    }
+
+    private fun renderDownloadsSettings() {
+        tvTitle.text = "Downloads"
+        addSection("Storage")
+        addRow(0, 3, "Download location", "Device Downloads folder", R.drawable.ic_folder)
+        addRow(1, 3, "Ask where to save files", "Prompt before downloading", checked = ChromePrefs.isAskDownloadLocation(this), onToggle = { ChromePrefs.setAskDownloadLocation(this, it) })
+        addRow(2, 3, "Open Downloads", "View downloaded files history", R.drawable.ic_download_done, showChevron = true) {
+            UiAnimUtil.startSlideActivity(this, Intent(this, DownloadsActivity::class.java))
+        }
+    }
+
+    private fun renderAbout() {
+        tvTitle.text = "About Chrome"
+        addSection("Application")
+        addRow(0, 3, "Application version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+        addRow(1, 3, "Operating system", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ${Build.MODEL}")
+        addRow(2, 3, "Legal & Open Source", "Built with Kotlin, AndroidX, Material Components & WebView")
+    }
+
+    private fun openDefaultBrowserChooser() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val rm = getSystemService(RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER) && !rm.isRoleHeld(RoleManager.ROLE_BROWSER)) {
+                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 2001)
+                    return
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            } else {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }.onFailure {
+            Toast.makeText(this, "Open Android Settings → Apps → Default browser", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openAppNotifications() {
+        runCatching {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            }
+            startActivity(intent)
+        }
+    }
+}

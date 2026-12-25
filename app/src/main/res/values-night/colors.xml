@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chrome Dark Theme Palette (exact match to uploaded Chrome Beta screenshots & videos) -->
+    <color name="chrome_bg">#FF131314</color>
+    <color name="chrome_bg_settings">#FF131314</color>
+    <color name="chrome_surface">#FF1E1F20</color>
+    <color name="chrome_surface_elevated">#FF282A2C</color>
+    <color name="chrome_surface_card">#FF282A2C</color>
+    <color name="chrome_surface_pill">#FF282A2D</color>
+    <color name="chrome_surface_variant">#FF333538</color>
+    <color name="chrome_toolbar_bg">#FF1E1F22</color>
+    <color name="chrome_menu_bg">#FF282A2E</color>
+    <color name="chrome_divider">#22FFFFFF</color>
+    <color name="chrome_ripple">#22FFFFFF</color>
+
+    <color name="chrome_text_primary">#FFE3E3E3</color>
+    <color name="chrome_text_secondary">#FF9AA0A6</color>
+    <color name="chrome_text_hint">#FF9AA0A6</color>
+    <color name="chrome_icon_tint">#FFC4C7C5</color>
+
+    <color name="chrome_accent">#FFA8C7FA</color>
+    <color name="chrome_accent_container">#FF004A77</color>
+    <color name="chrome_on_accent">#FF062E6F</color>
+    <color name="chrome_on_accent_container">#FFC2E7FF</color>
+    <color name="chrome_tab_selected_border">#FFA8C7FA</color>
+
+    <color name="chrome_switch_track_off">#FF3C4043</color>
+    <color name="chrome_switch_thumb_off">#FF9AA0A6</color>
+
+    <color name="chrome_snackbar_bg">#FF303134</color>
+    <color name="chrome_snackbar_text">#FFE8EAED</color>
+    <color name="chrome_snackbar_action">#FFA8C7FA</color>
+
+    <color name="chrome_green">#FF81C995</color>
+    <color name="chrome_green_bg">#FF1F3325</color>
+    <color name="chrome_red">#FFF28B82</color>
+    <color name="chrome_yellow">#FFFDD663</color>
+    <color name="chrome_blue">#FF8AB4F8</color>
+</resources>

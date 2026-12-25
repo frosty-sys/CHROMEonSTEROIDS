@@ -1,0 +1,163 @@
+package com.frostysys.chrome.data
+
+import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
+import com.frostysys.chrome.model.SearchEngine
+
+object ChromePrefs {
+    private const val PREFS_NAME = "chrome_on_steroids_prefs"
+
+    const val THEME_SYSTEM = "system"
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+
+    const val ADDRESS_BAR_TOP = "top"
+    const val ADDRESS_BAR_BOTTOM = "bottom"
+
+    const val SHORTCUT_AUTO = "auto"
+    const val SHORTCUT_SHARE = "share"
+    const val SHORTCUT_VOICE = "voice"
+    const val SHORTCUT_TRANSLATE = "translate"
+    const val SHORTCUT_BOOKMARK = "bookmark"
+    const val SHORTCUT_LISTEN = "listen"
+
+    private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // Basics
+    fun getSearchEngine(ctx: Context): SearchEngine =
+        SearchEngine.fromId(p(ctx).getString("search_engine", SearchEngine.GOOGLE.id))
+    fun setSearchEngine(ctx: Context, engine: SearchEngine) =
+        p(ctx).edit().putString("search_engine", engine.id).apply()
+
+    // Appearance
+    fun getThemeMode(ctx: Context): String = p(ctx).getString("theme_mode", THEME_DARK) ?: THEME_DARK
+    fun setThemeMode(ctx: Context, mode: String) {
+        p(ctx).edit().putString("theme_mode", mode).apply()
+        applyThemeMode(ctx)
+    }
+    fun applyThemeMode(ctx: Context) {
+        val delegateMode = when (getThemeMode(ctx)) {
+            THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        }
+        AppCompatDelegate.setDefaultNightMode(delegateMode)
+    }
+
+    fun getAddressBarPosition(ctx: Context): String = p(ctx).getString("address_bar_pos", ADDRESS_BAR_TOP) ?: ADDRESS_BAR_TOP
+    fun setAddressBarPosition(ctx: Context, pos: String) = p(ctx).edit().putString("address_bar_pos", pos).apply()
+
+    fun isAddressBarShortcutEnabled(ctx: Context): Boolean = p(ctx).getBoolean("address_shortcut_enabled", true)
+    fun setAddressBarShortcutEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("address_shortcut_enabled", enabled).apply()
+
+    fun getAddressBarShortcut(ctx: Context): String = p(ctx).getString("address_shortcut", SHORTCUT_AUTO) ?: SHORTCUT_AUTO
+    fun setAddressBarShortcut(ctx: Context, shortcut: String) = p(ctx).edit().putString("address_shortcut", shortcut).apply()
+
+    fun isBottomToolbarEnabled(ctx: Context): Boolean = p(ctx).getBoolean("bottom_toolbar_enabled", true)
+    fun setBottomToolbarEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("bottom_toolbar_enabled", enabled).apply()
+
+    fun isShowSteroidsInToolbar(ctx: Context): Boolean = p(ctx).getBoolean("show_steroids_toolbar", true)
+    fun setShowSteroidsInToolbar(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("show_steroids_toolbar", enabled).apply()
+
+    fun isHomepageEnabled(ctx: Context): Boolean = p(ctx).getBoolean("homepage_enabled", true)
+    fun setHomepageEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("homepage_enabled", enabled).apply()
+
+    fun getHomepageUrl(ctx: Context): String = p(ctx).getString("homepage_url", "chrome://newtab") ?: "chrome://newtab"
+    fun setHomepageUrl(ctx: Context, url: String) = p(ctx).edit().putString("homepage_url", url.trim().ifBlank { "chrome://newtab" }).apply()
+
+    // NTP Customisation
+    fun isShowShortcuts(ctx: Context): Boolean = p(ctx).getBoolean("ntp_shortcuts", true)
+    fun setShowShortcuts(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ntp_shortcuts", enabled).apply()
+
+    fun isShowDiscover(ctx: Context): Boolean = p(ctx).getBoolean("ntp_discover", true)
+    fun setShowDiscover(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ntp_discover", enabled).apply()
+
+    // Privacy & Security
+    fun isThirdPartyCookiesEnabled(ctx: Context): Boolean = p(ctx).getBoolean("third_party_cookies", true)
+    fun setThirdPartyCookiesEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("third_party_cookies", enabled).apply()
+
+    fun isDoNotTrackEnabled(ctx: Context): Boolean = p(ctx).getBoolean("do_not_track", true)
+    fun setDoNotTrackEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("do_not_track", enabled).apply()
+
+    fun isPreloadPagesEnabled(ctx: Context): Boolean = p(ctx).getBoolean("preload_pages", true)
+    fun setPreloadPagesEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("preload_pages", enabled).apply()
+
+    fun isLockIncognitoEnabled(ctx: Context): Boolean = p(ctx).getBoolean("lock_incognito", false)
+    fun setLockIncognitoEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("lock_incognito", enabled).apply()
+
+    fun getSafeBrowsingMode(ctx: Context): String = p(ctx).getString("safe_browsing", "Enhanced protection") ?: "Enhanced protection"
+    fun setSafeBrowsingMode(ctx: Context, mode: String) = p(ctx).edit().putString("safe_browsing", mode).apply()
+
+    fun isPasswordBreachWarningEnabled(ctx: Context): Boolean = p(ctx).getBoolean("pw_breach_warn", true)
+    fun setPasswordBreachWarningEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("pw_breach_warn", enabled).apply()
+
+    fun isHttpsFirstEnabled(ctx: Context): Boolean = p(ctx).getBoolean("https_first", true)
+    fun setHttpsFirstEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("https_first", enabled).apply()
+
+    fun getSecureDnsMode(ctx: Context): String = p(ctx).getString("secure_dns", "Automatic") ?: "Automatic"
+    fun setSecureDnsMode(ctx: Context, mode: String) = p(ctx).edit().putString("secure_dns", mode).apply()
+
+    fun isAdBlockEnabled(ctx: Context): Boolean = p(ctx).getBoolean("ad_block_enabled", true)
+    fun setAdBlockEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ad_block_enabled", enabled).apply()
+
+    fun isJsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("js_enabled", true)
+    fun setJsEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("js_enabled", enabled).apply()
+
+    fun isBlockPopupsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("block_popups", true)
+    fun setBlockPopupsEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("block_popups", enabled).apply()
+
+    fun isDesktopSiteDefault(ctx: Context): Boolean = p(ctx).getBoolean("desktop_default", false)
+    fun setDesktopSiteDefault(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("desktop_default", enabled).apply()
+
+    fun isDarkWebsitesEnabled(ctx: Context): Boolean = p(ctx).getBoolean("dark_websites", true)
+    fun setDarkWebsitesEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("dark_websites", enabled).apply()
+
+    fun isSavePasswordsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("save_passwords", true)
+    fun setSavePasswordsEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("save_passwords", enabled).apply()
+
+    // Tabs and Tab Groups
+    fun getInactiveTabDays(ctx: Context): Int = p(ctx).getInt("inactive_tab_days", 21)
+    fun setInactiveTabDays(ctx: Context, days: Int) = p(ctx).edit().putInt("inactive_tab_days", days).apply()
+
+    fun isAutoOpenTabGroups(ctx: Context): Boolean = p(ctx).getBoolean("auto_open_tab_groups", false)
+    fun setAutoOpenTabGroups(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("auto_open_tab_groups", enabled).apply()
+
+    // Accessibility
+    fun getDefaultZoomPercent(ctx: Context): Int = p(ctx).getInt("default_zoom_pct", 100)
+    fun setDefaultZoomPercent(ctx: Context, pct: Int) = p(ctx).edit().putInt("default_zoom_pct", pct.coerceIn(50, 200)).apply()
+
+    fun isShowZoomInMenu(ctx: Context): Boolean = p(ctx).getBoolean("show_zoom_in_menu", false)
+    fun setShowZoomInMenu(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("show_zoom_in_menu", enabled).apply()
+
+    fun isForceEnableZoom(ctx: Context): Boolean = p(ctx).getBoolean("force_enable_zoom", false)
+    fun setForceEnableZoom(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("force_enable_zoom", enabled).apply()
+
+    fun isSimplifiedViewEnabled(ctx: Context): Boolean = p(ctx).getBoolean("simplified_view", false)
+    fun setSimplifiedViewEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("simplified_view", enabled).apply()
+
+    // Steroids in Chrome Permissions
+    fun isSteroidsLocationEnabled(ctx: Context): Boolean = p(ctx).getBoolean("steroids_location", false)
+    fun setSteroidsLocationEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("steroids_location", enabled).apply()
+
+    fun isSteroidsMicEnabled(ctx: Context): Boolean = p(ctx).getBoolean("steroids_mic", true)
+    fun setSteroidsMicEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("steroids_mic", enabled).apply()
+
+    fun isSteroidsShareTabDefault(ctx: Context): Boolean = p(ctx).getBoolean("steroids_share_tab", true)
+    fun setSteroidsShareTabDefault(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("steroids_share_tab", enabled).apply()
+
+    // Languages & Downloads
+    fun isOfferTranslate(ctx: Context): Boolean = p(ctx).getBoolean("offer_translate", true)
+    fun setOfferTranslate(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("offer_translate", enabled).apply()
+
+    fun isAskDownloadLocation(ctx: Context): Boolean = p(ctx).getBoolean("ask_download_location", false)
+    fun setAskDownloadLocation(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ask_download_location", enabled).apply()
+
+    fun getPreferredLanguages(ctx: Context): List<String> {
+        val raw = p(ctx).getString("preferred_languages", null)
+        return if (raw.isNullOrBlank()) listOf("English (United States)", "English (United Kingdom)", "English")
+        else raw.split("||").filter { it.isNotBlank() }
+    }
+    fun setPreferredLanguages(ctx: Context, list: List<String>) {
+        p(ctx).edit().putString("preferred_languages", list.joinToString("||")).apply()
+    }
+}

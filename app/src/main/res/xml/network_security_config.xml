@@ -1,33 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Release policy: trust system CAs ONLY (never user-installed CAs in release).
-         Android NSC has no CIDR syntax for 192.168.0.0/16 / 10.0.0.0/8 / 172.16.0.0/12,
-         so LAN HTTP dashboards, Home Assistant, Ollama, and TV-to-phone Web Companion remain
-         reachable on private LANs while internet/API domains are explicitly HTTPS-only here
-         AND enforced in Kotlin via RnaNetworkPolicy.isHttpsOrPrivateLanUrl(). -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">github.com</domain>
-        <domain includeSubdomains="true">githubusercontent.com</domain>
-        <domain includeSubdomains="true">github.io</domain>
-        <domain includeSubdomains="true">googleapis.com</domain>
-        <domain includeSubdomains="true">google.com</domain>
-        <domain includeSubdomains="true">openai.com</domain>
-        <domain includeSubdomains="true">anthropic.com</domain>
-        <domain includeSubdomains="true">openrouter.ai</domain>
-        <domain includeSubdomains="true">sandbase.ai</domain>
-        <domain includeSubdomains="true">groq.com</domain>
-        <domain includeSubdomains="true">mistral.ai</domain>
-        <domain includeSubdomains="true">f-droid.org</domain>
-    </domain-config>
-    <debug-overrides>
-        <trust-anchors>
-            <certificates src="system" />
-            <certificates src="user" />
-        </trust-anchors>
-    </debug-overrides>
 </network-security-config>

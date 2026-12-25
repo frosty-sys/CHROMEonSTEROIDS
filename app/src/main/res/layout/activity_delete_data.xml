@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/chrome_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp">
+
+        <ImageButton
+            android:id="@+id/btnDeleteBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_back"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/chrome_icon_tint" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="@string/delete_browsing_data"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingHorizontal="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingVertical="8dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="Time range"
+                android:textColor="@color/chrome_accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_settings_item_single"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp">
+
+                <Spinner
+                    android:id="@+id/spTimeRange"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical">
+
+                <CheckBox
+                    android:id="@+id/cbDelHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="2dp"
+                    android:background="@drawable/bg_settings_item_top"
+                    android:checked="true"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="Browsing history"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="15sp" />
+
+                <CheckBox
+                    android:id="@+id/cbDelCookies"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="2dp"
+                    android:background="@drawable/bg_settings_item_mid"
+                    android:checked="true"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="Cookies and site data"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="15sp" />
+
+                <CheckBox
+                    android:id="@+id/cbDelCache"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="2dp"
+                    android:background="@drawable/bg_settings_item_mid"
+                    android:checked="true"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="Cached images and files"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="15sp" />
+
+                <CheckBox
+                    android:id="@+id/cbDelAiChat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="2dp"
+                    android:background="@drawable/bg_settings_item_mid"
+                    android:checked="false"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="Steroids AI chat history"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="15sp" />
+
+                <CheckBox
+                    android:id="@+id/cbDelSiteSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_settings_item_bottom"
+                    android:checked="false"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="Site settings and form data"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvDelSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:paddingHorizontal="6dp"
+                android:textColor="@color/chrome_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnConfirmDeleteData"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="Delete data"
+            android:textAllCaps="false"
+            android:textColor="@color/chrome_on_accent"
+            android:textSize="15sp"
+            app:backgroundTint="@color/chrome_accent"
+            app:cornerRadius="26dp" />
+    </LinearLayout>
+</LinearLayout>

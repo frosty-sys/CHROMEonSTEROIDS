@@ -1,6 +1,0 @@
-RNA. TV v4.1.5:
-- Added direct Android Keystore AES-256-GCM encryption for API keys and pairing tokens with transparent migration.
-- Replaced IP-derived PINs with 6-character rotating codes, 5-attempt lockout, mandatory on-TV approval, and Revoke All Paired Devices.
-- Secured the Web Companion and WebSocket with 256-bit bearer tokens, same-origin checks, RFC1918 filtering, and encrypted UDP remote packets.
-- Added strict HTTPS, SHA-256 checksum, signing-certificate, and anti-downgrade verification for APK self-updates, plus CI-generated SHA256SUMS.txt.
-- Hardened WebViews, capability bridge origins, ADB tools (with AI command confirmation), password-field privacy in IME/Accessibility, and tapjacking protection.

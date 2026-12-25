@@ -1,6 +1,6 @@
 {
-  "name": "RNA.",
-  "description": "Production-grade Android & RNA. TV hybrid web container runner, package installer, and Material 3 Expressive Tonal Spot TV Launcher.",
+  "name": "Chrome on Steroids",
+  "description": "A fast, faithful Chrome-inspired Android browser built purely with Kotlin and XML views, featuring Tabs, Tab Groups, Bookmarks, History, Downloads, full Settings, and Steroids on Chrome AI powered by multi-provider free routing.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

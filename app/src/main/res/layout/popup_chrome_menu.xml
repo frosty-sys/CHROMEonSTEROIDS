@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="290dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_chrome_menu"
+    android:elevation="12dp"
+    android:overScrollMode="ifContentScrolls"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingVertical="8dp">
+
+        <!-- Webpage quick-action icon row (hidden on NTP) -->
+        <LinearLayout
+            android:id="@+id/menuWebActionRow"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/menuBtnBack"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/chrome_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/menuBtnForward"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_forward"
+                android:src="@drawable/ic_arrow_forward"
+                app:tint="@color/chrome_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/menuBtnBookmark"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_bookmark"
+                android:src="@drawable/ic_star"
+                app:tint="@color/chrome_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/menuBtnDownload"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/downloads"
+                android:src="@drawable/ic_download"
+                app:tint="@color/chrome_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/menuBtnReload"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_reload"
+                android:src="@drawable/ic_refresh"
+                app:tint="@color/chrome_icon_tint" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/menuWebActionDivider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="4dp"
+            android:background="@color/chrome_divider"
+            android:visibility="gone" />
+
+        <!-- Group 1: Tabs -->
+        <LinearLayout
+            android:id="@+id/menuNewTab"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_plus_box" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/new_tab" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuNewIncognitoTab"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_incognito" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/new_incognito_tab" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuAddToGroup"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_tab_groups" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/add_tab_to_group" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuNewWindow"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_new_window" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/new_window" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
+
+        <!-- Group 2: History & Privacy -->
+        <LinearLayout
+            android:id="@+id/menuHistory"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_history" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/history" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuDeleteData"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_delete" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/delete_browsing_data" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
+
+        <!-- Group 3: Collections -->
+        <LinearLayout
+            android:id="@+id/menuDownloads"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_download_done" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/downloads" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuBookmarks"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_star" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/bookmarks" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuRecentTabs"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_recent_tabs" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/recent_tabs" />
+        </LinearLayout>
+
+        <!-- Webpage-only items -->
+        <LinearLayout
+            android:id="@+id/menuWebOnlySection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
+
+            <LinearLayout
+                android:id="@+id/menuShare"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_share" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="@string/share" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuFindInPage"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_find_in_page" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="@string/find_in_page" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuTranslate"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_translate" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="@string/translate" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuDesktopSite"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_desktop" />
+                <TextView
+                    style="@style/Widget.ChromeMenuText"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/desktop_site" />
+                <CheckBox
+                    android:id="@+id/cbDesktopSite"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="false"
+                    android:focusable="false" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuZoomRow"
+                style="@style/Widget.ChromeMenuRow"
+                android:visibility="gone">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_search" />
+                <TextView
+                    android:id="@+id/tvMenuZoom"
+                    style="@style/Widget.ChromeMenuText"
+                    android:text="Zoom: 100%" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
+
+        <!-- Group 4: Ask Steroids -->
+        <LinearLayout
+            android:id="@+id/menuAskSteroids"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView
+                style="@style/Widget.ChromeMenuIcon"
+                android:src="@drawable/ic_steroids"
+                app:tint="@color/chrome_accent" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/ask_steroids" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
+
+        <!-- Group 5: Settings / Customise / Help -->
+        <LinearLayout
+            android:id="@+id/menuSettings"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_settings" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/settings" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuCustomiseNtp"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_edit" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/customise_ntp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/menuHelp"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_help" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/help_and_feedback" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

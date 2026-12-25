@@ -1,5 +1,0 @@
-- Rebuilt all 6 interactive website demos as true 1:1 HTML/CSS/JS replicas of RNA. TV (Home Launcher, Ultra Lite Controls, RNA. AI, Web Companion Remote, 6-tab Browser, and Key Remapper)
-- Removed Download APK text from the mobile website top bar and fixed horizontal overflow on small screens
-- Fixed duplicate Full Changelog lines across BUILD_TEST.yml, build.yml, and build4.yml release workflows
-- Deduplicated repeated Full Changelog lines in generate_update_feed.py and website release renderer
-- Synced bump_version.py patterns and RnaWebCompanionServer bundled release notes to v4.0.5

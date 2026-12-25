@@ -1,5 +1,0 @@
-RNA. TV v4.1.8 + RNA Plugin v0.03:
-- Fixed in-app RNA TV and RNA Plugin downloads (no more D-pad focus bounce, shared dark progress dialog with Retry/Install Now, original-URL SHA256SUMS.txt checks, API 26+ install permission return).
-- Security hardening (V417-SEC-01 to 08): fail-closed ADB AI confirmation + stricter allowlist, shared WebView/intent security policy across all 7 WebViews, TCP ENC2_ENVELOPE replay protection, RECEIVER_NOT_EXPORTED, plugin v0.03 fail-closed checksums for >= 4.1.5, removed .old workflows, added dependabot.yml.
-- Stability fixes (BUG-01 to 07): bounded Web Companion pool + shared WS ticker, Screen Recorder scope cancellation, API < 33 AccessibilityNodeInfo recycling, mutable !! cleanup, async SharedPreferences.apply().
-- Website feed now mirrors SHA256SUMS.txt and includes sha256 metadata in update.json and plugin.json.

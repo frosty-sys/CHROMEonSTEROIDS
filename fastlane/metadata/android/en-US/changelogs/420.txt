@@ -1,5 +1,0 @@
-- Rebuilt Ultra-Lite TV Launcher in 100% pure Kotlin + Android XML with zero Jetpack Compose
-- Added all 19 app icon shapes, 16:9 wide banners, Live Move Mode, spring focus animations, and dual-layer wallpaper crossfades
-- Added two-pane Ultra-Lite Control Panel (5 colored tabs, font picker, 22 function cards), side drawers, and companion dialogs
-- Upgraded GitHub Actions workflows to checkout@v7, upload-artifact@v7, setup-java@v6, setup-python@v7, setup-gradle@v6, action-gh-release@v3, and latest Pages actions
-- Kept RNA Plugin at v0.04 (versionCode 4)

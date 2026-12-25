@@ -1,5 +1,0 @@
-RNA. TV v4.1.6:
-- Redesigned pure-Java RNA Plugin (v0.01) to match RNA. TV's dark glass UI with Home & Apps tabs, bundled wallpaper, circular Favorites dock, live clock, Android Settings, Setup Wizard, and About popup.
-- Added full-screen About screen at the end of Functions in both Standard and Ultra Lite modes.
-- Fixed Favorites moving focus by anchoring the moving tile near the 3rd slot and only saving swapped indices.
-- Added a 33-page searchable Help Center, documentation.md for AI agents, and a dedicated Plugin APK icon button next to Download APK on the website.

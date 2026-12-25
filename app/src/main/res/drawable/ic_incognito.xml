@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Classic Chrome Incognito Hat & Glasses -->
+    <path android:fillColor="?attr/colorOnSurface"
+        android:pathData="M21,12H3v-1.5h18V12zM17.5,10h-11l1.5,-5.1C8.2,4.4 8.6,4 9.2,4h1.6l1.2,0.5L13.2,4h1.6c0.6,0 1,0.4 1.2,0.9L17.5,10zM7.5,13.5c-1.93,0 -3.5,1.57 -3.5,3.5s1.57,3.5 3.5,3.5c1.73,0 3.16,-1.26 3.44,-2.91 0.34,-0.16 0.69,-0.25 1.06,-0.25s0.72,0.09 1.06,0.25c0.28,1.65 1.71,2.91 3.44,2.91 1.93,0 3.5,-1.57 3.5,-3.5s-1.57,-3.5 -3.5,-3.5c-1.69,0 -3.11,1.21 -3.43,2.81 -0.35,-0.1 -0.71,-0.15 -1.07,-0.15s-0.72,0.05 -1.07,0.15C10.61,14.71 9.19,13.5 7.5,13.5zM7.5,19c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2zM16.5,19c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z" />
+</vector>

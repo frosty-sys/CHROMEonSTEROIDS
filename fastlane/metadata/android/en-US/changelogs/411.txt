@@ -1,4 +1,0 @@
-v4.1.1 — Crash-Free Wallpapers & Expanded In-App Photos:
-- Stops wallpaper picker crashes and lag during downloads by capping parallel Coil bitmap decodes, tightening low-RAM memory cache, moving disk scans off the main thread, batching refreshes, throttling active-picker downloads, and using downsampled RGB_565 thumbnails.
-- Expands Profile In-App Photos to include bundled, downloaded, and custom file-manager wallpapers (including legacy pre-v4.1.1 custom wallpapers) with downsampled circular previews.
-- Atomically registers file-manager wallpapers into internal storage so they appear in both Wallpapers and In-App Photos without duplicates.

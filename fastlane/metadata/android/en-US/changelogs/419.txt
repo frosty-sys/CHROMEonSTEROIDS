@@ -1,5 +1,0 @@
-- Fixed RNA Plugin launch bounce-back and false crash banner on manual opens (RNA Plugin v0.04)
-- Normalized source paths from com/frosty-sys/ to com/frostysys/ and centralized WebView configuration
-- Deduplicated documentation.md and fixed Help Portal split nav, desktop Plugin label, and code overflow
-- Fixed Web Companion AI/agent code-block overflow and TV About D-pad scrolling
-- Added matching About screens to Mobile app and Mobile Web Companion

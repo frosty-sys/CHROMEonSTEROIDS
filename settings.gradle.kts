@@ -22,7 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "RNA"
+rootProject.name = "Chrome on Steroids"
 
 include(":app")
-include(":plugin")

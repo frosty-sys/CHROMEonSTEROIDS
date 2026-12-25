@@ -1,5 +1,0 @@
-- Fixed SHA-256 checksum verification using release metadata filenames first and added GitHub Pages checksum mirror fallback in RNA Plugin
-- Added ChecksumFailed prompt keeping the staged APK with Install Anyway and Cancel while still blocking corrupt, downgraded, wrong-package, or mismatched-cert APKs
-- Moved RNA. TV and RNA Plugin downloads into an application-scoped background updater that finishes silently and shows a persistent reopen prompt
-- Aligned RNA AI and AI Router dialogs with the Control Panel and AI Manage neutral charcoal palette and white focus pills
-- Kept RNA Plugin at v0.04 (versionCode 4)

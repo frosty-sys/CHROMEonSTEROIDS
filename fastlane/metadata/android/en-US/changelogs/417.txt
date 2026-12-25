@@ -1,6 +1,0 @@
-v4.1.7 — Hardened Core & Plugin v0.02
-- Security: Remediated RNA-01 through RNA-14 across pairing, LAN crypto, WebView sandbox, Web Companion, ADB AI Agent, SMB/WebDAV storage, backups, screen capture, custom AI URLs, and boot broadcasts.
-- Crypto: P-256 ECDH+PIN pairing, ENC2 AES-256-GCM TCP/UDP frames with replay protection, and Keystore-encrypted SMB/WebDAV passwords.
-- WebView: Non-exported WebContainerActivity with launch nonce, per-bundle asset isolation, and WebMessageListener bridge.
-- Plugin v0.02: Disabled cleartext traffic, added trusted HTTPS host/redirect allowlist, and pinned recovery APK verification.
-- CI & Deps: Least-privilege workflow permissions and OkHttp 4.12.0.

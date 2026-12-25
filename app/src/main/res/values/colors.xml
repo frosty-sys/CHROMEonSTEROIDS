@@ -1,10 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!-- Chrome Light Theme Palette -->
+    <color name="chrome_bg">#FFFFFFFF</color>
+    <color name="chrome_bg_settings">#FFF0F3F8</color>
+    <color name="chrome_surface">#FFF1F3F4</color>
+    <color name="chrome_surface_elevated">#FFFFFFFF</color>
+    <color name="chrome_surface_card">#FFFFFFFF</color>
+    <color name="chrome_surface_pill">#FFE9EEF6</color>
+    <color name="chrome_surface_variant">#FFE2E7EF</color>
+    <color name="chrome_toolbar_bg">#FFFFFFFF</color>
+    <color name="chrome_menu_bg">#FFF3F6FC</color>
+    <color name="chrome_divider">#1F000000</color>
+    <color name="chrome_ripple">#1F000000</color>
+
+    <color name="chrome_text_primary">#FF1F1F1F</color>
+    <color name="chrome_text_secondary">#FF5F6368</color>
+    <color name="chrome_text_hint">#FF747775</color>
+    <color name="chrome_icon_tint">#FF444746</color>
+
+    <color name="chrome_accent">#FF0B57D0</color>
+    <color name="chrome_accent_container">#FFC2E7FF</color>
+    <color name="chrome_on_accent">#FFFFFFFF</color>
+    <color name="chrome_on_accent_container">#FF041E49</color>
+    <color name="chrome_tab_selected_border">#FF0B57D0</color>
+
+    <color name="chrome_switch_track_off">#FFDDE3EA</color>
+    <color name="chrome_switch_thumb_off">#FF747775</color>
+
+    <color name="chrome_snackbar_bg">#FF303030</color>
+    <color name="chrome_snackbar_text">#FFF2F2F2</color>
+    <color name="chrome_snackbar_action">#FFA8C7FA</color>
+
+    <color name="chrome_green">#FF188038</color>
+    <color name="chrome_green_bg">#FFE6F4EA</color>
+    <color name="chrome_red">#FFB3261E</color>
+    <color name="chrome_yellow">#FFFBBC04</color>
+    <color name="chrome_blue">#FF1A73E8</color>
+
+    <!-- Incognito Palette (always dark, Chrome exact) -->
+    <color name="incognito_bg">#FF202124</color>
+    <color name="incognito_surface">#FF2D2E31</color>
+    <color name="incognito_toolbar">#FF28292C</color>
+    <color name="incognito_text">#FFE8EAED</color>
+    <color name="incognito_text_secondary">#FF9AA0A6</color>
+    <color name="incognito_accent">#FFC2E7FF</color>
+
+    <!-- Steroids AI Sheet Palette -->
+    <color name="steroids_sheet_bg">#FF141519</color>
+    <color name="steroids_pill_bg">#FF1E2026</color>
+    <color name="steroids_chip_bg">#FF2A2D35</color>
+    <color name="steroids_glow_blue">#FF2962FF</color>
+    <color name="steroids_glow_indigo">#FF5C6BC0</color>
+    <color name="steroids_glow_purple">#FF7C4DFF</color>
+    <color name="steroids_glow_cyan">#FF00B8D4</color>
+
+    <!-- Tab Group 8 Chrome Colors -->
+    <color name="tab_group_grey">#FF9AA0A6</color>
+    <color name="tab_group_blue">#FF8AB4F8</color>
+    <color name="tab_group_red">#FFF28B82</color>
+    <color name="tab_group_yellow">#FFFDD663</color>
+    <color name="tab_group_green">#FF81C995</color>
+    <color name="tab_group_pink">#FFFF8BCB</color>
+    <color name="tab_group_purple">#FFC58AF9</color>
+    <color name="tab_group_cyan">#FF78D9EC</color>
+    <color name="tab_group_orange">#FFFCAD70</color>
 </resources>

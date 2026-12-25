@@ -1,6 +1,0 @@
-v4.0.7 - Sandboxed Web/Wasm Runtime & Native D-Pad Engine
-- Added sandboxed .rna/.wasm runtime via WebViewAssetLoader (https://appassets.rnatv.local/) with application/wasm MIME type and Zip Slip guards
-- Added capability-gated window.rna bridge (storage, toast, nav, exitApp) with origin checks and ProGuard rules
-- Built Spatial Navigation v2, smooth Virtual Cursor, Scroll, and Passthrough modes with auto-hiding HUD and Quick-Menu
-- Added Web & Wasm Hub with Wasm Demo, Xbox Cloud Gaming, Discord, PairDrop, Home Assistant, and 1-click Web App / .rna importer
-- Added Accessibility Wizard toast, fixed Home banner Down-focus order (How to Enable first), and added Disable Browser Memory Limits toggle

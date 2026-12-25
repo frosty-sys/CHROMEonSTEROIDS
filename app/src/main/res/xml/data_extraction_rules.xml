@@ -1,27 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="rna_tv_launcher_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_controller_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_adb_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_ai_manager_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_adb_agent_chats_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_tv_network_shares_prefs.xml" />
-        <exclude domain="file" path="rna_adb_keys" />
-        <exclude domain="file" path="updates" />
-        <exclude domain="file" path="external_opened_files" />
-        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="steroids_ai_router_prefs.xml" />
     </cloud-backup>
-    <device-transfer>
-        <exclude domain="sharedpref" path="rna_tv_launcher_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_controller_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_adb_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_ai_manager_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_adb_agent_chats_prefs.xml" />
-        <exclude domain="sharedpref" path="rna_tv_network_shares_prefs.xml" />
-        <exclude domain="file" path="rna_adb_keys" />
-        <exclude domain="file" path="updates" />
-        <exclude domain="file" path="external_opened_files" />
-        <exclude domain="database" path="." />
-    </device-transfer>
 </data-extraction-rules>

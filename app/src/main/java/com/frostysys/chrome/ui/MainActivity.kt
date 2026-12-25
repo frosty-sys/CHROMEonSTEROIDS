@@ -1,0 +1,1182 @@
+package com.frostysys.chrome.ui
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.speech.RecognizerIntent
+import android.text.Editable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JsResult
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.frostysys.R
+import com.frostysys.chrome.ai.SteroidsAiRouter
+import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.data.ChromeStore
+import com.frostysys.chrome.model.BrowserTab
+import com.frostysys.chrome.model.DownloadItem
+import com.frostysys.chrome.model.ShortcutItem
+import com.frostysys.chrome.model.TabGroup
+import com.frostysys.chrome.model.TabGroupColor
+import com.frostysys.chrome.util.AdBlocker
+import com.frostysys.chrome.util.FaviconLoader
+import com.frostysys.databinding.ActivityMainBinding
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.net.URLEncoder
+
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_OPEN_URL = "extra_open_url"
+        private const val SWITCHER_NORMAL = 0
+        private const val SWITCHER_INCOGNITO = 1
+        private const val SWITCHER_GROUPS = 2
+    }
+
+    private lateinit var b: ActivityMainBinding
+    private val tabs = mutableListOf<BrowserTab>()
+    private val tabGroups = mutableListOf<TabGroup>()
+    private val webViews = mutableMapOf<String, WebView>()
+    private var activeTabId: String? = null
+    private var switcherMode = SWITCHER_NORMAL
+    private var activePopup: PopupWindow? = null
+    private var pendingVoiceCallback: ((String) -> Unit)? = null
+
+    private lateinit var tabGridAdapter: TabGridAdapter
+    private lateinit var tabGroupAdapter: TabGroupAdapter
+    private lateinit var omniboxAdapter: OmniboxSuggestionAdapter
+
+    private val openUrlLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            res.data?.getStringExtra(EXTRA_OPEN_URL)?.takeIf { it.isNotBlank() }?.let { loadInActiveTab(it) }
+        }
+    }
+
+    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        val cb = pendingVoiceCallback
+        pendingVoiceCallback = null
+        if (!spoken.isNullOrBlank()) {
+            if (cb != null) cb(spoken) else navigateQueryOrUrl(spoken)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ChromePrefs.applyThemeMode(this)
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        UiAnimUtil.applySystemBarInsets(b.rootContainer)
+
+        loadState()
+        setupAdapters()
+        setupClicks()
+        setupOmnibox()
+        setupTabSwitcher()
+        setupFindBar()
+        setupBackNavigation()
+
+        b.webSwipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.chrome_accent))
+        b.webSwipeRefresh.setOnRefreshListener {
+            currentWebView()?.reload() ?: run { b.webSwipeRefresh.isRefreshing = false }
+        }
+
+        SteroidsAiRouter.preWarmProviderCatalogs(this)
+
+        handleIncomingIntent(intent)
+        applyAppearancePreferences()
+        renderActiveTab()
+        renderNtp()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyAppearancePreferences()
+        renderNtp()
+        renderActiveTab()
+    }
+
+    override fun onPause() {
+        captureActiveThumbnail()
+        ChromeStore.saveTabs(this, tabs, activeTabId)
+        ChromeStore.saveTabGroups(this, tabGroups)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        activePopup?.dismiss()
+        webViews.values.forEach { wv ->
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.destroy()
+        }
+        webViews.clear()
+        super.onDestroy()
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val dataUrl = intent?.dataString
+        if (!dataUrl.isNullOrBlank() && (dataUrl.startsWith("http://") || dataUrl.startsWith("https://"))) {
+            createNewTab(url = dataUrl, incognito = false)
+        } else if (intent?.action == Intent.ACTION_WEB_SEARCH) {
+            val q = intent.getStringExtra("query") ?: return
+            createNewTab(url = buildSearchUrl(q), incognito = false)
+        }
+    }
+
+    private fun loadState() {
+        tabs.clear()
+        tabs.addAll(ChromeStore.loadTabs(this))
+        tabGroups.clear()
+        tabGroups.addAll(ChromeStore.loadTabGroups(this))
+        if (tabs.isEmpty()) {
+            val first = BrowserTab(url = BrowserTab.NEW_TAB_URL, title = "New tab")
+            tabs.add(first)
+            activeTabId = first.id
+        } else {
+            val savedActive = ChromeStore.getActiveTabId(this)
+            activeTabId = tabs.firstOrNull { it.id == savedActive }?.id ?: tabs.first().id
+        }
+    }
+
+    private fun activeTab(): BrowserTab? = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
+    private fun currentWebView(): WebView? = activeTabId?.let { webViews[it] }
+
+    private fun setupAdapters() {
+        tabGridAdapter = TabGridAdapter(
+            onSelect = { tab ->
+                activeTabId = tab.id
+                tab.lastActiveAtMs = System.currentTimeMillis()
+                closeTabSwitcher()
+                renderActiveTab()
+            },
+            onClose = { tab -> closeTab(tab) },
+            onLongPress = { tab -> showTabContextDialog(tab) }
+        )
+        tabGroupAdapter = TabGroupAdapter(
+            onOpenGroup = { group -> showTabGroupModal(group) },
+            onGroupMore = { group, _ -> showTabGroupOptions(group) }
+        )
+        omniboxAdapter = OmniboxSuggestionAdapter(
+            onPick = { sug ->
+                closeOmnibox()
+                loadInActiveTab(sug.targetUrl)
+            },
+            onInsert = { sug ->
+                b.etOmniboxInput.setText(if (sug.isUrl) sug.targetUrl else sug.title)
+                b.etOmniboxInput.setSelection(b.etOmniboxInput.text.length)
+            }
+        )
+        b.rvOmniboxSuggestions.layoutManager = LinearLayoutManager(this)
+        b.rvOmniboxSuggestions.adapter = omniboxAdapter
+    }
+
+    private fun setupClicks() {
+        // NTP controls
+        b.ntpOmnibox.setOnClickListener { openOmnibox("") }
+        b.btnNtpOmniboxPlus.setOnClickListener { showAskSteroidsSheet() }
+        b.btnNtpVoice.setOnClickListener { launchVoiceSearch(null) }
+        b.btnNtpLens.setOnClickListener { openOmnibox("https://lens.google.com") }
+        b.btnNtpAiMode.setOnClickListener { showAskSteroidsSheet() }
+        b.btnNtpIncognito.setOnClickListener { createNewTab(BrowserTab.INCOGNITO_URL, incognito = true) }
+        b.btnNtpAccount.setOnClickListener {
+            UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
+        }
+        b.btnNtpMore.setOnClickListener { showChromeOverflowMenu(it, isWebpage = false) }
+        b.btnIncognitoMore.setOnClickListener { showChromeOverflowMenu(it, isWebpage = false) }
+        b.incognitoOmnibox.setOnClickListener { openOmnibox("") }
+
+        // Web address bar
+        b.btnWebHome.setOnClickListener {
+            val home = ChromePrefs.getHomepageUrl(this)
+            loadInActiveTab(if (home.isBlank() || home == "chrome://newtab") BrowserTab.NEW_TAB_URL else home)
+        }
+        b.webOmniboxPill.setOnClickListener { openOmnibox(activeTab()?.url.orEmpty()) }
+        b.btnWebShortcut.setOnClickListener { triggerAddressBarShortcut() }
+        b.btnWebTabs.setOnClickListener { openTabSwitcher() }
+        b.btnWebMore.setOnClickListener { showChromeOverflowMenu(it, isWebpage = true) }
+
+        // Bottom toolbar (exact Chrome Beta icons: Home, Steroids, New tab, Tabs)
+        b.btnBottomHome.setOnClickListener {
+            loadInActiveTab(BrowserTab.NEW_TAB_URL)
+        }
+        b.btnBottomSteroids.setOnClickListener { showAskSteroidsSheet() }
+        b.btnBottomNewTab.setOnClickListener {
+            createNewTab(if (activeTab()?.isIncognito == true) BrowserTab.INCOGNITO_URL else BrowserTab.NEW_TAB_URL, activeTab()?.isIncognito == true)
+        }
+        b.btnBottomTabs.setOnClickListener { openTabSwitcher() }
+    }
+
+    private fun applyAppearancePreferences() {
+        val showBottom = ChromePrefs.isBottomToolbarEnabled(this)
+        b.bottomToolbar.visibility = if (showBottom) View.VISIBLE else View.GONE
+        b.btnBottomSteroids.visibility = if (ChromePrefs.isShowSteroidsInToolbar(this)) View.VISIBLE else View.GONE
+
+        // Move webpage address bar between top & bottom of browserColumn
+        val posBottom = ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM
+        val col = b.browserColumn
+        col.removeView(b.topWebToolbar)
+        if (posBottom) {
+            val insertIdx = col.indexOfChild(b.bottomToolbar).coerceAtLeast(col.childCount)
+            col.addView(b.topWebToolbar, insertIdx)
+        } else {
+            col.addView(b.topWebToolbar, 0)
+        }
+
+        // Update address bar shortcut icon
+        val shortcut = ChromePrefs.getAddressBarShortcut(this)
+        b.btnWebShortcut.setImageResource(
+            when (shortcut) {
+                ChromePrefs.SHORTCUT_VOICE -> R.drawable.ic_mic
+                ChromePrefs.SHORTCUT_TRANSLATE -> R.drawable.ic_translate
+                ChromePrefs.SHORTCUT_BOOKMARK -> if (ChromeStore.isBookmarked(this, activeTab()?.url)) R.drawable.ic_star_filled else R.drawable.ic_star
+                else -> R.drawable.ic_share
+            }
+        )
+        updateNtpBrandWordmark()
+        updateTabCounts()
+    }
+
+    private fun triggerAddressBarShortcut() {
+        when (ChromePrefs.getAddressBarShortcut(this)) {
+            ChromePrefs.SHORTCUT_VOICE -> launchVoiceSearch(null)
+            ChromePrefs.SHORTCUT_TRANSLATE -> translateCurrentPage()
+            ChromePrefs.SHORTCUT_BOOKMARK -> {
+                val t = activeTab() ?: return
+                if (!t.isNewTab) {
+                    val saved = ChromeStore.toggleBookmark(this, t.title, t.url)
+                    Toast.makeText(this, if (saved) "Bookmarked" else "Bookmark removed", Toast.LENGTH_SHORT).show()
+                    applyAppearancePreferences()
+                }
+            }
+            else -> shareCurrentPage()
+        }
+    }
+
+    // ── NTP Rendering (1:1 Chrome Beta) ───────────────────────────────────────────────────────
+    private fun updateNtpBrandWordmark() {
+        val eng = ChromePrefs.getSearchEngine(this)
+        b.tvNtpOmniboxHint.text = "Search ${eng.displayName} or type URL"
+        if (eng.id == "google") {
+            val ssb = SpannableStringBuilder("Google")
+            val cols = intArrayOf(
+                Color.parseColor("#4285F4"),
+                Color.parseColor("#EA4335"),
+                Color.parseColor("#FBBC04"),
+                Color.parseColor("#4285F4"),
+                Color.parseColor("#34A853"),
+                Color.parseColor("#EA4335")
+            )
+            cols.forEachIndexed { idx, c ->
+                ssb.setSpan(ForegroundColorSpan(c), idx, idx + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            b.tvNtpLogo.text = ssb
+        } else {
+            b.tvNtpLogo.setTextColor(eng.badgeColor)
+            b.tvNtpLogo.text = eng.displayName
+        }
+    }
+
+    private fun renderNtp() {
+        updateNtpBrandWordmark()
+        val showShortcuts = ChromePrefs.isShowShortcuts(this)
+        b.ntpShortcutsCard.visibility = if (showShortcuts) View.VISIBLE else View.GONE
+        if (showShortcuts) {
+            b.ntpShortcutsCard.removeAllViews()
+            val shortcuts = ChromeStore.loadShortcuts(this).take(3)
+            shortcuts.forEach { sc ->
+                val v = layoutInflater.inflate(R.layout.item_shortcut, b.ntpShortcutsCard, false)
+                FaviconLoader.load(v.findViewById(R.id.ivShortcutIcon), sc.url, sc.title)
+                v.findViewById<TextView>(R.id.tvShortcutLabel).text = sc.title
+                v.setOnClickListener { loadInActiveTab(sc.url) }
+                v.setOnLongClickListener {
+                    showShortcutOptions(sc)
+                    true
+                }
+                b.ntpShortcutsCard.addView(v)
+            }
+            val addView = layoutInflater.inflate(R.layout.item_shortcut, b.ntpShortcutsCard, false)
+            val iv = addView.findViewById<ImageView>(R.id.ivShortcutIcon)
+            iv.setImageResource(R.drawable.ic_add)
+            iv.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.chrome_icon_tint))
+            addView.findViewById<TextView>(R.id.tvShortcutLabel).setText(R.string.add_new)
+            addView.setOnClickListener { showAddShortcutDialog() }
+            b.ntpShortcutsCard.addView(addView)
+        }
+
+        val showDiscover = ChromePrefs.isShowDiscover(this)
+        b.ntpDiscoverContainer.visibility = if (showDiscover) View.VISIBLE else View.GONE
+        if (showDiscover) {
+            b.ntpDiscoverContainer.removeAllViews()
+            ChromeStore.defaultDiscoverStories().forEach { story ->
+                val card = layoutInflater.inflate(R.layout.item_discover_card, b.ntpDiscoverContainer, false)
+                card.findViewById<TextView>(R.id.tvDiscoverTitle).text = story.title
+                card.findViewById<TextView>(R.id.tvDiscoverMeta).text = "${story.source} · ${story.timeAgo}"
+                val thumb = card.findViewById<View>(R.id.discoverThumb)
+                thumb.backgroundTintList = ColorStateList.valueOf(story.accentColor)
+                card.findViewById<TextView>(R.id.tvDiscoverThumbLetter).text = story.source.take(1).uppercase()
+                card.setOnClickListener { loadInActiveTab(story.url) }
+                card.findViewById<View>(R.id.btnDiscoverShare).setOnClickListener { shareUrl(story.title, story.url) }
+                card.findViewById<View>(R.id.btnDiscoverMore).setOnClickListener {
+                    Snackbar.make(b.rootContainer, "Saved preference", Snackbar.LENGTH_SHORT).show()
+                }
+                b.ntpDiscoverContainer.addView(card)
+            }
+        }
+    }
+
+    private fun showShortcutOptions(sc: ShortcutItem) {
+        val opts = arrayOf("Open in new tab", "Remove shortcut")
+        AlertDialog.Builder(this)
+            .setTitle(sc.title)
+            .setItems(opts) { _, which ->
+                when (which) {
+                    0 -> createNewTab(sc.url, false)
+                    1 -> {
+                        val list = ChromeStore.loadShortcuts(this)
+                        val removedIdx = list.indexOfFirst { it.id == sc.id }
+                        if (removedIdx >= 0) {
+                            list.removeAt(removedIdx)
+                            ChromeStore.saveShortcuts(this, list)
+                            renderNtp()
+                            Snackbar.make(b.rootContainer, R.string.site_hidden_msg, Snackbar.LENGTH_LONG)
+                                .setAction(R.string.undo) {
+                                    val restore = ChromeStore.loadShortcuts(this)
+                                    restore.add(removedIdx.coerceAtMost(restore.size), sc)
+                                    ChromeStore.saveShortcuts(this, restore)
+                                    renderNtp()
+                                }.show()
+                        }
+                    }
+                }
+            }.show()
+    }
+
+    private fun showAddShortcutDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = UiAnimUtil.dp(this, 20)
+            setPadding(p, UiAnimUtil.dp(this, 10), p, 0)
+        }
+        val etName = EditText(this).apply { hint = "Name (e.g. Reddit)" }
+        val etUrl = EditText(this).apply { hint = "URL (e.g. reddit.com)" }
+        box.addView(etName)
+        box.addView(etUrl)
+        AlertDialog.Builder(this)
+            .setTitle("Add shortcut")
+            .setView(box)
+            .setPositiveButton("Add") { _, _ ->
+                var url = etUrl.text.toString().trim()
+                if (url.isBlank()) return@setPositiveButton
+                if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) url = "https://$url"
+                val name = etName.text.toString().trim().ifBlank { FaviconLoader.displayHost(url) }
+                val list = ChromeStore.loadShortcuts(this)
+                list.add(0, ShortcutItem(title = name, url = url))
+                ChromeStore.saveShortcuts(this, list)
+                renderNtp()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ── Tabs & WebView Management ─────────────────────────────────────────────────────────────
+    private fun createNewTab(url: String, incognito: Boolean, groupId: String? = null): BrowserTab {
+        captureActiveThumbnail()
+        val tab = BrowserTab(
+            url = url,
+            title = if (incognito) "Incognito" else "New tab",
+            isIncognito = incognito,
+            groupId = groupId
+        )
+        tabs.add(tab)
+        activeTabId = tab.id
+        ChromeStore.saveTabs(this, tabs, activeTabId)
+        renderActiveTab()
+        updateTabCounts()
+        return tab
+    }
+
+    private fun closeTab(tab: BrowserTab) {
+        val idx = tabs.indexOfFirst { it.id == tab.id }
+        if (idx < 0) return
+        if (!tab.isIncognito && !tab.isNewTab) ChromeStore.addClosedTab(this, tab)
+        ChromeStore.deleteTabThumbnail(this, tab.id)
+        webViews.remove(tab.id)?.let { wv ->
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.destroy()
+        }
+        tabs.removeAt(idx)
+        if (tabs.isEmpty()) {
+            val fresh = BrowserTab()
+            tabs.add(fresh)
+            activeTabId = fresh.id
+        } else if (activeTabId == tab.id) {
+            activeTabId = tabs.getOrNull((idx - 1).coerceAtLeast(0))?.id ?: tabs.first().id
+        }
+        ChromeStore.saveTabs(this, tabs, activeTabId)
+        updateTabCounts()
+        refreshSwitcherLists()
+        renderActiveTab()
+    }
+
+    private fun loadInActiveTab(rawUrl: String) {
+        val tab = activeTab() ?: createNewTab(BrowserTab.NEW_TAB_URL, false)
+        var target = rawUrl.trim()
+        if (target == BrowserTab.NEW_TAB_URL || target == BrowserTab.INCOGNITO_URL) {
+            tab.url = target
+            tab.title = if (tab.isIncognito) "Incognito" else "New tab"
+            ChromeStore.saveTabs(this, tabs, activeTabId)
+            renderActiveTab()
+            return
+        }
+        if (ChromePrefs.isHttpsFirstEnabled(this) && target.startsWith("http://", true)) {
+            target = "https://" + target.removePrefix("http://")
+        }
+        tab.url = target
+        tab.lastActiveAtMs = System.currentTimeMillis()
+        val wv = getOrCreateWebView(tab)
+        wv.loadUrl(target)
+        ChromeStore.saveTabs(this, tabs, activeTabId)
+        renderActiveTab()
+    }
+
+    private fun renderActiveTab() {
+        val tab = activeTab() ?: return
+        updateTabCounts()
+
+        if (tab.isNewTab) {
+            b.topWebToolbar.visibility = View.GONE
+            b.findBar.visibility = View.GONE
+            b.pageProgressBar.visibility = View.GONE
+            b.webSwipeRefresh.visibility = View.GONE
+            if (tab.isIncognito) {
+                b.ntpScrollView.visibility = View.GONE
+                b.incognitoNtpView.visibility = View.VISIBLE
+            } else {
+                b.ntpScrollView.visibility = View.VISIBLE
+                b.incognitoNtpView.visibility = View.GONE
+            }
+            return
+        }
+
+        b.ntpScrollView.visibility = View.GONE
+        b.incognitoNtpView.visibility = View.GONE
+        b.topWebToolbar.visibility = View.VISIBLE
+        b.webSwipeRefresh.visibility = View.VISIBLE
+        b.tvWebUrl.text = FaviconLoader.displayHost(tab.url)
+        b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(tab.url)) R.drawable.ic_lock else R.drawable.ic_info)
+
+        val wv = getOrCreateWebView(tab)
+        if (wv.parent !== b.webViewHost) {
+            b.webViewHost.removeAllViews()
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            b.webViewHost.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        applyWebViewPrefs(wv, tab)
+        if (wv.url.isNullOrBlank()) {
+            wv.loadUrl(tab.url)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun getOrCreateWebView(tab: BrowserTab): WebView {
+        webViews[tab.id]?.let { return it }
+        val wv = WebView(this).apply {
+            settings.javaScriptEnabled = ChromePrefs.isJsEnabled(this@MainActivity)
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            settings.setSupportZoom(true)
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
+            if (tab.isIncognito) {
+                settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, !tab.isIncognito && ChromePrefs.isThirdPartyCookiesEnabled(this@MainActivity))
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val u = request?.url?.toString().orEmpty()
+                    if (ChromePrefs.isAdBlockEnabled(this@MainActivity) && AdBlocker.isAdOrTracker(u)) {
+                        return AdBlocker.emptyResponse()
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase().orEmpty()
+                    if (scheme == "http" || scheme == "https") return false
+                    return runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    }.getOrDefault(false)
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    if (!url.isNullOrBlank()) {
+                        tab.url = url
+                        if (activeTabId == tab.id) {
+                            b.tvWebUrl.text = FaviconLoader.displayHost(url)
+                            b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(url)) R.drawable.ic_lock else R.drawable.ic_info)
+                            b.pageProgressBar.visibility = View.VISIBLE
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    b.webSwipeRefresh.isRefreshing = false
+                    if (activeTabId == tab.id) b.pageProgressBar.visibility = View.GONE
+                    if (!url.isNullOrBlank()) {
+                        tab.url = url
+                        tab.title = view?.title?.takeIf { it.isNotBlank() } ?: FaviconLoader.displayHost(url)
+                        if (!tab.isIncognito) {
+                            ChromeStore.addHistory(this@MainActivity, tab.title, url)
+                        }
+                        if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
+                            AdBlocker.injectCookieDismiss(view)
+                        }
+                        ChromeStore.saveTabs(this@MainActivity, tabs, activeTabId)
+                    }
+                }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    if (activeTabId == tab.id) {
+                        b.pageProgressBar.progress = newProgress
+                        b.pageProgressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                    }
+                }
+
+                override fun onReceivedTitle(view: WebView?, title: String?) {
+                    if (!title.isNullOrBlank()) tab.title = title
+                }
+
+                override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                    AlertDialog.Builder(this@MainActivity).setMessage(message).setPositiveButton("OK") { _, _ -> result?.confirm() }.setOnCancelListener { result?.cancel() }.show()
+                    return true
+                }
+
+                override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
+                    callback?.invoke(origin, false, false)
+                }
+            }
+
+            setDownloadListener { url, userAgent, contentDisposition, mimetype, contentLength ->
+                enqueueDownload(url, userAgent, contentDisposition, mimetype, contentLength)
+            }
+
+            setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
+                if (b.findBar.visibility == View.VISIBLE) {
+                    b.tvFindCount.text = if (numberOfMatches == 0) "0/0" else "${activeMatchOrdinal + 1}/$numberOfMatches"
+                }
+            }
+        }
+        applyWebViewPrefs(wv, tab)
+        webViews[tab.id] = wv
+        return wv
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun applyWebViewPrefs(wv: WebView, tab: BrowserTab) {
+        wv.settings.javaScriptEnabled = ChromePrefs.isJsEnabled(this)
+        wv.settings.textZoom = ChromePrefs.getDefaultZoomPercent(this)
+        wv.settings.javaScriptCanOpenWindowsAutomatically = !ChromePrefs.isBlockPopupsEnabled(this)
+        val useDesktop = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this)
+        wv.settings.userAgentString = if (useDesktop) {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        } else null
+    }
+
+    private fun enqueueDownload(url: String, ua: String?, disposition: String?, mime: String?, size: Long) {
+        val fileName = URLUtil.guessFileName(url, disposition, mime).ifBlank { "download" }
+        runCatching {
+            val req = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(fileName)
+                setDescription("Downloading with Chrome on Steroids")
+                if (!ua.isNullOrBlank()) addRequestHeader("User-Agent", ua)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$fileName"
+            ChromeStore.addDownload(this, DownloadItem(fileName = fileName, url = url, filePath = path, sizeBytes = size, status = "Downloading"))
+            Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun captureActiveThumbnail() {
+        val tab = activeTab() ?: return
+        if (tab.isNewTab || tab.isIncognito) return
+        val wv = webViews[tab.id] ?: return
+        if (wv.width <= 0 || wv.height <= 0) return
+        runCatching {
+            val bmp = Bitmap.createBitmap(wv.width, wv.height.coerceAtMost((wv.width * 1.35f).toInt()), Bitmap.Config.RGB_565)
+            wv.draw(Canvas(bmp))
+            lifecycleScope.launch(Dispatchers.IO) { ChromeStore.saveTabThumbnail(this@MainActivity, tab.id, bmp) }
+        }
+    }
+
+    private fun updateTabCounts() {
+        val normalCount = tabs.count { !it.isIncognito }
+        val label = if (normalCount > 99) ":D" else normalCount.toString()
+        b.tvBottomTabCount.text = if (activeTab()?.isIncognito == true) "I" else label
+        b.tvWebTabCount.text = if (activeTab()?.isIncognito == true) "I" else label
+        b.tvSegNormalCount.text = label
+    }
+
+    // ── Omnibox Overlay ───────────────────────────────────────────────────────────────────────
+    private fun setupOmnibox() {
+        b.btnOmniBack.setOnClickListener { closeOmnibox() }
+        b.btnOmniClear.setOnClickListener { b.etOmniboxInput.setText("") }
+        b.btnOmniVoice.setOnClickListener { launchVoiceSearch { b.etOmniboxInput.setText(it); navigateQueryOrUrl(it) } }
+        b.etOmniboxInput.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_GO || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
+                navigateQueryOrUrl(b.etOmniboxInput.text.toString())
+                true
+            } else false
+        }
+        b.etOmniboxInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, bIdx: Int, c: Int) {
+                val q = s?.toString().orEmpty()
+                b.btnOmniClear.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                updateOmniboxSuggestions(q)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun openOmnibox(initialText: String) {
+        b.etOmniboxInput.setText(if (initialText.startsWith("chrome://")) "" else initialText)
+        b.etOmniboxInput.selectAll()
+        UiAnimUtil.animateFadeIn(b.omniboxOverlay, 150L)
+        b.etOmniboxInput.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(b.etOmniboxInput, InputMethodManager.SHOW_IMPLICIT)
+        updateOmniboxSuggestions(b.etOmniboxInput.text.toString())
+    }
+
+    private fun closeOmnibox() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(b.etOmniboxInput.windowToken, 0)
+        UiAnimUtil.animateFadeOut(b.omniboxOverlay, 120L)
+    }
+
+    private fun updateOmniboxSuggestions(raw: String) {
+        val q = raw.trim()
+        val list = mutableListOf<OmniboxSuggestion>()
+        if (q.isNotBlank()) {
+            if (looksLikeUrl(q)) {
+                val norm = if (q.startsWith("http://", true) || q.startsWith("https://", true)) q else "https://$q"
+                list.add(OmniboxSuggestion(title = q, subtitle = norm, targetUrl = norm, isUrl = true))
+            }
+            list.add(OmniboxSuggestion(title = q, subtitle = "${ChromePrefs.getSearchEngine(this).displayName} Search", targetUrl = buildSearchUrl(q)))
+        }
+        val hist = ChromeStore.loadHistory(this)
+        val filtered = if (q.isBlank()) hist.take(8) else hist.filter {
+            it.title.contains(q, true) || it.url.contains(q, true)
+        }.take(6)
+        filtered.forEach { h -> list.add(OmniboxSuggestion(h.title, h.url, h.url, isHistory = true)) }
+        omniboxAdapter.submit(list)
+    }
+
+    private fun navigateQueryOrUrl(raw: String) {
+        val q = raw.trim()
+        if (q.isBlank()) return
+        closeOmnibox()
+        val url = if (looksLikeUrl(q)) {
+            if (q.startsWith("http://", true) || q.startsWith("https://", true)) q else "https://$q"
+        } else buildSearchUrl(q)
+        loadInActiveTab(url)
+    }
+
+    private fun looksLikeUrl(s: String): Boolean {
+        if (s.contains(' ')) return false
+        return s.startsWith("http://", true) || s.startsWith("https://", true) || s.matches(Regex("^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(/.*)?$"))
+    }
+
+    private fun buildSearchUrl(query: String): String {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        return ChromePrefs.getSearchEngine(this).searchUrlTemplate.format(enc)
+    }
+
+    // ── Tab Switcher & Tab Groups Overlay ─────────────────────────────────────────────────────
+    private fun setupTabSwitcher() {
+        b.rvTabGrid.layoutManager = GridLayoutManager(this, 2)
+        b.rvTabGrid.adapter = tabGridAdapter
+        b.rvTabGroups.layoutManager = LinearLayoutManager(this)
+        b.rvTabGroups.adapter = tabGroupAdapter
+
+        b.btnSwitcherAdd.setOnClickListener {
+            when (switcherMode) {
+                SWITCHER_INCOGNITO -> { createNewTab(BrowserTab.INCOGNITO_URL, true); closeTabSwitcher() }
+                SWITCHER_GROUPS -> createTabGroupWithDialog(null)
+                else -> { createNewTab(BrowserTab.NEW_TAB_URL, false); closeTabSwitcher() }
+            }
+        }
+        b.segNormalTabs.setOnClickListener { switcherMode = SWITCHER_NORMAL; refreshSwitcherLists() }
+        b.segIncognitoTabs.setOnClickListener { switcherMode = SWITCHER_INCOGNITO; refreshSwitcherLists() }
+        b.segTabGroups.setOnClickListener { switcherMode = SWITCHER_GROUPS; refreshSwitcherLists() }
+        b.btnSwitcherMore.setOnClickListener { showSwitcherMenu() }
+        b.etSearchTabs.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, bIdx: Int, c: Int) { refreshSwitcherLists() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun openTabSwitcher() {
+        captureActiveThumbnail()
+        switcherMode = if (activeTab()?.isIncognito == true) SWITCHER_INCOGNITO else SWITCHER_NORMAL
+        b.etSearchTabs.setText("")
+        refreshSwitcherLists()
+        UiAnimUtil.animateOverlayEnter(b.tabSwitcherOverlay)
+    }
+
+    private fun closeTabSwitcher() {
+        UiAnimUtil.animateOverlayExit(b.tabSwitcherOverlay)
+    }
+
+    private fun refreshSwitcherLists() {
+        updateTabCounts()
+        b.segNormalTabs.setBackgroundResource(if (switcherMode == SWITCHER_NORMAL) R.drawable.bg_switcher_toggle_selected else 0)
+        b.segIncognitoTabs.setBackgroundResource(if (switcherMode == SWITCHER_INCOGNITO) R.drawable.bg_switcher_toggle_selected else 0)
+        b.segTabGroups.setBackgroundResource(if (switcherMode == SWITCHER_GROUPS) R.drawable.bg_switcher_toggle_selected else 0)
+
+        val q = b.etSearchTabs.text.toString().trim().lowercase()
+        if (switcherMode == SWITCHER_GROUPS) {
+            b.rvTabGrid.visibility = View.GONE
+            b.rvTabGroups.visibility = View.VISIBLE
+            val filtered = if (q.isEmpty()) tabGroups else tabGroups.filter { it.title.lowercase().contains(q) }
+            tabGroupAdapter.submit(filtered, tabs)
+            b.tvSwitcherEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+            b.tvSwitcherEmpty.text = "No tab groups yet.\nTap + to create one."
+        } else {
+            b.rvTabGroups.visibility = View.GONE
+            b.rvTabGrid.visibility = View.VISIBLE
+            val inc = switcherMode == SWITCHER_INCOGNITO
+            val filtered = tabs.filter { it.isIncognito == inc }.filter {
+                q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q)
+            }
+            tabGridAdapter.submit(filtered, activeTabId)
+            b.tvSwitcherEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+            b.tvSwitcherEmpty.text = if (inc) "No Incognito tabs open" else "No tabs open"
+        }
+    }
+
+    private fun showSwitcherMenu() {
+        val opts = arrayOf("New tab", "New Incognito tab", "New tab group", "Close all tabs", "Close Incognito tabs", "Settings")
+        AlertDialog.Builder(this).setItems(opts) { _, w ->
+            when (w) {
+                0 -> { createNewTab(BrowserTab.NEW_TAB_URL, false); closeTabSwitcher() }
+                1 -> { createNewTab(BrowserTab.INCOGNITO_URL, true); closeTabSwitcher() }
+                2 -> createTabGroupWithDialog(null)
+                3 -> {
+                    tabs.filterNot { it.isIncognito }.toList().forEach { closeTab(it) }
+                    refreshSwitcherLists()
+                }
+                4 -> {
+                    tabs.filter { it.isIncognito }.toList().forEach { closeTab(it) }
+                    refreshSwitcherLists()
+                }
+                5 -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
+            }
+        }.show()
+    }
+
+    private fun showTabContextDialog(tab: BrowserTab) {
+        val opts = arrayOf("Add tab to group", "Close tab")
+        AlertDialog.Builder(this).setTitle(tab.title).setItems(opts) { _, w ->
+            if (w == 0) showAddToGroupDialog(tab) else closeTab(tab)
+        }.show()
+    }
+
+    private fun showAddToGroupDialog(tab: BrowserTab) {
+        val names = mutableListOf("+ Create new group")
+        names.addAll(tabGroups.map { it.title.ifBlank { "Unnamed group" } })
+        AlertDialog.Builder(this).setTitle("Add tab to group").setItems(names.toTypedArray()) { _, w ->
+            if (w == 0) {
+                createTabGroupWithDialog(tab)
+            } else {
+                tab.groupId = tabGroups[w - 1].id
+                ChromeStore.saveTabs(this, tabs, activeTabId)
+                Toast.makeText(this, "Added to ${names[w]}", Toast.LENGTH_SHORT).show()
+                refreshSwitcherLists()
+            }
+        }.show()
+    }
+
+    private fun createTabGroupWithDialog(initialTab: BrowserTab?) {
+        val et = EditText(this).apply { hint = "Group name (e.g. Research)" }
+        val pad = UiAnimUtil.dp(this, 20)
+        val wrap = LinearLayout(this).apply { setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0); addView(et) }
+        AlertDialog.Builder(this).setTitle(R.string.new_tab_group).setView(wrap)
+            .setPositiveButton("Create") { _, _ ->
+                val g = TabGroup(title = et.text.toString().trim().ifBlank { "Tab group" }, colorId = TabGroupColor.BLUE.id)
+                tabGroups.add(0, g)
+                initialTab?.groupId = g.id
+                ChromeStore.saveTabGroups(this, tabGroups)
+                ChromeStore.saveTabs(this, tabs, activeTabId)
+                switcherMode = SWITCHER_GROUPS
+                refreshSwitcherLists()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showTabGroupOptions(group: TabGroup) {
+        val opts = arrayOf("Open group", "Delete group")
+        AlertDialog.Builder(this).setTitle(group.title.ifBlank { "Tab group" }).setItems(opts) { _, w ->
+            if (w == 0) {
+                showTabGroupModal(group)
+            } else {
+                val backupTabs = tabs.filter { it.groupId == group.id }
+                backupTabs.forEach { it.groupId = null }
+                tabGroups.removeAll { it.id == group.id }
+                ChromeStore.saveTabGroups(this, tabGroups)
+                ChromeStore.saveTabs(this, tabs, activeTabId)
+                refreshSwitcherLists()
+                Snackbar.make(b.rootContainer, "Group closed", Snackbar.LENGTH_LONG).setAction(R.string.undo) {
+                    tabGroups.add(0, group)
+                    backupTabs.forEach { it.groupId = group.id }
+                    ChromeStore.saveTabGroups(this, tabGroups)
+                    ChromeStore.saveTabs(this, tabs, activeTabId)
+                    refreshSwitcherLists()
+                }.show()
+            }
+        }.show()
+    }
+
+    private fun showTabGroupModal(group: TabGroup) {
+        val dialog = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val v = layoutInflater.inflate(R.layout.dialog_tab_group, null)
+        dialog.setContentView(v)
+
+        val etTitle = v.findViewById<EditText>(R.id.etDialogGroupTitle)
+        val dot = v.findViewById<View>(R.id.vDialogGroupDot)
+        val picker = v.findViewById<LinearLayout>(R.id.llGroupColorPicker)
+        val rv = v.findViewById<RecyclerView>(R.id.rvGroupTabs)
+
+        etTitle.setText(group.title)
+        dot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, TabGroupColor.fromId(group.colorId).colorRes))
+
+        TabGroupColor.entries.forEach { gc ->
+            val circle = View(this).apply {
+                setBackgroundResource(R.drawable.bg_circle_surface)
+                backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, gc.colorRes))
+                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 28), UiAnimUtil.dp(this, 28)).apply {
+                    marginEnd = UiAnimUtil.dp(this@MainActivity, 10)
+                }
+                setOnClickListener {
+                    group.colorId = gc.id
+                    dot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, gc.colorRes))
+                    ChromeStore.saveTabGroups(this@MainActivity, tabGroups)
+                    refreshSwitcherLists()
+                }
+            }
+            picker.addView(circle)
+        }
+
+        val innerAdapter = TabGridAdapter(
+            onSelect = { tab ->
+                activeTabId = tab.id
+                dialog.dismiss()
+                closeTabSwitcher()
+                renderActiveTab()
+            },
+            onClose = { tab ->
+                closeTab(tab)
+                refreshSwitcherLists()
+                dialog.dismiss()
+            },
+            onLongPress = {}
+        )
+        rv.layoutManager = GridLayoutManager(this, 2)
+        rv.adapter = innerAdapter
+        innerAdapter.submit(tabs.filter { it.groupId == group.id }, activeTabId)
+
+        v.findViewById<View>(R.id.btnGroupBack).setOnClickListener { dialog.dismiss() }
+        v.findViewById<View>(R.id.btnDialogGroupAdd).setOnClickListener {
+            createNewTab(BrowserTab.NEW_TAB_URL, false, groupId = group.id)
+            dialog.dismiss()
+            closeTabSwitcher()
+        }
+        v.findViewById<View>(R.id.btnDialogGroupMore).setOnClickListener {
+            dialog.dismiss()
+            showTabGroupOptions(group)
+        }
+        dialog.setOnDismissListener {
+            group.title = etTitle.text.toString().trim()
+            ChromeStore.saveTabGroups(this, tabGroups)
+            refreshSwitcherLists()
+        }
+        dialog.show()
+    }
+
+    // ── Overflow Popup Menu (1:1 Chrome Beta) ─────────────────────────────────────────────────
+    private fun showChromeOverflowMenu(anchor: View, isWebpage: Boolean) {
+        activePopup?.dismiss()
+        val menuView = LayoutInflater.from(this).inflate(R.layout.popup_chrome_menu, null)
+        val popup = PopupWindow(menuView, UiAnimUtil.dp(menuView, 290), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            elevation = 16f
+            animationStyle = R.style.ChromePopupMenuAnimation
+        }
+        activePopup = popup
+
+        val tab = activeTab()
+        val wv = currentWebView()
+        if (isWebpage && tab != null && !tab.isNewTab) {
+            menuView.findViewById<View>(R.id.menuWebActionRow).visibility = View.VISIBLE
+            menuView.findViewById<View>(R.id.menuWebActionDivider).visibility = View.VISIBLE
+            menuView.findViewById<View>(R.id.menuWebOnlySection).visibility = View.VISIBLE
+
+            val btnBack = menuView.findViewById<ImageButton>(R.id.menuBtnBack)
+            val btnFwd = menuView.findViewById<ImageButton>(R.id.menuBtnForward)
+            val btnBm = menuView.findViewById<ImageButton>(R.id.menuBtnBookmark)
+            btnBack.alpha = if (wv?.canGoBack() == true) 1f else 0.35f
+            btnFwd.alpha = if (wv?.canGoForward() == true) 1f else 0.35f
+            btnBm.setImageResource(if (ChromeStore.isBookmarked(this, tab.url)) R.drawable.ic_star_filled else R.drawable.ic_star)
+
+            btnBack.setOnClickListener { wv?.goBack(); popup.dismiss() }
+            btnFwd.setOnClickListener { wv?.goForward(); popup.dismiss() }
+            btnBm.setOnClickListener {
+                val saved = ChromeStore.toggleBookmark(this, tab.title, tab.url)
+                Toast.makeText(this, if (saved) "Bookmarked" else "Bookmark removed", Toast.LENGTH_SHORT).show()
+                popup.dismiss()
+            }
+            menuView.findViewById<View>(R.id.menuBtnDownload).setOnClickListener {
+                popup.dismiss()
+                openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java))
+            }
+            menuView.findViewById<View>(R.id.menuBtnReload).setOnClickListener { wv?.reload(); popup.dismiss() }
+
+            menuView.findViewById<View>(R.id.menuShare).setOnClickListener { popup.dismiss(); shareCurrentPage() }
+            menuView.findViewById<View>(R.id.menuFindInPage).setOnClickListener { popup.dismiss(); openFindBar() }
+            menuView.findViewById<View>(R.id.menuTranslate).setOnClickListener { popup.dismiss(); translateCurrentPage() }
+            val cbDesktop = menuView.findViewById<CheckBox>(R.id.cbDesktopSite)
+            cbDesktop.isChecked = tab.desktopMode
+            menuView.findViewById<View>(R.id.menuDesktopSite).setOnClickListener {
+                tab.desktopMode = !tab.desktopMode
+                wv?.let { applyWebViewPrefs(it, tab); it.reload() }
+                popup.dismiss()
+            }
+            if (ChromePrefs.isShowZoomInMenu(this)) {
+                menuView.findViewById<View>(R.id.menuZoomRow).visibility = View.VISIBLE
+                menuView.findViewById<TextView>(R.id.tvMenuZoom).text = "Zoom: ${ChromePrefs.getDefaultZoomPercent(this)}%"
+                menuView.findViewById<View>(R.id.menuZoomRow).setOnClickListener {
+                    popup.dismiss()
+                    UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SCREEN, SettingsActivity.SCREEN_ACCESSIBILITY))
+                }
+            }
+        }
+
+        menuView.findViewById<View>(R.id.menuNewTab).setOnClickListener { popup.dismiss(); createNewTab(BrowserTab.NEW_TAB_URL, false) }
+        menuView.findViewById<View>(R.id.menuNewIncognitoTab).setOnClickListener { popup.dismiss(); createNewTab(BrowserTab.INCOGNITO_URL, true) }
+        menuView.findViewById<View>(R.id.menuAddToGroup).setOnClickListener { popup.dismiss(); activeTab()?.let { showAddToGroupDialog(it) } }
+        menuView.findViewById<View>(R.id.menuNewWindow).setOnClickListener { popup.dismiss(); Toast.makeText(this, "Multi-window supported via Android Recents", Toast.LENGTH_SHORT).show() }
+        menuView.findViewById<View>(R.id.menuHistory).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, HistoryActivity::class.java)) }
+        menuView.findViewById<View>(R.id.menuDeleteData).setOnClickListener { popup.dismiss(); UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java)) }
+        menuView.findViewById<View>(R.id.menuDownloads).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
+        menuView.findViewById<View>(R.id.menuBookmarks).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, BookmarksActivity::class.java)) }
+        menuView.findViewById<View>(R.id.menuRecentTabs).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, RecentTabsActivity::class.java)) }
+        menuView.findViewById<View>(R.id.menuAskSteroids).setOnClickListener { popup.dismiss(); showAskSteroidsSheet() }
+        menuView.findViewById<View>(R.id.menuSettings).setOnClickListener { popup.dismiss(); UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java)) }
+        menuView.findViewById<View>(R.id.menuCustomiseNtp).setOnClickListener { popup.dismiss(); showCustomiseNtpSheet() }
+        menuView.findViewById<View>(R.id.menuHelp).setOnClickListener {
+            popup.dismiss()
+            AlertDialog.Builder(this).setTitle("Chrome on Steroids v0.01").setMessage("Need help? Open Settings → Steroids in Chrome to configure AI providers, or Settings → Privacy for ad blocking & data controls.").setPositiveButton("OK", null).show()
+        }
+
+        popup.showAsDropDown(anchor, -UiAnimUtil.dp(menuView, 236), -anchor.height / 2, Gravity.END)
+    }
+
+    private fun showCustomiseNtpSheet() {
+        val dialog = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val v = layoutInflater.inflate(R.layout.dialog_customise_ntp, null)
+        dialog.setContentView(v)
+
+        val swShortcuts = v.findViewById<MaterialSwitch>(R.id.swNtpShortcuts)
+        val swDiscover = v.findViewById<MaterialSwitch>(R.id.swNtpDiscover)
+        swShortcuts.isChecked = ChromePrefs.isShowShortcuts(this)
+        swDiscover.isChecked = ChromePrefs.isShowDiscover(this)
+        swShortcuts.setOnCheckedChangeListener { _, checked -> ChromePrefs.setShowShortcuts(this, checked); renderNtp() }
+        swDiscover.setOnCheckedChangeListener { _, checked -> ChromePrefs.setShowDiscover(this, checked); renderNtp() }
+
+        val rgPos = v.findViewById<RadioGroup>(R.id.rgAddressPos)
+        if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) {
+            v.findViewById<RadioButton>(R.id.rbPosBottom).isChecked = true
+        } else {
+            v.findViewById<RadioButton>(R.id.rbPosTop).isChecked = true
+        }
+        rgPos.setOnCheckedChangeListener { _, id ->
+            ChromePrefs.setAddressBarPosition(this, if (id == R.id.rbPosBottom) ChromePrefs.ADDRESS_BAR_BOTTOM else ChromePrefs.ADDRESS_BAR_TOP)
+            applyAppearancePreferences()
+        }
+
+        val rgTheme = v.findViewById<RadioGroup>(R.id.rgThemeMode)
+        when (ChromePrefs.getThemeMode(this)) {
+            ChromePrefs.THEME_LIGHT -> v.findViewById<RadioButton>(R.id.rbThemeLight).isChecked = true
+            ChromePrefs.THEME_DARK -> v.findViewById<RadioButton>(R.id.rbThemeDark).isChecked = true
+            else -> v.findViewById<RadioButton>(R.id.rbThemeSystem).isChecked = true
+        }
+        rgTheme.setOnCheckedChangeListener { _, id ->
+            val mode = when (id) {
+                R.id.rbThemeLight -> ChromePrefs.THEME_LIGHT
+                R.id.rbThemeDark -> ChromePrefs.THEME_DARK
+                else -> ChromePrefs.THEME_SYSTEM
+            }
+            dialog.dismiss()
+            ChromePrefs.setThemeMode(this, mode)
+            recreate()
+        }
+        dialog.show()
+    }
+
+    // ── Find in Page Bar ──────────────────────────────────────────────────────────────────────
+    private fun setupFindBar() {
+        b.btnFindClose.setOnClickListener {
+            currentWebView()?.clearMatches()
+            b.findBar.visibility = View.GONE
+        }
+        b.btnFindNext.setOnClickListener { currentWebView()?.findNext(true) }
+        b.btnFindPrev.setOnClickListener { currentWebView()?.findNext(false) }
+        b.etFindQuery.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, bIdx: Int, c: Int) {
+                currentWebView()?.findAllAsync(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun openFindBar() {
+        b.findBar.visibility = View.VISIBLE
+        b.etFindQuery.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(b.etFindQuery, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    // ── Helpers: Steroids Sheet, Voice, Share, Translate, Back Stack ──────────────────────────
+    private fun showAskSteroidsSheet() {
+        SteroidsSheetDialog(this, activeTab(), currentWebView()) { cb -> launchVoiceSearch(cb) }.show()
+    }
+
+    private fun launchVoiceSearch(cb: ((String) -> Unit)?) {
+        pendingVoiceCallback = cb
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Chrome on Steroids")
+        }
+        runCatching { voiceLauncher.launch(intent) }.onFailure {
+            pendingVoiceCallback = null
+            Toast.makeText(this, "Voice search unavailable on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareCurrentPage() {
+        val t = activeTab() ?: return
+        if (!t.isNewTab) shareUrl(t.title, t.url)
+    }
+
+    private fun shareUrl(title: String, url: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        startActivity(Intent.createChooser(send, "Share"))
+    }
+
+    private fun translateCurrentPage() {
+        val t = activeTab() ?: return
+        if (!t.isNewTab) {
+            val wrapped = "https://translate.google.com/translate?sl=auto&tl=en&u=${URLEncoder.encode(t.url, "UTF-8")}"
+            loadInActiveTab(wrapped)
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    activePopup?.isShowing == true -> activePopup?.dismiss()
+                    b.tabSwitcherOverlay.visibility == View.VISIBLE -> closeTabSwitcher()
+                    b.omniboxOverlay.visibility == View.VISIBLE -> closeOmnibox()
+                    b.findBar.visibility == View.VISIBLE -> {
+                        currentWebView()?.clearMatches()
+                        b.findBar.visibility = View.GONE
+                    }
+                    activeTab()?.isNewTab == false && currentWebView()?.canGoBack() == true -> currentWebView()?.goBack()
+                    activeTab()?.isNewTab == false -> loadInActiveTab(BrowserTab.NEW_TAB_URL)
+                    else -> finish()
+                }
+            }
+        })
+    }
+}

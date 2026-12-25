@@ -1,5 +1,0 @@
-RNA. TV v4.0.9
-• Slim APK wallpapers: 5 bundled core wallpapers (wp_03, wp_43, wp_27, wp_14, wp_24) + 38 hosted on GitHub Pages with automatic persistent background loading (toggle in Setup Wizard & Control Panel).
-• New Manage Wallpapers (jiggle & delete), Wallpaper Gallery (green download overlay), and Omitted Wallpapers restore dialogs.
-• Responsive Markdown tables on TV, Mobile App, Web Companion, and Website.
-• Larger, ergonomic mobile web PPSSPP & Xbox controller decks with portrait auto-rotate and multi-touch fixes.

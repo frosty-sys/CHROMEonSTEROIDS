@@ -1,5 +1,0 @@
-- Updated Mobile pairing to 6-character alphanumeric codes arranged in 2 rows of 3 boxes
-- Unified Tools TV Bridge with Remote connection, removed Auto mode, and kept pairing inside Tools
-- Added Advanced dropdown in ADB & Setup with Direct ADB supporting Android 11+/13+ two-step wireless pairing and legacy port 5555
-- Fixed CI release workflows to preserve existing release notes and draft status while safely appending changelogs to the bottom
-- Kept RNA Plugin at v0.04 (versionCode 4)
