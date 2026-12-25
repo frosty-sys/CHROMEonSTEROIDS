@@ -1,4 +1,4 @@
-name: Create and build signed apks and code V3
+name: Create and build signed APK and source code
 
 on:
   push:
@@ -9,17 +9,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
@@ -40,317 +38,149 @@ jobs:
           fi
           echo "Detected version: v${VERSION_NAME}"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          PLUGIN_VERSION_NAME=$(grep -E 'versionName\s*=\s*"[^"]+"' plugin/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          if [ -z "$PLUGIN_VERSION_NAME" ]; then
-            echo "ERROR: Could not determine versionName from plugin/build.gradle.kts"
-            exit 1
-          fi
-          echo "Detected plugin version: v${PLUGIN_VERSION_NAME}"
-          echo "plugin_version_name=${PLUGIN_VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Package Source Code Archive
         run: |
           mkdir -p release-apks
           VERSION_NAME="${{ steps.version.outputs.version_name }}"
-          ARCHIVE_PATH="release-apks/RNA-v${VERSION_NAME}.source-code.zip"
+          ARCHIVE_PATH="release-apks/YouTube-RE-v${VERSION_NAME}.source-code.zip"
           git archive --format=zip \
-            --prefix="RNA-v${VERSION_NAME}/" \
+            --prefix="YouTube-RE-v${VERSION_NAME}/" \
             -o "$ARCHIVE_PATH" \
             HEAD
-          zip -d "$ARCHIVE_PATH" \
-            "RNA-v${VERSION_NAME}/app/src/main/java/com/example/*" \
-            "RNA-v${VERSION_NAME}/app/src/test/java/com/example/*" \
-            "RNA-v${VERSION_NAME}/app/src/androidTest/java/com/example/*" >/dev/null 2>&1 || true
           ls -lh "$ARCHIVE_PATH"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
+          java-version: 17
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: false
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Apply Universal APK Size Optimizations to Gradle
+      - name: Ensure Android SDK Platform & Build Tools
         run: |
-          cat << 'EOF' >> app/build.gradle.kts
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true
 
-          android {
-            defaultConfig {
-              resourceConfigurations += listOf("en")
-            }
-
-            buildTypes {
-              release {
-                isCrunchPngs = false
-                isMinifyEnabled = true
-                isShrinkResources = true
-                proguardFiles(
-                  getDefaultProguardFile("proguard-android-optimize.txt"),
-                  "proguard-rules.pro"
-                )
-              }
-            }
-
-            androidResources {
-              noCompress += listOf("png")
-            }
-
-            packaging {
-              resources {
-                excludes += listOf(
-                  "/META-INF/{AL2.0,LGPL2.1}",
-                  "META-INF/DEPENDENCIES",
-                  "DebugProbesKt.bin"
-                )
-              }
-            }
-          }
-          EOF
-
-      - name: Build Universal GitHub, F-Droid & RNA Plugin Release APKs
+      - name: Apply Universal Release APK Optimizations to Gradle
         run: |
-          gradle :app:assembleGithubRelease :app:assembleFdroidRelease :plugin:assembleGithubRelease --build-cache --stacktrace
+          python3 - <<'PY'
+          from pathlib import Path
 
-      - name: Align & Sign Universal APKs
+          path = Path("app/build.gradle.kts")
+          text = path.read_text(encoding="utf-8")
+
+          # Enable R8 shrinking and resource shrinking for smaller universal release APK
+          text = text.replace(
+              "isMinifyEnabled = false",
+              "isMinifyEnabled = true\n      isShrinkResources = true",
+              1,
+          )
+
+          # Let CI sign the universal release APK explicitly with apksigner so any KEY_ALIAS works
+          text = text.replace(
+              'signingConfig = signingConfigs.getByName("release")',
+              '// Signed in CI via zipalign + apksigner',
+              1,
+          )
+
+          path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Build Unsigned Universal Release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --build-cache --stacktrace
+
+      - name: Decode Keystore, Zipalign, Sign, and Verify Universal APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
-          PLUGIN_VERSION_NAME: ${{ steps.version.outputs.plugin_version_name }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "ERROR: Missing KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD in GitHub Secrets!"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "ERROR: Missing signing secrets. Configure KEYSTORE_BASE64, KEYSTORE_PASSWORD (or STORE_PASSWORD), KEY_ALIAS, and KEY_PASSWORD."
             exit 1
           fi
-
-          echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
-          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
 
           mkdir -p release-apks
+          echo "$KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
 
-          GITHUB_RAW_APK=$(find app/build/outputs/apk/github/release -maxdepth 1 -name "*.apk" | head -n 1)
-          if [ -z "$GITHUB_RAW_APK" ]; then
-            echo "ERROR: GitHub release APK not found!"
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+          ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
+          APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+
+          RAW_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            echo "ERROR: Could not find built release APK in app/build/outputs/apk/release"
             exit 1
           fi
-          "$BUILD_TOOLS/zipalign" -p -f 4 "$GITHUB_RAW_APK" "aligned-github.apk"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks my-upload-key.jks \
-            --ks-key-alias upload \
-            --ks-pass "pass:$STORE_PASSWORD" \
-            --key-pass "pass:$KEY_PASSWORD" \
-            --out "release-apks/RNA-v${VERSION_NAME}-github.apk" \
-            "aligned-github.apk"
-          "$BUILD_TOOLS/apksigner" verify --print-certs "release-apks/RNA-v${VERSION_NAME}-github.apk"
 
-          FDROID_RAW_APK=$(find app/build/outputs/apk/fdroid/release -maxdepth 1 -name "*.apk" | head -n 1)
-          if [ -z "$FDROID_RAW_APK" ]; then
-            echo "ERROR: F-Droid release APK not found!"
-            exit 1
-          fi
-          "$BUILD_TOOLS/zipalign" -p -f 4 "$FDROID_RAW_APK" "aligned-fdroid.apk"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks my-upload-key.jks \
-            --ks-key-alias upload \
-            --ks-pass "pass:$STORE_PASSWORD" \
-            --key-pass "pass:$KEY_PASSWORD" \
-            --out "release-apks/RNA-v${VERSION_NAME}-fdroid.apk" \
-            "aligned-fdroid.apk"
-          "$BUILD_TOOLS/apksigner" verify --print-certs "release-apks/RNA-v${VERSION_NAME}-fdroid.apk"
+          ALIGNED_APK="release-apks/aligned-release.apk"
+          SIGNED_APK="release-apks/YouTube-RE-v${VERSION_NAME}.apk"
 
-          PLUGIN_RAW_APK=$(find plugin/build/outputs/apk/github/release -maxdepth 1 -name "*.apk" | head -n 1)
-          if [ -z "$PLUGIN_RAW_APK" ]; then
-            echo "ERROR: RNA Plugin release APK not found!"
-            exit 1
-          fi
-          "$BUILD_TOOLS/zipalign" -p -f 4 "$PLUGIN_RAW_APK" "aligned-plugin-github.apk"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks my-upload-key.jks \
-            --ks-key-alias upload \
-            --ks-pass "pass:$STORE_PASSWORD" \
-            --key-pass "pass:$KEY_PASSWORD" \
-            --out "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk" \
-            "aligned-plugin-github.apk"
-          "$BUILD_TOOLS/apksigner" verify --print-certs "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk"
+          "$ZIPALIGN" -f -p 4 "$RAW_APK" "$ALIGNED_APK"
+          "$APKSIGNER" sign \
+            --ks release-keystore.jks \
+            --ks-pass "pass:${KEYSTORE_PASSWORD}" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:${KEY_PASSWORD}" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
 
-          rm -f my-upload-key.jks
-
-          (
-            cd release-apks
-            sha256sum \
-              "RNA-v${VERSION_NAME}-github.apk" \
-              "RNA-v${VERSION_NAME}-fdroid.apk" \
-              "RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk" \
-              "RNA-v${VERSION_NAME}.source-code.zip" \
-              > SHA256SUMS.txt
-          )
-          cat release-apks/SHA256SUMS.txt
-
+          "$APKSIGNER" verify --verbose "$SIGNED_APK"
+          rm -f "$ALIGNED_APK" release-keystore.jks
           ls -lh release-apks/
 
-      - name: Upload Signed GitHub APK
-        uses: actions/upload-artifact@v7
+      - name: Upload Signed APK and Source Archive Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: RNA-v${{ steps.version.outputs.version_name }}-github
-          path: release-apks/RNA-v${{ steps.version.outputs.version_name }}-github.apk
+          name: YouTube-RE-v${{ steps.version.outputs.version_name }}
+          path: |
+            release-apks/YouTube-RE-v${{ steps.version.outputs.version_name }}.apk
+            release-apks/YouTube-RE-v${{ steps.version.outputs.version_name }}.source-code.zip
+          if-no-files-found: error
 
-      - name: Upload Signed F-Droid APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: RNA-v${{ steps.version.outputs.version_name }}-fdroid
-          path: release-apks/RNA-v${{ steps.version.outputs.version_name }}-fdroid.apk
-
-      - name: Upload Signed RNA Plugin GitHub APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: RNA-Plugin-v${{ steps.version.outputs.plugin_version_name }}-github
-          path: release-apks/RNA-Plugin-v${{ steps.version.outputs.plugin_version_name }}-github.apk
-
-      - name: Upload Source Code Archive
-        uses: actions/upload-artifact@v7
-        with:
-          name: RNA-v${{ steps.version.outputs.version_name }}-source-code
-          path: release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
-
-      - name: Upload SHA-256 Checksums
-        uses: actions/upload-artifact@v7
-        with:
-          name: RNA-v${{ steps.version.outputs.version_name }}-SHA256SUMS
-          path: release-apks/SHA256SUMS.txt
-
-      - name: Snapshot Existing Release State
-        id: check_notes
+      - name: Create or Update GitHub Release on Tag Push
         if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python3 .github/scripts/append_release_changelog.py \
-            --repo "${GITHUB_REPOSITORY}" \
-            --tag "${RELEASE_TAG}" \
-            --snapshot /tmp/release_snapshot.json
-
-      - name: Attach GitHub APK & Source Code to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v2
         with:
-          draft: ${{ steps.check_notes.outputs.is_draft == 'true' }}
-          generate_release_notes: false
           files: |
-            release-apks/RNA-v${{ steps.version.outputs.version_name }}-github.apk
-            release-apks/RNA-Plugin-v${{ steps.version.outputs.plugin_version_name }}-github.apk
-            release-apks/RNA-v${{ steps.version.outputs.version_name }}.source-code.zip
-            release-apks/SHA256SUMS.txt
+            release-apks/YouTube-RE-v${{ steps.version.outputs.version_name }}.apk
+            release-apks/YouTube-RE-v${{ steps.version.outputs.version_name }}.source-code.zip
+          body_path: RELEASE_NOTES.md
+          draft: false
+          generate_release_notes: true
 
-      - name: Append Auto-Generated Changelog Safely
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python3 .github/scripts/append_release_changelog.py \
-            --repo "${GITHUB_REPOSITORY}" \
-            --tag "${RELEASE_TAG}" \
-            --verify-snapshot /tmp/release_snapshot.json
-
-      - name: Check Newest Published Release & Attach Missing APK / Source Code
+      - name: Attach Release Assets to Published Release if Missing
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
-          PLUGIN_VERSION_NAME: ${{ steps.version.outputs.plugin_version_name }}
         run: |
-          set -euo pipefail
-
-          fetch_latest_published() {
-            local json
-            json=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" 2>/dev/null || true)
-            if [ -z "$json" ] || ! echo "$json" | jq -e '.tag_name' >/dev/null 2>&1; then
-              json=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" \
-                --jq 'map(select(.draft == false)) | .[0]' 2>/dev/null || true)
-            fi
-            echo "$json"
-          }
-
-          upload_with_retry() {
-            local kind="$1"
-            local built_file="$2"
-            local target_file_tpl="$3"
-            local attempt tag release_id release_ver target_file assets pattern
-
-            if [ "$kind" = "apk" ]; then
-              pattern='^RNA-v.*\.apk$'
-            elif [ "$kind" = "plugin_apk" ]; then
-              pattern='^RNA-Plugin-v.*\.apk$'
-            elif [ "$kind" = "checksums" ]; then
-              pattern='^SHA256SUMS\.txt$'
-            else
-              pattern='source-code.*\.zip$'
-            fi
-
-            if [ ! -s "$built_file" ]; then
-              echo "WARN: Built file missing or empty (${built_file}) — skipping ${kind} upload."
-              return 0
-            fi
-
-            for attempt in 1 2 3; do
-              RELEASE_JSON=$(fetch_latest_published)
-              if [ -z "$RELEASE_JSON" ] || [ "$RELEASE_JSON" = "null" ] || ! echo "$RELEASE_JSON" | jq -e '.id and .tag_name' >/dev/null 2>&1; then
-                echo "No published GitHub release found (attempt ${attempt}/3)."
-                if [ "$attempt" -lt 3 ]; then
-                  sleep $((attempt * 5))
-                  continue
-                fi
-                echo "Skipping ${kind} upload — no published release available."
-                return 0
-              fi
-
-              tag=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
-              release_id=$(echo "$RELEASE_JSON" | jq -r '.id')
-              release_ver="${tag#v}"
-              assets=$(echo "$RELEASE_JSON" | jq -r '.assets[].name' || true)
-
-              if echo "$assets" | grep -qiE "$pattern"; then
-                echo "Release ${tag} already has ${kind} attached — skipping."
-                return 0
-              fi
-
-              target_file="${target_file_tpl//__VER__/$release_ver}"
-              if [ "$built_file" != "$target_file" ]; then
-                cp "$built_file" "$target_file"
-              fi
-
-              echo "Uploading ${target_file} to release ${tag} (id=${release_id}, attempt ${attempt}/3)..."
-              if gh release upload "$tag" "$target_file" --clobber; then
-                echo "Successfully uploaded ${target_file} to ${tag}."
-                return 0
-              fi
-
-              echo "WARN: Upload failed for ${target_file} on ${tag} (id=${release_id}) — attempt ${attempt}/3."
-              if [ "$attempt" -lt 3 ]; then
-                sleep $((attempt * 6))
-              fi
-            done
-
-            echo "ERROR: Could not upload ${kind} after 3 attempts (release may have been deleted, converted to draft, or uploads.github.com returned 404)."
-            return 1
-          }
-
-          RELEASE_JSON=$(fetch_latest_published)
-          if [ -z "$RELEASE_JSON" ] || [ "$RELEASE_JSON" = "null" ] || ! echo "$RELEASE_JSON" | jq -e '.tag_name' >/dev/null 2>&1; then
-            echo "No published GitHub release found yet. Skipping auto-attach check."
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [ "$GITHUB_EVENT_NAME" != "release" ]; then
+            TAG_NAME=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' || true)
+          fi
+          if [ -z "$TAG_NAME" ]; then
+            echo "No published GitHub release found to attach assets."
             exit 0
           fi
-
-          echo "Newest published release: $(echo "$RELEASE_JSON" | jq -r '.tag_name') (id=$(echo "$RELEASE_JSON" | jq -r '.id'))"
-          echo "Existing release assets:"
-          echo "$(echo "$RELEASE_JSON" | jq -r '.assets[].name' || true)"
-
-          upload_with_retry "apk" "release-apks/RNA-v${VERSION_NAME}-github.apk" "release-apks/RNA-v__VER__-github.apk"
-          upload_with_retry "plugin_apk" "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk" "release-apks/RNA-Plugin-v${PLUGIN_VERSION_NAME}-github.apk"
-          upload_with_retry "source" "release-apks/RNA-v${VERSION_NAME}.source-code.zip" "release-apks/RNA-v__VER__.source-code.zip"
-          upload_with_retry "checksums" "release-apks/SHA256SUMS.txt" "release-apks/SHA256SUMS.txt"
+          echo "Checking release ${TAG_NAME} for missing assets..."
+          EXISTING=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' || true)
+          for FILE in "release-apks/YouTube-RE-v${VERSION_NAME}.apk" "release-apks/YouTube-RE-v${VERSION_NAME}.source-code.zip"; do
+            BASENAME=$(basename "$FILE")
+            if ! echo "$EXISTING" | grep -qx "$BASENAME"; then
+              echo "Uploading ${BASENAME} to release ${TAG_NAME}..."
+              gh release upload "$TAG_NAME" "$FILE" --clobber
+            else
+              echo "${BASENAME} already attached to ${TAG_NAME}."
+            fi
+          done
