@@ -39,6 +39,7 @@ import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.ChromeUpdateInfo
 import com.frostysys.chrome.util.ChromeUpdater
 import com.frostysys.chrome.util.LogoHelper
+import com.frostysys.chrome.util.ToolbarActionCatalog
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -129,11 +130,13 @@ class SettingsActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnSettingsBack).setOnClickListener { navigateBack() }
         findViewById<ImageButton>(R.id.btnSettingsHelp).setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Help and feedback")
-                .setMessage("Chrome on Steroids v${BuildConfig.VERSION_NAME}\n\nA fast, clean Chromium-styled browser powered by Kotlin + XML Views and keyless multi-provider AI routing (plus optional Sandbase, Gemini, and Custom OpenAI keys).")
-                .setPositiveButton("OK", null)
-                .show()
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    action = Intent.ACTION_VIEW
+                    data = Uri.parse(ToolbarActionCatalog.HELP_DOCS_URL)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+            )
         }
 
         btnClearSearch.setOnClickListener { etSearch.setText("") }
@@ -629,7 +632,7 @@ class SettingsActivity : AppCompatActivity() {
             ChromePrefs.THEME_DARK -> "Dark"
             else -> "System default"
         }
-        addRow(0, 8, "Theme", themeLabel, showChevron = true) {
+        addRow(0, 11, "Theme", themeLabel, showChevron = true) {
             val labels = arrayOf("System default", "Light", "Dark")
             val vals = arrayOf(ChromePrefs.THEME_SYSTEM, ChromePrefs.THEME_LIGHT, ChromePrefs.THEME_DARK)
             AlertDialog.Builder(this).setTitle("Theme").setItems(labels) { _, w ->
@@ -637,15 +640,139 @@ class SettingsActivity : AppCompatActivity() {
                 recreate()
             }.show()
         }
-        addRow(1, 8, "App logo", LogoHelper.selectedLogoLabel(this), R.drawable.ic_image, showChevron = true) { pushScreen(SCREEN_LOGO) }
-        addRow(2, 8, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
-        addRow(3, 8, "Address bar shortcut", ChromePrefs.getAddressBarShortcut(this).replaceFirstChar { it.uppercase() }, showChevron = true) { pushScreen(SCREEN_ADDRESS_SHORTCUT) }
-        addRow(4, 8, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
-        addRow(5, 8, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
-        addRow(6, 8, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
-        addRow(7, 8, "Run setup wizard again", "Re-open the Comet-style onboarding flow", R.drawable.ic_refresh, showChevron = true) {
+        addRow(1, 11, "App logo & name", LogoHelper.selectedLogoLabel(this), R.drawable.ic_image, showChevron = true) { pushScreen(SCREEN_LOGO) }
+        addRow(2, 11, "Show search engine logo", "Display Google / engine branding on home screen", checked = ChromePrefs.isShowSearchEngineLogo(this), onToggle = { ChromePrefs.setShowSearchEngineLogo(this, it) })
+        addRow(3, 11, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
+        addRow(4, 11, "Show tabs button on top bar", "Hidden by default when using the bottom bar", checked = ChromePrefs.isShowTopBarTabsButton(this), onToggle = {
+            ChromePrefs.setShowTopBarTabsButton(this, it)
+            renderCurrent()
+        })
+        addRow(
+            5, 11,
+            "Top bar Tabs button slot",
+            ToolbarActionCatalog.find(ChromePrefs.getTopBarTabsSlot(this)).label,
+            ToolbarActionCatalog.find(ChromePrefs.getTopBarTabsSlot(this)).iconRes,
+            showChevron = true
+        ) {
+            showToolbarSlotPicker("Top bar Tabs button", ChromePrefs.getTopBarTabsSlot(this)) { chosen ->
+                ChromePrefs.setTopBarTabsSlot(this, chosen)
+                renderCurrent()
+            }
+        }
+        addRow(
+            6, 11,
+            "Top bar Share button slot",
+            ToolbarActionCatalog.find(ChromePrefs.getTopBarShareSlot(this)).label,
+            ToolbarActionCatalog.find(ChromePrefs.getTopBarShareSlot(this)).iconRes,
+            showChevron = true
+        ) {
+            showToolbarSlotPicker("Top bar Share button", ChromePrefs.getTopBarShareSlot(this)) { chosen ->
+                ChromePrefs.setTopBarShareSlot(this, chosen)
+                renderCurrent()
+            }
+        }
+        addRow(7, 11, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
+        addRow(8, 11, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(9, 11, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
+        addRow(10, 11, "Run setup wizard again", "Re-open the Comet-style onboarding flow", R.drawable.ic_refresh, showChevron = true) {
             startActivity(Intent(this, SetupWizardActivity::class.java))
         }
+    }
+
+    private fun showToolbarSlotPicker(title: String, currentId: String, onPick: (String) -> Unit) {
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+            val hp = UiAnimUtil.dp(this, 20)
+            setPadding(hp, UiAnimUtil.dp(this, 14), hp, UiAnimUtil.dp(this, 22))
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_pill_white)
+            alpha = 0.32f
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 38), UiAnimUtil.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 14)
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = title
+            textSize = 20f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+        })
+        root.addView(TextView(this).apply {
+            text = "Pick any action from the three-dot menu, Tab switcher, or Hidden."
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, UiAnimUtil.dp(this, 4), 0, UiAnimUtil.dp(this, 12))
+        })
+
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        ToolbarActionCatalog.ALL.forEach { action ->
+            val selected = action.id == currentId
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(if (selected) R.drawable.bg_cosmic_card_selected else R.drawable.bg_cosmic_card)
+                val cp = UiAnimUtil.dp(this, 14)
+                setPadding(cp, UiAnimUtil.dp(this, 11), cp, UiAnimUtil.dp(this, 11))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 6) }
+                setOnClickListener {
+                    sheet.dismiss()
+                    onPick(action.id)
+                }
+            }
+            card.addView(ImageView(this).apply {
+                setImageResource(action.iconRes)
+                imageTintList = ColorStateList.valueOf(if (selected) Color.parseColor("#22D3EE") else Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 20), UiAnimUtil.dp(this, 20)).apply {
+                    marginEnd = UiAnimUtil.dp(this@SettingsActivity, 12)
+                }
+            })
+            val tc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            tc.addView(TextView(this).apply {
+                text = action.label
+                textSize = 14.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+            })
+            if (action.subtitle.isNotBlank()) {
+                tc.addView(TextView(this).apply {
+                    text = action.subtitle
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                })
+            }
+            card.addView(tc)
+            if (selected) {
+                card.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_check_circle)
+                    imageTintList = ColorStateList.valueOf(Color.parseColor("#22D3EE"))
+                    layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 18), UiAnimUtil.dp(this, 18))
+                })
+            }
+            listCol.addView(card)
+        }
+
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(listCol)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.62f).toInt()
+            )
+        }
+        root.addView(scroll)
+        sheet.setContentView(root)
+        sheet.show()
     }
 
     private fun renderLogoPicker() {
@@ -717,19 +844,13 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun renderAddressShortcut() {
-        tvTitle.text = "Address bar shortcut"
-        val cur = ChromePrefs.getAddressBarShortcut(this)
-        val items = listOf(
-            ChromePrefs.SHORTCUT_AUTO to "Based on your usage",
-            ChromePrefs.SHORTCUT_SHARE to "Share",
-            ChromePrefs.SHORTCUT_VOICE to "Voice search",
-            ChromePrefs.SHORTCUT_TRANSLATE to "Translate",
-            ChromePrefs.SHORTCUT_BOOKMARK to "Bookmark"
-        )
-        addSection("Quick action button")
-        items.forEachIndexed { idx, (id, label) ->
-            addRow(idx, items.size, label, radioChecked = cur == id) {
-                ChromePrefs.setAddressBarShortcut(this, id); renderCurrent()
+        tvTitle.text = "Top bar Share button"
+        val cur = ChromePrefs.getTopBarShareSlot(this)
+        addSection("Choose action for the Share slot")
+        ToolbarActionCatalog.ALL.forEachIndexed { idx, action ->
+            addRow(idx, ToolbarActionCatalog.ALL.size, action.label, action.subtitle, iconRes = action.iconRes, radioChecked = cur == action.id) {
+                ChromePrefs.setTopBarShareSlot(this, action.id)
+                renderCurrent()
             }
         }
     }

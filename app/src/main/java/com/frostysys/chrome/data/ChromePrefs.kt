@@ -65,9 +65,49 @@ object ChromePrefs {
     fun getHomepageUrl(ctx: Context): String = p(ctx).getString("homepage_url", "chrome://newtab") ?: "chrome://newtab"
     fun setHomepageUrl(ctx: Context, url: String) = p(ctx).edit().putString("homepage_url", url.trim().ifBlank { "chrome://newtab" }).apply()
 
+    // Top Bar Custom Slots (Tabs button hidden by default; both Tabs and Share slots accept any menu action)
+    fun isShowTopBarTabsButton(ctx: Context): Boolean = p(ctx).getBoolean("top_bar_tabs_visible", false)
+    fun setShowTopBarTabsButton(ctx: Context, visible: Boolean) {
+        val ed = p(ctx).edit().putBoolean("top_bar_tabs_visible", visible)
+        if (visible && getTopBarTabsSlot(ctx) == "none") {
+            ed.putString("top_bar_tabs_slot", "tabs")
+        }
+        ed.apply()
+    }
+
+    fun getTopBarTabsSlot(ctx: Context): String {
+        val fallback = if (p(ctx).getBoolean("top_bar_tabs_visible", false)) "tabs" else "none"
+        return p(ctx).getString("top_bar_tabs_slot", fallback) ?: fallback
+    }
+    fun setTopBarTabsSlot(ctx: Context, actionId: String) {
+        p(ctx).edit()
+            .putString("top_bar_tabs_slot", actionId)
+            .putBoolean("top_bar_tabs_visible", actionId == "tabs")
+            .apply()
+    }
+
+    fun getTopBarShareSlot(ctx: Context): String {
+        // Migrate legacy address_bar_shortcut seamlessly if custom slot wasn't explicitly set yet
+        if (p(ctx).contains("top_bar_share_slot")) {
+            return p(ctx).getString("top_bar_share_slot", "share") ?: "share"
+        }
+        return when (getAddressBarShortcut(ctx)) {
+            SHORTCUT_VOICE -> "voice_search"
+            SHORTCUT_TRANSLATE -> "translate"
+            SHORTCUT_BOOKMARK -> "bookmark"
+            else -> "share"
+        }
+    }
+    fun setTopBarShareSlot(ctx: Context, actionId: String) {
+        p(ctx).edit().putString("top_bar_share_slot", actionId).apply()
+    }
+
     // NTP Customisation
     fun isShowShortcuts(ctx: Context): Boolean = p(ctx).getBoolean("ntp_shortcuts", true)
     fun setShowShortcuts(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ntp_shortcuts", enabled).apply()
+
+    fun isShowSearchEngineLogo(ctx: Context): Boolean = p(ctx).getBoolean("ntp_show_search_logo", true)
+    fun setShowSearchEngineLogo(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("ntp_show_search_logo", enabled).apply()
 
     // First-time Setup Wizard
     fun isSetupCompleted(ctx: Context): Boolean = p(ctx).getBoolean("setup_completed_v2", false)

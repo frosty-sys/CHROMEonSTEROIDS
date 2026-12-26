@@ -31,11 +31,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.frostysys.R
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.FaviconLoader
+import com.frostysys.chrome.util.VideoDownloadHelper
+import kotlinx.coroutines.launch
 
 /**
  * Standalone chromeless WebView window launched from "Install as Web App" or
@@ -127,6 +130,40 @@ class WebAppActivity : AppCompatActivity() {
                 return super.shouldInterceptRequest(view, request)
             }
 
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    AdBlocker.stripYouTubeDot(request.url?.toString().orEmpty())?.let { clean ->
+                        view?.post { view.loadUrl(clean) }
+                    }
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: android.webkit.SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                val fallback = AdBlocker.stripYouTubeDot(error?.url.orEmpty())
+                if (fallback != null) {
+                    handler?.cancel()
+                    view?.post { view.loadUrl(fallback) }
+                } else {
+                    super.onReceivedSslError(view, handler, error)
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    handleLiveUrl(view, url)
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase().orEmpty()
@@ -163,10 +200,31 @@ class WebAppActivity : AppCompatActivity() {
                     if (ChromePrefs.isAdBlockEnabled(this@WebAppActivity)) {
                         AdBlocker.injectCosmeticAndCookieDismiss(view)
                     }
+                    VideoDownloadHelper.injectPageObservers(view)
                     postWebAppNotification()
                 }
             }
         }
+
+        webView.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun onUrlChanged(newUrl: String?) {
+                if (!newUrl.isNullOrBlank()) {
+                    runOnUiThread { handleLiveUrl(webView, newUrl) }
+                }
+            }
+
+            @android.webkit.JavascriptInterface
+            fun onVideoLongPressed(srcUrl: String?, pageUrl: String?, title: String?) {
+                runOnUiThread {
+                    val normPage = VideoDownloadHelper.normalizeYouTubeDotIfPresent(pageUrl.orEmpty().ifBlank { currentUrl })
+                    val target = if (VideoDownloadHelper.isDirectVideoUrl(srcUrl.orEmpty()) && !VideoDownloadHelper.isPlatformVideoUrl(normPage)) {
+                        srcUrl.orEmpty()
+                    } else normPage
+                    downloadWebAppVideo(target, title.orEmpty().ifBlank { currentTitle }, VideoDownloadHelper.isDirectVideoUrl(srcUrl.orEmpty()) && !VideoDownloadHelper.isPlatformVideoUrl(normPage))
+                }
+            }
+        }, "CosPageBridge")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -220,6 +278,52 @@ class WebAppActivity : AppCompatActivity() {
         }
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun handleLiveUrl(view: WebView?, newUrl: String) {
+        val clean = newUrl.trim()
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) return
+        if (clean != currentUrl) {
+            currentUrl = clean
+            postWebAppNotification()
+            if (ChromePrefs.isAdBlockEnabled(this)) {
+                AdBlocker.maybeInjectYouTubeDot(clean)?.let { ytDot ->
+                    view?.loadUrl(ytDot)
+                }
+            }
+        }
+    }
+
+    private fun downloadWebAppVideo(targetUrl: String, title: String, isDirect: Boolean) {
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        fun queue(url: String, fileName: String, mime: String) {
+            runCatching {
+                val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+                    setTitle(fileName)
+                    setMimeType(mime)
+                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                dm.enqueue(req)
+                Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val safeName = VideoDownloadHelper.sanitizeFileName(title, "mp4")
+        if (isDirect) {
+            queue(targetUrl, safeName, "video/mp4")
+        } else {
+            Toast.makeText(this, "Resolving video stream…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val res = VideoDownloadHelper.resolveWithCobalt(targetUrl, title, false)
+                if (res.ok && res.downloadUrl.isNotBlank()) {
+                    queue(res.downloadUrl, res.suggestedFileName, res.mimeType)
+                } else {
+                    Toast.makeText(this@WebAppActivity, res.errorMessage.ifBlank { "Unable to fetch video stream" }, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun requestNotificationPermissionAndPost() {

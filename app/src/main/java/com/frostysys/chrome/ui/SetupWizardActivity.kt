@@ -165,7 +165,7 @@ class SetupWizardActivity : AppCompatActivity() {
             Triple(
                 "Chrome on Steroids",
                 "Zero bloat. Pure Kotlin & XML Views.\nFast Chrome feel with every modern privacy control.",
-                "v0.02 • Built for speed"
+                "Built for speed"
             ),
             Triple(
                 "Turbo Privacy Shield",

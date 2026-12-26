@@ -106,33 +106,42 @@ object LogoHelper {
 
     fun applyLauncherIdentity(ctx: Context, appNameMode: String, logoStyle: String) {
         val pm = ctx.packageManager
-        val pkg = ctx.packageName
+        // Package name is applicationId (com.frostysys.chromeonsteroids), while Gradle expands
+        // relative manifest activity-alias names (".Launcher*") against namespace (com.frostysys).
+        val appPkg = ctx.packageName
+        val manifestNs = "com.frostysys"
         val normStyle = normalizeStyleId(logoStyle)
         val useShort = appNameMode == APP_NAME_SHORT
         val useChromeIcon = normStyle == LOGO_CHROME
 
         val targetAlias = when {
-            !useShort && !useChromeIcon -> "$pkg.LauncherSerumFull"
-            useShort && !useChromeIcon -> "$pkg.LauncherSerumShort"
-            !useShort && useChromeIcon -> "$pkg.LauncherChromeFull"
-            else -> "$pkg.LauncherChromeShort"
+            !useShort && !useChromeIcon -> "$manifestNs.LauncherSerumFull"
+            useShort && !useChromeIcon -> "$manifestNs.LauncherSerumShort"
+            !useShort && useChromeIcon -> "$manifestNs.LauncherChromeFull"
+            else -> "$manifestNs.LauncherChromeShort"
         }
 
         val allAliases = listOf(
-            "$pkg.LauncherSerumFull",
-            "$pkg.LauncherSerumShort",
-            "$pkg.LauncherChromeFull",
-            "$pkg.LauncherChromeShort"
+            "$manifestNs.LauncherSerumFull",
+            "$manifestNs.LauncherSerumShort",
+            "$manifestNs.LauncherChromeFull",
+            "$manifestNs.LauncherChromeShort"
         )
-        allAliases.forEach { className ->
-            val cn = ComponentName(pkg, className)
-            val state = if (className == targetAlias) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            }
+        // Enable the target alias FIRST so the launcher never sees zero launcher activities
+        runCatching {
+            pm.setComponentEnabledSetting(
+                ComponentName(appPkg, targetAlias),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        }
+        allAliases.filter { it != targetAlias }.forEach { className ->
             runCatching {
-                pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(
+                    ComponentName(appPkg, className),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
             }
         }
     }

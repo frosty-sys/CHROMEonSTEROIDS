@@ -1,0 +1,11 @@
+Chrome on Steroids v0.05
+
+- Fixed Android launcher logo and app name switching (resolved manifest namespace mismatch).
+- Removed version badge from Setup Wizard welcome screen.
+- Replaced home screen profile icon with Settings gear icon.
+- Centered home screen content cleanly with or without shortcuts/bookmarks.
+- Added toggle to show/hide the search engine logo on the home screen.
+- Hid top-bar Tabs button by default and let you customize both the Tabs and Share top-bar slots with any three-dot menu action.
+- Help and feedback now opens the online Help Center (https://frosty-sys.github.io/CHROMEonSTEROIDS/help/index.html).
+- Fixed real-time URL bar updates on YouTube and other SPAs with instant watch-video AdBlock dot injection and blank-screen recovery.
+- Added press-and-hold video downloader for any website video (direct DownloadManager + Cobalt API resolver for YouTube/social platforms).

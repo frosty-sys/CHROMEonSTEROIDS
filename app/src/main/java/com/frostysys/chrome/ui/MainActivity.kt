@@ -79,6 +79,8 @@ import com.frostysys.chrome.model.TabGroupColor
 import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.FaviconLoader
 import com.frostysys.chrome.util.LogoHelper
+import com.frostysys.chrome.util.ToolbarActionCatalog
+import com.frostysys.chrome.util.VideoDownloadHelper
 import com.frostysys.databinding.ActivityMainBinding
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -365,8 +367,8 @@ class MainActivity : AppCompatActivity() {
         b.ivSiteStatus.setOnClickListener { showSiteInfoSheet() }
         b.webOmniboxPill.setOnClickListener { openOmnibox(activeTab()?.url.orEmpty()) }
         b.webOmniboxPill.setOnLongClickListener { showSiteInfoSheet(); true }
-        b.btnWebShortcut.setOnClickListener { triggerAddressBarShortcut() }
-        b.btnWebTabs.setOnClickListener { openTabSwitcher() }
+        b.btnWebShortcut.setOnClickListener { triggerToolbarAction(ChromePrefs.getTopBarShareSlot(this)) }
+        b.btnWebTabs.setOnClickListener { triggerToolbarAction(ChromePrefs.getTopBarTabsSlot(this)) }
         b.btnWebMore.setOnClickListener { showChromeOverflowMenu(it, isWebpage = true) }
 
         // Bottom toolbar (Home, Steroids, New tab, Tabs)
@@ -402,40 +404,110 @@ class MainActivity : AppCompatActivity() {
             col.addView(b.topWebToolbar, 0)
         }
 
-        // Update address bar shortcut icon
-        val shortcut = ChromePrefs.getAddressBarShortcut(this)
-        b.btnWebShortcut.setImageResource(
-            when (shortcut) {
-                ChromePrefs.SHORTCUT_VOICE -> R.drawable.ic_mic
-                ChromePrefs.SHORTCUT_TRANSLATE -> R.drawable.ic_translate
-                ChromePrefs.SHORTCUT_BOOKMARK -> if (ChromeStore.isBookmarked(this, activeTab()?.url)) R.drawable.ic_star_filled else R.drawable.ic_star
-                else -> R.drawable.ic_share
-            }
+        // Apply customizable top-bar slots (Share slot & Tabs slot — Tabs slot hidden by default)
+        applyTopBarSlot(
+            container = b.btnWebShortcut,
+            iconView = b.ivWebShortcutIcon,
+            countView = b.tvWebShortcutTabCount,
+            actionId = ChromePrefs.getTopBarShareSlot(this)
         )
+        applyTopBarSlot(
+            container = b.btnWebTabs,
+            iconView = b.ivWebTabsCustomIcon,
+            countView = b.tvWebTabCount,
+            actionId = ChromePrefs.getTopBarTabsSlot(this)
+        )
+
         updateNtpBrandWordmark()
         updateTabCounts()
     }
 
-    private fun triggerAddressBarShortcut() {
-        when (ChromePrefs.getAddressBarShortcut(this)) {
-            ChromePrefs.SHORTCUT_VOICE -> launchVoiceSearch(null)
-            ChromePrefs.SHORTCUT_TRANSLATE -> translateCurrentPage()
-            ChromePrefs.SHORTCUT_BOOKMARK -> {
-                val t = activeTab() ?: return
-                if (!t.isNewTab) {
-                    val saved = ChromeStore.toggleBookmark(this, t.title, t.url)
+    private fun applyTopBarSlot(
+        container: View,
+        iconView: ImageView,
+        countView: TextView,
+        actionId: String
+    ) {
+        if (actionId == ToolbarActionCatalog.NONE ||
+            (actionId == ToolbarActionCatalog.ASK_STEROIDS && !ChromePrefs.isAiEnabled(this))
+        ) {
+            container.visibility = View.GONE
+            return
+        }
+        container.visibility = View.VISIBLE
+        val spec = ToolbarActionCatalog.find(actionId)
+        container.contentDescription = spec.label
+        if (actionId == ToolbarActionCatalog.TABS) {
+            iconView.visibility = View.GONE
+            countView.visibility = View.VISIBLE
+        } else {
+            countView.visibility = View.GONE
+            iconView.visibility = View.VISIBLE
+            val res = if (actionId == ToolbarActionCatalog.BOOKMARK && ChromeStore.isBookmarked(this, activeTab()?.url)) {
+                R.drawable.ic_star_filled
+            } else spec.iconRes
+            iconView.setImageResource(res)
+        }
+    }
+
+    private fun triggerToolbarAction(actionId: String) {
+        val tab = activeTab()
+        val wv = currentWebView()
+        when (actionId) {
+            ToolbarActionCatalog.NONE -> Unit
+            ToolbarActionCatalog.TABS -> openTabSwitcher()
+            ToolbarActionCatalog.SHARE -> shareCurrentPage()
+            ToolbarActionCatalog.BACK -> if (wv?.canGoBack() == true) wv.goBack()
+            ToolbarActionCatalog.FORWARD -> if (wv?.canGoForward() == true) wv.goForward()
+            ToolbarActionCatalog.RELOAD -> wv?.reload()
+            ToolbarActionCatalog.BOOKMARK -> {
+                if (tab != null && !tab.isNewTab) {
+                    val saved = ChromeStore.toggleBookmark(this, tab.title, tab.url)
                     Toast.makeText(this, if (saved) "Bookmarked" else "Bookmark removed", Toast.LENGTH_SHORT).show()
                     applyAppearancePreferences()
                 }
             }
+            ToolbarActionCatalog.FULLSCREEN -> toggleFullscreenMode()
+            ToolbarActionCatalog.NEW_TAB -> createNewTab(BrowserTab.NEW_TAB_URL, false)
+            ToolbarActionCatalog.NEW_INCOGNITO_TAB -> createNewTab(BrowserTab.INCOGNITO_URL, true)
+            ToolbarActionCatalog.ADD_TO_GROUP -> tab?.let { showAddToGroupDialog(it) }
+            ToolbarActionCatalog.NEW_WINDOW -> Toast.makeText(this, "Multi-window supported via Android Recents", Toast.LENGTH_SHORT).show()
+            ToolbarActionCatalog.HISTORY -> openUrlLauncher.launch(Intent(this, HistoryActivity::class.java))
+            ToolbarActionCatalog.DELETE_DATA -> UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
+            ToolbarActionCatalog.DOWNLOADS_QUICK -> openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java))
+            ToolbarActionCatalog.BOOKMARKS_LIST -> openUrlLauncher.launch(Intent(this, BookmarksActivity::class.java))
+            ToolbarActionCatalog.RECENT_TABS -> openUrlLauncher.launch(Intent(this, RecentTabsActivity::class.java))
+            ToolbarActionCatalog.INSTALL_SHORTCUT -> showInstallAndShortcutSheet()
+            ToolbarActionCatalog.FIND_IN_PAGE -> openFindBar()
+            ToolbarActionCatalog.TRANSLATE -> translateCurrentPage()
+            ToolbarActionCatalog.VIEW_SOURCE -> openViewSourceForCurrentTab()
+            ToolbarActionCatalog.DESKTOP_SITE -> {
+                if (tab != null) {
+                    tab.desktopMode = !tab.desktopMode
+                    wv?.let { applyWebViewPrefs(it, tab); it.reload() }
+                    Toast.makeText(this, if (tab.desktopMode) "Desktop site ON" else "Desktop site OFF", Toast.LENGTH_SHORT).show()
+                }
+            }
+            ToolbarActionCatalog.VOICE_SEARCH -> launchVoiceSearch(null)
+            ToolbarActionCatalog.ASK_STEROIDS -> showAskSteroidsSheet()
+            ToolbarActionCatalog.SETTINGS -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
+            ToolbarActionCatalog.CUSTOMISE_NTP -> showCustomiseNtpSheet()
+            ToolbarActionCatalog.HELP -> openHelpDocumentation()
             else -> shareCurrentPage()
         }
+    }
+
+    private fun openHelpDocumentation() {
+        loadInActiveTab(ToolbarActionCatalog.HELP_DOCS_URL)
     }
 
     // ── NTP Rendering (Clean, Authentic Search Engine Branding, Zero Fake News) ───────────────
     private fun updateNtpBrandWordmark() {
         val eng = ChromePrefs.getSearchEngine(this)
         b.tvNtpOmniboxHint.text = "Search ${eng.displayName} or type URL"
+        val showLogo = ChromePrefs.isShowSearchEngineLogo(this)
+        b.llNtpBrand.visibility = if (showLogo) View.VISIBLE else View.GONE
+        if (!showLogo) return
         if (eng == SearchEngine.GOOGLE) {
             b.ivNtpEngineIcon.visibility = View.GONE
             val ssb = SpannableStringBuilder("Google")
@@ -697,6 +769,28 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: android.webkit.SslErrorHandler?,
+                    error: android.net.http.SslError?
+                ) {
+                    val failedUrl = error?.url.orEmpty()
+                    val fallback = AdBlocker.stripYouTubeDot(failedUrl)
+                    if (fallback != null) {
+                        handler?.cancel()
+                        view?.post { view.loadUrl(fallback) }
+                    } else {
+                        super.onReceivedSslError(view, handler, error)
+                    }
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    if (!url.isNullOrBlank()) {
+                        handleLiveUrlChanged(tab, view, url)
+                    }
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
                     val scheme = uri.scheme?.lowercase().orEmpty()
@@ -735,11 +829,30 @@ class MainActivity : AppCompatActivity() {
                     if (!url.isNullOrBlank()) {
                         tab.url = url
                         tab.title = view?.title?.takeIf { it.isNotBlank() } ?: FaviconLoader.displayHost(url)
+                        if (activeTabId == tab.id) {
+                            b.tvWebUrl.text = FaviconLoader.displayHost(url)
+                            b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(url)) R.drawable.ic_lock else R.drawable.ic_info)
+                        }
                         if (!tab.isIncognito) {
                             ChromeStore.addHistory(this@MainActivity, tab.title, url)
                         }
                         if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
                             AdBlocker.injectCosmeticAndCookieDismiss(view)
+                        }
+                        VideoDownloadHelper.injectPageObservers(view)
+                        // Guard against mobile YouTube returning a blank dark screen on trailing-dot host
+                        if (url.contains("youtube.com./", ignoreCase = true) || url.contains("youtube.com.", ignoreCase = true)) {
+                            view?.postDelayed({
+                                view.evaluateJavascript(
+                                    "(function(){try{if(!location.hostname.endsWith('.'))return 'ok';var hasApp=!!(document.querySelector('ytm-app,ytd-app,video,#movie_player'));var txt=(document.body&&document.body.innerText||'').trim().length;return (!hasApp&&txt<20)?'blank':'ok';}catch(e){return 'ok';}})()"
+                                ) { res ->
+                                    if (res?.contains("blank") == true) {
+                                        AdBlocker.stripYouTubeDot(url)?.let { clean ->
+                                            view.loadUrl(clean)
+                                        }
+                                    }
+                                }
+                            }, 3200L)
                         }
                         ChromeStore.saveTabs(this@MainActivity, tabs, activeTabId)
                     }
@@ -854,10 +967,233 @@ class MainActivity : AppCompatActivity() {
                     b.tvFindCount.text = if (numberOfMatches == 0) "0/0" else "${activeMatchOrdinal + 1}/$numberOfMatches"
                 }
             }
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface
+                fun onUrlChanged(newUrl: String?) {
+                    if (!newUrl.isNullOrBlank()) {
+                        runOnUiThread { handleLiveUrlChanged(tab, this@apply, newUrl) }
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onVideoLongPressed(srcUrl: String?, pageUrl: String?, title: String?) {
+                    runOnUiThread {
+                        showVideoDownloadSheet(
+                            videoSrc = srcUrl.orEmpty(),
+                            pageUrl = pageUrl.orEmpty().ifBlank { tab.url },
+                            title = title.orEmpty().ifBlank { tab.title }
+                        )
+                    }
+                }
+            }, "CosPageBridge")
         }
         applyWebViewPrefs(wv, tab)
         webViews[tab.id] = wv
         return wv
+    }
+
+    private fun handleLiveUrlChanged(tab: BrowserTab, view: WebView?, newUrl: String) {
+        val clean = newUrl.trim()
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) return
+        val changed = tab.url != clean
+        tab.url = clean
+        if (activeTabId == tab.id) {
+            b.tvWebUrl.text = FaviconLoader.displayHost(clean)
+            b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(clean)) R.drawable.ic_lock else R.drawable.ic_info)
+        }
+        if (changed) {
+            if (!tab.isIncognito) {
+                ChromeStore.addHistory(this, tab.title.ifBlank { FaviconLoader.displayHost(clean) }, clean)
+            }
+            if (ChromePrefs.isAdBlockEnabled(this)) {
+                val ytDot = AdBlocker.maybeInjectYouTubeDot(clean)
+                if (ytDot != null) {
+                    view?.loadUrl(ytDot)
+                    return
+                }
+            }
+            ChromeStore.saveTabs(this, tabs, activeTabId)
+        }
+    }
+
+    private fun showVideoDownloadSheet(videoSrc: String, pageUrl: String, title: String) {
+        val normalizedPage = VideoDownloadHelper.normalizeYouTubeDotIfPresent(pageUrl)
+        val hasDirectSrc = VideoDownloadHelper.isDirectVideoUrl(videoSrc)
+        val isPlatform = VideoDownloadHelper.isPlatformVideoUrl(normalizedPage)
+        val targetForResolve = if (isPlatform || !hasDirectSrc) normalizedPage else videoSrc
+        val displayTitle = title.replace(" - YouTube", "", ignoreCase = true).ifBlank { "Video" }
+
+        val sheet = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+            val hp = UiAnimUtil.dp(this, 20)
+            setPadding(hp, UiAnimUtil.dp(this, 14), hp, UiAnimUtil.dp(this, 24))
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_pill_white)
+            alpha = 0.32f
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 38), UiAnimUtil.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiAnimUtil.dp(this@MainActivity, 14)
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Download video"
+            textSize = 20f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+        })
+        root.addView(TextView(this).apply {
+            text = "$displayTitle\n${FaviconLoader.displayHost(normalizedPage)}"
+            textSize = 12.5f
+            maxLines = 2
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, UiAnimUtil.dp(this, 4), 0, UiAnimUtil.dp(this, 14))
+        })
+
+        fun addSheetOption(label: String, subtitle: String, iconRes: Int, accent: Boolean = false, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(if (accent) R.drawable.bg_cosmic_card_selected else R.drawable.bg_cosmic_card)
+                val p = UiAnimUtil.dp(this, 14)
+                setPadding(p, UiAnimUtil.dp(this, 13), p, UiAnimUtil.dp(this, 13))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
+                setOnClickListener {
+                    sheet.dismiss()
+                    onClick()
+                }
+            }
+            val iv = ImageView(this).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(if (accent) Color.parseColor("#22D3EE") else Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 22), UiAnimUtil.dp(this, 22)).apply {
+                    marginEnd = UiAnimUtil.dp(this@MainActivity, 14)
+                }
+            }
+            val tc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            tc.addView(TextView(this).apply {
+                text = label
+                textSize = 15f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+            })
+            tc.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(Color.parseColor("#94A3B8"))
+            })
+            row.addView(iv)
+            row.addView(tc)
+            root.addView(row)
+        }
+
+        if (hasDirectSrc && !isPlatform) {
+            addSheetOption(
+                "Download video directly",
+                "Queue the direct video file via Download Manager",
+                R.drawable.ic_download,
+                accent = true
+            ) {
+                val safeName = VideoDownloadHelper.sanitizeFileName(displayTitle, "mp4")
+                enqueueDownload(videoSrc, currentWebView()?.settings?.userAgentString, "attachment; filename=\"$safeName\"", "video/mp4", 0L)
+            }
+        } else {
+            addSheetOption(
+                "Download video (MP4)",
+                if (isPlatform) "Resolve ${FaviconLoader.displayHost(normalizedPage)} stream via Cobalt API" else "Attempt automatic extraction & download",
+                R.drawable.ic_download,
+                accent = true
+            ) {
+                resolveAndDownloadPlatformVideo(targetForResolve, displayTitle, audioOnly = false)
+            }
+            addSheetOption(
+                "Download audio (MP3)",
+                "Extract audio track for offline listening",
+                R.drawable.ic_mic
+            ) {
+                resolveAndDownloadPlatformVideo(targetForResolve, displayTitle, audioOnly = true)
+            }
+        }
+
+        addSheetOption(
+            "Copy video link",
+            normalizedPage.take(64),
+            R.drawable.ic_share
+        ) {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Video URL", if (hasDirectSrc) videoSrc else normalizedPage))
+            Toast.makeText(this, "Video link copied", Toast.LENGTH_SHORT).show()
+        }
+
+        if (hasDirectSrc) {
+            addSheetOption(
+                "Open direct video in new tab",
+                "Play or inspect the raw media stream",
+                R.drawable.ic_new_window
+            ) {
+                createNewTab(videoSrc, activeTab()?.isIncognito == true)
+            }
+        }
+
+        sheet.setContentView(root)
+        sheet.show()
+    }
+
+    private fun resolveAndDownloadPlatformVideo(targetUrl: String, title: String, audioOnly: Boolean) {
+        Toast.makeText(this, if (audioOnly) "Resolving audio stream…" else "Resolving video stream…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val res = VideoDownloadHelper.resolveWithCobalt(targetUrl, title, audioOnly)
+            if (res.ok && res.downloadUrl.isNotBlank()) {
+                if (res.pickerOptions.size > 1) {
+                    val labels = res.pickerOptions.map { it.first }.toTypedArray()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Choose media stream")
+                        .setItems(labels) { _, which ->
+                            val pickedUrl = res.pickerOptions[which].second
+                            enqueueDownload(
+                                pickedUrl,
+                                currentWebView()?.settings?.userAgentString,
+                                "attachment; filename=\"${res.suggestedFileName}\"",
+                                res.mimeType,
+                                0L
+                            )
+                        }
+                        .show()
+                } else {
+                    enqueueDownload(
+                        res.downloadUrl,
+                        currentWebView()?.settings?.userAgentString,
+                        "attachment; filename=\"${res.suggestedFileName}\"",
+                        res.mimeType,
+                        0L
+                    )
+                }
+            } else {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Could not fetch direct stream")
+                    .setMessage("${res.errorMessage}\n\nPublic download servers sometimes rate-limit YouTube. You can copy the link or open cobalt.tools in a new tab.")
+                    .setPositiveButton("Open in tab") { _, _ ->
+                        createNewTab("https://cobalt.tools/?u=${URLEncoder.encode(targetUrl, "UTF-8")}", activeTab()?.isIncognito == true)
+                    }
+                    .setNeutralButton("Copy link") { _, _ ->
+                        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Video URL", targetUrl))
+                        Toast.makeText(this@MainActivity, "Link copied", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -1034,8 +1370,10 @@ class MainActivity : AppCompatActivity() {
     private fun updateTabCounts() {
         val normalCount = tabs.count { !it.isIncognito }
         val label = if (normalCount > 99) ":D" else normalCount.toString()
-        b.tvBottomTabCount.text = if (activeTab()?.isIncognito == true) "I" else label
-        b.tvWebTabCount.text = if (activeTab()?.isIncognito == true) "I" else label
+        val display = if (activeTab()?.isIncognito == true) "I" else label
+        b.tvBottomTabCount.text = display
+        b.tvWebTabCount.text = display
+        b.tvWebShortcutTabCount.text = display
         b.tvSegNormalCount.text = label
     }
 
@@ -1452,11 +1790,7 @@ class MainActivity : AppCompatActivity() {
         menuView.findViewById<View>(R.id.menuCustomiseNtp).setOnClickListener { popup.dismiss(); showCustomiseNtpSheet() }
         menuView.findViewById<View>(R.id.menuHelp).setOnClickListener {
             popup.dismiss()
-            AlertDialog.Builder(this)
-                .setTitle("Chrome on Steroids v${BuildConfig.VERSION_NAME}")
-                .setMessage("Need help? Open Settings → Steroids in Chrome to configure AI providers, or Settings → Privacy for ad blocking & data controls.")
-                .setPositiveButton("OK", null)
-                .show()
+            openHelpDocumentation()
         }
 
         // Exact right-edge alignment clamped inside screen bounds (fixes offset-right bug!)
@@ -1478,6 +1812,10 @@ class MainActivity : AppCompatActivity() {
         val swShortcuts = v.findViewById<MaterialSwitch>(R.id.swNtpShortcuts)
         swShortcuts.isChecked = ChromePrefs.isShowShortcuts(this)
         swShortcuts.setOnCheckedChangeListener { _, checked -> ChromePrefs.setShowShortcuts(this, checked); renderNtp() }
+
+        val swSearchLogo = v.findViewById<MaterialSwitch>(R.id.swNtpSearchLogo)
+        swSearchLogo.isChecked = ChromePrefs.isShowSearchEngineLogo(this)
+        swSearchLogo.setOnCheckedChangeListener { _, checked -> ChromePrefs.setShowSearchEngineLogo(this, checked); renderNtp() }
 
         val rgPos = v.findViewById<RadioGroup>(R.id.rgAddressPos)
         if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) {

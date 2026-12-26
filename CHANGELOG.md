@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.05] - 2026-12-25 (`versionCode 5`)
+
+Customization, universal long-press video downloading, real-time SPA URL synchronization, centered home screen layout, online Help Center routing, and launcher icon/name switching fix for **Chrome on Steroids**.
+
+### Added
+- **Customizable Top Bar Slots (`ToolbarActionCatalog`, `ChromePrefs`, `MainActivity`, `SettingsActivity`)**:
+  - Top-bar **Tabs** button is now **hidden by default**, with a toggle in **Settings → Appearance → Show tabs button on top bar**.
+  - Both the **Tabs slot** and **Share slot** on the top toolbar can be replaced with **any action from the three-dot overflow menu**, Tab switcher, Voice search, or Hidden.
+- **Universal Long-Press Video Downloader (`VideoDownloadHelper`)**:
+  - Long-pressing any `<video>` element across the web (or YouTube/social video players) opens a dark bottom sheet with **Download video (MP4)**, **Download audio (MP3)**, **Copy video link**, and direct stream options.
+  - Direct MP4/WebM streams queue straight into Android `DownloadManager`; YouTube and social platform URLs resolve through dynamic public Cobalt-compatible API instances with failover.
+- **Hide Search Engine Logo Toggle**: Added **Show search engine logo** in both **Customise new tab page** and **Settings → Appearance**.
+
+### Changed & Fixed
+- **Fixed Launcher Logo & App Name Switching (`LogoHelper.kt`)**: Fixed the manifest namespace (`com.frostysys`) vs `applicationId` (`com.frostysys.chromeonsteroids`) mismatch that caused `setComponentEnabledSetting()` to silently fail.
+- **Real-Time SPA URL Sync & Safer YouTube Trailing-Dot AdBlock**: Added `doUpdateVisitedHistory` and an injected JS `pushState` / `replaceState` / `popstate` / `hashchange` / `yt-navigate-finish` bridge so YouTube and other SPAs update the address bar instantly without reloading, trigger watch-video dot injection immediately when AdBlock is enabled, and recover from SSL/blank-page failures cleanly.
+- **Vertically Centered Home Screen**: Centered the NTP hero/search/pills/shortcuts layout cleanly both with and without shortcuts/bookmarks enabled.
+- **Home Settings Gear & Setup Cleanup**: Replaced the NTP profile icon with the Settings gear icon and removed the version badge from the Setup Wizard welcome card.
+- **Help and Feedback**: Now opens `https://frosty-sys.github.io/CHROMEonSTEROIDS/help/index.html` right inside the browser.
+- **Version Sync**: Bumped to **`v0.05` (`versionCode = 5`)** across Gradle, website, Help Center, `website/update.json`, `SECURITY.md`, issue templates, and Fastlane metadata.
+
+---
+
 ## [0.04] - 2026-12-25 (`versionCode 4`)
 
 Polish, bug fixes, interactive webpage agent control, Incognito AI chats, real DoH DNS blocking, swipe-to-close tabs, and scroll ergonomics for **Chrome on Steroids**.
