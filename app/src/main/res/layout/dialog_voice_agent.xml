@@ -60,9 +60,18 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/btnVoiceAutoListen"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Toggle auto-listen after speaking"
+            android:src="@drawable/ic_refresh"
+            app:tint="#FF22D3EE" />
+
+        <ImageButton
             android:id="@+id/btnVoiceMute"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Mute spoken replies"
             android:src="@drawable/ic_volume_up"
@@ -70,8 +79,8 @@
 
         <ImageButton
             android:id="@+id/btnVoiceClose"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_close"
             android:src="@drawable/ic_close"

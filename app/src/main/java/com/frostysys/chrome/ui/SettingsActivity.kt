@@ -79,7 +79,14 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private data class SearchEntry(val title: String, val summary: String, val targetScreen: String)
+    private data class SearchEntry(
+        val title: String,
+        val summary: String,
+        val targetScreen: String,
+        val keywords: String = "",
+        val parentLabel: String = "",
+        val directAction: (() -> Unit)? = null
+    )
 
     private val backStack = mutableListOf<String>()
     private var lastUpdateInfo: ChromeUpdateInfo? = null
@@ -92,28 +99,89 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
     private lateinit var inflater: LayoutInflater
 
-    private val searchIndex = listOf(
-        SearchEntry("Search engine", "Google, Brave, Bing, Yahoo!, DuckDuckGo", SCREEN_SEARCH_ENGINE),
-        SearchEntry("Privacy and security", "Delete data, Ad blocker, HTTPS-First, Do Not Track", SCREEN_PRIVACY),
-        SearchEntry("Delete browsing data", "History, cookies, cache, AI chats", SCREEN_PRIVACY),
-        SearchEntry("Safety check", "Review browser protections", SCREEN_SAFETY_CHECK),
-        SearchEntry("Default browser", "Set Chrome on Steroids as default", SCREEN_ROOT),
-        SearchEntry("Autofill and passwords", "Save passwords and breach warnings", SCREEN_AUTOFILL),
-        SearchEntry("Tabs and tab groups", "Inactive tabs and group auto-open", SCREEN_TABS),
-        SearchEntry("Appearance", "Theme, address bar, toolbar, homepage", SCREEN_APPEARANCE),
-        SearchEntry("Address bar", "Top or Bottom placement", SCREEN_ADDRESS_BAR),
-        SearchEntry("Address bar shortcut", "Share, Voice, Translate, Bookmark", SCREEN_ADDRESS_SHORTCUT),
-        SearchEntry("Steroids in Chrome", "Free AI router, Sandbase, Gemini, Custom OpenAI", SCREEN_STEROIDS),
-        SearchEntry("AI permissions", "Location, microphone, share current tab", SCREEN_STEROIDS_PERMISSIONS),
-        SearchEntry("AI providers and keys", "Kilo, OVH, Pollinations, AI Horde, BYOK keys", SCREEN_STEROIDS_PROVIDERS),
-        SearchEntry("Accessibility", "Default zoom, force zoom, simplified view", SCREEN_ACCESSIBILITY),
-        SearchEntry("Site settings", "JavaScript, cookies, pop-ups, desktop site", SCREEN_SITE_SETTINGS),
-        SearchEntry("Languages", "Preferred languages and translation", SCREEN_LANGUAGES),
-        SearchEntry("Downloads", "Download location and prompts", SCREEN_DOWNLOADS),
-        SearchEntry("App logo", "Switch Turbo Serum, Clean Turbine, or custom image", SCREEN_LOGO),
-        SearchEntry("Updates and installer", "Check GitHub Releases, verify SHA-256, install APK", SCREEN_UPDATES),
-        SearchEntry("About Chrome", "Version v${BuildConfig.VERSION_NAME} and device info", SCREEN_ABOUT)
-    )
+    private val searchIndex: List<SearchEntry> by lazy {
+        listOf(
+            // Top-level & Basics
+            SearchEntry("Search engine", "Google, Brave, Bing, Yahoo!, DuckDuckGo", SCREEN_SEARCH_ENGINE, "search engine google brave bing yahoo duckduckgo default"),
+            SearchEntry("Default browser", "Set Chrome on Steroids as default browser", SCREEN_ROOT, "default browser role app", "Basics") { openDefaultBrowserChooser() },
+            SearchEntry("Privacy and security", "Delete data, Ad blocker, HTTPS-First, Do Not Track, DNS", SCREEN_PRIVACY, "privacy security safe"),
+            SearchEntry("Safety check", "Review browser protections and updates", SCREEN_SAFETY_CHECK, "safety check audit"),
+            SearchEntry("Notifications", "System app notification settings", SCREEN_ROOT, "notifications alerts push", "Advanced") { openAppNotifications() },
+            // Privacy toggles
+            SearchEntry("Delete browsing data", "History, cookies, cache, AI chats", SCREEN_PRIVACY, "delete clear history cookies cache wipe", "Privacy & security") {
+                UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
+            },
+            SearchEntry("Ad & Tracker Blocker", "Block ads, trackers, and YouTube redirects", SCREEN_PRIVACY, "adblock ad blocker tracker shield youtube", "Privacy & security"),
+            SearchEntry("Third-party cookies", "Allow or block cookies across websites", SCREEN_PRIVACY, "third party cookies tracking", "Privacy & security"),
+            SearchEntry("Send \"Do Not Track\" request", "Include DNT header with HTTP requests", SCREEN_PRIVACY, "do not track dnt header", "Privacy & security"),
+            SearchEntry("Preload pages", "Faster browsing and searching", SCREEN_PRIVACY, "preload prefetch speed", "Privacy & security"),
+            SearchEntry("Lock Incognito tabs", "Require confirmation when switching back", SCREEN_PRIVACY, "lock incognito private biometric", "Privacy & security"),
+            SearchEntry("Safe Browsing", "Enhanced, Standard, or No protection", SCREEN_PRIVACY, "safe browsing malware phishing enhanced", "Privacy & security"),
+            SearchEntry("Always use secure connections", "Upgrade HTTP links to HTTPS automatically", SCREEN_PRIVACY, "https first ssl tls secure connections", "Privacy & security"),
+            SearchEntry("Use secure DNS", "DNS-over-HTTPS resolver (Cloudflare, AdGuard, Quad9, Custom)", SCREEN_PRIVACY, "dns doh cloudflare adguard quad9 custom resolver", "Privacy & security") {
+                showModernDnsSelector()
+            },
+            // Autofill
+            SearchEntry("Autofill and passwords", "Save passwords and breach warnings", SCREEN_AUTOFILL, "autofill passwords credentials"),
+            SearchEntry("Offer to save passwords", "Ask before saving website sign-ins", SCREEN_AUTOFILL, "save passwords login", "Autofill"),
+            SearchEntry("Password breach warning", "Alert if a password appears in a known leak", SCREEN_AUTOFILL, "breach leak password warning", "Autofill"),
+            // Tabs
+            SearchEntry("Tabs and tab groups", "Inactive tabs archive and group auto-open", SCREEN_TABS, "tabs groups"),
+            SearchEntry("Archive inactive tabs", "7, 14, 21 days or Never", SCREEN_TABS, "archive inactive tabs days", "Tabs"),
+            SearchEntry("Auto-open tab groups", "Automatically show group view when switching", SCREEN_TABS, "auto open tab group", "Tabs"),
+            // Appearance
+            SearchEntry("Appearance", "Theme, logo, search bar, top bar slots, toolbar, homepage", SCREEN_APPEARANCE, "appearance ui look style"),
+            SearchEntry("Theme", "System default, Light, or Dark mode", SCREEN_APPEARANCE, "theme dark light system mode", "Appearance"),
+            SearchEntry("App logo & name", "Turbo Serum, Clean Turbine, custom image, launcher label", SCREEN_LOGO, "logo icon app name stealth chrome", "Appearance"),
+            SearchEntry("Show search engine logo", "Display Google or engine logo on home screen", SCREEN_APPEARANCE, "search engine logo ntp home", "Appearance"),
+            SearchEntry("Address bar position", "Top or Bottom placement", SCREEN_ADDRESS_BAR, "address bar top bottom url omnibox", "Appearance"),
+            SearchEntry("Show tabs button on top bar", "Toggle top-bar tab counter visibility", SCREEN_APPEARANCE, "tabs button top bar hide show", "Appearance"),
+            SearchEntry("Top bar Tabs button slot", "Assign any overflow menu action or Hidden", SCREEN_APPEARANCE, "top bar tabs slot customize replace", "Appearance"),
+            SearchEntry("Top bar Share button slot", "Replace Share button with any action", SCREEN_ADDRESS_SHORTCUT, "share button slot shortcut replace top bar", "Appearance"),
+            SearchEntry("Bottom toolbar", "Home, Steroids, New tab, Tabs bar", SCREEN_APPEARANCE, "bottom toolbar navigation bar", "Appearance"),
+            SearchEntry("Show Steroids in toolbar", "Quick AI assistant button in bottom bar", SCREEN_APPEARANCE, "steroids button toolbar ai", "Appearance"),
+            SearchEntry("Homepage", "Enable or disable custom homepage URL", SCREEN_APPEARANCE, "homepage home url", "Appearance"),
+            SearchEntry("Run setup wizard again", "Re-open onboarding setup flow", SCREEN_APPEARANCE, "setup wizard onboarding welcome", "Appearance") {
+                startActivity(Intent(this, SetupWizardActivity::class.java))
+            },
+            // Steroids AI
+            SearchEntry("Steroids in Chrome", "Free AI router, Sandbase, Gemini, Custom OpenAI, .stra", SCREEN_STEROIDS, "steroids ai assistant chat"),
+            SearchEntry("Enable AI features", "Turn Steroids AI & Voice Agent on or off globally", SCREEN_STEROIDS, "enable disable ai slop toggle off on", "Steroids"),
+            SearchEntry("Volume button voice trigger", "Double-tap or hold Volume button to launch Voice Agent", SCREEN_STEROIDS, "volume button trigger voice agent", "Steroids"),
+            SearchEntry("Triggers & AI API bridge", "Record website automation (.str) and local OpenAI API (.stra)", SCREEN_STEROIDS, "triggers automation str stra local openai api server bridge", "Steroids") {
+                UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
+            },
+            SearchEntry("Share current tab by default", "Attach active page text when opening Steroids", SCREEN_STEROIDS_PERMISSIONS, "share current tab context attach", "AI Permissions"),
+            SearchEntry("Save voice assistant history", "Keep voice commands & replies in AI chat history", SCREEN_STEROIDS_PERMISSIONS, "save voice history chat", "AI Permissions"),
+            SearchEntry("Auto-listen after speaking", "Automatically re-open mic after TTS reply finishes", SCREEN_STEROIDS_PERMISSIONS, "auto listen mic hands free continuous tts voice", "AI Permissions"),
+            SearchEntry("Microphone permission", "Allow voice prompts inside Steroids", SCREEN_STEROIDS_PERMISSIONS, "mic microphone audio voice", "AI Permissions"),
+            SearchEntry("Precise location", "Allow location context for local queries", SCREEN_STEROIDS_PERMISSIONS, "location gps local", "AI Permissions"),
+            SearchEntry("AI providers & API keys", "Kilo, OVHcloud, Pollinations, AI Horde, Sandbase, Gemini, Custom", SCREEN_STEROIDS_PROVIDERS, "providers api keys kilo ovh pollinations horde sandbase gemini openai byok"),
+            SearchEntry("AI usage logs", "Inspect recent AI requests and latencies", SCREEN_STEROIDS, "logs usage diagnostics latency", "Steroids") { showUsageLogsDialog() },
+            SearchEntry("Reset router metrics", "Clear latency and failure cooldown stats", SCREEN_STEROIDS, "reset metrics cooldown stats", "Steroids"),
+            // Accessibility
+            SearchEntry("Accessibility", "Default zoom slider, force zoom, simplified view", SCREEN_ACCESSIBILITY, "accessibility zoom font text size"),
+            SearchEntry("Default zoom", "Scale page text from 50% to 200%", SCREEN_ACCESSIBILITY, "default zoom slider text scale percent", "Accessibility"),
+            SearchEntry("Show zoom option in main menu", "Quick zoom row inside three-dot menu", SCREEN_ACCESSIBILITY, "zoom menu overflow", "Accessibility"),
+            SearchEntry("Force enable zoom", "Override website zoom restrictions", SCREEN_ACCESSIBILITY, "force zoom pinch", "Accessibility"),
+            SearchEntry("Simplified view for web pages", "Reader-friendly formatting option", SCREEN_ACCESSIBILITY, "simplified reader mode view", "Accessibility"),
+            // Site settings
+            SearchEntry("Site settings", "JavaScript, pop-ups, desktop site, dark websites", SCREEN_SITE_SETTINGS, "site settings permissions"),
+            SearchEntry("JavaScript", "Allow or block JavaScript execution", SCREEN_SITE_SETTINGS, "javascript js script", "Site settings"),
+            SearchEntry("Block pop-ups and redirects", "Prevent unwanted pop-up tabs", SCREEN_SITE_SETTINGS, "popups pop-ups redirects block", "Site settings"),
+            SearchEntry("Desktop site by default", "Request full desktop version of sites", SCREEN_SITE_SETTINGS, "desktop site user agent pc", "Site settings"),
+            SearchEntry("Dark theme for websites", "Apply dark styling when supported", SCREEN_SITE_SETTINGS, "dark theme websites force dark", "Site settings"),
+            // Languages & Downloads
+            SearchEntry("Languages", "Preferred browsing languages", SCREEN_LANGUAGES, "languages locale"),
+            SearchEntry("Offer to send pages in other languages", "Google Translate wrapper", SCREEN_LANGUAGES, "translate translation language", "Languages"),
+            SearchEntry("Downloads", "Download location and prompts", SCREEN_DOWNLOADS, "downloads files"),
+            SearchEntry("Ask where to save files", "Prompt before downloading files", SCREEN_DOWNLOADS, "ask download location save prompt", "Downloads"),
+            // Updates & About
+            SearchEntry("Updates & installer", "Check GitHub Releases, verify SHA-256, install APK", SCREEN_UPDATES, "updates installer apk github sha256"),
+            SearchEntry("Check for updates", "Query update.json and GitHub Releases API", SCREEN_UPDATES, "check updates latest version", "Updates"),
+            SearchEntry("About Chrome", "Version v${BuildConfig.VERSION_NAME}, build ${BuildConfig.VERSION_CODE}, GPL-3.0", SCREEN_ABOUT, "about version build device info license")
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -288,17 +356,23 @@ class SettingsActivity : AppCompatActivity() {
         tvTitle.setText(R.string.settings)
         val q = rawQuery.trim().lowercase()
         if (q.isNotEmpty()) {
-            val hits = searchIndex.filter { it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) }
-            addSection("Results")
+            val tokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val hits = searchIndex.filter { entry ->
+                val hay = "${entry.title} ${entry.summary} ${entry.keywords} ${entry.parentLabel}".lowercase()
+                tokens.all { hay.contains(it) }
+            }
+            addSection("Matching settings (${hits.size})")
             if (hits.isEmpty()) {
-                addRow(0, 1, "No matching settings", "Try another keyword")
+                addRow(0, 1, "No matching settings", "Try searching for a toggle like \"adblock\", \"zoom\", \"dns\", or \"auto-listen\"")
             } else {
                 hits.forEachIndexed { idx, entry ->
-                    addRow(idx, hits.size, entry.title, entry.summary, showChevron = true) {
-                        etSearch.setText("")
-                        if (entry.targetScreen == SCREEN_ROOT && entry.title == "Default browser") {
-                            openDefaultBrowserChooser()
+                    val badgeText = entry.parentLabel.takeIf { it.isNotBlank() }
+                    addRow(idx, hits.size, entry.title, entry.summary, badge = badgeText, showChevron = true) {
+                        val action = entry.directAction
+                        if (action != null) {
+                            action()
                         } else {
+                            etSearch.setText("")
                             pushScreen(entry.targetScreen)
                         }
                     }
@@ -556,6 +630,7 @@ class SettingsActivity : AppCompatActivity() {
         root.addView(actionRow)
 
         sheet.setContentView(root)
+        UiAnimUtil.configureExpandableBottomSheet(sheet, scroll)
         sheet.show()
     }
 
@@ -772,6 +847,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         root.addView(scroll)
         sheet.setContentView(root)
+        UiAnimUtil.configureExpandableBottomSheet(sheet, scroll)
         sheet.show()
     }
 
@@ -886,14 +962,17 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(hero)
 
         addSection("Preferences")
-        addRow(0, 5, "Enable AI features", "Turn Steroids AI & Voice Agent on or off globally", R.drawable.ic_steroids, checked = ChromePrefs.isAiEnabled(this), onToggle = {
+        addRow(0, 6, "Enable AI features", "Turn Steroids AI & Voice Agent on or off globally", R.drawable.ic_steroids, checked = ChromePrefs.isAiEnabled(this), onToggle = {
             ChromePrefs.setAiEnabled(this, it)
             if (!it) ChromePrefs.setShowSteroidsInToolbar(this, false)
         })
-        addRow(1, 5, "Volume button voice trigger", "Double-tap or hold Volume button to launch Voice Agent", R.drawable.ic_mic, checked = ChromePrefs.isVolumeTriggerEnabled(this), onToggle = { ChromePrefs.setVolumeTriggerEnabled(this, it) })
-        addRow(2, 5, "Show Steroids in toolbar", "Quick access button in bottom bar", R.drawable.ic_steroids, checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
-        addRow(3, 5, "Permissions", "Location, mic & share current tab by default", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_STEROIDS_PERMISSIONS) }
-        addRow(4, 5, "AI providers & API keys", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_STEROIDS_PROVIDERS) }
+        addRow(1, 6, "Volume button voice trigger", "Double-tap or hold Volume button to launch Voice Agent", R.drawable.ic_mic, checked = ChromePrefs.isVolumeTriggerEnabled(this), onToggle = { ChromePrefs.setVolumeTriggerEnabled(this, it) })
+        addRow(2, 6, "Show Steroids in toolbar", "Quick access button in bottom bar", R.drawable.ic_steroids, checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(3, 6, "Triggers & AI API bridge", "Site automations (.str) & localhost OpenAI server (.stra)", R.drawable.ic_code, badge = "NEW", showChevron = true) {
+            UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
+        }
+        addRow(4, 6, "Permissions", "Auto-listen, mic, location & share current tab", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_STEROIDS_PERMISSIONS) }
+        addRow(5, 6, "AI providers & API keys", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_STEROIDS_PROVIDERS) }
 
         addSection("Diagnostics")
         val logs = SteroidsAiRouter.getUsageLogs(this)
@@ -907,10 +986,11 @@ class SettingsActivity : AppCompatActivity() {
     private fun renderSteroidsPermissions() {
         tvTitle.text = "Permissions"
         addSection("Steroids context permissions")
-        addRow(0, 4, "Share current tab by default", "Attach active page text when opening Steroids", checked = ChromePrefs.isSteroidsShareTabDefault(this), onToggle = { ChromePrefs.setSteroidsShareTabDefault(this, it) })
-        addRow(1, 4, "Save voice assistant history", "Keep voice commands & replies in AI chat history", checked = ChromePrefs.isSaveVoiceHistoryEnabled(this), onToggle = { ChromePrefs.setSaveVoiceHistoryEnabled(this, it) })
-        addRow(2, 4, "Microphone", "Allow voice prompts inside Steroids", checked = ChromePrefs.isSteroidsMicEnabled(this), onToggle = { ChromePrefs.setSteroidsMicEnabled(this, it) })
-        addRow(3, 4, "Precise location", "Allow location context for local queries", checked = ChromePrefs.isSteroidsLocationEnabled(this), onToggle = { ChromePrefs.setSteroidsLocationEnabled(this, it) })
+        addRow(0, 5, "Share current tab by default", "Attach active page text when opening Steroids", checked = ChromePrefs.isSteroidsShareTabDefault(this), onToggle = { ChromePrefs.setSteroidsShareTabDefault(this, it) })
+        addRow(1, 5, "Save voice assistant history", "Keep voice commands & replies in AI chat history", checked = ChromePrefs.isSaveVoiceHistoryEnabled(this), onToggle = { ChromePrefs.setSaveVoiceHistoryEnabled(this, it) })
+        addRow(2, 5, "Auto-listen after speaking", "Re-open mic automatically after the Voice Agent replies", checked = ChromePrefs.isAutoListenAfterSpeakEnabled(this), onToggle = { ChromePrefs.setAutoListenAfterSpeakEnabled(this, it) })
+        addRow(3, 5, "Microphone", "Allow voice prompts inside Steroids", checked = ChromePrefs.isSteroidsMicEnabled(this), onToggle = { ChromePrefs.setSteroidsMicEnabled(this, it) })
+        addRow(4, 5, "Precise location", "Allow location context for local queries", checked = ChromePrefs.isSteroidsLocationEnabled(this), onToggle = { ChromePrefs.setSteroidsLocationEnabled(this, it) })
     }
 
     private fun renderSteroidsProviders() {

@@ -77,6 +77,13 @@ import com.frostysys.chrome.model.ShortcutItem
 import com.frostysys.chrome.model.TabGroup
 import com.frostysys.chrome.model.TabGroupColor
 import com.frostysys.chrome.util.AdBlocker
+import com.frostysys.chrome.ai.LocalOpenAiServer
+import com.frostysys.chrome.ai.WebAutomationEngine
+import com.frostysys.chrome.data.TriggerStore
+import com.frostysys.chrome.model.AiModelBinding
+import com.frostysys.chrome.model.BrowserTrigger
+import com.frostysys.chrome.model.TriggerStep
+import com.frostysys.chrome.model.WebAiApiConfig
 import com.frostysys.chrome.util.FaviconLoader
 import com.frostysys.chrome.util.LogoHelper
 import com.frostysys.chrome.util.ToolbarActionCatalog
@@ -86,6 +93,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONTokener
 import java.io.File
@@ -94,14 +102,38 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost {
 
     companion object {
         const val EXTRA_OPEN_URL = "extra_open_url"
+        const val EXTRA_RUN_TRIGGER_ID = "extra_run_trigger_id"
+        const val EXTRA_RECORD_TRIGGER_URL = "extra_record_trigger_url"
+        const val EXTRA_RECORD_AI_API_URL = "extra_record_ai_api_url"
+        const val EXTRA_RECORD_AI_API_NAME = "extra_record_ai_api_name"
         private const val SWITCHER_NORMAL = 0
         private const val SWITCHER_INCOGNITO = 1
         private const val SWITCHER_GROUPS = 2
     }
+
+    private enum class RecordMode { NONE, TRIGGER_NAV, TRIGGER_STEPS, AI_NAV, AI_INPUT, AI_SEND, AI_STOP, AI_COPY, AI_NEW_CHAT, AI_MODEL_DROPDOWN, AI_MODEL_OPTION }
+
+    private var recordMode: RecordMode = RecordMode.NONE
+    private var recordedTriggerStartUrl: String = ""
+    private val recordedTriggerSteps = mutableListOf<TriggerStep>()
+
+    private var aiRecName: String = ""
+    private var aiRecUrl: String = ""
+    private var aiRecInputSel: String = ""
+    private var aiRecSendSel: String = ""
+    private var aiRecStopSel: String = ""
+    private var aiRecCopySel: String = ""
+    private val aiRecNewChatSteps = mutableListOf<TriggerStep>()
+    private val aiRecModels = mutableListOf<AiModelBinding>()
+    private var pendingModelDropdownSel: String = ""
+    private var lastPickedSelector: String = ""
+    private var lastPickedLabel: String = ""
+    private var lastAutoTriggerFiredKey: String = ""
+    private var lastAutoTriggerFiredAt: Long = 0L
 
     private lateinit var b: ActivityMainBinding
     private val tabs = mutableListOf<BrowserTab>()
@@ -196,6 +228,8 @@ class MainActivity : AppCompatActivity() {
 
         SteroidsAiRouter.preWarmProviderCatalogs(this)
 
+        WebAutomationEngine.registerActiveBrowserHost(this)
+        setupRecorderBar()
         handleIncomingIntent(intent)
         registerDownloadReceiver()
         applyAppearancePreferences()
@@ -214,6 +248,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        WebAutomationEngine.registerActiveBrowserHost(this)
         applyAppearancePreferences()
         renderNtp()
         renderActiveTab()
@@ -227,6 +262,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        WebAutomationEngine.registerActiveBrowserHost(null)
         activePopup?.dismiss()
         if (downloadReceiverRegistered) {
             runCatching { unregisterReceiver(downloadCompleteReceiver) }
@@ -238,6 +274,11 @@ class MainActivity : AppCompatActivity() {
         }
         webViews.clear()
         super.onDestroy()
+    }
+
+    override fun getVisibleWebViewForBridge(): WebView? = currentWebView()
+    override fun loadUrlInVisibleTab(url: String) {
+        runOnUiThread { loadInActiveTab(url) }
     }
 
     fun getActiveTabForAgent(): BrowserTab? = activeTab()
@@ -280,10 +321,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        val dataUrl = intent?.dataString
+        if (intent == null) return
+        intent.getStringExtra(EXTRA_RUN_TRIGGER_ID)?.takeIf { it.isNotBlank() }?.let { id ->
+            intent.removeExtra(EXTRA_RUN_TRIGGER_ID)
+            runSavedTriggerById(id)
+            return
+        }
+        intent.getStringExtra(EXTRA_RECORD_TRIGGER_URL)?.takeIf { it.isNotBlank() }?.let { url ->
+            intent.removeExtra(EXTRA_RECORD_TRIGGER_URL)
+            startTriggerRecording(url)
+            return
+        }
+        intent.getStringExtra(EXTRA_RECORD_AI_API_URL)?.takeIf { it.isNotBlank() }?.let { url ->
+            val name = intent.getStringExtra(EXTRA_RECORD_AI_API_NAME).orEmpty().ifBlank { "Web AI API" }
+            intent.removeExtra(EXTRA_RECORD_AI_API_URL)
+            intent.removeExtra(EXTRA_RECORD_AI_API_NAME)
+            startAiApiRecording(name, url)
+            return
+        }
+        val dataUrl = intent.dataString
         if (!dataUrl.isNullOrBlank() && (dataUrl.startsWith("http://") || dataUrl.startsWith("https://"))) {
             createNewTab(url = dataUrl, incognito = false)
-        } else if (intent?.action == Intent.ACTION_WEB_SEARCH) {
+        } else if (intent.action == Intent.ACTION_WEB_SEARCH) {
             val q = intent.getStringExtra("query") ?: return
             createNewTab(url = buildSearchUrl(q), incognito = false)
         }
@@ -384,8 +443,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyAppearancePreferences() {
         val aiOn = ChromePrefs.isAiEnabled(this)
-        val showBottom = ChromePrefs.isBottomToolbarEnabled(this)
+        val showBottom = ChromePrefs.isBottomToolbarEnabled(this) && recordMode == RecordMode.NONE
         b.bottomToolbar.visibility = if (showBottom) View.VISIBLE else View.GONE
+        b.recordingPromptBar.visibility = if (recordMode != RecordMode.NONE) View.VISIBLE else View.GONE
         b.btnBottomSteroids.visibility = if (aiOn && ChromePrefs.isShowSteroidsInToolbar(this)) View.VISIBLE else View.GONE
         b.btnNtpAiMode.visibility = if (aiOn) View.VISIBLE else View.GONE
         // Hide second New Tab / plus button in top search bar when bottom toolbar is enabled or AI is off
@@ -490,6 +550,7 @@ class MainActivity : AppCompatActivity() {
             }
             ToolbarActionCatalog.VOICE_SEARCH -> launchVoiceSearch(null)
             ToolbarActionCatalog.ASK_STEROIDS -> showAskSteroidsSheet()
+            ToolbarActionCatalog.TRIGGERS -> UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
             ToolbarActionCatalog.SETTINGS -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
             ToolbarActionCatalog.CUSTOMISE_NTP -> showCustomiseNtpSheet()
             ToolbarActionCatalog.HELP -> openHelpDocumentation()
@@ -840,6 +901,9 @@ class MainActivity : AppCompatActivity() {
                             AdBlocker.injectCosmeticAndCookieDismiss(view)
                         }
                         VideoDownloadHelper.injectPageObservers(view)
+                        if (recordMode != RecordMode.NONE) {
+                            view?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                        }
                         // Guard against mobile YouTube returning a blank dark screen on trailing-dot host
                         if (url.contains("youtube.com./", ignoreCase = true) || url.contains("youtube.com.", ignoreCase = true)) {
                             view?.postDelayed({
@@ -985,6 +1049,12 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 }
+
+                @android.webkit.JavascriptInterface
+                fun onElementRecorded(selector: String?, label: String?, isInput: Boolean) {
+                    if (selector.isNullOrBlank()) return
+                    runOnUiThread { handleRecordedElement(selector, label.orEmpty(), isInput) }
+                }
             }, "CosPageBridge")
         }
         applyWebViewPrefs(wv, tab)
@@ -1010,6 +1080,28 @@ class MainActivity : AppCompatActivity() {
                 if (ytDot != null) {
                     view?.loadUrl(ytDot)
                     return
+                }
+            }
+            // Evaluate user-defined Automatic URL Triggers (.str) when not recording
+            if (recordMode == RecordMode.NONE && view != null) {
+                val now = System.currentTimeMillis()
+                val matches = TriggerStore.findMatchingAutoTriggers(this, clean)
+                for (trig in matches) {
+                    val key = "${trig.id}:$clean"
+                    if (key == lastAutoTriggerFiredKey && now - lastAutoTriggerFiredAt < 4_000L) continue
+                    lastAutoTriggerFiredKey = key
+                    lastAutoTriggerFiredAt = now
+                    val rewritten = TriggerStore.maybeApplyUrlRewrite(trig, clean)
+                    if (rewritten != null) {
+                        view.loadUrl(rewritten)
+                        return
+                    }
+                    if (trig.steps.isNotEmpty()) {
+                        lifecycleScope.launch {
+                            delay(900L)
+                            WebAutomationEngine.replaySteps(view, trig.steps)
+                        }
+                    }
                 }
             }
             ChromeStore.saveTabs(this, tabs, activeTabId)
@@ -1146,6 +1238,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         sheet.setContentView(root)
+        UiAnimUtil.configureExpandableBottomSheet(sheet)
         sheet.show()
     }
 
@@ -1786,6 +1879,10 @@ class MainActivity : AppCompatActivity() {
         menuView.findViewById<View>(R.id.menuBookmarks).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, BookmarksActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuRecentTabs).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, RecentTabsActivity::class.java)) }
         askRow.setOnClickListener { popup.dismiss(); showAskSteroidsSheet() }
+        menuView.findViewById<View>(R.id.menuTriggers).setOnClickListener {
+            popup.dismiss()
+            UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
+        }
         menuView.findViewById<View>(R.id.menuSettings).setOnClickListener { popup.dismiss(); UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuCustomiseNtp).setOnClickListener { popup.dismiss(); showCustomiseNtpSheet() }
         menuView.findViewById<View>(R.id.menuHelp).setOnClickListener {
@@ -2050,7 +2147,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun executeAgentAction(action: String, value: String, extra: String = "") {
+    fun executeAgentAction(action: String, value: String, extra: String = "") {
         when (action) {
             "click_element" -> {
                 com.frostysys.chrome.ai.BrowserAgentHelper.clickElement(currentWebView(), value) { ok, label ->
@@ -2087,6 +2184,321 @@ class MainActivity : AppCompatActivity() {
             "open_settings" -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
             "summarize_page" -> showAskSteroidsSheet()
         }
+    }
+
+    // ── Guided Interactive Recorder (.str Triggers & .stra Steroids AI API) ───────────────────────
+    private fun setupRecorderBar() {
+        b.btnRecordCancel.setOnClickListener { exitRecordingMode("Recording cancelled") }
+        b.btnRecordSkip.setOnClickListener { onRecordSkip() }
+        b.btnRecordAddMore.setOnClickListener { onRecordAddMoreModel() }
+        b.btnRecordTick.setOnClickListener { onRecordTick() }
+    }
+
+    private fun runSavedTriggerById(id: String) {
+        val trig = TriggerStore.loadTriggers(this).firstOrNull { it.id == id } ?: run {
+            Toast.makeText(this, "Trigger not found", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (trig.startUrl.isNotBlank()) {
+            loadInActiveTab(trig.startUrl)
+        }
+        Toast.makeText(this, "Running trigger: ${trig.name}", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            delay(if (trig.startUrl.isNotBlank()) 2_200L else 300L)
+            val wv = currentWebView() ?: return@launch
+            val done = WebAutomationEngine.replaySteps(wv, trig.steps)
+            Toast.makeText(this@MainActivity, "Trigger finished ($done/${trig.steps.size} steps)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startTriggerRecording(url: String) {
+        recordedTriggerSteps.clear()
+        recordedTriggerStartUrl = url
+        recordMode = RecordMode.TRIGGER_NAV
+        loadInActiveTab(url)
+        updateRecorderBarUi()
+    }
+
+    private fun startAiApiRecording(name: String, url: String) {
+        aiRecName = name
+        aiRecUrl = url
+        aiRecInputSel = ""
+        aiRecSendSel = ""
+        aiRecStopSel = ""
+        aiRecCopySel = ""
+        aiRecNewChatSteps.clear()
+        aiRecModels.clear()
+        pendingModelDropdownSel = ""
+        lastPickedSelector = ""
+        lastPickedLabel = ""
+        recordMode = RecordMode.AI_NAV
+        loadInActiveTab(url)
+        updateRecorderBarUi()
+    }
+
+    private fun updateRecorderBarUi() {
+        val active = recordMode != RecordMode.NONE
+        b.recordingPromptBar.visibility = if (active) View.VISIBLE else View.GONE
+        b.bottomToolbar.visibility = if (!active && ChromePrefs.isBottomToolbarEnabled(this)) View.VISIBLE else View.GONE
+        b.btnRecordAddMore.visibility = if (recordMode == RecordMode.AI_MODEL_DROPDOWN || recordMode == RecordMode.AI_MODEL_OPTION) View.VISIBLE else View.GONE
+        b.btnRecordSkip.visibility = if (recordMode in listOf(RecordMode.AI_STOP, RecordMode.AI_COPY, RecordMode.AI_NEW_CHAT, RecordMode.AI_MODEL_DROPDOWN)) View.VISIBLE else View.GONE
+
+        when (recordMode) {
+            RecordMode.NONE -> Unit
+            RecordMode.TRIGGER_NAV -> {
+                b.tvRecordStepBadge.text = "CLICK & SHOW · STEP 1/2"
+                b.tvRecordPromptText.text = "Navigate to the exact page, then tap ✓"
+            }
+            RecordMode.TRIGGER_STEPS -> {
+                b.tvRecordStepBadge.text = "CLICK & SHOW · ${recordedTriggerSteps.size} STEP(S)"
+                b.tvRecordPromptText.text = "Click buttons on the website to record, then tap ✓ to save"
+            }
+            RecordMode.AI_NAV -> {
+                b.tvRecordStepBadge.text = "AI API SETUP · 1/7"
+                b.tvRecordPromptText.text = "Log in to your AI site, then tap ✓"
+            }
+            RecordMode.AI_INPUT -> {
+                b.tvRecordStepBadge.text = "AI API SETUP · 2/7"
+                b.tvRecordPromptText.text = if (lastPickedSelector.isBlank()) "Click the text box where prompts are typed" else "Selected: ${lastPickedLabel.ifBlank { lastPickedSelector }} — tap ✓ to test"
+            }
+            RecordMode.AI_SEND -> {
+                b.tvRecordStepBadge.text = "AI API SETUP · 3/7"
+                b.tvRecordPromptText.text = if (lastPickedSelector.isBlank()) "Click the Send / Enter button" else "Send: ${lastPickedLabel.ifBlank { lastPickedSelector }} — tap ✓"
+            }
+            RecordMode.AI_STOP -> {
+                b.tvRecordStepBadge.text = "AI API SETUP · 4/7"
+                b.tvRecordPromptText.text = if (lastPickedSelector.isBlank()) "Click the Stop button (or Skip)" else "Stop: ${lastPickedLabel.ifBlank { lastPickedSelector }} — tap ✓"
+            }
+            RecordMode.AI_COPY -> {
+                b.tvRecordStepBadge.text = "AI API SETUP · 5/7"
+                b.tvRecordPromptText.text = if (lastPickedSelector.isBlank()) "Click the Copy button on an AI reply (or Skip)" else "Copy: ${lastPickedLabel.ifBlank { lastPickedSelector }} — tap ✓"
+            }
+            RecordMode.AI_NEW_CHAT -> {
+                b.tvRecordStepBadge.text = "AI API SETUP · 6/7 (${aiRecNewChatSteps.size} steps)"
+                b.tvRecordPromptText.text = "Click Menu → New Chat if wanted, then ✓ (or Skip)"
+            }
+            RecordMode.AI_MODEL_DROPDOWN -> {
+                b.tvRecordStepBadge.text = "AI API MODELS · ${aiRecModels.size} SAVED"
+                b.tvRecordPromptText.text = if (lastPickedSelector.isBlank()) "Click model dropdown (or Skip / ✓ to finish)" else "Dropdown picked — now click the model or tap ✓"
+            }
+            RecordMode.AI_MODEL_OPTION -> {
+                b.tvRecordStepBadge.text = "AI API MODELS · ${aiRecModels.size} SAVED"
+                b.tvRecordPromptText.text = if (lastPickedSelector.isBlank()) "Now click a model option inside the menu" else "Model: ${lastPickedLabel.ifBlank { lastPickedSelector }} — tap ✓ to name it"
+            }
+        }
+    }
+
+    private fun handleRecordedElement(selector: String, label: String, isInput: Boolean) {
+        if (recordMode == RecordMode.NONE) return
+        when (recordMode) {
+            RecordMode.TRIGGER_STEPS -> {
+                recordedTriggerSteps.add(TriggerStep(type = "click", selector = selector, label = label.ifBlank { selector }))
+                Toast.makeText(this, "Recorded step ${recordedTriggerSteps.size}: ${label.ifBlank { selector }}", Toast.LENGTH_SHORT).show()
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_NEW_CHAT -> {
+                aiRecNewChatSteps.add(TriggerStep(type = "click", selector = selector, label = label.ifBlank { selector }))
+                Toast.makeText(this, "New-chat step ${aiRecNewChatSteps.size}: ${label.ifBlank { selector }}", Toast.LENGTH_SHORT).show()
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_INPUT, RecordMode.AI_SEND, RecordMode.AI_STOP, RecordMode.AI_COPY, RecordMode.AI_MODEL_DROPDOWN, RecordMode.AI_MODEL_OPTION -> {
+                lastPickedSelector = selector
+                lastPickedLabel = label.ifBlank { if (isInput) "Text box" else "Button" }
+                Toast.makeText(this, "Selected: $lastPickedLabel", Toast.LENGTH_SHORT).show()
+                updateRecorderBarUi()
+            }
+            else -> Unit
+        }
+    }
+
+    private fun onRecordSkip() {
+        lastPickedSelector = ""
+        lastPickedLabel = ""
+        when (recordMode) {
+            RecordMode.AI_STOP -> recordMode = RecordMode.AI_COPY
+            RecordMode.AI_COPY -> recordMode = RecordMode.AI_NEW_CHAT
+            RecordMode.AI_NEW_CHAT -> recordMode = RecordMode.AI_MODEL_DROPDOWN
+            RecordMode.AI_MODEL_DROPDOWN, RecordMode.AI_MODEL_OPTION -> {
+                promptFinishSaveAiApi()
+                return
+            }
+            else -> Unit
+        }
+        updateRecorderBarUi()
+    }
+
+    private fun onRecordAddMoreModel() {
+        lastPickedSelector = ""
+        lastPickedLabel = ""
+        pendingModelDropdownSel = ""
+        recordMode = RecordMode.AI_MODEL_DROPDOWN
+        updateRecorderBarUi()
+    }
+
+    private fun onRecordTick() {
+        val wv = currentWebView()
+        when (recordMode) {
+            RecordMode.TRIGGER_NAV -> {
+                recordedTriggerStartUrl = activeTab()?.url ?: recordedTriggerStartUrl
+                recordMode = RecordMode.TRIGGER_STEPS
+                wv?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                updateRecorderBarUi()
+            }
+            RecordMode.TRIGGER_STEPS -> {
+                promptSaveRecordedTrigger()
+            }
+            RecordMode.AI_NAV -> {
+                aiRecUrl = activeTab()?.url ?: aiRecUrl
+                recordMode = RecordMode.AI_INPUT
+                lastPickedSelector = ""
+                wv?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_INPUT -> {
+                if (lastPickedSelector.isBlank() || wv == null) {
+                    Toast.makeText(this, "Tap the prompt text box first", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val sel = lastPickedSelector
+                lifecycleScope.launch {
+                    val ok = WebAutomationEngine.typeIntoSelector(wv, sel, "example")
+                    if (ok) {
+                        aiRecInputSel = sel
+                        lastPickedSelector = ""
+                        lastPickedLabel = ""
+                        recordMode = RecordMode.AI_SEND
+                        Toast.makeText(this@MainActivity, "Test typed \"example\" ✓ Now click Send!", Toast.LENGTH_SHORT).show()
+                        updateRecorderBarUi()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Could not type into that box — please pick again", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            RecordMode.AI_SEND -> {
+                if (lastPickedSelector.isBlank()) {
+                    Toast.makeText(this, "Tap the Send button first", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                aiRecSendSel = lastPickedSelector
+                lastPickedSelector = ""
+                lastPickedLabel = ""
+                recordMode = RecordMode.AI_STOP
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_STOP -> {
+                aiRecStopSel = lastPickedSelector
+                lastPickedSelector = ""
+                lastPickedLabel = ""
+                recordMode = RecordMode.AI_COPY
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_COPY -> {
+                aiRecCopySel = lastPickedSelector
+                lastPickedSelector = ""
+                lastPickedLabel = ""
+                recordMode = RecordMode.AI_NEW_CHAT
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_NEW_CHAT -> {
+                lastPickedSelector = ""
+                lastPickedLabel = ""
+                recordMode = RecordMode.AI_MODEL_DROPDOWN
+                updateRecorderBarUi()
+            }
+            RecordMode.AI_MODEL_DROPDOWN -> {
+                if (lastPickedSelector.isBlank()) {
+                    promptFinishSaveAiApi()
+                } else {
+                    pendingModelDropdownSel = lastPickedSelector
+                    lastPickedSelector = ""
+                    lastPickedLabel = ""
+                    recordMode = RecordMode.AI_MODEL_OPTION
+                    updateRecorderBarUi()
+                }
+            }
+            RecordMode.AI_MODEL_OPTION -> {
+                if (lastPickedSelector.isBlank()) {
+                    promptFinishSaveAiApi()
+                } else {
+                    val optSel = lastPickedSelector
+                    val optLbl = lastPickedLabel
+                    val ddSel = pendingModelDropdownSel
+                    val et = android.widget.EditText(this).apply {
+                        hint = "OpenAI API model name (e.g. gpt-web-fast)"
+                        setText(LocalOpenAiServer.slug(optLbl))
+                    }
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Name this model")
+                        .setView(et)
+                        .setPositiveButton("Save model") { _, _ ->
+                            val apiName = et.text.toString().trim().ifBlank { LocalOpenAiServer.slug(optLbl) }
+                            aiRecModels.add(AiModelBinding(apiName, ddSel, optSel, optLbl))
+                            lastPickedSelector = ""
+                            lastPickedLabel = ""
+                            pendingModelDropdownSel = ""
+                            recordMode = RecordMode.AI_MODEL_DROPDOWN
+                            Toast.makeText(this, "Added model \"$apiName\" — tap + for another or ✓ to finish", Toast.LENGTH_LONG).show()
+                            updateRecorderBarUi()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            RecordMode.NONE -> Unit
+        }
+    }
+
+    private fun promptSaveRecordedTrigger() {
+        val et = android.widget.EditText(this).apply {
+            hint = "Trigger name"
+            setText(FaviconLoader.displayHost(recordedTriggerStartUrl).ifBlank { "Recorded trigger" })
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Save Trigger (${recordedTriggerSteps.size} steps)")
+            .setView(et)
+            .setPositiveButton("Save") { _, _ ->
+                val trig = BrowserTrigger(
+                    name = et.text.toString().trim().ifBlank { "Recorded trigger" },
+                    mode = BrowserTrigger.MODE_MANUAL,
+                    urlPattern = recordedTriggerStartUrl,
+                    startUrl = recordedTriggerStartUrl,
+                    steps = recordedTriggerSteps.toList()
+                )
+                TriggerStore.upsertTrigger(this, trig)
+                exitRecordingMode("Saved trigger: ${trig.name}")
+                UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
+            }
+            .setNegativeButton("Keep recording", null)
+            .show()
+    }
+
+    private fun promptFinishSaveAiApi() {
+        val cfg = WebAiApiConfig(
+            name = aiRecName.ifBlank { FaviconLoader.displayHost(aiRecUrl).ifBlank { "Web AI API" } },
+            siteUrl = aiRecUrl,
+            enabled = true,
+            runInBackground = true,
+            openNewChatEachRequest = aiRecNewChatSteps.isNotEmpty(),
+            inputSelector = aiRecInputSel,
+            sendSelector = aiRecSendSel,
+            stopSelector = aiRecStopSel,
+            copySelector = aiRecCopySel,
+            newChatSteps = aiRecNewChatSteps.toList(),
+            models = aiRecModels.toList()
+        )
+        TriggerStore.upsertAiApi(this, cfg)
+        exitRecordingMode("Saved AI API: ${cfg.name}")
+        UiAnimUtil.startSlideActivity(
+            this,
+            Intent(this, TriggersActivity::class.java).putExtra(TriggersActivity.EXTRA_INITIAL_TAB, TriggersActivity.TAB_AI_APIS)
+        )
+    }
+
+    private fun exitRecordingMode(toastMsg: String) {
+        recordMode = RecordMode.NONE
+        WebAutomationEngine.disableRecorder(currentWebView())
+        updateRecorderBarUi()
+        Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
     }
 
     private fun launchGoogleLens() {

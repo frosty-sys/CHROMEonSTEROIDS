@@ -1,6 +1,7 @@
 package com.frostysys.chrome.ai
 
 import android.content.Context
+import com.frostysys.chrome.data.TriggerStore
 import com.frostysys.chrome.util.KeystoreCrypto
 import com.frostysys.chrome.util.NetworkPolicy
 import kotlinx.coroutines.CoroutineScope
@@ -231,14 +232,30 @@ object SteroidsAiRouter {
     fun getSingleModelOverride(ctx: Context): String = p(ctx).getString(KEY_SINGLE_MODEL_OVERRIDE, "").orEmpty()
     fun setSingleModelOverride(ctx: Context, modelId: String?) = p(ctx).edit().putString(KEY_SINGLE_MODEL_OVERRIDE, modelId.orEmpty().trim()).apply()
 
+    fun getStraModels(ctx: Context): List<AiModelSpec> {
+        val out = mutableListOf<AiModelSpec>()
+        TriggerStore.getEnabledAiApis(ctx).forEach { cfg ->
+            if (cfg.models.isEmpty()) {
+                val slug = LocalOpenAiServer.slug(cfg.name)
+                out.add(AiModelSpec("stra:${cfg.id}:$slug", cfg.name.ifBlank { "Web AI" }, "stra_local", slug, 92))
+            } else {
+                cfg.models.forEach { m ->
+                    out.add(AiModelSpec("stra:${cfg.id}:${m.apiName}", "${cfg.name} · ${m.apiName}", "stra_local", m.apiName, 92))
+                }
+            }
+        }
+        return out
+    }
+
     fun getActiveRoutingSummary(ctx: Context): String {
         val override = getSingleModelOverride(ctx)
-        if (override.isNotBlank()) return "Pinned: ${override.substringAfter(":")}"
+        if (override.isNotBlank()) return "Pinned: ${override.substringAfterLast(":")}"
         if (isGeminiEnabled(ctx)) return "Gemini · ${getSelectedGeminiModel(ctx)}"
         if (getSandbaseKey(ctx).isNotBlank()) return "Sandbase + Free Router"
         if (isCustomConfigured(ctx)) return "Custom OpenAI + Free Router"
+        val straCount = getStraModels(ctx).size
         val enabledCount = FREE_PROVIDERS.count { isProviderEnabled(ctx, it.id) }
-        return "Free Auto-Router ($enabledCount providers)"
+        return if (straCount > 0) "Auto-Router ($enabledCount free + $straCount AI API)" else "Free Auto-Router ($enabledCount providers)"
     }
 
     // ── Dynamic Model Fetching ────────────────────────────────────────────────────────────────
@@ -348,6 +365,7 @@ object SteroidsAiRouter {
             val t0 = System.currentTimeMillis()
             try {
                 val text = when (spec.provider) {
+                    "stra_local" -> callStraLocal(app, spec, "$systemPrompt\n\n$userPrompt")
                     "gemini" -> callGemini(getGeminiKey(app), spec.openAiModelId, "$systemPrompt\n\n$userPrompt", temperature)
                     "sandbase" -> callOpenAiCompatible(SANDBASE_BASE_URL, getSandbaseKey(app), "sandbase", spec.openAiModelId, systemPrompt, userPrompt, temperature)
                     "custom_openai" -> callOpenAiCompatible(getCustomEndpoint(app), getCustomApiKey(app), "custom_openai", spec.openAiModelId, systemPrompt, userPrompt, temperature)
@@ -382,6 +400,11 @@ object SteroidsAiRouter {
 
     private fun buildCandidateList(ctx: Context, overrideId: String): List<AiModelSpec> {
         val pool = mutableListOf<AiModelSpec>()
+        val stra = getStraModels(ctx)
+        if (overrideId.startsWith("stra:")) {
+            val hit = stra.firstOrNull { it.id == overrideId }
+            if (hit != null) return listOf(hit)
+        }
         if (getGeminiKey(ctx).isNotBlank() && isGeminiEnabled(ctx)) {
             val selId = getSelectedGeminiModel(ctx)
             pool.add(AiModelSpec(selId, selId, "gemini", selId, 98))
@@ -392,12 +415,22 @@ object SteroidsAiRouter {
         if (isCustomConfigured(ctx) && isProviderEnabled(ctx, "custom_openai")) {
             pool.addAll(getCustomModels(ctx).take(2))
         }
+        pool.addAll(stra)
         FREE_CATALOG.filter { isProviderEnabled(ctx, it.provider) }.forEach { pool.add(it) }
         if (overrideId.isNotBlank()) {
             val hit = pool.firstOrNull { it.id == overrideId }
             if (hit != null) return listOf(hit)
         }
         return pool
+    }
+
+    private suspend fun callStraLocal(ctx: Context, spec: AiModelSpec, combinedPrompt: String): String {
+        val parts = spec.id.split(":", limit = 3)
+        val cfgId = parts.getOrNull(1).orEmpty()
+        val cfg = TriggerStore.getEnabledAiApis(ctx).firstOrNull { it.id == cfgId }
+            ?: throw IllegalStateException("AI API config is disabled or removed.")
+        return WebAutomationEngine.runWebAiCompletion(ctx, cfg, spec.openAiModelId, combinedPrompt)
+            .getOrThrow()
     }
 
     private fun scoreModel(spec: AiModelSpec, m: AiModelMetric?, now: Long): Double {
@@ -832,6 +865,7 @@ object SteroidsAiRouter {
         "sandbase" -> "Sandbase"
         "gemini" -> "Gemini"
         "custom_openai" -> "Custom"
+        "stra_local" -> "AI API (.stra)"
         else -> id
     }
 }

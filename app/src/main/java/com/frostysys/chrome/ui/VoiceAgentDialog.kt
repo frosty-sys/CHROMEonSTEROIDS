@@ -2,11 +2,14 @@ package com.frostysys.chrome.ui
 
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageButton
@@ -20,17 +23,19 @@ import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.data.ChromeStore
 import com.frostysys.chrome.model.AiChatMessage
 import com.frostysys.chrome.model.AiChatSession
-import com.frostysys.chrome.model.BrowserTab
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
 /**
- * Compact Comet-style live Voice Agent using SpeechRecognizer (STT) + TextToSpeech (TTS)
- * + shared BrowserAgentHelper + SteroidsAiRouter.
- * Sends visible clickable webpage elements to the AI so it can actually press buttons & navigate sites.
- * Saves voice conversations into Chat History by default (unless Incognito or turned off in Settings).
+ * Compact autonomous multi-step Voice Agent:
+ *  - Rolling context memory across turns & steps
+ *  - Multi-step loop executing up to 10 actions until AI emits done=true / finish / stop_agent
+ *  - Automatic hands-free re-listening after TTS finishes speaking (with Settings + header toggle)
  */
 class VoiceAgentDialog(
     private val host: MainActivity,
@@ -41,16 +46,20 @@ class VoiceAgentDialog(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var isMuted = false
+    private var isClosing = false
     private var waveAnimator: ValueAnimator? = null
     private val waveBars = mutableListOf<View>()
     private var activeLevel = 0.2f
     private val voiceSessionId: String = UUID.randomUUID().toString()
     private val voiceMessages = mutableListOf<AiChatMessage>()
+    private val agentMemory = mutableListOf<String>()
+    private var agentLoopJob: Job? = null
 
     private lateinit var tvStatus: TextView
     private lateinit var tvSubStatus: TextView
     private lateinit var tvTranscript: TextView
     private lateinit var btnMute: ImageButton
+    private lateinit var btnAutoListen: ImageButton
     private lateinit var waveContainer: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,11 +70,21 @@ class VoiceAgentDialog(
         tvSubStatus = findViewById(R.id.tvVoiceSubStatus)!!
         tvTranscript = findViewById(R.id.tvVoiceTranscript)!!
         btnMute = findViewById(R.id.btnVoiceMute)!!
+        btnAutoListen = findViewById(R.id.btnVoiceAutoListen)!!
         waveContainer = findViewById(R.id.voiceWaveContainer)!!
 
         tvSubStatus.visibility = View.GONE
         buildWaveBars()
         startWaveAnimation()
+        refreshAutoListenIcon()
+
+        btnAutoListen.setOnClickListener {
+            val next = !ChromePrefs.isAutoListenAfterSpeakEnabled(host)
+            ChromePrefs.setAutoListenAfterSpeakEnabled(host, next)
+            refreshAutoListenIcon()
+            tvSubStatus.visibility = View.VISIBLE
+            tvSubStatus.text = if (next) "Auto-listen ON" else "Auto-listen OFF"
+        }
 
         btnMute.setOnClickListener {
             isMuted = !isMuted
@@ -73,17 +92,38 @@ class VoiceAgentDialog(
             if (isMuted) tts?.stop()
         }
         findViewById<View>(R.id.btnVoiceClose)?.setOnClickListener { dismiss() }
-        findViewById<View>(R.id.btnVoiceRestart)?.setOnClickListener { startListening() }
+        findViewById<View>(R.id.btnVoiceRestart)?.setOnClickListener {
+            agentLoopJob?.cancel()
+            startListening()
+        }
 
         tts = TextToSpeech(host) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale.getDefault()
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onError(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId == "cos_voice_reply_final" && !isClosing && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
+                            host.runOnUiThread {
+                                if (!isClosing && isShowing) startListening()
+                            }
+                        }
+                    }
+                })
                 ttsReady = true
             }
         }
 
         setOnDismissListener { cleanup() }
         startListening()
+    }
+
+    private fun refreshAutoListenIcon() {
+        val on = ChromePrefs.isAutoListenAfterSpeakEnabled(host)
+        btnAutoListen.imageTintList = ColorStateList.valueOf(
+            if (on) Color.parseColor("#22D3EE") else Color.parseColor("#64748B")
+        )
     }
 
     private fun buildWaveBars() {
@@ -93,7 +133,7 @@ class VoiceAgentDialog(
         repeat(14) { i ->
             val bar = View(host).apply {
                 setBackgroundResource(R.drawable.bg_pill_white)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(colors[i % colors.size])
+                backgroundTintList = ColorStateList.valueOf(colors[i % colors.size])
                 layoutParams = LinearLayout.LayoutParams(
                     UiAnimUtil.dp(host, 4),
                     UiAnimUtil.dp(host, 10)
@@ -127,6 +167,7 @@ class VoiceAgentDialog(
     }
 
     private fun startListening() {
+        if (isClosing) return
         tts?.stop()
         tvStatus.text = "Listening…"
         tvSubStatus.visibility = View.GONE
@@ -186,46 +227,91 @@ class VoiceAgentDialog(
     }
 
     private fun handleCommand(utterance: String) {
+        agentLoopJob?.cancel()
         tvStatus.text = "Working…"
         tvSubStatus.visibility = View.GONE
 
+        // Fast deterministic single-step shortcut
         val fast = BrowserAgentHelper.tryLocalCommand(utterance)
         if (fast != null) {
-            applyDirective(utterance, fast.action, fast.value, fast.extra, fast.reply)
+            agentMemory.add("User asked: \"$utterance\" -> Executed ${fast.action}(${fast.value})")
+            applyFinalReply(utterance, fast.action, fast.value, fast.extra, fast.reply, executeFirst = true)
             return
         }
 
-        val activeTab: BrowserTab? = host.getActiveTabForAgent()
-        val wv = host.getActiveWebViewForAgent()
-        // Extract visible clickable buttons/links/inputs on the current webpage before calling the AI
-        BrowserAgentHelper.extractInteractiveElements(wv) { elements ->
-            host.lifecycleScope.launch {
+        // Autonomous multi-step loop (up to 10 steps until AI emits done=true / finish)
+        agentLoopJob = host.lifecycleScope.launch {
+            agentMemory.add("User goal: \"$utterance\"")
+            val maxSteps = 10
+            var lastReply = "Done."
+            var anyActionTaken = false
+
+            for (step in 1..maxSteps) {
+                if (isClosing) return@launch
+                tvStatus.text = if (step == 1) "Thinking…" else "Step $step…"
+                val activeTab = host.getActiveTabForAgent()
+                val wv = host.getActiveWebViewForAgent()
+                val elements = extractElementsSuspend(wv)
                 val system = BrowserAgentHelper.buildAgentSystemPrompt(
                     host = host,
                     activeTab = activeTab,
-                    interactiveElements = elements
+                    interactiveElements = elements,
+                    agentMemory = agentMemory,
+                    stepNumber = step
                 )
-                val outcome = SteroidsAiRouter.generate(
-                    ctx = host,
-                    systemPrompt = system,
-                    userPrompt = utterance
-                )
-                outcome.onSuccess { res ->
-                    val parsed = BrowserAgentHelper.parseDirective(res.text)
-                    applyDirective(utterance, parsed.action, parsed.value, parsed.extra, parsed.reply)
-                }.onFailure {
-                    applyDirective(utterance, "search", utterance, "", "Searching for $utterance.")
+                val prompt = if (step == 1) utterance else "Continue the user goal: \"$utterance\". Check the updated page and previous actions. Return done=true with action=\"finish\" once complete."
+                val outcome = SteroidsAiRouter.generate(ctx = host, systemPrompt = system, userPrompt = prompt)
+                val res = outcome.getOrNull()
+                if (res == null) {
+                    if (!anyActionTaken) {
+                        applyFinalReply(utterance, "search", utterance, "", "Searching for $utterance.", executeFirst = true)
+                    } else {
+                        applyFinalReply(utterance, "finish", "", "", lastReply, executeFirst = false)
+                    }
+                    return@launch
                 }
+
+                val dir = BrowserAgentHelper.parseDirective(res.text)
+                lastReply = dir.reply.replace("**", "")
+                tvSubStatus.visibility = View.VISIBLE
+                tvSubStatus.text = "${dir.action} (step $step)"
+                tvTranscript.text = lastReply
+
+                if (BrowserAgentHelper.isTerminalAction(dir.action) || dir.done) {
+                    if (!BrowserAgentHelper.isTerminalAction(dir.action)) {
+                        onExecuteAction(dir.action, dir.value, dir.extra)
+                        agentMemory.add("Step $step: ${dir.action}(${dir.value}) [final]")
+                    }
+                    applyFinalReply(utterance, dir.action, dir.value, dir.extra, lastReply, executeFirst = false)
+                    return@launch
+                }
+
+                anyActionTaken = true
+                onExecuteAction(dir.action, dir.value, dir.extra)
+                agentMemory.add("Step $step: ${dir.action}(${dir.value}${if (dir.extra.isNotBlank()) ", text=${dir.extra}" else ""}) -> $lastReply")
+                // Give navigation/DOM actions time to settle before re-scanning
+                delay(if (dir.action in listOf("open_url", "search", "reload", "go_back", "go_forward")) 2_100L else 950L)
             }
+
+            applyFinalReply(utterance, "finish", "", "", lastReply, executeFirst = false)
         }
     }
 
-    private fun applyDirective(
+    private suspend fun extractElementsSuspend(wv: android.webkit.WebView?): String {
+        val def = CompletableDeferred<String>()
+        BrowserAgentHelper.extractInteractiveElements(wv) {
+            if (!def.isCompleted) def.complete(it)
+        }
+        return def.await()
+    }
+
+    private fun applyFinalReply(
         userText: String,
         action: String,
         value: String,
         extra: String,
-        speakText: String
+        speakText: String,
+        executeFirst: Boolean
     ) {
         val cleanReply = speakText.replace("**", "")
         activeLevel = 0.45f
@@ -240,7 +326,7 @@ class VoiceAgentDialog(
                 AiChatMessage(
                     isUser = false,
                     text = cleanReply,
-                    modelBadge = if (action != "reply") "Voice Agent" else "Voice"
+                    modelBadge = if (!BrowserAgentHelper.isTerminalAction(action)) "Voice Agent" else "Voice"
                 )
             )
             val title = "🎙 " + (voiceMessages.firstOrNull { it.isUser }?.text?.take(38) ?: "Voice chat")
@@ -255,15 +341,23 @@ class VoiceAgentDialog(
             )
         }
 
-        if (action != "reply") {
+        if (executeFirst && !BrowserAgentHelper.isTerminalAction(action)) {
             onExecuteAction(action, value, extra)
         }
+
         if (!isMuted && ttsReady) {
-            tts?.speak(cleanReply, TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply")
+            tts?.speak(cleanReply, TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply_final")
+        } else if (!isClosing && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
+            host.lifecycleScope.launch {
+                delay(1_200L)
+                if (!isClosing && isShowing) startListening()
+            }
         }
     }
 
     private fun cleanup() {
+        isClosing = true
+        agentLoopJob?.cancel()
         waveAnimator?.cancel()
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null

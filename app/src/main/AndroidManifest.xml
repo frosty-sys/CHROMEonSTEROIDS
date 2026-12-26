@@ -144,6 +144,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".chrome.ui.TriggersActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="@string/triggers"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".chrome.ui.WebAppActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:documentLaunchMode="intoExisting"

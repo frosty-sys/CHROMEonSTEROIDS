@@ -72,4 +72,7 @@
     <string name="chat_history">Chat history</string>
     <string name="app_name_picker">App name</string>
     <string name="secure_dns">Use secure DNS</string>
+    <string name="triggers">Triggers</string>
+    <string name="ai_api_bridge">AI API</string>
+    <string name="triggers_empty">You do not have any added triggers yet.</string>
 </resources>

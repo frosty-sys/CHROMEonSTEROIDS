@@ -633,6 +633,91 @@
                     android:textStyle="bold" />
             </FrameLayout>
         </LinearLayout>
+
+        <!-- Guided Recorder Prompt Bar (replaces bottomToolbar during Click & Show or AI API setup) -->
+        <LinearLayout
+            android:id="@+id/recordingPromptBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FF111827"
+            android:gravity="center_vertical"
+            android:minHeight="60dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/tvRecordStepBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="RECORDER"
+                    android:textColor="#FF22D3EE"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvRecordPromptText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:maxLines="2"
+                    android:text="Navigate to website, then tap ✓"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnRecordAddMore"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Add another model"
+                android:src="@drawable/ic_add"
+                android:visibility="gone"
+                app:tint="#FF22D3EE" />
+
+            <TextView
+                android:id="@+id/btnRecordSkip"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="8dp"
+                android:text="Skip"
+                android:textColor="#FFCBD5E1"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/btnRecordCancel"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Cancel recording"
+                android:src="@drawable/ic_close"
+                app:tint="#FFF28B82" />
+
+            <ImageButton
+                android:id="@+id/btnRecordTick"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_circle_surface"
+                android:backgroundTint="#FF22D3EE"
+                android:contentDescription="Confirm step"
+                android:src="@drawable/ic_check_circle"
+                app:tint="#FF061018" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- FULL-SCREEN OMNIBOX SEARCH OVERLAY -->

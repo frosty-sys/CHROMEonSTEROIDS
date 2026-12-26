@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.06] - 2026-12-25 (`versionCode 6`)
+
+Deep Settings search, expandable scroll-safe bottom sheets, the **Triggers (`.str`)** web automation system, the **Steroids AI API Bridge (`.stra`)** with a pure-Kotlin localhost OpenAI-compatible server, and hands-free multi-step autonomous Voice & Text agents for **Chrome on Steroids**.
+
+### Added
+- **Triggers (`.str`) System (`TriggersActivity`, `TriggerStore`, `WebAutomationEngine`)**:
+  - Added **Triggers** to the three-dot menu, customizable top toolbar slots (`ToolbarActionCatalog`), and **Settings → Steroids in Chrome**.
+  - Supports **Click & Show** interactive on-page recording via the live `recordingPromptBar` and **Manual / Automatic** rule building with a visual button picker and URL pattern matching/rewriting.
+  - Zero pre-populated example triggers; supports **Play**, Enable/Disable, Edit, Delete, export `.str` to Downloads, and SAF import.
+- **Steroids AI API Bridge (`.stra`) & Localhost OpenAI Server (`LocalOpenAiServer`)**:
+  - Guided 7-step interactive setup wizard on logged-in web AI sites (input test, Send button, optional Stop/Copy/New Chat buttons, multi-model `+` loop).
+  - Pure-Kotlin localhost HTTP server (`127.0.0.1:11435/v1` customizable host/port/optional auth key) serving `/health`, `/v1/models`, and `/v1/chat/completions` (JSON + SSE streaming) in **Background** or **Seen** mode.
+  - Export/import `.stra` profiles and use configured models directly inside the in-app **SteroidsAiRouter** and model picker.
+- **Hands-Free Multi-Step Autonomous Agents (`BrowserAgentHelper`, `VoiceAgentDialog`, `SteroidsSheetDialog`)**:
+  - Added rolling `agentMemory`, `done` / `finish` / `stop_agent` terminal handling, and multi-step execution loops (up to 10 steps in Voice Agent, 8 steps in Text Chat) refreshing DOM controls between actions.
+  - Added **Auto-listen after speaking** (`UtteranceProgressListener` on `TextToSpeech`) with both a Voice Agent header toggle and a Settings permission toggle.
+
+### Changed & Fixed
+- **Deep Settings Search (`SettingsActivity.kt`)**: Expanded multi-token search index to cover individual toggles, sliders, and options across every sub-screen, hiding non-matching items immediately.
+- **Scroll-Safe Expandable Bottom Sheets (`UiAnimUtil.configureExpandableBottomSheet`)**: Bottom sheets now open expanded and let nested ScrollViews scroll upward without collapsing or dismissing the sheet.
+- **Version Sync**: Bumped to **`v0.06` (`versionCode = 6`)** across Gradle, website, Help Center, `website/update.json`, `SECURITY.md`, issue templates, and Fastlane metadata.
+
+---
+
 ## [0.05] - 2026-12-25 (`versionCode 5`)
 
 Customization, universal long-press video downloading, real-time SPA URL synchronization, centered home screen layout, online Help Center routing, and launcher icon/name switching fix for **Chrome on Steroids**.

@@ -250,6 +250,15 @@
             <TextView style="@style/Widget.ChromeMenuText" android:text="@string/ask_steroids" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/menuTriggers"
+            style="@style/Widget.ChromeMenuRow">
+            <ImageView
+                style="@style/Widget.ChromeMenuIcon"
+                android:src="@drawable/ic_code" />
+            <TextView style="@style/Widget.ChromeMenuText" android:text="@string/triggers" />
+        </LinearLayout>
+
         <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="4dp" android:background="@color/chrome_divider" />
 
         <!-- Group 5: Settings / Customise / Help -->

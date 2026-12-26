@@ -65,6 +65,7 @@ class SteroidsSheetDialog(
     private val isLockedIncognito: Boolean = currentTab?.isIncognito == true
     private var isIncognitoChat: Boolean = isLockedIncognito
     private val messages = mutableListOf<AiChatMessage>()
+    private val agentMemory = mutableListOf<String>()
     private val adapter = AiMessageAdapter()
     private var attachedTab: BrowserTab? = null
     private var isSending = false
@@ -325,44 +326,79 @@ class SteroidsSheetDialog(
     }
 
     private fun executeGeneration(userPrompt: String, tab: BrowserTab?, pageText: String, interactiveElements: String) {
-        val systemPrompt = BrowserAgentHelper.buildAgentSystemPrompt(hostActivity, tab, pageText, interactiveElements)
         val historyContext = messages.takeLast(6).dropLast(1).joinToString("\n") {
             if (it.isUser) "User: ${it.text}" else "Assistant: ${it.text.take(400)}"
         }
-        val finalPrompt = if (historyContext.isNotBlank()) "$historyContext\n\nUser: $userPrompt" else userPrompt
+        agentMemory.add("User asked: \"$userPrompt\"")
 
         hostActivity.lifecycleScope.launch {
-            val res = SteroidsAiRouter.generate(context, systemPrompt, finalPrompt)
-            setSending(false)
-            var actionToRun: Triple<String, String, String>? = null
-            res.onSuccess { outcome ->
+            val maxSteps = 8
+            var currentElements = interactiveElements
+            var currentTabCtx = tab
+            for (step in 1..maxSteps) {
+                val systemPrompt = BrowserAgentHelper.buildAgentSystemPrompt(
+                    host = hostActivity,
+                    activeTab = currentTabCtx,
+                    extraContext = if (step == 1) pageText else "",
+                    interactiveElements = currentElements,
+                    agentMemory = agentMemory,
+                    stepNumber = step
+                )
+                val promptToSend = if (step == 1) {
+                    if (historyContext.isNotBlank()) "$historyContext\n\nUser: $userPrompt" else userPrompt
+                } else {
+                    "Continue completing: \"$userPrompt\". Review Previous Actions and updated Interactive Elements. Emit done=true with action=\"finish\" when finished."
+                }
+                val res = SteroidsAiRouter.generate(context, systemPrompt, promptToSend)
+                if (res.isFailure) {
+                    val err = res.exceptionOrNull()
+                    messages.add(
+                        AiChatMessage(
+                            isUser = false,
+                            text = err?.message ?: "No AI provider responded. Check Settings → Steroids in Chrome.",
+                            modelBadge = "Error",
+                            isError = true
+                        )
+                    )
+                    break
+                }
+                val outcome = res.getOrThrow()
                 val directive = BrowserAgentHelper.parseDirective(outcome.text)
-                val badge = if (directive.action != "reply") {
-                    "Agent · ${outcome.provider} · ${outcome.latencyMs / 1000.0}s"
+                val terminal = BrowserAgentHelper.isTerminalAction(directive.action) || directive.done
+                val badge = if (!BrowserAgentHelper.isTerminalAction(directive.action)) {
+                    "Agent Step $step · ${outcome.provider} · ${outcome.latencyMs / 1000.0}s"
                 } else {
                     "${outcome.provider} · ${outcome.modelName} · ${outcome.latencyMs / 1000.0}s"
                 }
                 messages.add(AiChatMessage(isUser = false, text = directive.reply, modelBadge = badge))
-                if (directive.action != "reply") {
-                    actionToRun = Triple(directive.action, directive.value, directive.extra)
+                persistCurrentSession()
+                refreshMessagesUi()
+                updateHeaderBadge()
+
+                if (!BrowserAgentHelper.isTerminalAction(directive.action)) {
+                    onExecuteAgentAction(directive.action, directive.value, directive.extra)
+                    agentMemory.add("Step $step: ${directive.action}(${directive.value}${if (directive.extra.isNotBlank()) ", text=${directive.extra}" else ""})")
                 }
-            }.onFailure { err ->
-                messages.add(
-                    AiChatMessage(
-                        isUser = false,
-                        text = err.message ?: "No AI provider responded. Check Settings → Steroids in Chrome.",
-                        modelBadge = "Error",
-                        isError = true
-                    )
-                )
+                if (terminal) break
+
+                delay(if (directive.action in listOf("open_url", "search", "reload", "go_back", "go_forward")) 2_100L else 950L)
+                currentTabCtx = hostActivity.getActiveTabForAgent()
+                val liveWv = hostActivity.getActiveWebViewForAgent()
+                currentElements = extractElementsSuspend(liveWv)
             }
+            setSending(false)
             persistCurrentSession()
             refreshMessagesUi()
             updateHeaderBadge()
-            actionToRun?.let { (act, v, ext) ->
-                onExecuteAgentAction(act, v, ext)
-            }
         }
+    }
+
+    private suspend fun extractElementsSuspend(wv: WebView?): String {
+        val def = kotlinx.coroutines.CompletableDeferred<String>()
+        BrowserAgentHelper.extractInteractiveElements(wv) {
+            if (!def.isCompleted) def.complete(it)
+        }
+        return def.await()
     }
 
     private fun setSending(sending: Boolean) {
@@ -604,6 +640,7 @@ class SteroidsSheetDialog(
         root.addView(scroll)
         populateHistory()
         sheet.setContentView(root)
+        UiAnimUtil.configureExpandableBottomSheet(sheet, scroll)
         sheet.show()
     }
 
@@ -625,6 +662,9 @@ class SteroidsSheetDialog(
             SteroidsAiRouter.getCustomModels(context).take(4).forEach {
                 items.add(Triple(it.id, it.displayName, "Custom OpenAI"))
             }
+        }
+        SteroidsAiRouter.getStraModels(context).forEach {
+            items.add(Triple(it.id, it.displayName, "Local AI API (.stra)"))
         }
         SteroidsAiRouter.FREE_CATALOG.forEach {
             items.add(Triple(it.id, it.displayName, SteroidsAiRouter.prettyProvider(it.provider)))
@@ -710,6 +750,7 @@ class SteroidsSheetDialog(
         }
         root.addView(scroll)
         sheet.setContentView(root)
+        UiAnimUtil.configureExpandableBottomSheet(sheet, scroll)
         sheet.show()
     }
 }

@@ -39,6 +39,7 @@ object ToolbarActionCatalog {
     const val VIEW_SOURCE = "view_source"
     const val DESKTOP_SITE = "desktop_site"
     const val ASK_STEROIDS = "ask_steroids"
+    const val TRIGGERS = "triggers"
     const val VOICE_SEARCH = "voice_search"
     const val SETTINGS = "settings"
     const val CUSTOMISE_NTP = "customise_ntp"
@@ -69,6 +70,7 @@ object ToolbarActionCatalog {
         ToolbarAction(DESKTOP_SITE, "Desktop site", R.drawable.ic_desktop, "Toggle desktop user-agent"),
         ToolbarAction(VOICE_SEARCH, "Voice search", R.drawable.ic_mic, "Search with your voice"),
         ToolbarAction(ASK_STEROIDS, "Ask Steroids", R.drawable.ic_steroids, "Open Steroids AI sheet"),
+        ToolbarAction(TRIGGERS, "Triggers", R.drawable.ic_code, "Site automations & AI API bridge"),
         ToolbarAction(SETTINGS, "Settings", R.drawable.ic_settings, "Open browser settings"),
         ToolbarAction(CUSTOMISE_NTP, "Customise new tab page", R.drawable.ic_edit, "Open NTP customise sheet"),
         ToolbarAction(HELP, "Help and feedback", R.drawable.ic_help, "Open online Help Center")

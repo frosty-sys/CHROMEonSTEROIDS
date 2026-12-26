@@ -233,6 +233,25 @@ object ChromePrefs {
     fun isSaveVoiceHistoryEnabled(ctx: Context): Boolean = p(ctx).getBoolean("save_voice_history", true)
     fun setSaveVoiceHistoryEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("save_voice_history", enabled).apply()
 
+    fun isAutoListenAfterSpeakEnabled(ctx: Context): Boolean = p(ctx).getBoolean("voice_auto_listen_after_speak", true)
+    fun setAutoListenAfterSpeakEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_auto_listen_after_speak", enabled).apply()
+
+    // Localhost OpenAI-compatible Server (.stra Web AI Bridge)
+    fun isLocalAiServerEnabled(ctx: Context): Boolean = p(ctx).getBoolean("local_ai_server_enabled", false)
+    fun setLocalAiServerEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("local_ai_server_enabled", enabled).apply()
+
+    fun getLocalAiServerHost(ctx: Context): String = p(ctx).getString("local_ai_server_host", "127.0.0.1")?.trim().orEmpty().ifBlank { "127.0.0.1" }
+    fun setLocalAiServerHost(ctx: Context, host: String) = p(ctx).edit().putString("local_ai_server_host", host.trim().ifBlank { "127.0.0.1" }).apply()
+
+    fun getLocalAiServerPort(ctx: Context): Int = p(ctx).getInt("local_ai_server_port", 11435).coerceIn(1024, 65535)
+    fun setLocalAiServerPort(ctx: Context, port: Int) = p(ctx).edit().putInt("local_ai_server_port", port.coerceIn(1024, 65535)).apply()
+
+    fun getLocalAiServerKey(ctx: Context): String = p(ctx).getString("local_ai_server_key", "").orEmpty().trim()
+    fun setLocalAiServerKey(ctx: Context, key: String) = p(ctx).edit().putString("local_ai_server_key", key.trim()).apply()
+
+    fun isLocalAiShowBrowser(ctx: Context): Boolean = p(ctx).getBoolean("local_ai_show_browser", false)
+    fun setLocalAiShowBrowser(ctx: Context, show: Boolean) = p(ctx).edit().putBoolean("local_ai_show_browser", show).apply()
+
     // Languages & Downloads
     fun isOfferTranslate(ctx: Context): Boolean = p(ctx).getBoolean("offer_translate", true)
     fun setOfferTranslate(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("offer_translate", enabled).apply()

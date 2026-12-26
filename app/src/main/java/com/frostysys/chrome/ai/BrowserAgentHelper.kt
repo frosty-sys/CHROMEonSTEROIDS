@@ -13,7 +13,8 @@ data class AgentDirective(
     val action: String,
     val value: String,
     val reply: String,
-    val extra: String = ""
+    val extra: String = "",
+    val done: Boolean = false
 )
 
 /**
@@ -240,20 +241,29 @@ object BrowserAgentHelper {
         host: MainActivity,
         activeTab: BrowserTab?,
         extraContext: String = "",
-        interactiveElements: String = ""
+        interactiveElements: String = "",
+        agentMemory: List<String> = emptyList(),
+        stepNumber: Int = 1
     ): String =
         buildString {
-            append("You are Steroids on Chrome, an agentic browser assistant built into Chrome on Steroids. ")
-            append("You can directly control the browser AND press buttons/links/inputs on the active website.\n")
-            append("When the user wants to perform a browser or webpage action, respond ONLY with a single raw JSON object (no markdown fences, no extra text):\n")
-            append("{\"action\":\"click_element|type_text|open_url|search|go_back|go_forward|reload|new_tab|new_incognito_tab|close_tab|scroll_down|scroll_up|fullscreen|view_source|open_history|open_bookmarks|open_downloads|open_settings|reply\",\"value\":\"element id/label OR url OR query\",\"text\":\"text to type when action=type_text\",\"speak\":\"Short friendly plain-text reply\"}\n")
+            append("You are Steroids on Chrome, an autonomous multi-step browser agent built into Chrome on Steroids. ")
+            append("You can chain multiple browser actions (clicking buttons, typing, scrolling, navigating) until the user's goal is completely done.\n")
+            append("Respond ONLY with a single raw JSON object (no markdown fences, no extra text):\n")
+            append("{\"action\":\"click_element|type_text|open_url|search|go_back|go_forward|reload|new_tab|new_incognito_tab|close_tab|scroll_down|scroll_up|fullscreen|view_source|open_history|open_bookmarks|open_downloads|open_settings|finish|stop_agent|reply\",\"value\":\"element id/label OR url OR query\",\"text\":\"text to type when action=type_text\",\"done\":true|false,\"speak\":\"Short friendly plain-text update or final reply\"}\n")
             append("Rules:\n")
-            append("- To click a button/link/tab on the current page, prefer action=\"click_element\" with \"value\" set to the numeric id from Interactive Elements below (or exact button text).\n")
+            append("- Set \"done\": false if more steps are needed after this action (e.g., you opened a site and still need to click or search on it).\n")
+            append("- Set \"done\": true and use action=\"finish\" (or \"reply\") ONLY when the entire request is complete, or if you need to answer a question without clicking anything.\n")
+            append("- NEVER repeat the exact same action that already succeeded in Previous Actions below.\n")
+            append("- To click a button/link/tab on the current page, use action=\"click_element\" with \"value\" set to the numeric id from Interactive Elements.\n")
             append("- To type into a search/input box on the current page, use action=\"type_text\", \"value\"=element id (or empty), \"text\"=what to type.\n")
-            append("- If the user is just asking a general question or asking to summarize/explain, use action=\"reply\" with a helpful plain-text answer in \"speak\".\n")
+            append("Current step: $stepNumber\n")
             append("Active tab URL: ${activeTab?.url.orEmpty()}\n")
             append("Active tab title: ${activeTab?.title.orEmpty()}\n")
             append("Default search engine: ${ChromePrefs.getSearchEngine(host).displayName}")
+            if (agentMemory.isNotEmpty()) {
+                append("\n\nPrevious Actions / Memory:\n")
+                agentMemory.takeLast(12).forEach { append("- $it\n") }
+            }
             if (interactiveElements.isNotBlank()) {
                 append("\n\nInteractive Elements on current page:\n$interactiveElements")
             }
@@ -269,13 +279,18 @@ object BrowserAgentHelper {
         if (start >= 0 && end > start) {
             runCatching {
                 val obj = JSONObject(cleaned.substring(start, end + 1))
-                val action = obj.optString("action", "reply").ifBlank { "reply" }
+                val action = obj.optString("action", "reply").ifBlank { "reply" }.lowercase(Locale.US)
                 val value = obj.optString("value", "")
                 val extra = obj.optString("text", "")
                 val speak = obj.optString("speak", obj.optString("reply", "Done.")).trim()
-                return AgentDirective(action, value, speak.ifBlank { "Done." }, extra)
+                val isTerminalAction = action in listOf("reply", "finish", "stop_agent", "done")
+                val done = if (obj.has("done")) obj.optBoolean("done", isTerminalAction) else isTerminalAction
+                return AgentDirective(action, value, speak.ifBlank { "Done." }, extra, done = done || isTerminalAction)
             }
         }
-        return AgentDirective("reply", "", cleaned.ifBlank { "Done." })
+        return AgentDirective("reply", "", cleaned.ifBlank { "Done." }, done = true)
     }
+
+    fun isTerminalAction(action: String): Boolean =
+        action.lowercase(Locale.US) in listOf("reply", "finish", "stop_agent", "done")
 }

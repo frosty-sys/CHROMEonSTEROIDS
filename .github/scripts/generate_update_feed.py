@@ -309,10 +309,14 @@ def main() -> int:
 
     summary_md = extract_release_summary(raw_body) or f"Chrome on Steroids {tag_name} is available."
     summary_plain = to_plain_summary(summary_md) or f"Chrome on Steroids {tag_name} is available."
+    feed_version_code = gradle_code
+    if ver_norm != gradle_ver:
+        m_vc = re.search(r"versionCode\s*=\s*(\d+)", raw_body)
+        feed_version_code = int(m_vc.group(1)) if m_vc else 0
     payload = {
         "tag_name": tag_name,
         "version": ver_norm,
-        "version_code": gradle_code,
+        "version_code": feed_version_code,
         "name": title,
         "summary": summary_md,
         "first_sentence": summary_plain,

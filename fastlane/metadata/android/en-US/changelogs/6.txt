@@ -1,0 +1,7 @@
+Chrome on Steroids v0.06
+
+- Deep Settings search across all toggles/sub-screens; hides non-matches.
+- Fixed scrollable BottomSheets opening collapsed or dismissing on upward scroll.
+- Added Triggers (.str): Click & Show recorder, manual/auto URL rules, visual picker, export/import.
+- Added Steroids AI API Bridge (.stra) with localhost OpenAI server (127.0.0.1:11435/v1), Seen/Background modes, and router integration.
+- Multi-step autonomous Voice & Text agents with rolling memory and auto-listen after speaking.
