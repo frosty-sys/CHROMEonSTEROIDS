@@ -72,8 +72,8 @@ object ExtensionStore {
     fun isChromeWebStoreDetailUrl(url: String): Boolean =
         CWS_DETAIL_REGEX.containsMatchIn(url)
 
-    fun buildCrxDownloadUrl(extId: String): String =
-        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx2,crx3&x=id%3D${extId}%26uc"
+    fun buildCrxDownloadUrl(extId: String, prod: String = "chromiumcrx"): String =
+        "https://clients2.google.com/service/update2/crx?response=redirect&os=win&arch=x64&os_arch=x86_64&nacl_arch=x86-64&prod=$prod&prodchannel=&prodversion=131.0.6778.204&lang=en-US&acceptformat=crx2,crx3&x=id%3D${extId}%26installsource%3Dondemand%26uc"
 
     fun list(ctx: Context): List<ChromeExtension> {
         val raw = prefs(ctx).getString(KEY_LIST, null) ?: return emptyList()
@@ -164,35 +164,51 @@ object ExtensionStore {
             val extId = extractExtensionId(urlOrId)
                 ?: throw IllegalArgumentException("Could not find a valid 32-letter Chrome Web Store extension ID.")
             onStatus?.invoke("Downloading extension package from Chrome Web Store…")
-            val crxUrl = buildCrxDownloadUrl(extId)
-            val req = Request.Builder()
-                .url(crxUrl)
-                .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-                .build()
-            val bytes = httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw IllegalStateException("Chrome Web Store returned HTTP ${resp.code}. Make sure the extension ID is valid and public.")
-                }
-                val body = resp.body ?: throw IllegalStateException("Empty download response from Chrome Web Store.")
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                var total = 0L
-                body.byteStream().use { input ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > MAX_DOWNLOAD_BYTES) {
-                            throw IllegalStateException("Extension exceeds 60 MB limit.")
+            val candidateUrls = listOf(
+                buildCrxDownloadUrl(extId, "chromiumcrx"),
+                buildCrxDownloadUrl(extId, "chromecrx")
+            )
+            var downloaded: ByteArray? = null
+            var lastErr = "Chrome Web Store did not return a CRX package."
+            for (crxUrl in candidateUrls) {
+                val req = Request.Builder()
+                    .url(crxUrl)
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Safari/537.36")
+                    .header("Accept", "*/*")
+                    .build()
+                runCatching {
+                    httpClient.newCall(req).execute().use { resp ->
+                        if (resp.code == 204) {
+                            throw IllegalStateException("Chrome Web Store returned 204 (no update package for this ID).")
                         }
-                        out.write(buf, 0, n)
+                        if (!resp.isSuccessful) {
+                            throw IllegalStateException("Chrome Web Store returned HTTP ${resp.code}.")
+                        }
+                        val body = resp.body ?: throw IllegalStateException("Empty download response from Chrome Web Store.")
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0L
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                total += n
+                                if (total > MAX_DOWNLOAD_BYTES) {
+                                    throw IllegalStateException("Extension exceeds 60 MB limit.")
+                                }
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        val arr = out.toByteArray()
+                        if (arr.size < 16) {
+                            throw IllegalStateException("Downloaded package is too small or blocked by Chrome Web Store.")
+                        }
+                        arr
                     }
-                }
-                out.toByteArray()
+                }.onSuccess { downloaded = it }.onFailure { lastErr = it.message ?: lastErr }
+                if (downloaded != null) break
             }
-            if (bytes.size < 16) {
-                throw IllegalStateException("Downloaded package is too small or blocked by Chrome Web Store.")
-            }
+            val bytes = downloaded ?: throw IllegalStateException(lastErr)
             onStatus?.invoke("Unpacking extension manifest & scripts…")
             val storeUrl = "https://chromewebstore.google.com/detail/$extId"
             installFromBytes(ctx, bytes, forcedId = extId, source = "cws", storeUrl = storeUrl)

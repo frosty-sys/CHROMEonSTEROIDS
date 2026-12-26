@@ -29,11 +29,20 @@ data class BrowserTrigger(
     var rewriteRegex: Boolean = false,
     var enabled: Boolean = true,
     var steps: List<TriggerStep> = emptyList(),
-    var createdAtMs: Long = System.currentTimeMillis()
+    var createdAtMs: Long = System.currentTimeMillis(),
+    // Floating quick-action button shown above the bottom toolbar on matching sites
+    var floatingEnabled: Boolean = false,
+    var floatingIcon: String = "bolt",
+    var floatingTargetUrl: String = "",
+    var floatingOpenMode: String = OPEN_NEW_TAB_SWITCH
 ) {
     companion object {
         const val MODE_MANUAL = "manual"
         const val MODE_AUTO = "auto"
+
+        const val OPEN_NEW_TAB_SWITCH = "new_tab_switch"
+        const val OPEN_NEW_TAB_BG = "new_tab_bg"
+        const val OPEN_POPUP = "popup"
     }
 }
 

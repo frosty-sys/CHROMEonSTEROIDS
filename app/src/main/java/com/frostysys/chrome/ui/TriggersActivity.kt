@@ -217,20 +217,45 @@ class TriggersActivity : AppCompatActivity() {
                 paint.isFakeBoldText = true
                 setTextColor(ContextCompat.getColor(this@TriggersActivity, R.color.chrome_text_primary))
             })
-            val modeBadge = if (trig.mode == BrowserTrigger.MODE_AUTO) "Auto · ${trig.urlPattern.ifBlank { "*" }}" else "Manual Play"
+            val modeBadge = when {
+                trig.floatingEnabled -> "Floating · ${trig.urlPattern.ifBlank { "*" }}"
+                trig.mode == BrowserTrigger.MODE_AUTO -> "Auto · ${trig.urlPattern.ifBlank { "*" }}"
+                else -> "Manual Play"
+            }
+            val openBadge = if (!trig.floatingEnabled) "" else when (trig.floatingOpenMode) {
+                BrowserTrigger.OPEN_NEW_TAB_BG -> " · Bg tab"
+                BrowserTrigger.OPEN_POPUP -> " · Popup"
+                else -> " · New tab"
+            }
             val stepSummary = when {
-                trig.rewriteFrom.isNotBlank() && trig.steps.isNotEmpty() -> "$modeBadge · Rewrite + ${trig.steps.size} step(s)"
-                trig.rewriteFrom.isNotBlank() -> "$modeBadge · URL rewrite"
-                else -> "$modeBadge · ${trig.steps.size} step(s)"
+                trig.rewriteFrom.isNotBlank() && trig.steps.isNotEmpty() -> "$modeBadge$openBadge · Rewrite + ${trig.steps.size} step(s)"
+                trig.rewriteFrom.isNotBlank() -> "$modeBadge$openBadge · URL rewrite"
+                else -> "$modeBadge$openBadge · ${trig.steps.size} step(s)"
             }
             titleCol.addView(TextView(this).apply {
                 text = stepSummary
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(this@TriggersActivity, R.color.chrome_text_secondary))
             })
+            if (trig.floatingEnabled) {
+                topRow.addView(ImageView(this).apply {
+                    setImageBitmap(
+                        com.frostysys.chrome.util.IconCatalog.renderBitmap(
+                            this@TriggersActivity,
+                            trig.floatingIcon,
+                            UiAnimUtil.dp(this@TriggersActivity, 24),
+                            ContextCompat.getColor(this@TriggersActivity, R.color.chrome_accent)
+                        )
+                    )
+                    contentDescription = trig.floatingIcon
+                    layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this@TriggersActivity, 24), UiAnimUtil.dp(this@TriggersActivity, 24)).apply {
+                        marginEnd = UiAnimUtil.dp(this@TriggersActivity, 8)
+                    }
+                })
+            }
             topRow.addView(titleCol)
 
-            if (trig.mode == BrowserTrigger.MODE_AUTO) {
+            if (trig.mode == BrowserTrigger.MODE_AUTO || trig.floatingEnabled) {
                 topRow.addView(MaterialSwitch(this).apply {
                     isChecked = trig.enabled
                     contentDescription = "Enable trigger"
@@ -487,11 +512,87 @@ class TriggersActivity : AppCompatActivity() {
             setOnClickListener { stepsList.clear(); refreshStepsLabel() }
         })
 
+        // Floating button above toolbar configuration
+        var selectedIconId = existing?.floatingIcon?.ifBlank { "bolt" } ?: "bolt"
+        val cbFloating = CheckBox(this).apply {
+            text = "Show as floating button above toolbar"
+            isChecked = existing?.floatingEnabled == true
+        }
+        val floatingContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (cbFloating.isChecked) View.VISIBLE else View.GONE
+            setPadding(UiAnimUtil.dp(this@TriggersActivity, 8), UiAnimUtil.dp(this@TriggersActivity, 6), 0, 0)
+        }
+        val iconRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val ivSelectedIcon = ImageView(this).apply {
+            setBackgroundResource(R.drawable.bg_circle_surface)
+            val pad = UiAnimUtil.dp(this@TriggersActivity, 9)
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this@TriggersActivity, 42), UiAnimUtil.dp(this@TriggersActivity, 42)).apply {
+                marginEnd = UiAnimUtil.dp(this@TriggersActivity, 10)
+            }
+        }
+        val btnPickIcon = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Pick icon (1,380+ SVG)"
+            isAllCaps = false
+        }
+        fun refreshIconPreview() {
+            val entry = com.frostysys.chrome.util.IconCatalog.findById(this, selectedIconId)
+            ivSelectedIcon.setImageBitmap(
+                com.frostysys.chrome.util.IconCatalog.renderBitmap(
+                    this,
+                    selectedIconId,
+                    UiAnimUtil.dp(this, 24),
+                    ContextCompat.getColor(this, R.color.chrome_accent)
+                )
+            )
+            btnPickIcon.text = "Icon: ${entry?.name ?: selectedIconId} (1,380+)"
+        }
+        refreshIconPreview()
+        btnPickIcon.setOnClickListener {
+            IconPickerDialog.show(this, selectedIconId) { picked ->
+                selectedIconId = picked.id
+                refreshIconPreview()
+            }
+        }
+        iconRow.addView(ivSelectedIcon)
+        iconRow.addView(btnPickIcon)
+
+        val etFloatingUrl = EditText(this).apply {
+            hint = "Site URL to open on tap (optional, defaults to Start URL)"
+            inputType = InputType.TYPE_TEXT_VARIATION_URI
+            setText(existing?.floatingTargetUrl.orEmpty())
+        }
+        val rgOpenMode = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val rbNewTabSwitch = RadioButton(this).apply { text = "New tab & switch to it"; id = View.generateViewId() }
+        val rbNewTabBg = RadioButton(this).apply { text = "New tab (don't switch)"; id = View.generateViewId() }
+        val rbPopup = RadioButton(this).apply { text = "Popup window with easy close button"; id = View.generateViewId() }
+        rgOpenMode.addView(rbNewTabSwitch)
+        rgOpenMode.addView(rbNewTabBg)
+        rgOpenMode.addView(rbPopup)
+        when (existing?.floatingOpenMode) {
+            BrowserTrigger.OPEN_NEW_TAB_BG -> rbNewTabBg.isChecked = true
+            BrowserTrigger.OPEN_POPUP -> rbPopup.isChecked = true
+            else -> rbNewTabSwitch.isChecked = true
+        }
+        floatingContainer.addView(iconRow)
+        floatingContainer.addView(etFloatingUrl)
+        floatingContainer.addView(TextView(this).apply { text = "When floating button is tapped:"; textSize = 12.5f; setPadding(0, UiAnimUtil.dp(this, 6), 0, 2) })
+        floatingContainer.addView(rgOpenMode)
+        cbFloating.setOnCheckedChangeListener { _, checked ->
+            floatingContainer.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+
         box.addView(etName)
         box.addView(etStartUrl)
         box.addView(TextView(this).apply { text = "Trigger mode"; textSize = 12.5f; setPadding(0, UiAnimUtil.dp(this, 8), 0, 2) })
         box.addView(rgMode)
         box.addView(etPattern)
+        box.addView(cbFloating)
+        box.addView(floatingContainer)
         box.addView(etRewriteFrom)
         box.addView(etRewriteTo)
         box.addView(cbRegex)
@@ -506,18 +607,30 @@ class TriggersActivity : AppCompatActivity() {
                 val url = etStartUrl.text.toString().trim().let {
                     if (it.isNotBlank() && !it.startsWith("http")) "https://$it" else it
                 }
+                val fUrl = etFloatingUrl.text.toString().trim().let {
+                    if (it.isNotBlank() && !it.startsWith("http")) "https://$it" else it
+                }
+                val openMode = when {
+                    rbNewTabBg.isChecked -> BrowserTrigger.OPEN_NEW_TAB_BG
+                    rbPopup.isChecked -> BrowserTrigger.OPEN_POPUP
+                    else -> BrowserTrigger.OPEN_NEW_TAB_SWITCH
+                }
                 val mode = if (rbAuto.isChecked) BrowserTrigger.MODE_AUTO else BrowserTrigger.MODE_MANUAL
                 val trig = BrowserTrigger(
                     id = existing?.id ?: UUID.randomUUID().toString(),
                     name = etName.text.toString().trim().ifBlank { "Trigger" },
                     mode = mode,
-                    urlPattern = etPattern.text.toString().trim().ifBlank { url },
+                    urlPattern = etPattern.text.toString().trim().ifBlank { if (cbFloating.isChecked) "*" else url },
                     startUrl = url,
                     rewriteFrom = etRewriteFrom.text.toString().trim(),
                     rewriteTo = etRewriteTo.text.toString().trim(),
                     rewriteRegex = cbRegex.isChecked,
                     enabled = existing?.enabled ?: true,
-                    steps = stepsList.toList()
+                    steps = stepsList.toList(),
+                    floatingEnabled = cbFloating.isChecked,
+                    floatingIcon = selectedIconId,
+                    floatingTargetUrl = fUrl,
+                    floatingOpenMode = openMode
                 )
                 TriggerStore.upsertTrigger(this, trig)
                 Toast.makeText(this, "Trigger saved", Toast.LENGTH_SHORT).show()

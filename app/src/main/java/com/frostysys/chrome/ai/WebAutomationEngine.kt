@@ -258,6 +258,155 @@ object WebAutomationEngine {
         return evalJs(wv, js)
     }
 
+    /**
+     * Installs a JS-level clipboard interceptor inside the WebView BEFORE clicking Send/Copy.
+     * Because Android WebView often blocks navigator.clipboard.writeText and execCommand('copy')
+     * from synthetic clicks (or unfocused background WebViews), capturing the text directly in JS
+     * bypasses OS clipboard restrictions and returns exact raw Markdown/code reliably.
+     */
+    private suspend fun installClipboardHook(wv: WebView) {
+        val js = """
+            (function(){
+              window.__cosCapturedCopy = '';
+              window.__cosCapturedCopyAt = 0;
+              function record(txt) {
+                if (typeof txt === 'string' && txt.trim().length > 0) {
+                  window.__cosCapturedCopy = txt;
+                  window.__cosCapturedCopyAt = Date.now();
+                  try {
+                    if (window.CosAiBridge && typeof CosAiBridge.onCapturedCopy === 'function') {
+                      CosAiBridge.onCapturedCopy(txt);
+                    }
+                  } catch(e){}
+                }
+              }
+              if (window.__cosClipboardHookInstalled) return 'already';
+              window.__cosClipboardHookInstalled = true;
+              try {
+                if (navigator.clipboard) {
+                  var origWriteText = navigator.clipboard.writeText ? navigator.clipboard.writeText.bind(navigator.clipboard) : null;
+                  var wrappedWriteText = function(text) {
+                    record(String(text || ''));
+                    if (origWriteText) {
+                      try { return origWriteText(text).catch(function(){ return Promise.resolve(); }); }
+                      catch(e){ return Promise.resolve(); }
+                    }
+                    return Promise.resolve();
+                  };
+                  try { navigator.clipboard.writeText = wrappedWriteText; } catch(e) {
+                    try { Object.defineProperty(navigator.clipboard, 'writeText', { value: wrappedWriteText, configurable: true }); } catch(e2){}
+                  }
+                  if (navigator.clipboard.write) {
+                    var origWrite = navigator.clipboard.write.bind(navigator.clipboard);
+                    var wrappedWrite = function(items) {
+                      try {
+                        if (items && items.length && items[0].getType) {
+                          items[0].getType('text/plain').then(function(blob){ return blob.text(); }).then(record).catch(function(){});
+                        }
+                      } catch(e){}
+                      try { return origWrite(items).catch(function(){ return Promise.resolve(); }); }
+                      catch(e){ return Promise.resolve(); }
+                    };
+                    try { navigator.clipboard.write = wrappedWrite; } catch(e){}
+                  }
+                }
+              } catch(e){}
+              try {
+                var origExec = document.execCommand ? document.execCommand.bind(document) : null;
+                document.execCommand = function(cmd, showUi, val) {
+                  if (String(cmd || '').toLowerCase() === 'copy') {
+                    try {
+                      var sel = window.getSelection && window.getSelection().toString();
+                      if (sel && sel.trim().length > 0) record(sel);
+                      var ae = document.activeElement;
+                      if (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT') && ae.value) record(ae.value);
+                    } catch(e){}
+                  }
+                  try { return origExec ? origExec(cmd, showUi, val) : true; } catch(e){ return true; }
+                };
+              } catch(e){}
+              document.addEventListener('copy', function(ev){
+                try {
+                  var dt = ev.clipboardData && ev.clipboardData.getData && ev.clipboardData.getData('text/plain');
+                  if (dt && dt.trim().length > 0) record(dt);
+                  else {
+                    var sel = window.getSelection && window.getSelection().toString();
+                    if (sel && sel.trim().length > 0) record(sel);
+                  }
+                } catch(e){}
+              }, true);
+              return 'installed';
+            })();
+        """.trimIndent()
+        evalJs(wv, js)
+    }
+
+    private suspend fun readCapturedCopy(wv: WebView): String =
+        evalJs(wv, "(function(){try{return window.__cosCapturedCopy||'';}catch(e){return '';}})();")
+
+    /**
+     * Extracts the latest assistant response directly from semantic chat DOM containers,
+     * preserving fenced code blocks (`<pre><code>`) even if clipboard copy is blocked.
+     */
+    private suspend fun extractStructuredAssistantReply(wv: WebView): String {
+        val js = """
+            (function(){
+              try {
+                var selectors = [
+                  '[data-message-author-role="assistant"]',
+                  'message-content',
+                  '.model-response-text',
+                  '[data-testid*="assistant"]',
+                  '[data-testid*="message-content"]',
+                  '.markdown',
+                  '.prose',
+                  'article'
+                ];
+                var best = null;
+                for (var s = 0; s < selectors.length; s++) {
+                  var list = document.querySelectorAll(selectors[s]);
+                  if (list && list.length > 0) {
+                    var candidate = list[list.length - 1];
+                    var txt = (candidate.innerText || '').trim();
+                    if (txt.length > 2) { best = candidate; break; }
+                  }
+                }
+                if (!best) return '';
+                var clone = best.cloneNode(true);
+                // Strip noisy UI buttons/toolbars inside message container
+                var junk = clone.querySelectorAll('button, [role="toolbar"], svg, .sr-only, nav');
+                for (var j = 0; j < junk.length; j++) junk[j].remove();
+                // Convert <pre> blocks to fenced markdown
+                var pres = clone.querySelectorAll('pre');
+                for (var p = 0; p < pres.length; p++) {
+                  var codeEl = pres[p].querySelector('code');
+                  var cls = (codeEl && codeEl.className) || '';
+                  var lm = cls.match(/language-([a-zA-Z0-9_+-]+)/);
+                  var lang = lm ? lm[1] : '';
+                  var codeTxt = (codeEl ? codeEl.textContent : pres[p].textContent) || '';
+                  pres[p].textContent = '\n```' + lang + '\n' + codeTxt.replace(/\n+$/,'') + '\n```\n';
+                }
+                return (clone.innerText || clone.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+              } catch(e) { return ''; }
+            })();
+        """.trimIndent()
+        return evalJs(wv, js)
+    }
+
+    private suspend fun countAssistantContainers(wv: WebView): Int {
+        val js = """
+            (function(){
+              var selectors = ['[data-message-author-role="assistant"]','message-content','.model-response-text','.markdown','.prose','article'];
+              for (var i = 0; i < selectors.length; i++) {
+                var n = document.querySelectorAll(selectors[i]).length;
+                if (n > 0) return String(n);
+              }
+              return '0';
+            })();
+        """.trimIndent()
+        return evalJs(wv, js).toIntOrNull() ?: 0
+    }
+
     private suspend fun evalJs(wv: WebView, script: String): String = withContext(Dispatchers.Main) {
         val def = CompletableDeferred<String>()
         runCatching {
@@ -358,7 +507,12 @@ object WebAutomationEngine {
                 delay(450L)
             }
 
+            // Always install our JS clipboard interceptor BEFORE interacting with the page
+            installClipboardHook(wv)
+
             val beforeText = extractLastPageText(wv)
+            val beforeAssistantText = extractStructuredAssistantReply(wv)
+            val beforeAssistantCount = countAssistantContainers(wv)
             val beforeCopyCount = if (config.copySelector.isNotBlank()) countSelector(wv, config.copySelector) else 0
 
             // 3. Type prompt into recorded text box
@@ -378,6 +532,7 @@ object WebAutomationEngine {
             val startAt = System.currentTimeMillis()
             var sawStop = false
             var lastSnapshot = beforeText
+            var lastAssistantSnapshot = beforeAssistantText
             var stableTicks = 0
             delay(1_200L)
 
@@ -387,18 +542,21 @@ object WebAutomationEngine {
 
                 val curCopyCount = if (config.copySelector.isNotBlank()) countSelector(wv, config.copySelector) else 0
                 val curText = extractLastPageText(wv)
+                val curAssistant = extractStructuredAssistantReply(wv)
                 val changedFromBefore = curText != beforeText && curText.length > beforeText.length + 2
+                val assistantChanged = curAssistant.isNotBlank() && curAssistant != beforeAssistantText
 
-                if (changedFromBefore && curText == lastSnapshot) {
+                if ((changedFromBefore || assistantChanged) && curText == lastSnapshot && curAssistant == lastAssistantSnapshot) {
                     stableTicks++
                 } else {
                     stableTicks = 0
                     lastSnapshot = curText
+                    lastAssistantSnapshot = curAssistant
                 }
 
-                val finishedByStop = sawStop && !stopVisible && changedFromBefore && stableTicks >= 2
+                val finishedByStop = sawStop && !stopVisible && (changedFromBefore || assistantChanged) && stableTicks >= 2
                 val finishedByCopy = config.copySelector.isNotBlank() && curCopyCount > beforeCopyCount && !stopVisible && stableTicks >= 2
-                val finishedByStable = !stopVisible && changedFromBefore && stableTicks >= 5
+                val finishedByStable = !stopVisible && (changedFromBefore || assistantChanged) && stableTicks >= 4
 
                 if (finishedByStop || finishedByCopy || finishedByStable) {
                     break
@@ -406,8 +564,10 @@ object WebAutomationEngine {
                 delay(650L)
             }
 
-            // 6. If a Copy button selector is configured, retry with progressive backoff (1s, 2s, 3s, 4s, 5s, then every 5s)
-            //    instead of prematurely falling back to partial/broken DOM text.
+            // 6. 3-Layer Extraction with progressive retry backoff (1s -> 2s -> 3s -> 4s -> 5s -> 5s...):
+            //    (a) JS clipboard interceptor (works even when Android WebView blocks OS clipboard!)
+            //    (b) Native Android ClipboardManager
+            //    (c) Clean structured DOM assistant reply (after copy retries fail or when no copy button exists)
             if (config.copySelector.isNotBlank()) {
                 val cm = withContext(Dispatchers.Main) {
                     ctx.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -416,28 +576,48 @@ object WebAutomationEngine {
                 var attempt = 0
                 while (System.currentTimeMillis() < copyDeadline) {
                     attempt++
+                    installClipboardHook(wv)
                     val sentinel = "__COS_CLIP_${System.currentTimeMillis()}_${attempt}__"
                     withContext(Dispatchers.Main) {
-                        cm.setPrimaryClip(ClipData.newPlainText("cos_sentinel", sentinel))
+                        runCatching { cm.setPrimaryClip(ClipData.newPlainText("cos_sentinel", sentinel)) }
                     }
                     val clickedCopy = clickLastMatching(wv, config.copySelector)
                     if (clickedCopy) {
-                        // Give the site a brief moment to populate the clipboard asynchronously
                         delay(550L)
-                        val txt = withContext(Dispatchers.Main) {
-                            cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                        // Layer 1: JS clipboard hook (exact raw markdown, zero OS restrictions)
+                        val hooked = readCapturedCopy(wv).trim()
+                        if (hooked.isNotBlank() && hooked != sentinel) {
+                            return@runCatching hooked
                         }
+                        // Layer 2: Native Android clipboard
+                        val txt = withContext(Dispatchers.Main) {
+                            runCatching { cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty() }.getOrDefault("")
+                        }.trim()
                         if (txt.isNotBlank() && txt != sentinel) {
-                            return@runCatching txt.trim()
+                            return@runCatching txt
+                        }
+                    }
+                    // Layer 3: After 3 failed copy attempts, accept a clean, stabilized structured DOM reply
+                    if (attempt >= 3) {
+                        val stopVisible = config.stopSelector.isNotBlank() && isVisible(wv, config.stopSelector)
+                        if (!stopVisible) {
+                            val structured = extractStructuredAssistantReply(wv).trim()
+                            val curCount = countAssistantContainers(wv)
+                            if (structured.isNotBlank() && (structured != beforeAssistantText || curCount > beforeAssistantCount)) {
+                                return@runCatching structured
+                            }
                         }
                     }
                     val waitSec = minOf(attempt, 5)
                     delay(waitSec * 1_000L)
                 }
-                throw IllegalStateException("Timed out waiting to copy response from ${config.name} after repeated retries.")
             }
 
-            // Only used when no Copy button selector was configured by the user
+            // Fallback when no copySelector is set or copy timed out: prefer structured Markdown DOM reply
+            val structuredFinal = extractStructuredAssistantReply(wv).trim()
+            if (structuredFinal.isNotBlank() && structuredFinal != beforeAssistantText) {
+                return@runCatching structuredFinal
+            }
             val finalText = extractLastPageText(wv)
             val reply = extractAssistantDelta(beforeText, finalText, prompt)
             if (reply.isBlank()) throw IllegalStateException("Timed out waiting for response from ${config.name}.")

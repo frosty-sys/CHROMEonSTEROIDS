@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Triggers (.str) &amp; Click-and-Show — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Create automated site triggers manually or by tapping elements directly on any webpage with Click-and-Show mode." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.07" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 48 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (48 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Power Features &amp; Automation</div>
+        <a class="sidebar-link active" href="triggers-overview.html">Triggers (.str) &amp; Click-and-Show</a>
+        <a class="sidebar-link" href="floating-trigger-buttons.html">Floating Trigger Buttons &amp; Icon Picker</a>
+        <a class="sidebar-link" href="steroids-ai-bridge.html">Steroids AI Bridge (.stra)</a>
+        <a class="sidebar-link" href="ai-response-extraction.html">Reliable AI Text Extraction</a>
+        <a class="sidebar-link" href="voice-and-text-agents.html">Voice &amp; Text Web Agents</a>
+        <a class="sidebar-link" href="chrome-dino-game.html">Offline Chrome Dino Game</a>
+        <a class="sidebar-link" href="pdf-and-docx-viewer.html">PDF &amp; DOCX Viewer &amp; Editor</a>
+        <a class="sidebar-link" href="desktop-mode-and-cws.html">Desktop Mode &amp; Web Store Lock</a>
+        <a class="sidebar-link" href="video-downloader.html">Universal Video Downloader</a>
+        <a class="sidebar-link" href="custom-toolbar-and-logos.html">Custom Toolbar, Pull-to-Refresh &amp; Logos</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Page Tools &amp; Menu</div>
+        <a class="sidebar-link" href="overflow-menu.html">Overflow Menu Guide</a>
+        <a class="sidebar-link" href="extensions.html">Desktop Chrome Extensions</a>
+        <a class="sidebar-link" href="find-in-page.html">Find in Page</a>
+        <a class="sidebar-link" href="desktop-site-and-zoom.html">Desktop Site &amp; Page Zoom</a>
+        <a class="sidebar-link" href="share-and-translate.html">Share &amp; Translate</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="getting-started.html">Getting Started</a>
+        <a class="sidebar-link" href="installation-and-apk.html">Installation &amp; APK Files</a>
+        <a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
+        <a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
+      </div>
+    </aside>
+
+    <main class="help-main">
+      <div class="mobile-search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 48 guides…" autocomplete="off" aria-label="Search help guides" />
+        <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
+      </div>
+
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Power Features &amp; Automation</span> <span>/</span>
+          <span>Triggers (.str) &amp; Click-and-Show</span>
+        </nav>
+        <div class="doc-badge">Power Features • Automation Guide</div>
+        <h1>Triggers (.str) &amp; Click-and-Show</h1>
+        <p class="doc-lead">Automate repetitive actions on any website using Chrome on Steroids Triggers — shareable <code>.str</code> rules built either manually or with visual Click-and-Show recording.</p>
+
+        <h2>1. Opening Triggers</h2>
+        <ul>
+          <li>Tap the <strong>three-dot menu (⋮)</strong> → <strong>Triggers</strong>.</li>
+          <li>When you have no triggers yet, tap the <strong>+</strong> button to choose between <strong>Manual</strong> and <strong>Click and Show</strong> setup.</li>
+          <li>Use the toggle switch on each trigger card to enable or pause it at any time without deleting it.</li>
+        </ul>
+
+        <h2>2. Setting Up with Click and Show</h2>
+        <ol>
+          <li>Tap <strong>+ → Click and Show</strong>.</li>
+          <li>Enter the target website URL in the browser and tap the small <strong>tick (✓)</strong> button floating above the bottom toolbar once the page loads.</li>
+          <li>Interact with the buttons, inputs, or links on the page — Chrome on Steroids records reliable CSS selectors and step actions directly from your taps.</li>
+          <li>Name your trigger, save it, and test it on your next visit.</li>
+        </ol>
+
+        <h2>3. Manual Trigger Rules</h2>
+        <p>Choose <strong>+ → Manual</strong> when you want fine-grained control over URL matching (domain, prefix, or contains), target CSS selectors, injected JavaScript snippets, action sequences, or floating button shortcuts above the toolbar.</p>
+
+        <h2>4. Exporting &amp; Importing <code>.str</code> Files</h2>
+        <ul>
+          <li>Export any trigger rule as a portable <code>.str</code> JSON file to back it up or share it with friends.</li>
+          <li>Import <code>.str</code> files directly from the Triggers screen using Android's zero-permission document picker.</li>
+        </ul>
+
+        <h2>5. Troubleshooting</h2>
+        <ul>
+          <li>If a site updates its layout and a Click-and-Show selector stops matching, edit the trigger or re-record the step on the updated page.</li>
+          <li>Triggers run strictly inside the matched website tab and respect Incognito privacy boundaries.</li>
+        </ul>
+
+        <div class="doc-help-box">
+          <div><strong>Need the latest APK or hit a bug?</strong><p>Grab v0.07 or report it on GitHub.</p></div>
+          <div class="btn-row" style="margin:0">
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.07/ChromeOnSteroids-v0.07-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
+          </div>
+        </div>
+        <nav class="doc-pager" aria-label="Guide pagination">
+          <a class="pager-card" href="extensions.html"><div class="pager-label">Previous</div><div class="pager-title">← Desktop Chrome Extensions</div></a>
+          <a class="pager-card next" href="floating-trigger-buttons.html"><div class="pager-label">Next</div><div class="pager-title">Floating Trigger Buttons &amp; Icon Picker →</div></a>
+        </nav>
+      </article>
+
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 48 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+
+  <script src="search-index.js?v=0.07"></script>
+  <script src="help.js?v=0.07"></script>
+</body>
+</html>

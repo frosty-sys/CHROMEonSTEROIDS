@@ -572,6 +572,26 @@
                     </LinearLayout>
                 </LinearLayout>
             </ScrollView>
+
+            <!-- Small floating trigger buttons above toolbar (only shown when matching triggers exist) -->
+            <HorizontalScrollView
+                android:id="@+id/floatingTriggerScroll"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="10dp"
+                android:layout_marginBottom="10dp"
+                android:clipToPadding="false"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/floatingTriggerBar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
         </FrameLayout>
 
         <!-- Persistent Bottom Toolbar (matches Chrome Beta screenshots 1:1!) -->

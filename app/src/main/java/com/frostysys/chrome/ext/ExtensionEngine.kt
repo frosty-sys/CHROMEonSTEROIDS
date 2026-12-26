@@ -145,32 +145,74 @@ object ExtensionEngine {
         }
     }
 
-    /** Inject a Chrome-style "Add to Chrome on Steroids" install banner inside Chrome Web Store detail pages. */
+    /**
+     * Injects a SPA-aware Chrome Web Store helper:
+     *  - Shows the floating "Add to Steroids" install bar on any extension detail page (including pushState nav)
+     *  - Intercepts taps on the native "Add to Chrome" button so users can install straight from the store UI
+     */
     fun injectChromeWebStoreHelper(webView: WebView?, url: String) {
-        if (webView == null || !ExtensionStore.isChromeWebStoreDetailUrl(url)) return
-        val extId = ExtensionStore.extractExtensionId(url) ?: return
-        val idQuoted = JSONObject.quote(extId)
+        if (webView == null) return
+        val low = url.lowercase(Locale.US)
+        if (!low.contains("chromewebstore.google.com") && !low.contains("chrome.google.com/webstore")) return
         val js = """
             (function(){
               try {
-                var id = $idQuoted;
-                if (document.getElementById('cos-cws-bar')) return;
-                var bar = document.createElement('div');
-                bar.id = 'cos-cws-bar';
-                bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:2147483647;background:#1e293b;color:#fff;border:1px solid #38bdf8;border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 10px 28px rgba(0,0,0,0.45);font-family:Roboto,sans-serif;';
-                bar.innerHTML = '<div style="min-width:0"><div style="font-size:13px;font-weight:700;color:#e0f2fe">Install Extension</div><div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">ID: ' + id + '</div></div>';
-                var btn = document.createElement('button');
-                btn.textContent = 'Add to Steroids';
-                btn.style.cssText = 'background:#38bdf8;color:#082f49;border:none;border-radius:999px;padding:9px 15px;font-size:12px;font-weight:700;flex-shrink:0;cursor:pointer;';
-                btn.onclick = function(){
-                  btn.textContent = 'Installing…';
-                  btn.disabled = true;
+                function extractId(href) {
+                  var m = String(href || '').match(/\/detail\/(?:[^\/?#]+\/)?([a-p]{32})/i);
+                  return m ? m[1].toLowerCase() : null;
+                }
+                function triggerInstall(id, btn) {
+                  if (!id) return;
+                  if (btn) { btn.textContent = 'Installing…'; btn.disabled = true; }
                   if (window.CosExtBridge && CosExtBridge.installFromStore) {
                     CosExtBridge.installFromStore(id);
                   }
-                };
-                bar.appendChild(btn);
-                document.body.appendChild(bar);
+                }
+                function syncBar() {
+                  var id = extractId(location.href);
+                  var existing = document.getElementById('cos-cws-bar');
+                  if (!id) {
+                    if (existing) existing.remove();
+                    return;
+                  }
+                  if (existing && existing.getAttribute('data-ext-id') === id) return;
+                  if (existing) existing.remove();
+                  var bar = document.createElement('div');
+                  bar.id = 'cos-cws-bar';
+                  bar.setAttribute('data-ext-id', id);
+                  bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:2147483647;background:#1e293b;color:#fff;border:1px solid #38bdf8;border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 10px 28px rgba(0,0,0,0.45);font-family:Roboto,sans-serif;';
+                  bar.innerHTML = '<div style="min-width:0"><div style="font-size:13px;font-weight:700;color:#e0f2fe">Add to Chrome on Steroids</div><div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">ID: ' + id + '</div></div>';
+                  var btn = document.createElement('button');
+                  btn.textContent = 'Add extension';
+                  btn.style.cssText = 'background:#38bdf8;color:#082f49;border:none;border-radius:999px;padding:9px 15px;font-size:12px;font-weight:700;flex-shrink:0;cursor:pointer;';
+                  btn.onclick = function(ev){ ev.stopPropagation(); triggerInstall(id, btn); };
+                  bar.appendChild(btn);
+                  (document.body || document.documentElement).appendChild(bar);
+                }
+                if (!window.__cosCwsHelperInstalled) {
+                  window.__cosCwsHelperInstalled = true;
+                  // Hook native "Add to Chrome" button directly on Chrome Web Store detail pages
+                  document.addEventListener('click', function(ev){
+                    var id = extractId(location.href);
+                    if (!id) return;
+                    var el = ev.target && ev.target.closest ? ev.target.closest('button,[role="button"]') : null;
+                    if (!el || el.closest('#cos-cws-bar')) return;
+                    var label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim().toLowerCase();
+                    if (label.indexOf('add to chrome') !== -1 || label === 'install') {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      var barBtn = document.querySelector('#cos-cws-bar button');
+                      triggerInstall(id, barBtn);
+                    }
+                  }, true);
+                  var origPush = history.pushState;
+                  history.pushState = function(){ var r = origPush.apply(this, arguments); setTimeout(syncBar, 120); return r; };
+                  var origRep = history.replaceState;
+                  history.replaceState = function(){ var r = origRep.apply(this, arguments); setTimeout(syncBar, 120); return r; };
+                  window.addEventListener('popstate', function(){ setTimeout(syncBar, 120); });
+                  setInterval(syncBar, 1500);
+                }
+                syncBar();
               } catch(e){}
             })();
         """.trimIndent()

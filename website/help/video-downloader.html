@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Universal Video Downloader — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Long-press on videos across websites to detect playable streams and download them directly to your Android Downloads folder." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.07" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 48 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (48 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Power Features &amp; Automation</div>
+        <a class="sidebar-link" href="triggers-overview.html">Triggers (.str) &amp; Click-and-Show</a>
+        <a class="sidebar-link" href="floating-trigger-buttons.html">Floating Trigger Buttons &amp; Icon Picker</a>
+        <a class="sidebar-link" href="steroids-ai-bridge.html">Steroids AI Bridge (.stra)</a>
+        <a class="sidebar-link" href="ai-response-extraction.html">Reliable AI Text Extraction</a>
+        <a class="sidebar-link" href="voice-and-text-agents.html">Voice &amp; Text Web Agents</a>
+        <a class="sidebar-link" href="chrome-dino-game.html">Offline Chrome Dino Game</a>
+        <a class="sidebar-link" href="pdf-and-docx-viewer.html">PDF &amp; DOCX Viewer &amp; Editor</a>
+        <a class="sidebar-link" href="desktop-mode-and-cws.html">Desktop Mode &amp; Web Store Lock</a>
+        <a class="sidebar-link active" href="video-downloader.html">Universal Video Downloader</a>
+        <a class="sidebar-link" href="custom-toolbar-and-logos.html">Custom Toolbar, Pull-to-Refresh &amp; Logos</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Page Tools &amp; Menu</div>
+        <a class="sidebar-link" href="overflow-menu.html">Overflow Menu Guide</a>
+        <a class="sidebar-link" href="extensions.html">Desktop Chrome Extensions</a>
+        <a class="sidebar-link" href="find-in-page.html">Find in Page</a>
+        <a class="sidebar-link" href="desktop-site-and-zoom.html">Desktop Site &amp; Page Zoom</a>
+        <a class="sidebar-link" href="share-and-translate.html">Share &amp; Translate</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="getting-started.html">Getting Started</a>
+        <a class="sidebar-link" href="installation-and-apk.html">Installation &amp; APK Files</a>
+        <a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
+        <a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
+      </div>
+    </aside>
+
+    <main class="help-main">
+      <div class="mobile-search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 48 guides…" autocomplete="off" aria-label="Search help guides" />
+        <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
+      </div>
+
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Power Features &amp; Automation</span> <span>/</span>
+          <span>Universal Video Downloader</span>
+        </nav>
+        <div class="doc-badge">Power Features • Media</div>
+        <h1>Universal Video Downloader</h1>
+        <p class="doc-lead">Save videos straight from the web by pressing and holding directly on any video player — tracked cleanly inside the built-in Downloads Manager.</p>
+
+        <h2>1. How to Download a Video</h2>
+        <ol>
+          <li>Open any webpage containing an embedded HTML5 or streaming video.</li>
+          <li><strong>Press and hold</strong> directly on the video element for half a second.</li>
+          <li>When the download sheet appears, choose your preferred quality or format and tap <strong>Download</strong>.</li>
+        </ol>
+
+        <h2>2. Real-Time SPA URL Sync &amp; YouTube Links</h2>
+        <p>Modern video platforms (like YouTube) switch videos using single-page navigation without triggering a full reload. Chrome on Steroids tracks live URL changes in real time so:</p>
+        <ul>
+          <li>The address bar always reflects the exact video you are currently watching.</li>
+          <li>YouTube home pages remain untouched, while video watch URLs (<code>?v=...</code>) trigger the right helpers cleanly without reload loops.</li>
+        </ul>
+
+        <h2>3. Tracking Progress</h2>
+        <p>Open <strong>⋮ → Downloads</strong> to monitor progress, pause or remove completed files, and launch saved videos in your favorite player.</p>
+
+        <h2>4. Respect Copyright &amp; Terms</h2>
+        <p>Only download media you have permission to save for offline personal viewing, and follow the terms of the websites you visit.</p>
+
+        <div class="doc-help-box">
+          <div><strong>Need the latest APK or hit a bug?</strong><p>Grab v0.07 or report it on GitHub.</p></div>
+          <div class="btn-row" style="margin:0">
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.07/ChromeOnSteroids-v0.07-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
+          </div>
+        </div>
+        <nav class="doc-pager" aria-label="Guide pagination">
+          <a class="pager-card" href="desktop-mode-and-cws.html"><div class="pager-label">Previous</div><div class="pager-title">← Desktop Mode &amp; Web Store Lock</div></a>
+          <a class="pager-card next" href="custom-toolbar-and-logos.html"><div class="pager-label">Next</div><div class="pager-title">Custom Toolbar, Pull-to-Refresh &amp; Logos →</div></a>
+        </nav>
+      </article>
+
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 48 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+
+  <script src="search-index.js?v=0.07"></script>
+  <script src="help.js?v=0.07"></script>
+</body>
+</html>

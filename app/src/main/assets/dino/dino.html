@@ -9,7 +9,7 @@
     --bg: #202124;
     --fg: #e8eaed;
     --muted: #9aa0a6;
-    --sprite: #9aa0a6;
+    --sprite: #acacac;
     --accent: #8ab4f8;
     --card-bg: #292a2d;
     --card-border: #3c4043;
@@ -37,7 +37,7 @@
     --bg: #121212;
     --fg: #e8eaed;
     --muted: #b0b3b8;
-    --sprite: #d2d2d2;
+    --sprite: #cfcfcf;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body {
@@ -45,47 +45,45 @@
     background: var(--bg); color: var(--fg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow: hidden;
-    transition: background-color 0.45s ease, color 0.45s ease;
-    touch-action: manipulation;
+    transition: background-color 0.55s ease, color 0.55s ease;
+    touch-action: none;
   }
   .wrap {
-    display: flex; flex-direction: column; align-items: stretch;
-    width: 100%; max-width: 680px; height: 100%;
-    margin: 0 auto; padding: 28px 20px 24px;
+    display: flex; flex-direction: column; align-items: center;
+    width: 100%; max-width: 600px; height: 100%;
+    margin: 0 auto; padding: 36px 20px 24px;
     justify-content: flex-start;
   }
   .wrap.direct-mode {
     justify-content: center;
-    padding-top: 0;
+    padding: 0 16px 48px;
   }
   .canvas-box {
-    position: relative;
     width: 100%;
-    height: 200px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    aspect-ratio: 600 / 150;
+    position: relative;
   }
   canvas {
     width: 100%;
-    height: 200px;
+    height: 100%;
     display: block;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
   }
   .info {
+    width: 100%;
     margin-top: 22px;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.2s ease;
   }
   .info.hidden { opacity: 0; pointer-events: none; }
   h1 {
-    font-size: 23px; font-weight: 400; margin: 0 0 18px;
+    font-size: 22px; font-weight: 400; margin: 0 0 16px;
     letter-spacing: -0.2px; color: var(--fg);
   }
   .tips-label { font-size: 14px; color: var(--muted); margin: 0 0 8px; }
   ul.tips {
     margin: 0 0 18px; padding-left: 20px; color: var(--muted);
-    font-size: 14px; line-height: 1.7;
+    font-size: 14px; line-height: 1.65;
   }
   .err-code {
     font-family: "Roboto Mono", monospace, sans-serif;
@@ -111,36 +109,15 @@
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     cursor: pointer;
   }
-  .hint-row {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-top: 10px; font-size: 12px; color: var(--muted);
-  }
-  .duck-btn {
-    display: none;
-    align-items: center; justify-content: center;
-    background: var(--card-bg); border: 1px solid var(--card-border);
-    color: var(--fg); border-radius: 999px;
-    padding: 8px 18px; font-size: 12px; font-weight: 600;
-    letter-spacing: 0.4px; margin: 14px auto 0;
-    cursor: pointer;
-  }
-  .duck-btn.visible { display: inline-flex; }
-  .audio-btn {
-    position: fixed; top: 14px; right: 16px;
-    background: transparent; border: 1px solid var(--card-border);
-    color: var(--muted); border-radius: 999px; padding: 6px 12px;
-    font-size: 11px; cursor: pointer; z-index: 5;
-  }
 </style>
 </head>
 <body>
-<button class="audio-btn" id="audioToggle" type="button" aria-label="Toggle sound">Sound ON</button>
 <div class="wrap" id="wrap">
   <div class="canvas-box">
-    <canvas id="game" width="600" height="170"></canvas>
+    <canvas id="game" width="600" height="150"></canvas>
   </div>
   <div class="info" id="infoPanel">
-    <h1 id="mainTitle">Tap the dino to play</h1>
+    <h1 id="mainTitle">No internet</h1>
     <div id="offlineExtras" style="display:none">
       <p class="tips-label">Try:</p>
       <ul class="tips">
@@ -155,12 +132,7 @@
         <button id="laterOkBtn" type="button" aria-label="Retry">↻</button>
       </div>
     </div>
-    <div class="hint-row" id="directHint" style="display:none">
-      <span>Tap to jump · Swipe down / hold Duck to crouch</span>
-      <span id="hiLabel"></span>
-    </div>
   </div>
-  <button class="duck-btn" id="duckBtn" type="button">▼ DUCK</button>
 </div>
 
 <script>
@@ -175,18 +147,16 @@
   if (theme === 'light') document.body.classList.add('light');
   const wrap = document.getElementById('wrap');
   const offlineExtras = document.getElementById('offlineExtras');
-  const directHint = document.getElementById('directHint');
   const infoPanel = document.getElementById('infoPanel');
-  const duckBtn = document.getElementById('duckBtn');
-  const hiLabel = document.getElementById('hiLabel');
-  const audioToggle = document.getElementById('audioToggle');
+  const mainTitle = document.getElementById('mainTitle');
 
   if (isOffline) {
     offlineExtras.style.display = 'block';
     document.getElementById('errCode').textContent = errName;
   } else {
     wrap.classList.add('direct-mode');
-    directHint.style.display = 'flex';
+    mainTitle.style.display = 'none';
+    infoPanel.style.display = 'none';
   }
 
   function retryPage() {
@@ -199,7 +169,7 @@
   document.getElementById('reloadBtn').addEventListener('click', (e) => { e.stopPropagation(); retryPage(); });
   document.getElementById('laterOkBtn').addEventListener('click', (e) => { e.stopPropagation(); retryPage(); });
 
-  // High score persistence (Android bridge + localStorage fallback)
+  // High score persistence
   let highScore = initialHi;
   try {
     const saved = parseInt(localStorage.getItem('cos_dino_hi') || '0', 10) || 0;
@@ -217,13 +187,8 @@
     }
   }
   function fmtScore(n) { return String(Math.floor(n)).padStart(5, '0'); }
-  function updateHiHint() {
-    hiLabel.textContent = highScore > 0 ? 'HI ' + fmtScore(highScore) : '';
-  }
-  updateHiHint();
 
-  // Web Audio 8-bit sounds matching Chrome Dino
-  let soundOn = true;
+  // Authentic Chrome Dino Web Audio (always enabled silently on user gesture, no on-screen button)
   let audioCtx = null;
   function ensureAudio() {
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
@@ -233,7 +198,6 @@
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   }
   function beep(freq, dur, type, endFreq, vol) {
-    if (!soundOn) return;
     try {
       ensureAudio();
       if (!audioCtx) return;
@@ -243,297 +207,400 @@
       osc.type = type || 'square';
       osc.frequency.setValueAtTime(freq, t);
       if (endFreq) osc.frequency.linearRampToValueAtTime(endFreq, t + dur);
-      gain.gain.setValueAtTime(vol || 0.06, t);
+      gain.gain.setValueAtTime(vol || 0.045, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
       osc.connect(gain); gain.connect(audioCtx.destination);
       osc.start(t); osc.stop(t + dur);
     } catch (e) {}
   }
-  function sfxJump() { beep(520, 0.09, 'square', 680, 0.055); }
+  function sfxJump() { beep(523, 0.075, 'square', 660, 0.04); }
   function sfxPoint() {
-    beep(659, 0.07, 'square', 659, 0.05);
-    setTimeout(() => beep(880, 0.14, 'square', 880, 0.05), 80);
+    beep(659, 0.06, 'square', 659, 0.04);
+    setTimeout(() => beep(880, 0.14, 'square', 880, 0.04), 70);
   }
   function sfxDie() {
-    beep(240, 0.18, 'sawtooth', 90, 0.07);
-    setTimeout(() => beep(160, 0.22, 'square', 70, 0.05), 110);
+    beep(235, 0.16, 'sawtooth', 85, 0.055);
   }
-  audioToggle.addEventListener('click', (e) => {
-    e.stopPropagation();
-    soundOn = !soundOn;
-    audioToggle.textContent = soundOn ? 'Sound ON' : 'Sound OFF';
-  });
 
-  // Canvas Setup (crisp DPR scaling)
+  // Strictly proportional 600x150 logical coordinate system (matches Chromium T-Rex Runner 1:1!)
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const LOGIC_W = 600;
-  const LOGIC_H = 170;
-  const GROUND_Y = 148;
+  const LOGIC_H = 150;
+  const GROUND_Y = 127;
 
   function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = LOGIC_W * dpr;
-    canvas.height = LOGIC_H * dpr;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(LOGIC_W * dpr);
+    canvas.height = Math.round(LOGIC_H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
 
-  // Pixel art matrices (1 = solid pixel)
-  function drawMatrix(matrix, x, y, scale, color) {
+  // Authentic crisp Chrome T-Rex pixel art (drawn on exact square 2px grid, zero distortion)
+  function drawPix(rows, x, y, s, color) {
     ctx.fillStyle = color;
-    for (let r = 0; r < matrix.length; r++) {
-      const row = matrix[r];
-      for (let c = 0; c < row.length; c++) {
-        if (row[c] === '1') {
-          ctx.fillRect(Math.round(x + c * scale), Math.round(y + r * scale), scale, scale);
+    for (let r = 0; r < rows.length; r++) {
+      const line = rows[r];
+      let start = -1;
+      for (let c = 0; c <= line.length; c++) {
+        if (line[c] === '#') {
+          if (start < 0) start = c;
+        } else if (start >= 0) {
+          ctx.fillRect(Math.round(x + start * s), Math.round(y + r * s), (c - start) * s, s);
+          start = -1;
         }
       }
     }
   }
 
-  // Authentic T-Rex sprites (22x23 grid scaled by 2)
-  const DINO_IDLE = [
-    "...........11111111...",
-    "..........1101111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........111111......",
-    "..........111111111...",
-    "1........111111.......",
-    "1.......11111111......",
-    "11.....11111111.1.....",
-    "111...111111111.......",
-    "1111.1111111111.......",
-    "111111111111111.......",
-    ".11111111111111.......",
-    "..111111111111........",
-    "...1111111111.........",
-    "....1111.1111.........",
-    "....111...11..........",
-    "....11....11..........",
-    "....11....11..........",
-    "....111...111........."
+  // Authentic Chromium T-Rex (22w x 23h grid @ 2px => 44x46, exact horizontal silhouette!)
+  const DINO_STAND = [
+    "...........#########..",
+    "..........##.########.",
+    "..........###########.",
+    "..........###########.",
+    "..........######......",
+    "..........#########...",
+    "..........#####.......",
+    "#........######.......",
+    "#.......########......",
+    "##.....#########.#....",
+    "###...##########......",
+    "####.###########......",
+    "###############.......",
+    ".##############.......",
+    "..############........",
+    "...##########.........",
+    "....####.###..........",
+    "....###...##..........",
+    "....##....##..........",
+    "....###...###........."
   ];
-  const DINO_BLINK = DINO_IDLE.map((r, i) => i === 1 ? "..........1111111111.." : r);
+  const DINO_BLINK = [
+    "...........#########..",
+    "..........###########.",
+    "..........###########.",
+    "..........###########.",
+    "..........######......",
+    "..........#########...",
+    "..........#####.......",
+    "#........######.......",
+    "#.......########......",
+    "##.....#########.#....",
+    "###...##########......",
+    "####.###########......",
+    "###############.......",
+    ".##############.......",
+    "..############........",
+    "...##########.........",
+    "....####.###..........",
+    "....###...##..........",
+    "....##....##..........",
+    "....###...###........."
+  ];
   const DINO_RUN1 = [
-    "...........11111111...",
-    "..........1101111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........111111......",
-    "..........111111111...",
-    "1........111111.......",
-    "1.......11111111......",
-    "11.....11111111.1.....",
-    "111...111111111.......",
-    "1111.1111111111.......",
-    "111111111111111.......",
-    ".11111111111111.......",
-    "..111111111111........",
-    "...1111111111.........",
-    "....1111.1111.........",
-    "....111...111.........",
-    "....11................",
-    "....111...............",
-    "......................"
+    "...........#########..",
+    "..........##.########.",
+    "..........###########.",
+    "..........###########.",
+    "..........######......",
+    "..........#########...",
+    "..........#####.......",
+    "#........######.......",
+    "#.......########......",
+    "##.....#########.#....",
+    "###...##########......",
+    "####.###########......",
+    "###############.......",
+    ".##############.......",
+    "..############........",
+    "...##########.........",
+    "....####..###.........",
+    "....###...##..........",
+    "....##................",
+    "....###..............."
   ];
   const DINO_RUN2 = [
-    "...........11111111...",
-    "..........1101111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........111111......",
-    "..........111111111...",
-    "1........111111.......",
-    "1.......11111111......",
-    "11.....11111111.1.....",
-    "111...111111111.......",
-    "1111.1111111111.......",
-    "111111111111111.......",
-    ".11111111111111.......",
-    "..111111111111........",
-    "...1111111111.........",
-    "....1111.1111.........",
-    "....111...11..........",
-    "..........11..........",
-    "..........111.........",
-    "......................"
+    "...........#########..",
+    "..........##.########.",
+    "..........###########.",
+    "..........###########.",
+    "..........######......",
+    "..........#########...",
+    "..........#####.......",
+    "#........######.......",
+    "#.......########......",
+    "##.....#########.#....",
+    "###...##########......",
+    "####.###########......",
+    "###############.......",
+    ".##############.......",
+    "..############........",
+    "...##########.........",
+    "....####.###..........",
+    "....##....##..........",
+    "..........##..........",
+    "..........###........."
   ];
   const DINO_DEAD = [
-    "...........11111111...",
-    "..........1100111111..",
-    "..........1100111111..",
-    "..........1111111111..",
-    "..........1111111111..",
-    "..........111111......",
-    "..........111111111...",
-    "1........111111.......",
-    "1.......11111111......",
-    "11.....11111111.1.....",
-    "111...111111111.......",
-    "1111.1111111111.......",
-    "111111111111111.......",
-    ".11111111111111.......",
-    "..111111111111........",
-    "...1111111111.........",
-    "....1111.1111.........",
-    "....111...11..........",
-    "....11....11..........",
-    "....11....11..........",
-    "....111...111........."
+    "...........#########..",
+    "..........##.#.######.",
+    "..........##...######.",
+    "..........###########.",
+    "..........######......",
+    "..........#########...",
+    "..........#####.......",
+    "#........######.......",
+    "#.......########......",
+    "##.....#########.#....",
+    "###...##########......",
+    "####.###########......",
+    "###############.......",
+    ".##############.......",
+    "..############........",
+    "...##########.........",
+    "....####.###..........",
+    "....###...##..........",
+    "....##....##..........",
+    "....###...###........."
   ];
+  // Authentic crouching T-Rex (29w x 13h @ 2px => 58x26)
   const DINO_DUCK1 = [
-    "...........................11111111...",
-    "..........................1101111111..",
-    "111.....1111111111111111111111111111..",
-    "111111111111111111111111111111111111..",
-    ".1111111111111111111111111111111......",
-    "..111111111111111111111111111111111...",
-    "...111111111111111111111111.1.........",
-    "....111111111111111111111.............",
-    "......1111111111111111................",
-    ".......1111...1111....................",
-    ".......111.....111....................",
-    ".......1111..........................."
+    "....................#########",
+    "...................##.#######",
+    "#......######################",
+    "##...########################",
+    "###.#########################",
+    "#############################",
+    ".#########################...",
+    "..######################.....",
+    "...###################.......",
+    "....####..###................",
+    "....###...##.................",
+    "....##.......................",
+    "....###......................"
   ];
   const DINO_DUCK2 = [
-    "...........................11111111...",
-    "..........................1101111111..",
-    "111.....1111111111111111111111111111..",
-    "111111111111111111111111111111111111..",
-    ".1111111111111111111111111111111......",
-    "..111111111111111111111111111111111...",
-    "...111111111111111111111111.1.........",
-    "....111111111111111111111.............",
-    "......1111111111111111................",
-    ".......1111...1111....................",
-    "...............111....................",
-    "...............1111..................."
+    "....................#########",
+    "...................##.#######",
+    "#......######################",
+    "##...########################",
+    "###.#########################",
+    "#############################",
+    ".#########################...",
+    "..######################.....",
+    "...###################.......",
+    "....####..###................",
+    "....##....##.................",
+    "..........##.................",
+    "..........###................"
   ];
-  const BIRD_UP = [
-    "........11............",
-    ".......111............",
-    "......1111............",
-    ".....11111............",
-    "1111111111111111......",
-    ".111111111111111111...",
-    "...1111111111111111111",
-    "......1111111111111...",
-    ".........1111111......",
-    "............111......."
+  // Authentic Chromium Pterodactyl
+  const PTERO_1 = [
+    ".......#..............",
+    "......###.............",
+    ".....####.............",
+    "....#####.............",
+    "###.######............",
+    ".###########..........",
+    "..##############......",
+    "...#################..",
+    "......############....",
+    "........#########....."
   ];
-  const BIRD_DOWN = [
-    "......................",
-    "1111111111............",
-    ".1111111111111111.....",
-    "...1111111111111111111",
-    "......1111111111111...",
-    ".......111111111......",
-    "......11111...........",
-    ".....1111.............",
-    "....111...............",
-    "...11................."
+  const PTERO_2 = [
+    "###...................",
+    ".####.................",
+    "..########............",
+    "...#############......",
+    "....#################.",
+    "......############....",
+    ".......#######........",
+    "......#####...........",
+    ".....####.............",
+    "....###..............."
   ];
-  const CACTUS_SMALL = [
-    "...11...",
-    "...11...",
-    "1..11..1",
-    "1..11..1",
-    "11.11..1",
-    ".1111.11",
-    "...1111.",
-    "...11...",
-    "...11...",
-    "...11...",
-    "...11...",
-    "...11...",
-    "...11..."
+  // Authentic thick-trunk Chrome Cacti
+  const CACTUS_SMALL_1 = [
+    "...##...",
+    "...##...",
+    "#..##..#",
+    "#..##..#",
+    "#..##..#",
+    "##.##.##",
+    ".#######",
+    "...##...",
+    "...##...",
+    "...##...",
+    "...##...",
+    "...##...",
+    "...##...",
+    "...##..."
+  ];
+  const CACTUS_SMALL_2 = [
+    "....##..",
+    "....##..",
+    "....##.#",
+    "#...##.#",
+    "#...##.#",
+    "##..####",
+    ".######.",
+    "....##..",
+    "....##..",
+    "....##..",
+    "....##..",
+    "....##..",
+    "....##..",
+    "....##.."
   ];
   const CACTUS_LARGE = [
-    "....111....",
-    "....111....",
-    "11..111....",
-    "11..111..11",
-    "11..111..11",
-    "11..111..11",
-    "1111111..11",
-    "..111111111",
-    "....11111..",
-    "....111....",
-    "....111....",
-    "....111....",
-    "....111....",
-    "....111....",
-    "....111....",
-    "....111....",
-    "....111....",
-    "....111...."
+    "....###....",
+    "....###....",
+    "##..###....",
+    "##..###..##",
+    "##..###..##",
+    "##..###..##",
+    "##..###..##",
+    "###.###..##",
+    ".######.###",
+    "....#######",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###....",
+    "....###...."
   ];
 
-  // Game State
+  // Authentic puffy flat-bottom outline cloud (matches Chrome Dino 1:1!)
+  function drawCloud(x, y, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 44, y);
+    ctx.lineTo(x + 44, y - 4);
+    ctx.lineTo(x + 38, y - 4);
+    ctx.lineTo(x + 36, y - 8);
+    ctx.lineTo(x + 30, y - 8);
+    ctx.lineTo(x + 28, y - 13);
+    ctx.lineTo(x + 18, y - 13);
+    ctx.lineTo(x + 15, y - 8);
+    ctx.lineTo(x + 9, y - 8);
+    ctx.lineTo(x + 7, y - 4);
+    ctx.lineTo(x, y - 4);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMoon(color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.arc(465, 36, 12, 0, Math.PI * 2);
+    ctx.fill();
+    if (moonPhase % 2 === 0) {
+      ctx.fillStyle = bgColor();
+      ctx.beginPath();
+      ctx.arc(470, 33, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawRestartButton(color) {
+    const cx = LOGIC_W / 2;
+    const cy = 86;
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - 18, cy - 15, 36, 30);
+    ctx.clearRect(cx - 18, cy - 15, 2, 2);
+    ctx.clearRect(cx + 16, cy - 15, 2, 2);
+    ctx.clearRect(cx - 18, cy + 13, 2, 2);
+    ctx.clearRect(cx + 16, cy + 13, 2, 2);
+    // Draw rounded corners with bg
+    ctx.fillStyle = bgColor();
+    ctx.fillRect(cx - 18, cy - 15, 2, 2);
+    ctx.fillRect(cx + 16, cy - 15, 2, 2);
+    ctx.fillRect(cx - 18, cy + 13, 2, 2);
+    ctx.fillRect(cx + 16, cy + 13, 2, 2);
+    // Circular arrow
+    ctx.strokeStyle = bgColor();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, -Math.PI * 0.72, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.fillStyle = bgColor();
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy - 6);
+    ctx.lineTo(cx - 2, cy - 8);
+    ctx.lineTo(cx - 4, cy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // State
   const STATE_IDLE = 0, STATE_PLAYING = 1, STATE_OVER = 2;
   let state = STATE_IDLE;
   let score = 0;
-  let speed = 5.4;
+  let speed = 5.6;
   let frame = 0;
   let lastMilestone = 0;
   let flashTimer = 0;
   let nightMode = false;
   let lastNightSwitch = 0;
   let moonPhase = 0;
-  let groundOffset = 0;
   let blinkTimer = 140;
+  let nextObstacleIn = 72;
 
+  const DINO_GROUND_TOP = GROUND_Y - 40;
   const dino = {
-    x: 42, y: GROUND_Y - 42, w: 44, h: 42,
-    vy: 0, jumping: false, ducking: false
+    x: 42, y: DINO_GROUND_TOP, vy: 0, jumping: false, ducking: false
   };
 
   let obstacles = [];
   let clouds = [];
   let stars = [];
   let bumps = [];
-  let nextObstacleIn = 70;
 
   function initWorld() {
     clouds = [
-      { x: 180, y: 42, w: 44 },
-      { x: 420, y: 28, w: 38 },
-      { x: 560, y: 58, w: 42 }
+      { x: 210, y: 46 },
+      { x: 430, y: 32 },
+      { x: 580, y: 58 }
     ];
-    stars = Array.from({ length: 10 }, () => ({
+    stars = Array.from({ length: 12 }, () => ({
       x: Math.random() * LOGIC_W,
-      y: 12 + Math.random() * 68,
+      y: 12 + Math.random() * 62,
       s: Math.random() > 0.5 ? 2 : 3
     }));
-    bumps = Array.from({ length: 28 }, (_, i) => ({
-      x: i * 24 + Math.random() * 14,
-      w: Math.random() > 0.6 ? 6 : 2,
+    bumps = Array.from({ length: 30 }, (_, i) => ({
+      x: i * 21 + Math.random() * 12,
+      w: Math.random() > 0.65 ? 5 : 2,
       dy: Math.random() > 0.5 ? 4 : 8
     }));
   }
   initWorld();
 
-  function spriteColor() {
-    return getComputedStyle(document.body).getPropertyValue('--sprite').trim() || '#9aa0a6';
-  }
-  function mutedColor() {
-    return getComputedStyle(document.body).getPropertyValue('--muted').trim() || '#9aa0a6';
-  }
-  function bgColor() {
-    return getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#202124';
-  }
+  function spriteColor() { return getComputedStyle(document.body).getPropertyValue('--sprite').trim() || '#acacac'; }
+  function mutedColor() { return getComputedStyle(document.body).getPropertyValue('--muted').trim() || '#9aa0a6'; }
+  function bgColor() { return getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#202124'; }
 
   function startGame() {
     ensureAudio();
     state = STATE_PLAYING;
     score = 0;
-    speed = 5.4;
+    speed = 5.6;
     frame = 0;
     lastMilestone = 0;
     flashTimer = 0;
@@ -541,13 +608,12 @@
     lastNightSwitch = 0;
     document.body.classList.remove('inverted');
     obstacles = [];
-    nextObstacleIn = 65;
-    dino.y = GROUND_Y - 42;
+    nextObstacleIn = 64;
+    dino.y = DINO_GROUND_TOP;
     dino.vy = 0;
     dino.jumping = false;
     dino.ducking = false;
-    infoPanel.classList.add('hidden');
-    duckBtn.classList.add('visible');
+    if (isOffline) infoPanel.classList.add('hidden');
     jump();
   }
 
@@ -557,7 +623,7 @@
       return;
     }
     if (!dino.jumping) {
-      dino.vy = -10.8;
+      dino.vy = -10.6;
       dino.jumping = true;
       dino.ducking = false;
       sfxJump();
@@ -568,34 +634,36 @@
     if (state !== STATE_PLAYING) return;
     dino.ducking = active;
     if (active && dino.jumping && dino.vy < 4) {
-      dino.vy += 6.5; // fast fall!
+      dino.vy += 6.2; // fast fall
     }
   }
 
   function spawnObstacle() {
-    const canBird = score >= 180;
+    const canBird = score >= 160;
     const roll = Math.random();
     if (canBird && roll < 0.28) {
-      const levels = [GROUND_Y - 26, GROUND_Y - 46, GROUND_Y - 72];
-      const by = levels[Math.floor(Math.random() * levels.length)];
+      const levels = [GROUND_Y - 24, GROUND_Y - 44, GROUND_Y - 68];
       obstacles.push({
-        kind: 'bird', x: LOGIC_W + 20, y: by, w: 42, h: 20, wing: 0
+        kind: 'bird', x: LOGIC_W + 20, y: levels[Math.floor(Math.random() * levels.length)],
+        w: 44, h: 20, wing: 0
       });
     } else if (roll < 0.65) {
       const count = Math.random() < 0.35 ? 3 : (Math.random() < 0.55 ? 2 : 1);
       obstacles.push({
-        kind: 'cactus_small', count, x: LOGIC_W + 20,
-        y: GROUND_Y - 26, w: count * 16 + (count - 1) * 2, h: 26
+        kind: 'cactus_small', count, variant: Math.random() < 0.5 ? 0 : 1,
+        x: LOGIC_W + 20, y: GROUND_Y - 28,
+        w: count * 16 + (count - 1) * 2, h: 28
       });
     } else {
       const count = score > 250 && Math.random() < 0.32 ? 3 : (Math.random() < 0.5 ? 2 : 1);
       obstacles.push({
-        kind: 'cactus_large', count, x: LOGIC_W + 20,
-        y: GROUND_Y - 36, w: count * 22 + (count - 1) * 2, h: 36
+        kind: 'cactus_large', count,
+        x: LOGIC_W + 20, y: GROUND_Y - 40,
+        w: count * 22 + (count - 1) * 2, h: 40
       });
     }
-    const minGap = Math.max(46, 118 - speed * 4.5);
-    nextObstacleIn = minGap + Math.random() * 58;
+    const minGap = Math.max(48, 114 - speed * 4.4);
+    nextObstacleIn = minGap + Math.random() * 54;
   }
 
   function update() {
@@ -607,8 +675,7 @@
     }
     if (state === STATE_OVER) return;
 
-    // Speed ramps smoothly like Chrome Dino
-    speed = Math.min(13.2, speed + 0.0014);
+    speed = Math.min(13.0, speed + 0.0014);
     score += speed * 0.025;
 
     const milestone = Math.floor(score / 100);
@@ -627,20 +694,17 @@
       document.body.classList.toggle('inverted', nightMode);
     }
 
-    // Physics
-    const gravity = dino.ducking ? 0.95 : 0.56;
+    const gravity = dino.ducking ? 0.96 : 0.58;
     if (dino.jumping) {
       dino.vy += gravity;
       dino.y += dino.vy;
-      if (dino.y >= GROUND_Y - 42) {
-        dino.y = GROUND_Y - 42;
+      if (dino.y >= DINO_GROUND_TOP) {
+        dino.y = DINO_GROUND_TOP;
         dino.vy = 0;
         dino.jumping = false;
       }
     }
 
-    // Scroll world
-    groundOffset = (groundOffset + speed) % LOGIC_W;
     bumps.forEach(b => {
       b.x -= speed;
       if (b.x < -12) {
@@ -649,10 +713,10 @@
       }
     });
     clouds.forEach(c => {
-      c.x -= speed * 0.2;
+      c.x -= speed * 0.18;
       if (c.x < -60) {
         c.x = LOGIC_W + 40 + Math.random() * 80;
-        c.y = 22 + Math.random() * 52;
+        c.y = 24 + Math.random() * 46;
       }
     });
     stars.forEach(s => {
@@ -660,13 +724,12 @@
       if (s.x < -6) s.x = LOGIC_W + 6;
     });
 
-    // Spawn & advance obstacles
     nextObstacleIn--;
     if (nextObstacleIn <= 0) spawnObstacle();
 
     const dHit = dino.ducking && !dino.jumping
-      ? { x: dino.x + 8, y: GROUND_Y - 22, w: 56, h: 19 }
-      : { x: dino.x + 10, y: dino.y + 6, w: 26, h: 32 };
+      ? { x: dino.x + 6, y: GROUND_Y - 22, w: 48, h: 18 }
+      : { x: dino.x + 10, y: dino.y + 6, w: 24, h: 30 };
 
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const o = obstacles[i];
@@ -674,7 +737,6 @@
       if (o.kind === 'bird' && frame % 12 === 0) o.wing ^= 1;
       if (o.x < -100) { obstacles.splice(i, 1); continue; }
 
-      // Forgiving inner hitbox matching Chrome feel
       const oHit = { x: o.x + 4, y: o.y + 3, w: o.w - 8, h: o.h - 5 };
       if (
         dHit.x < oHit.x + oHit.w &&
@@ -684,63 +746,10 @@
       ) {
         state = STATE_OVER;
         saveHighScore(Math.floor(score));
-        updateHiHint();
-        duckBtn.classList.remove('visible');
         sfxDie();
         break;
       }
     }
-  }
-
-  function drawCloud(x, y, w, color) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.2;
-    ctx.globalAlpha = 0.45;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y);
-    ctx.moveTo(x + 8, y - 5);
-    ctx.lineTo(x + w - 10, y - 5);
-    ctx.moveTo(x + 14, y - 10);
-    ctx.lineTo(x + w - 18, y - 10);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-
-  function drawMoon(color) {
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.6;
-    ctx.beginPath();
-    ctx.arc(460, 42, 13, 0, Math.PI * 2);
-    ctx.fill();
-    if (moonPhase % 2 === 0) {
-      ctx.fillStyle = bgColor();
-      ctx.beginPath();
-      ctx.arc(465, 39, 11, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function drawRestartButton(color) {
-    const bx = LOGIC_W / 2 - 19;
-    const by = 82;
-    ctx.fillStyle = color;
-    ctx.fillRect(bx + 2, by, 34, 30);
-    ctx.fillRect(bx, by + 2, 38, 26);
-    ctx.fillStyle = bgColor();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = bgColor();
-    ctx.beginPath();
-    ctx.arc(LOGIC_W / 2, by + 15, 8, -Math.PI * 0.8, Math.PI * 0.75);
-    ctx.stroke();
-    // Arrow head
-    ctx.beginPath();
-    ctx.moveTo(LOGIC_W / 2 - 9, by + 7);
-    ctx.lineTo(LOGIC_W / 2 - 2, by + 9);
-    ctx.lineTo(LOGIC_W / 2 - 6, by + 16);
-    ctx.closePath();
-    ctx.fill();
   }
 
   function draw() {
@@ -748,23 +757,21 @@
     const sc = spriteColor();
     const mc = mutedColor();
 
-    // Night sky stars & moon
     if (nightMode) {
       ctx.fillStyle = mc;
       stars.forEach(s => {
-        ctx.globalAlpha = 0.4 + 0.3 * Math.sin(frame * 0.08 + s.x);
-        ctx.fillRect(s.x, s.y, s.s, s.s);
+        ctx.globalAlpha = 0.4 + 0.35 * Math.sin(frame * 0.08 + s.x);
+        ctx.fillRect(Math.round(s.x), Math.round(s.y), s.s, s.s);
       });
       ctx.globalAlpha = 1;
       drawMoon(sc);
     }
 
-    // Clouds
     if (state !== STATE_IDLE) {
-      clouds.forEach(c => drawCloud(c.x, c.y, c.w, mc));
+      clouds.forEach(c => drawCloud(c.x, c.y, mc));
     }
 
-    // Ground horizon line & bumps
+    // Horizon line & desert bumps
     ctx.fillStyle = sc;
     ctx.fillRect(0, GROUND_Y, LOGIC_W, 1.5);
     bumps.forEach(b => {
@@ -774,60 +781,60 @@
     // Obstacles
     obstacles.forEach(o => {
       if (o.kind === 'cactus_small') {
+        const mat = o.variant === 0 ? CACTUS_SMALL_1 : CACTUS_SMALL_2;
         for (let i = 0; i < o.count; i++) {
-          drawMatrix(CACTUS_SMALL, o.x + i * 18, o.y, 2, sc);
+          drawPix(mat, o.x + i * 18, o.y, 2, sc);
         }
       } else if (o.kind === 'cactus_large') {
         for (let i = 0; i < o.count; i++) {
-          drawMatrix(CACTUS_LARGE, o.x + i * 24, o.y, 2, sc);
+          drawPix(CACTUS_LARGE, o.x + i * 24, o.y, 2, sc);
         }
       } else if (o.kind === 'bird') {
-        drawMatrix(o.wing ? BIRD_UP : BIRD_DOWN, o.x, o.y, 2, sc);
+        drawPix(o.wing ? PTERO_1 : PTERO_2, o.x, o.y, 2, sc);
       }
     });
 
-    // Dino
+    // T-Rex
     if (state === STATE_OVER) {
-      drawMatrix(DINO_DEAD, dino.x, dino.y, 2, sc);
+      drawPix(DINO_DEAD, dino.x, dino.y, 2, sc);
     } else if (state === STATE_IDLE) {
-      drawMatrix(blinkTimer < 0 ? DINO_BLINK : DINO_IDLE, dino.x, GROUND_Y - 42, 2, sc);
+      drawPix(blinkTimer < 0 ? DINO_BLINK : DINO_STAND, dino.x, DINO_GROUND_TOP, 2, sc);
     } else if (dino.ducking && !dino.jumping) {
       const m = (Math.floor(frame / 6) % 2 === 0) ? DINO_DUCK1 : DINO_DUCK2;
-      drawMatrix(m, dino.x, GROUND_Y - 24, 2, sc);
+      drawPix(m, dino.x, GROUND_Y - 26, 2, sc);
     } else if (dino.jumping) {
-      drawMatrix(DINO_IDLE, dino.x, dino.y, 2, sc);
+      drawPix(DINO_STAND, dino.x, dino.y, 2, sc);
     } else {
       const m = (Math.floor(frame / 5) % 2 === 0) ? DINO_RUN1 : DINO_RUN2;
-      drawMatrix(m, dino.x, dino.y, 2, sc);
+      drawPix(m, dino.x, dino.y, 2, sc);
     }
 
-    // Scoreboard top-right: HI 00975 00006
-    ctx.font = 'bold 16px "Courier New", monospace';
+    // Scoreboard top-right: HI 00975  00006
+    ctx.font = 'bold 15px "Courier New", monospace';
     ctx.textAlign = 'right';
-    const hiText = highScore > 0 ? 'HI ' + fmtScore(highScore) + '  ' : '';
     const showScore = flashTimer === 0 || Math.floor(flashTimer / 5) % 2 === 0;
     if (state !== STATE_IDLE) {
       ctx.fillStyle = sc;
-      if (showScore) ctx.fillText(fmtScore(score), LOGIC_W - 8, 28);
-      if (hiText) {
+      if (showScore) ctx.fillText(fmtScore(score), LOGIC_W - 6, 24);
+      if (highScore > 0) {
         ctx.fillStyle = mc;
         ctx.globalAlpha = 0.72;
-        ctx.fillText(hiText, LOGIC_W - 68, 28);
+        ctx.fillText('HI ' + fmtScore(highScore), LOGIC_W - 66, 24);
         ctx.globalAlpha = 1;
       }
     } else if (highScore > 0) {
       ctx.fillStyle = mc;
       ctx.globalAlpha = 0.65;
-      ctx.fillText('HI ' + fmtScore(highScore), LOGIC_W - 8, 28);
+      ctx.fillText('HI ' + fmtScore(highScore), LOGIC_W - 6, 24);
       ctx.globalAlpha = 1;
     }
 
     // Game Over overlay
     if (state === STATE_OVER) {
       ctx.textAlign = 'center';
-      ctx.font = 'bold 20px "Courier New", monospace';
+      ctx.font = 'bold 18px "Courier New", monospace';
       ctx.fillStyle = sc;
-      ctx.fillText('G A M E   O V E R', LOGIC_W / 2, 64);
+      ctx.fillText('G A M E   O V E R', LOGIC_W / 2, 56);
       drawRestartButton(sc);
     }
   }
@@ -839,14 +846,14 @@
   }
   loop();
 
-  // Touch & Keyboard controls
+  // Pure Chrome-style touch & keyboard controls (no on-screen duck/sound buttons!)
   let touchStartY = 0;
+  let movedDown = false;
   document.addEventListener('touchstart', (e) => {
     if (e.target.closest('button')) return;
     touchStartY = e.touches[0].clientY;
-    if (state === STATE_OVER) {
-      startGame();
-    } else if (state === STATE_IDLE) {
+    movedDown = false;
+    if (state === STATE_IDLE || state === STATE_OVER) {
       startGame();
     } else {
       jump();
@@ -854,12 +861,14 @@
   }, { passive: true });
 
   document.addEventListener('touchmove', (e) => {
-    if (state === STATE_PLAYING && e.touches[0].clientY - touchStartY > 36) {
+    if (state === STATE_PLAYING && e.touches[0].clientY - touchStartY > 34) {
+      movedDown = true;
       setDuck(true);
     }
   }, { passive: true });
 
   document.addEventListener('touchend', () => {
+    if (movedDown) setDuck(false);
     setDuck(false);
   }, { passive: true });
 
@@ -867,23 +876,17 @@
     if (e.button === 0) jump();
   });
 
-  duckBtn.addEventListener('touchstart', (e) => { e.stopPropagation(); e.preventDefault(); setDuck(true); }, { passive: false });
-  duckBtn.addEventListener('touchend', (e) => { e.stopPropagation(); setDuck(false); });
-  duckBtn.addEventListener('mousedown', (e) => { e.stopPropagation(); setDuck(true); });
-  duckBtn.addEventListener('mouseup', () => setDuck(false));
-  duckBtn.addEventListener('mouseleave', () => setDuck(false));
-
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' || e.code === 'ArrowUp') {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       jump();
-    } else if (e.code === 'ArrowDown') {
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
       e.preventDefault();
       setDuck(true);
     }
   });
   document.addEventListener('keyup', (e) => {
-    if (e.code === 'ArrowDown') setDuck(false);
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') setDuck(false);
   });
 })();
 </script>

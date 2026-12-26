@@ -774,6 +774,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             b.findBar.visibility = View.GONE
             b.pageProgressBar.visibility = View.GONE
             b.webSwipeRefresh.visibility = View.GONE
+            renderFloatingTriggerButtons("")
             if (tab.isIncognito) {
                 b.ntpScrollView.visibility = View.GONE
                 b.incognitoNtpView.visibility = View.VISIBLE
@@ -798,6 +799,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             b.webViewHost.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         applyWebViewPrefs(wv, tab)
+        renderFloatingTriggerButtons(tab.url)
         if (wv.url.isNullOrBlank()) {
             if (isDinoUrl(tab.url)) {
                 wv.loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
@@ -907,6 +909,18 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         return true
                     }
                     if (scheme == "http" || scheme == "https") {
+                        // Intercept direct CRX download links from Chrome Web Store
+                        if (rawUrl.contains("clients2.google.com/service/update2/crx", true) || rawUrl.endsWith(".crx", true)) {
+                            com.frostysys.chrome.ext.ExtensionStore.extractExtensionId(rawUrl)?.let { extId ->
+                                Toast.makeText(this@MainActivity, "Installing extension…", Toast.LENGTH_SHORT).show()
+                                lifecycleScope.launch {
+                                    com.frostysys.chrome.ext.ExtensionStore.installFromChromeWebStore(this@MainActivity, extId)
+                                        .onSuccess { Toast.makeText(this@MainActivity, "Added ${it.name}!", Toast.LENGTH_SHORT).show() }
+                                        .onFailure { Toast.makeText(this@MainActivity, it.message ?: "Install failed", Toast.LENGTH_LONG).show() }
+                                }
+                                return true
+                            }
+                        }
                         if (DocumentViewerActivity.isSupportedDocUrl(rawUrl)) {
                             openInDocumentViewer(rawUrl)
                             return true
@@ -932,15 +946,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     if (!url.isNullOrBlank()) {
-                        tab.url = url
+                        val isDinoAsset = url.startsWith("file:///android_asset/dino/")
+                        val displayUrl = if (isDinoAsset) {
+                            if (url.contains("offline=1")) {
+                                Uri.parse(url).getQueryParameter("url").orEmpty().ifBlank { "steroids://dino" }
+                            } else "steroids://dino"
+                        } else url
+                        if (!isDinoAsset) tab.url = url
                         if (activeTabId == tab.id) {
-                            b.tvWebUrl.text = if (isDinoUrl(url) || url.startsWith("file:///android_asset/dino/")) "steroids://dino" else FaviconLoader.displayHost(url)
-                            b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(url)) R.drawable.ic_lock else R.drawable.ic_info)
-                            b.pageProgressBar.visibility = View.VISIBLE
+                            b.tvWebUrl.text = if (displayUrl == "steroids://dino") "steroids://dino" else FaviconLoader.displayHost(displayUrl)
+                            b.ivSiteStatus.setImageResource(if (!isDinoAsset && FaviconLoader.isSecureUrl(displayUrl)) R.drawable.ic_lock else R.drawable.ic_info)
+                            b.pageProgressBar.visibility = if (isDinoAsset) View.GONE else View.VISIBLE
                         }
                         if (!url.startsWith("file://")) {
+                            applyWebViewPrefs(view ?: return, tab, url)
                             innerCanScrollUp[tab.id] = false
                             com.frostysys.chrome.util.ScrollGuard.inject(view)
+                            val userDesktop = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this@MainActivity)
+                            if (com.frostysys.chrome.util.DesktopModeHelper.shouldUseCwsMobileReflow(url, userDesktop)) {
+                                com.frostysys.chrome.util.DesktopModeHelper.injectCwsMobileReflow(view)
+                            } else if (userDesktop) {
+                                com.frostysys.chrome.util.DesktopModeHelper.injectDesktopEmulation(view)
+                            }
                             com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_start")
                         }
                     }
@@ -951,21 +978,36 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     b.webSwipeRefresh.isRefreshing = false
                     if (activeTabId == tab.id) b.pageProgressBar.visibility = View.GONE
                     if (!url.isNullOrBlank()) {
+                        if (url.startsWith("file:///android_asset/dino/")) {
+                            tab.title = "Dino Game"
+                            if (activeTabId == tab.id) {
+                                if (url.contains("offline=1")) {
+                                    val failed = Uri.parse(url).getQueryParameter("url").orEmpty()
+                                    b.tvWebUrl.text = if (failed.isNotBlank()) FaviconLoader.displayHost(failed) else "steroids://dino"
+                                } else {
+                                    b.tvWebUrl.text = "steroids://dino"
+                                }
+                                b.ivSiteStatus.setImageResource(R.drawable.ic_info)
+                                renderFloatingTriggerButtons("")
+                            }
+                            return
+                        }
                         tab.url = url
                         tab.title = view?.title?.takeIf { it.isNotBlank() } ?: FaviconLoader.displayHost(url)
                         if (activeTabId == tab.id) {
                             b.tvWebUrl.text = FaviconLoader.displayHost(url)
                             b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(url)) R.drawable.ic_lock else R.drawable.ic_info)
+                            renderFloatingTriggerButtons(url)
                         }
                         if (!tab.isIncognito) {
                             ChromeStore.addHistory(this@MainActivity, tab.title, url)
                         }
-                        if (url.startsWith("file:///android_asset/dino/")) {
-                            tab.title = "Dino Game"
-                            if (activeTabId == tab.id && !url.contains("offline=1")) {
-                                b.tvWebUrl.text = "steroids://dino"
-                            }
-                            return
+                        val userDesktop = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this@MainActivity)
+                        if (com.frostysys.chrome.util.DesktopModeHelper.shouldUseCwsMobileReflow(url, userDesktop)) {
+                            com.frostysys.chrome.util.DesktopModeHelper.injectCwsMobileReflow(view)
+                        } else if (userDesktop) {
+                            com.frostysys.chrome.util.DesktopModeHelper.removeCwsMobileReflow(view)
+                            com.frostysys.chrome.util.DesktopModeHelper.injectDesktopEmulation(view)
                         }
                         if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
                             AdBlocker.injectCosmeticAndCookieDismiss(view)
@@ -1261,16 +1303,30 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun handleLiveUrlChanged(tab: BrowserTab, view: WebView?, newUrl: String) {
         val clean = newUrl.trim()
+        if (clean.startsWith("file:///android_asset/dino/")) {
+            if (activeTabId == tab.id) {
+                b.tvWebUrl.text = if (clean.contains("offline=1")) {
+                    Uri.parse(clean).getQueryParameter("url")?.takeIf { it.isNotBlank() }?.let { FaviconLoader.displayHost(it) } ?: "steroids://dino"
+                } else "steroids://dino"
+                b.ivSiteStatus.setImageResource(R.drawable.ic_info)
+                renderFloatingTriggerButtons("")
+            }
+            return
+        }
         if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) return
         val changed = tab.url != clean
         tab.url = clean
         if (activeTabId == tab.id) {
             b.tvWebUrl.text = FaviconLoader.displayHost(clean)
             b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(clean)) R.drawable.ic_lock else R.drawable.ic_info)
+            renderFloatingTriggerButtons(clean)
         }
         if (changed) {
             if (!tab.isIncognito) {
                 ChromeStore.addHistory(this, tab.title.ifBlank { FaviconLoader.displayHost(clean) }, clean)
+            }
+            if (com.frostysys.chrome.util.DesktopModeHelper.isChromeWebStoreUrl(clean)) {
+                com.frostysys.chrome.ext.ExtensionEngine.injectChromeWebStoreHelper(view, clean)
             }
             if (ChromePrefs.isAdBlockEnabled(this)) {
                 val ytDot = AdBlocker.maybeInjectYouTubeDot(clean)
@@ -1303,6 +1359,180 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             }
             ChromeStore.saveTabs(this, tabs, activeTabId)
         }
+    }
+
+    /** Renders compact floating SVG icon buttons above the bottom toolbar for matching triggers. */
+    private fun renderFloatingTriggerButtons(url: String) {
+        val bar = b.floatingTriggerBar
+        val scroll = b.floatingTriggerScroll
+        bar.removeAllViews()
+        if (url.isBlank() || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) {
+            scroll.visibility = View.GONE
+            return
+        }
+        val matches = TriggerStore.findMatchingFloatingTriggers(this, url)
+        if (matches.isEmpty()) {
+            scroll.visibility = View.GONE
+            return
+        }
+        scroll.visibility = View.VISIBLE
+        matches.forEach { trig ->
+            val holder = FrameLayout(this).apply {
+                setBackgroundResource(R.drawable.bg_circle_surface)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#E61E293B"))
+                elevation = UiAnimUtil.dp(this@MainActivity, 5).toFloat()
+                isClickable = true
+                isFocusable = true
+                contentDescription = trig.name.ifBlank { "Trigger" }
+                layoutParams = LinearLayout.LayoutParams(
+                    UiAnimUtil.dp(this@MainActivity, 44),
+                    UiAnimUtil.dp(this@MainActivity, 44)
+                ).apply {
+                    marginStart = UiAnimUtil.dp(this@MainActivity, 8)
+                }
+                setOnClickListener { executeFloatingTrigger(trig, url) }
+            }
+            holder.addView(ImageView(this).apply {
+                setImageBitmap(
+                    com.frostysys.chrome.util.IconCatalog.renderBitmap(
+                        this@MainActivity,
+                        trig.floatingIcon,
+                        UiAnimUtil.dp(this@MainActivity, 22),
+                        android.graphics.Color.parseColor("#38BDF8")
+                    )
+                )
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    UiAnimUtil.dp(this@MainActivity, 22),
+                    UiAnimUtil.dp(this@MainActivity, 22),
+                    Gravity.CENTER
+                )
+            })
+            bar.addView(holder)
+        }
+    }
+
+    private fun executeFloatingTrigger(trig: com.frostysys.chrome.model.BrowserTrigger, currentUrl: String) {
+        val rewritten = TriggerStore.maybeApplyUrlRewrite(trig, currentUrl)
+        val targetUrl = rewritten
+            ?: trig.floatingTargetUrl.takeIf { it.isNotBlank() }
+            ?: trig.startUrl.takeIf { it.isNotBlank() }
+            ?: currentUrl
+        val isIncog = activeTab()?.isIncognito == true
+        when (trig.floatingOpenMode) {
+            com.frostysys.chrome.model.BrowserTrigger.OPEN_NEW_TAB_BG -> {
+                val bgTab = BrowserTab(
+                    url = targetUrl,
+                    title = trig.name.ifBlank { FaviconLoader.displayHost(targetUrl) },
+                    isIncognito = isIncog
+                )
+                tabs.add(bgTab)
+                val bgWv = getOrCreateWebView(bgTab)
+                bgWv.loadUrl(targetUrl)
+                ChromeStore.saveTabs(this, tabs, activeTabId)
+                updateTabCounts()
+                Toast.makeText(this, "Opened ${trig.name.ifBlank { "page" }} in background tab", Toast.LENGTH_SHORT).show()
+                if (trig.steps.isNotEmpty()) {
+                    lifecycleScope.launch {
+                        delay(1_400L)
+                        WebAutomationEngine.replaySteps(bgWv, trig.steps)
+                    }
+                }
+            }
+            com.frostysys.chrome.model.BrowserTrigger.OPEN_POPUP -> {
+                showTriggerPopupWindow(trig, targetUrl)
+            }
+            else -> {
+                val newTab = createNewTab(targetUrl, isIncog)
+                val wv = getOrCreateWebView(newTab)
+                if (trig.steps.isNotEmpty()) {
+                    lifecycleScope.launch {
+                        delay(1_400L)
+                        WebAutomationEngine.replaySteps(wv, trig.steps)
+                    }
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showTriggerPopupWindow(trig: com.frostysys.chrome.model.BrowserTrigger, url: String) {
+        val dialog = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiAnimUtil.dp(this@MainActivity, 14), UiAnimUtil.dp(this@MainActivity, 8), UiAnimUtil.dp(this@MainActivity, 6), UiAnimUtil.dp(this@MainActivity, 8))
+        }
+        val tvTitle = TextView(this).apply {
+            text = trig.name.ifBlank { FaviconLoader.displayHost(url) }
+            textSize = 14.5f
+            paint.isFakeBoldText = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(android.graphics.Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnOpenTab = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_tab_groups)
+            imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#CBD5E1"))
+            background = ContextCompat.getDrawable(this@MainActivity, android.R.drawable.list_selector_background)
+            contentDescription = "Open in full tab"
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this@MainActivity, 44), UiAnimUtil.dp(this@MainActivity, 44))
+            setOnClickListener {
+                dialog.dismiss()
+                createNewTab(url, activeTab()?.isIncognito == true)
+            }
+        }
+        val btnClose = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+            background = ContextCompat.getDrawable(this@MainActivity, android.R.drawable.list_selector_background)
+            contentDescription = "Close popup"
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this@MainActivity, 48), UiAnimUtil.dp(this@MainActivity, 48))
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(tvTitle)
+        header.addView(btnOpenTab)
+        header.addView(btnClose)
+        root.addView(header)
+
+        val popupWv = WebView(this).apply {
+            settings.javaScriptEnabled = ChromePrefs.isJsEnabled(this@MainActivity)
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, loaded: String?) {
+                    view?.title?.takeIf { it.isNotBlank() }?.let { tvTitle.text = it }
+                    if (trig.steps.isNotEmpty() && view != null) {
+                        lifecycleScope.launch {
+                            delay(500L)
+                            WebAutomationEngine.replaySteps(view, trig.steps)
+                        }
+                    }
+                }
+            }
+            loadUrl(url)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.72f).toInt()
+            )
+        }
+        root.addView(popupWv)
+        dialog.setContentView(root)
+        dialog.setOnDismissListener { popupWv.destroy() }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showVideoDownloadSheet(videoSrc: String, pageUrl: String, title: String) {
@@ -1487,13 +1717,16 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun applyWebViewPrefs(wv: WebView, tab: BrowserTab) {
+    private fun applyWebViewPrefs(wv: WebView, tab: BrowserTab, targetUrl: String = tab.url) {
         wv.settings.javaScriptEnabled = ChromePrefs.isJsEnabled(this)
         wv.settings.textZoom = ChromePrefs.getDefaultZoomPercent(this)
         wv.settings.javaScriptCanOpenWindowsAutomatically = !ChromePrefs.isBlockPopupsEnabled(this)
-        val useDesktop = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this)
-        wv.settings.userAgentString = if (useDesktop) {
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        val userDesktop = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this)
+        val useDesktopUa = com.frostysys.chrome.util.DesktopModeHelper.shouldUseDesktopUa(targetUrl, userDesktop)
+        wv.settings.useWideViewPort = true
+        wv.settings.loadWithOverviewMode = true
+        wv.settings.userAgentString = if (useDesktopUa) {
+            com.frostysys.chrome.util.DesktopModeHelper.DESKTOP_USER_AGENT
         } else null
     }
 
@@ -2053,10 +2286,17 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             menuView.findViewById<View>(R.id.menuTranslate).setOnClickListener { popup.dismiss(); translateCurrentPage() }
             menuView.findViewById<View>(R.id.menuViewSource).setOnClickListener { popup.dismiss(); openViewSourceForCurrentTab() }
             val cbDesktop = menuView.findViewById<CheckBox>(R.id.cbDesktopSite)
-            cbDesktop.isChecked = tab.desktopMode
+            val isCws = com.frostysys.chrome.util.DesktopModeHelper.isChromeWebStoreUrl(tab.url)
+            cbDesktop.isChecked = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this)
             menuView.findViewById<View>(R.id.menuDesktopSite).setOnClickListener {
                 tab.desktopMode = !tab.desktopMode
-                wv?.let { applyWebViewPrefs(it, tab); it.reload() }
+                wv?.let {
+                    applyWebViewPrefs(it, tab, tab.url)
+                    if (isCws && !tab.desktopMode) {
+                        Toast.makeText(this, "Chrome Web Store kept on desktop site with mobile UI reflow", Toast.LENGTH_SHORT).show()
+                    }
+                    it.reload()
+                }
                 popup.dismiss()
             }
             if (ChromePrefs.isShowZoomInMenu(this)) {

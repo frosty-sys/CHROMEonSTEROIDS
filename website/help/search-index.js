@@ -264,5 +264,75 @@ window.COS_HELP_INDEX = [
     "section": "Support & Releases",
     "keywords": "troubleshooting faq crash ai error webview help issue",
     "summary": "Fix common issues with pages not loading, AI provider rate limits, or APK installation."
+  },
+  {
+    "file": "triggers-overview.html",
+    "title": "Triggers (.str) & Click-and-Show",
+    "section": "Power Features & Automation",
+    "keywords": "triggers str automation click and show recording workflow script macros site rules",
+    "summary": "Create automated site triggers manually or by tapping elements directly on any webpage with Click-and-Show mode."
+  },
+  {
+    "file": "floating-trigger-buttons.html",
+    "title": "Floating Trigger Buttons & Icon Picker",
+    "section": "Power Features & Automation",
+    "keywords": "floating trigger button icon picker svg 1000 icons download accessibility popup new tab background",
+    "summary": "Show matched site triggers as a compact floating SVG icon button above the bottom toolbar with 1,380+ searchable icons and three open modes."
+  },
+  {
+    "file": "steroids-ai-bridge.html",
+    "title": "Steroids AI Bridge (.stra)",
+    "section": "Power Features & Automation",
+    "keywords": "stra steroids ai bridge openai local server provider webview routing automation",
+    "summary": "Connect web-based AI chats to Steroids AI using .stra bridge recipes and automated prompt-response routing."
+  },
+  {
+    "file": "ai-response-extraction.html",
+    "title": "Reliable AI Text Extraction",
+    "section": "Power Features & Automation",
+    "keywords": "ai text extraction clipboard hook dom fallback markdown retry backoff 1 2 3 4 5 copy",
+    "summary": "How Chrome on Steroids reliably captures generated AI replies using a 3-layer JS clipboard hook, structured DOM extraction, and progressive retry backoff."
+  },
+  {
+    "file": "voice-and-text-agents.html",
+    "title": "Voice & Text Web Agents",
+    "section": "Power Features & Automation",
+    "keywords": "voice agent text agent mic hands free click buttons navigate website autonomous ai",
+    "summary": "Let the compact Voice or Text AI agent inspect clickable buttons on the active website and execute multi-step navigation commands."
+  },
+  {
+    "file": "chrome-dino-game.html",
+    "title": "Offline Chrome Dino Game",
+    "section": "Power Features & Automation",
+    "keywords": "dino game offline steroids://dino chrome://dino t-rex high score cactus pterodactyl duck",
+    "summary": "Play the authentic horizontal pixel-art Chrome Dino runner at steroids://dino or automatically whenever you go offline."
+  },
+  {
+    "file": "pdf-and-docx-viewer.html",
+    "title": "PDF & DOCX Viewer & Editor",
+    "section": "Power Features & Automation",
+    "keywords": "pdf docx viewer editor mobile reflow mode open system default save edit text",
+    "summary": "Open web or local PDF and DOCX documents directly inside Chrome on Steroids, switch to Mobile Reflow Mode, and edit text cleanly."
+  },
+  {
+    "file": "desktop-mode-and-cws.html",
+    "title": "Desktop Mode & Web Store Lock",
+    "section": "Power Features & Automation",
+    "keywords": "desktop mode user agent chrome web store lock mobile reflow layout width 1280 viewport",
+    "summary": "How proper Desktop Mode emulates Windows Chrome, why Chrome Web Store stays locked to desktop, and how toggling Desktop OFF applies Mobile Reflow."
+  },
+  {
+    "file": "video-downloader.html",
+    "title": "Universal Video Downloader",
+    "section": "Power Features & Automation",
+    "keywords": "video download press hold long press youtube mp4 webm media saver",
+    "summary": "Long-press on videos across websites to detect playable streams and download them directly to your Android Downloads folder."
+  },
+  {
+    "file": "custom-toolbar-and-logos.html",
+    "title": "Custom Toolbar, Pull-to-Refresh & Logos",
+    "section": "Power Features & Automation",
+    "keywords": "toolbar slot tabs share extensions logo picker app name pull to reload scroll guard settings search",
+    "summary": "Customize top bar button slots, toggle smart pull-to-refresh, search specific Settings toggles, and change your launcher logo and name."
   }
 ];

@@ -59,7 +59,17 @@ object TriggerStore {
         if (url.isBlank()) return emptyList()
         val lower = url.lowercase(Locale.US)
         return loadTriggers(ctx).filter { t ->
-            t.enabled && t.mode == BrowserTrigger.MODE_AUTO && matchesUrlPattern(lower, t.urlPattern)
+            t.enabled && t.mode == BrowserTrigger.MODE_AUTO && !t.floatingEnabled && matchesUrlPattern(lower, t.urlPattern)
+        }
+    }
+
+    fun findMatchingFloatingTriggers(ctx: Context, url: String): List<BrowserTrigger> {
+        if (url.isBlank()) return emptyList()
+        val lower = url.lowercase(Locale.US)
+        return loadTriggers(ctx).filter { t ->
+            t.enabled && t.floatingEnabled && (
+                t.urlPattern.isBlank() || t.urlPattern.trim() == "*" || matchesUrlPattern(lower, t.urlPattern)
+            )
         }
     }
 
@@ -279,6 +289,10 @@ object TriggerStore {
         put("enabled", t.enabled)
         put("steps", stepsToJson(t.steps))
         put("createdAtMs", t.createdAtMs)
+        put("floatingEnabled", t.floatingEnabled)
+        put("floatingIcon", t.floatingIcon)
+        put("floatingTargetUrl", t.floatingTargetUrl)
+        put("floatingOpenMode", t.floatingOpenMode)
     }
 
     fun triggerFromJson(o: JSONObject) = BrowserTrigger(
@@ -292,7 +306,11 @@ object TriggerStore {
         rewriteRegex = o.optBoolean("rewriteRegex", false),
         enabled = o.optBoolean("enabled", true),
         steps = stepsFromJson(o.optJSONArray("steps")),
-        createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis())
+        createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis()),
+        floatingEnabled = o.optBoolean("floatingEnabled", false),
+        floatingIcon = o.optString("floatingIcon", "bolt").ifBlank { "bolt" },
+        floatingTargetUrl = o.optString("floatingTargetUrl", ""),
+        floatingOpenMode = o.optString("floatingOpenMode", BrowserTrigger.OPEN_NEW_TAB_SWITCH).ifBlank { BrowserTrigger.OPEN_NEW_TAB_SWITCH }
     )
 
     fun aiApiToJson(c: WebAiApiConfig) = JSONObject().apply {

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Steroids AI Bridge (.stra) — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Connect web-based AI chats to Steroids AI using .stra bridge recipes and automated prompt-response routing." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.07" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 48 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (48 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Power Features &amp; Automation</div>
+        <a class="sidebar-link" href="triggers-overview.html">Triggers (.str) &amp; Click-and-Show</a>
+        <a class="sidebar-link" href="floating-trigger-buttons.html">Floating Trigger Buttons &amp; Icon Picker</a>
+        <a class="sidebar-link active" href="steroids-ai-bridge.html">Steroids AI Bridge (.stra)</a>
+        <a class="sidebar-link" href="ai-response-extraction.html">Reliable AI Text Extraction</a>
+        <a class="sidebar-link" href="voice-and-text-agents.html">Voice &amp; Text Web Agents</a>
+        <a class="sidebar-link" href="chrome-dino-game.html">Offline Chrome Dino Game</a>
+        <a class="sidebar-link" href="pdf-and-docx-viewer.html">PDF &amp; DOCX Viewer &amp; Editor</a>
+        <a class="sidebar-link" href="desktop-mode-and-cws.html">Desktop Mode &amp; Web Store Lock</a>
+        <a class="sidebar-link" href="video-downloader.html">Universal Video Downloader</a>
+        <a class="sidebar-link" href="custom-toolbar-and-logos.html">Custom Toolbar, Pull-to-Refresh &amp; Logos</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Page Tools &amp; Menu</div>
+        <a class="sidebar-link" href="overflow-menu.html">Overflow Menu Guide</a>
+        <a class="sidebar-link" href="extensions.html">Desktop Chrome Extensions</a>
+        <a class="sidebar-link" href="find-in-page.html">Find in Page</a>
+        <a class="sidebar-link" href="desktop-site-and-zoom.html">Desktop Site &amp; Page Zoom</a>
+        <a class="sidebar-link" href="share-and-translate.html">Share &amp; Translate</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="getting-started.html">Getting Started</a>
+        <a class="sidebar-link" href="installation-and-apk.html">Installation &amp; APK Files</a>
+        <a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
+        <a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
+      </div>
+    </aside>
+
+    <main class="help-main">
+      <div class="mobile-search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 48 guides…" autocomplete="off" aria-label="Search help guides" />
+        <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
+      </div>
+
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Power Features &amp; Automation</span> <span>/</span>
+          <span>Steroids AI Bridge (.stra)</span>
+        </nav>
+        <div class="doc-badge">Power Features • AI Bridge</div>
+        <h1>Steroids AI Bridge (.stra)</h1>
+        <p class="doc-lead">Turn any web AI chat interface into a pluggable backend for Steroids on Chrome using <code>.stra</code> bridge triggers — no API key required.</p>
+
+        <h2>1. What Is the <code>.stra</code> AI Bridge?</h2>
+        <p>A <code>.stra</code> recipe tells Chrome on Steroids how to send your prompt into a logged-in AI website (in a managed WebView session), submit it, wait for generation to complete, and capture the generated reply back inside the Steroids AI bottom sheet.</p>
+
+        <h2>2. Setting Up a Bridge Recipe</h2>
+        <ol>
+          <li>Open <strong>⋮ → Triggers</strong> (or the AI provider selector inside Steroids AI).</li>
+          <li>Create or import a <code>.stra</code> AI bridge configuration containing the site URL, input box selector, send button selector, and optional copy/response selectors.</li>
+          <li>Sign in to that AI website once inside Chrome on Steroids if the service requires an account.</li>
+          <li>Select the bridge as your active provider in <strong>Steroids AI</strong>.</li>
+        </ol>
+
+        <h2>3. Combining with Free Auto-Router &amp; BYOK</h2>
+        <p>You can switch freely between the keyless <strong>Free Auto-Router</strong>, your own <strong>Sandbase / Gemini / OpenAI-compatible API keys</strong>, and any configured <code>.stra</code> web bridge right from the Steroids AI header menu.</p>
+
+        <h2>4. Privacy &amp; Session Isolation</h2>
+        <ul>
+          <li>All bridge interactions happen locally inside your Android device's WebView session.</li>
+          <li>No prompts pass through third-party proxy servers other than the AI site you chose.</li>
+        </ul>
+
+        <div class="doc-help-box">
+          <div><strong>Need the latest APK or hit a bug?</strong><p>Grab v0.07 or report it on GitHub.</p></div>
+          <div class="btn-row" style="margin:0">
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.07/ChromeOnSteroids-v0.07-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
+          </div>
+        </div>
+        <nav class="doc-pager" aria-label="Guide pagination">
+          <a class="pager-card" href="floating-trigger-buttons.html"><div class="pager-label">Previous</div><div class="pager-title">← Floating Trigger Buttons &amp; Icon Picker</div></a>
+          <a class="pager-card next" href="ai-response-extraction.html"><div class="pager-label">Next</div><div class="pager-title">Reliable AI Text Extraction →</div></a>
+        </nav>
+      </article>
+
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 48 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+
+  <script src="search-index.js?v=0.07"></script>
+  <script src="help.js?v=0.07"></script>
+</body>
+</html>
