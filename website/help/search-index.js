@@ -80,8 +80,15 @@ window.COS_HELP_INDEX = [
     "file": "overflow-menu.html",
     "title": "Overflow Menu Guide",
     "section": "Page Tools & Menu",
-    "keywords": "menu three dots overflow popup actions shortcuts",
+    "keywords": "menu three dots overflow popup actions shortcuts extensions triggers",
     "summary": "Complete reference for every row inside the Chrome-style three-dot overflow menu."
+  },
+  {
+    "file": "extensions.html",
+    "title": "Desktop Chrome Extensions",
+    "section": "Page Tools & Menu",
+    "keywords": "extensions chrome web store crx zip mv2 mv3 popup content scripts storage tabs scripting toolbar pdf docx dino",
+    "summary": "Install desktop Chrome extensions from the Chrome Web Store or local .crx/.zip files, pin to toolbar, and use popups, options, and content scripts."
   },
   {
     "file": "find-in-page.html",

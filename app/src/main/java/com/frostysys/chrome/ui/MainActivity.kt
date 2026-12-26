@@ -551,6 +551,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             ToolbarActionCatalog.VOICE_SEARCH -> launchVoiceSearch(null)
             ToolbarActionCatalog.ASK_STEROIDS -> showAskSteroidsSheet()
             ToolbarActionCatalog.TRIGGERS -> UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
+            ToolbarActionCatalog.EXTENSIONS -> showExtensionsQuickSheet()
             ToolbarActionCatalog.SETTINGS -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
             ToolbarActionCatalog.CUSTOMISE_NTP -> showCustomiseNtpSheet()
             ToolbarActionCatalog.HELP -> openHelpDocumentation()
@@ -727,6 +728,19 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             renderActiveTab()
             return
         }
+        if (isDinoUrl(target)) {
+            tab.url = "steroids://dino"
+            tab.title = "Dino Game"
+            val wv = getOrCreateWebView(tab)
+            wv.loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
+            ChromeStore.saveTabs(this, tabs, activeTabId)
+            renderActiveTab()
+            return
+        }
+        if (DocumentViewerActivity.isSupportedDocUrl(target)) {
+            openInDocumentViewer(target)
+            return
+        }
         if (ChromePrefs.isHttpsFirstEnabled(this) && target.startsWith("http://", true)) {
             target = "https://" + target.removePrefix("http://")
         }
@@ -764,8 +778,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.incognitoNtpView.visibility = View.GONE
         b.topWebToolbar.visibility = View.VISIBLE
         b.webSwipeRefresh.visibility = View.VISIBLE
-        b.tvWebUrl.text = FaviconLoader.displayHost(tab.url)
-        b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(tab.url)) R.drawable.ic_lock else R.drawable.ic_info)
+        b.tvWebUrl.text = if (isDinoUrl(tab.url)) "steroids://dino" else FaviconLoader.displayHost(tab.url)
+        b.ivSiteStatus.setImageResource(if (isDinoUrl(tab.url)) R.drawable.ic_info else if (FaviconLoader.isSecureUrl(tab.url)) R.drawable.ic_lock else R.drawable.ic_info)
 
         val wv = getOrCreateWebView(tab)
         if (wv.parent !== b.webViewHost) {
@@ -775,7 +789,11 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
         applyWebViewPrefs(wv, tab)
         if (wv.url.isNullOrBlank()) {
-            wv.loadUrl(tab.url)
+            if (isDinoUrl(tab.url)) {
+                wv.loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
+            } else {
+                wv.loadUrl(tab.url)
+            }
         }
     }
 
@@ -824,8 +842,26 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     super.onReceivedError(view, request, error)
                     if (request?.isForMainFrame == true) {
                         val failedUrl = request.url?.toString().orEmpty()
-                        AdBlocker.stripYouTubeDot(failedUrl)?.let { fallback ->
-                            view?.post { view.loadUrl(fallback) }
+                        val ytFallback = AdBlocker.stripYouTubeDot(failedUrl)
+                        if (ytFallback != null) {
+                            view?.post { view.loadUrl(ytFallback) }
+                            return
+                        }
+                        if (!failedUrl.startsWith("file://")) {
+                            val code = error?.errorCode ?: 0
+                            val errName = when (code) {
+                                android.webkit.WebViewClient.ERROR_HOST_LOOKUP -> "ERR_NAME_NOT_RESOLVED"
+                                android.webkit.WebViewClient.ERROR_CONNECT -> "ERR_CONNECTION_FAILED"
+                                android.webkit.WebViewClient.ERROR_TIMEOUT -> "ERR_CONNECTION_TIMED_OUT"
+                                else -> "ERR_INTERNET_DISCONNECTED"
+                            }
+                            if (code == android.webkit.WebViewClient.ERROR_HOST_LOOKUP ||
+                                code == android.webkit.WebViewClient.ERROR_CONNECT ||
+                                code == android.webkit.WebViewClient.ERROR_TIMEOUT ||
+                                !isNetworkAvailable()
+                            ) {
+                                view?.post { view.loadUrl(buildDinoAssetUrl(offline = true, failedUrl = failedUrl, errName = errName)) }
+                            }
                         }
                     }
                 }
@@ -854,15 +890,27 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
+                    val rawUrl = uri.toString()
                     val scheme = uri.scheme?.lowercase().orEmpty()
+                    if (isDinoUrl(rawUrl)) {
+                        loadInActiveTab("steroids://dino")
+                        return true
+                    }
                     if (scheme == "http" || scheme == "https") {
+                        if (DocumentViewerActivity.isSupportedDocUrl(rawUrl)) {
+                            openInDocumentViewer(rawUrl)
+                            return true
+                        }
                         if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
-                            val ytDot = AdBlocker.maybeInjectYouTubeDot(uri.toString())
+                            val ytDot = AdBlocker.maybeInjectYouTubeDot(rawUrl)
                             if (ytDot != null) {
                                 view?.loadUrl(ytDot)
                                 return true
                             }
                         }
+                        return false
+                    }
+                    if (scheme == "file" && rawUrl.contains("android_asset/dino/")) {
                         return false
                     }
                     return runCatching {
@@ -876,9 +924,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     if (!url.isNullOrBlank()) {
                         tab.url = url
                         if (activeTabId == tab.id) {
-                            b.tvWebUrl.text = FaviconLoader.displayHost(url)
+                            b.tvWebUrl.text = if (isDinoUrl(url) || url.startsWith("file:///android_asset/dino/")) "steroids://dino" else FaviconLoader.displayHost(url)
                             b.ivSiteStatus.setImageResource(if (FaviconLoader.isSecureUrl(url)) R.drawable.ic_lock else R.drawable.ic_info)
                             b.pageProgressBar.visibility = View.VISIBLE
+                        }
+                        if (!url.startsWith("file://")) {
+                            com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_start")
                         }
                     }
                 }
@@ -897,10 +948,19 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         if (!tab.isIncognito) {
                             ChromeStore.addHistory(this@MainActivity, tab.title, url)
                         }
+                        if (url.startsWith("file:///android_asset/dino/")) {
+                            tab.title = "Dino Game"
+                            if (activeTabId == tab.id && !url.contains("offline=1")) {
+                                b.tvWebUrl.text = "steroids://dino"
+                            }
+                            return
+                        }
                         if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
                             AdBlocker.injectCosmeticAndCookieDismiss(view)
                         }
                         VideoDownloadHelper.injectPageObservers(view)
+                        com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_idle")
+                        com.frostysys.chrome.ext.ExtensionEngine.injectChromeWebStoreHelper(view, url)
                         if (recordMode != RecordMode.NONE) {
                             view?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
                         }
@@ -1056,6 +1116,124 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     runOnUiThread { handleRecordedElement(selector, label.orEmpty(), isInput) }
                 }
             }, "CosPageBridge")
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface
+                fun saveHighScore(score: Int) {
+                    ChromePrefs.setDinoHighScore(this@MainActivity, score)
+                }
+
+                @android.webkit.JavascriptInterface
+                fun onRetryUrl(retryUrl: String?) {
+                    val u = retryUrl.orEmpty().trim()
+                    runOnUiThread {
+                        if (u.isNotBlank() && (u.startsWith("http://", true) || u.startsWith("https://", true))) {
+                            loadInActiveTab(u)
+                        } else {
+                            reload()
+                        }
+                    }
+                }
+            }, "CosDinoBridge")
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface
+                fun installFromStore(extId: String?) {
+                    val id = extId?.trim().orEmpty()
+                    if (id.isBlank()) return
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Installing extension…", Toast.LENGTH_SHORT).show()
+                        lifecycleScope.launch {
+                            val res = com.frostysys.chrome.ext.ExtensionStore.installFromChromeWebStore(this@MainActivity, id)
+                            res.onSuccess { ext ->
+                                Toast.makeText(this@MainActivity, "Added ${ext.name}!", Toast.LENGTH_SHORT).show()
+                                evaluateJavascript("var b=document.querySelector('#cos-cws-bar button');if(b){b.textContent='Added ✓';b.style.background='#4ade80';}", null)
+                            }.onFailure { err ->
+                                Toast.makeText(this@MainActivity, err.message ?: "Install failed", Toast.LENGTH_LONG).show()
+                                evaluateJavascript("var b=document.querySelector('#cos-cws-bar button');if(b){b.textContent='Retry';b.disabled=false;}", null)
+                            }
+                        }
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun storageSet(extId: String, area: String, itemsJson: String) {
+                    runCatching { com.frostysys.chrome.ext.ExtensionStore.setStorageKeys(this@MainActivity, extId, area, org.json.JSONObject(itemsJson)) }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun storageRemove(extId: String, area: String, keysJson: String) {
+                    runCatching {
+                        val arr = org.json.JSONArray(keysJson)
+                        val keys = (0 until arr.length()).map { arr.optString(it) }
+                        com.frostysys.chrome.ext.ExtensionStore.removeStorageKeys(this@MainActivity, extId, area, keys)
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun storageClear(extId: String, area: String) {
+                    com.frostysys.chrome.ext.ExtensionStore.clearStorage(this@MainActivity, extId, area)
+                }
+
+                @android.webkit.JavascriptInterface
+                fun queryTabsJson(): String = buildTabsJsonForExtensions()
+
+                @android.webkit.JavascriptInterface
+                fun openNewTab(url: String) {
+                    runOnUiThread { createNewTab(url, tab.isIncognito) }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun navigateActiveTab(url: String) {
+                    runOnUiThread { loadInActiveTab(url) }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun reloadActiveTab() {
+                    runOnUiThread { reload() }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun sendMessageToActiveTab(extId: String, msgJson: String) {
+                    runOnUiThread {
+                        val safe = msgJson.ifBlank { "{}" }
+                        evaluateJavascript("if(window.__cosDispatchExtMessage){try{window.__cosDispatchExtMessage($safe);}catch(e){}}", null)
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun executeScriptOnActiveTab(extId: String, code: String, fileRel: String) {
+                    runOnUiThread {
+                        val s = if (code.isNotBlank()) code else {
+                            val f = java.io.File(com.frostysys.chrome.ext.ExtensionStore.extensionDir(this@MainActivity, extId), fileRel.trimStart('/'))
+                            if (f.isFile) runCatching { f.readText(Charsets.UTF_8) }.getOrDefault("") else ""
+                        }
+                        if (s.isNotBlank()) evaluateJavascript("(function(){try{\n$s\n}catch(e){}})();", null)
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun insertCssOnActiveTab(extId: String, cssCode: String, fileRel: String) {
+                    runOnUiThread {
+                        val css = if (cssCode.isNotBlank()) cssCode else {
+                            val f = java.io.File(com.frostysys.chrome.ext.ExtensionStore.extensionDir(this@MainActivity, extId), fileRel.trimStart('/'))
+                            if (f.isFile) runCatching { f.readText(Charsets.UTF_8) }.getOrDefault("") else ""
+                        }
+                        if (css.isNotBlank()) {
+                            val q = org.json.JSONObject.quote(css)
+                            evaluateJavascript("(function(){var s=document.createElement('style');s.textContent=$q;(document.head||document.documentElement).appendChild(s);})();", null)
+                        }
+                    }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun openOptions(extId: String) {
+                    runOnUiThread {
+                        val ext = com.frostysys.chrome.ext.ExtensionStore.get(this@MainActivity, extId) ?: return@runOnUiThread
+                        if (ext.optionsPath.isNotBlank()) {
+                            ExtensionPopupDialog.show(this@MainActivity, ext, ext.optionsPath, "Options", extensionHostBridge)
+                        }
+                    }
+                }
+            }, "CosExtBridge")
         }
         applyWebViewPrefs(wv, tab)
         webViews[tab.id] = wv
@@ -1320,6 +1498,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun enqueueDownload(url: String, ua: String?, disposition: String?, mime: String?, size: Long) {
+        if (DocumentViewerActivity.isSupportedDocUrl(url, mime.orEmpty())) {
+            openInDocumentViewer(url, mime.orEmpty())
+            return
+        }
         if (url.startsWith("data:", ignoreCase = true)) {
             saveDataUrlDownload(url, mime)
             return
@@ -1528,15 +1710,17 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val q = raw.trim()
         if (q.isBlank()) return
         closeOmnibox()
-        val url = if (looksLikeUrl(q)) {
-            if (q.startsWith("http://", true) || q.startsWith("https://", true)) q else "https://$q"
-        } else buildSearchUrl(q)
+        val url = when {
+            isDinoUrl(q) -> "steroids://dino"
+            looksLikeUrl(q) -> if (q.startsWith("http://", true) || q.startsWith("https://", true)) q else "https://$q"
+            else -> buildSearchUrl(q)
+        }
         loadInActiveTab(url)
     }
 
     private fun looksLikeUrl(s: String): Boolean {
         if (s.contains(' ')) return false
-        return s.startsWith("http://", true) || s.startsWith("https://", true) || s.matches(Regex("^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(/.*)?$"))
+        return isDinoUrl(s) || s.startsWith("http://", true) || s.startsWith("https://", true) || s.matches(Regex("^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(/.*)?$"))
     }
 
     private fun buildSearchUrl(query: String): String {
@@ -1882,6 +2066,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         menuView.findViewById<View>(R.id.menuTriggers).setOnClickListener {
             popup.dismiss()
             UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
+        }
+        menuView.findViewById<View>(R.id.menuExtensions).setOnClickListener {
+            popup.dismiss()
+            showExtensionsQuickSheet()
         }
         menuView.findViewById<View>(R.id.menuSettings).setOnClickListener { popup.dismiss(); UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuCustomiseNtp).setOnClickListener { popup.dismiss(); showCustomiseNtpSheet() }
@@ -2693,6 +2881,199 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             val wrapped = "https://translate.google.com/translate?sl=auto&tl=en&u=${URLEncoder.encode(t.url, "UTF-8")}"
             loadInActiveTab(wrapped)
         }
+    }
+
+    private fun isDinoUrl(raw: String): Boolean {
+        val low = raw.trim().lowercase(Locale.US)
+        return low == "steroids://dino" || low == "chrome://dino" ||
+            low.startsWith("steroids://dino/") || low.startsWith("chrome://dino/")
+    }
+
+    private fun buildDinoAssetUrl(offline: Boolean, failedUrl: String, errName: String): String {
+        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val theme = if (isNight) "dark" else "light"
+        val hi = ChromePrefs.getDinoHighScore(this)
+        val encUrl = URLEncoder.encode(failedUrl, "UTF-8")
+        val encErr = URLEncoder.encode(errName.ifBlank { "ERR_INTERNET_DISCONNECTED" }, "UTF-8")
+        return "file:///android_asset/dino/dino.html?offline=${if (offline) "1" else "0"}&url=$encUrl&err=$encErr&theme=$theme&hi=$hi"
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } else {
+            @Suppress("DEPRECATION")
+            cm.activeNetworkInfo?.isConnected == true
+        }
+    }
+
+    private fun openInDocumentViewer(url: String, mime: String = "") {
+        val intent = Intent(this, DocumentViewerActivity::class.java).apply {
+            putExtra(DocumentViewerActivity.EXTRA_URL, url)
+            if (mime.isNotBlank()) putExtra(DocumentViewerActivity.EXTRA_MIME, mime)
+        }
+        UiAnimUtil.startSlideActivity(this, intent)
+    }
+
+    private fun buildTabsJsonForExtensions(): String {
+        val arr = org.json.JSONArray()
+        tabs.forEachIndexed { idx, t ->
+            arr.put(
+                org.json.JSONObject().apply {
+                    put("id", idx + 1)
+                    put("index", idx)
+                    put("active", t.id == activeTabId)
+                    put("highlighted", t.id == activeTabId)
+                    put("currentWindow", true)
+                    put("incognito", t.isIncognito)
+                    put("url", t.url)
+                    put("title", t.title)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private val extensionHostBridge by lazy {
+        object : ExtensionPopupDialog.HostBridge {
+            override fun activeTabUrl(): String = activeTab()?.url.orEmpty()
+            override fun activeTabTitle(): String = activeTab()?.title.orEmpty()
+            override fun activeTabWebView(): WebView? = currentWebView()
+            override fun openNewTab(url: String) {
+                createNewTab(url, activeTab()?.isIncognito == true)
+            }
+            override fun navigateActiveTab(url: String) {
+                loadInActiveTab(url)
+            }
+            override fun reloadActiveTab() {
+                currentWebView()?.reload()
+            }
+            override fun allTabsJson(): String = buildTabsJsonForExtensions()
+        }
+    }
+
+    private fun showExtensionsQuickSheet() {
+        val sheet = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val scroll = android.widget.ScrollView(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+            val hp = UiAnimUtil.dp(this, 18)
+            setPadding(hp, UiAnimUtil.dp(this, 14), hp, UiAnimUtil.dp(this, 22))
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_pill_white)
+            alpha = 0.3f
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 36), UiAnimUtil.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiAnimUtil.dp(this@MainActivity, 12)
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Extensions"
+            textSize = 19f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+        })
+        val enabledList = com.frostysys.chrome.ext.ExtensionStore.list(this).filter { it.enabled }
+        root.addView(TextView(this).apply {
+            text = if (enabledList.isEmpty()) "No active extensions yet — open the Chrome Web Store to add one." else "Tap an extension to open its popup on this page."
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, UiAnimUtil.dp(this, 4), 0, UiAnimUtil.dp(this, 12))
+        })
+
+        enabledList.forEach { ext ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_cosmic_card)
+                val p = UiAnimUtil.dp(this, 12)
+                setPadding(p, p, p, p)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
+                setOnClickListener {
+                    sheet.dismiss()
+                    if (ext.popupPath.isNotBlank()) {
+                        ExtensionPopupDialog.show(this@MainActivity, ext, ext.popupPath, "", extensionHostBridge)
+                    } else if (ext.optionsPath.isNotBlank()) {
+                        ExtensionPopupDialog.show(this@MainActivity, ext, ext.optionsPath, "Options", extensionHostBridge)
+                    } else {
+                        Toast.makeText(this@MainActivity, "${ext.name} runs automatically on matching pages", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            val iv = ImageView(this).apply {
+                val bmp = com.frostysys.chrome.ext.ExtensionStore.loadIconBitmap(this@MainActivity, ext)
+                if (bmp != null) setImageBitmap(bmp) else setImageResource(R.drawable.ic_extension)
+                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 30), UiAnimUtil.dp(this, 30)).apply {
+                    marginEnd = UiAnimUtil.dp(this@MainActivity, 12)
+                }
+            }
+            val tc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            tc.addView(TextView(this).apply {
+                text = ext.name
+                textSize = 14.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+                maxLines = 1
+            })
+            tc.addView(TextView(this).apply {
+                text = "v${ext.version} · ${if (ext.popupPath.isNotBlank()) "Open popup" else "Active content script"}"
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#94A3B8"))
+            })
+            row.addView(iv)
+            row.addView(tc)
+            root.addView(row)
+        }
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, UiAnimUtil.dp(this, 6), 0, 0)
+        }
+        val btnStore = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Web Store"
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
+                marginEnd = UiAnimUtil.dp(this@MainActivity, 6)
+            }
+            setOnClickListener {
+                sheet.dismiss()
+                loadInActiveTab(com.frostysys.chrome.ext.ExtensionStore.CWS_HOME_URL)
+            }
+        }
+        val btnManage = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Manage"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
+                marginStart = UiAnimUtil.dp(this@MainActivity, 6)
+            }
+            setOnClickListener {
+                sheet.dismiss()
+                UiAnimUtil.startSlideActivity(this@MainActivity, Intent(this@MainActivity, ExtensionsActivity::class.java))
+            }
+        }
+        btnRow.addView(btnStore)
+        btnRow.addView(btnManage)
+        root.addView(btnRow)
+
+        scroll.addView(root)
+        sheet.setContentView(scroll)
+        UiAnimUtil.configureExpandableBottomSheet(sheet, scroll)
+        sheet.show()
     }
 
     private fun setupBackNavigation() {

@@ -267,4 +267,16 @@ object ChromePrefs {
     fun setPreferredLanguages(ctx: Context, list: List<String>) {
         p(ctx).edit().putString("preferred_languages", list.joinToString("||")).apply()
     }
+
+    // Chrome Dino Game High Score
+    fun getDinoHighScore(ctx: Context): Int = p(ctx).getInt("dino_high_score", 0)
+    fun setDinoHighScore(ctx: Context, score: Int) {
+        if (score > getDinoHighScore(ctx)) {
+            p(ctx).edit().putInt("dino_high_score", score).apply()
+        }
+    }
+
+    // Extensions runtime toggle
+    fun isExtensionsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("extensions_enabled", true)
+    fun setExtensionsEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("extensions_enabled", enabled).apply()
 }

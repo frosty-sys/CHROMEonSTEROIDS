@@ -75,4 +75,8 @@
     <string name="triggers">Triggers</string>
     <string name="ai_api_bridge">AI API</string>
     <string name="triggers_empty">You do not have any added triggers yet.</string>
+    <string name="extensions">Extensions</string>
+    <string name="document_viewer">Document viewer</string>
+    <string name="dino_game">Dino game</string>
+    <string name="chrome_web_store">Chrome Web Store</string>
 </resources>
