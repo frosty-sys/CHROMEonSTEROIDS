@@ -1,6 +1,6 @@
 # Chrome on Steroids — Complete Technical & User Documentation
 
-**Version:** `v0.08` (`versionCode 8`)  
+**Version:** `v0.09` (`versionCode 9`)  
 **Package ID:** `com.frostysys.chromeonsteroids`  
 **Minimum SDK:** Android 6.0 Marshmallow (`API 23`)  
 **Target / Compile SDK:** Android 16 (`API 36`)  
@@ -326,8 +326,8 @@ The top search input filters across all Settings screens and deep rows (includin
 | **Site Settings** | JavaScript toggle, Block pop-ups, Desktop site default |
 | **Languages** | Offer translate toggle, Preferred languages list |
 | **Downloads** | Ask where to save files toggle |
-| **`SCREEN_UPDATES` (`Updates & installer`)** | Installed version display (`v0.01` / `versionCode 1`), live **Check for updates** action querying `ChromeUpdater.checkForUpdates()`, latest release card with summary/size/SHA-256 status, **Download & Install** trigger with progress bar dialog, Android 8.0+ **Install unknown apps** permission status & Settings shortcut, and link to GitHub Releases |
-| **About** | App name (`Chrome on Steroids`), version (`0.01`), version code (`1`), distribution channel (`github`), quick **Check for updates** row, open-source GPL-3.0 notice, Help Center & repository links |
+| **`SCREEN_UPDATES` (`Updates & installer`)** | Installed version display (`v0.09` / `versionCode 9`), live **Check for updates** action querying `ChromeUpdater.checkForUpdates()`, latest release card with summary/size/SHA-256 status, **Download & Install** trigger with progress bar dialog, Android 8.0+ **Install unknown apps** permission status & Settings shortcut, and link to GitHub Releases |
+| **About** | App name (`Chrome on Steroids`), version (`0.09`), version code (`9`), distribution channel (`github`), quick **Check for updates** row, open-source GPL-3.0 notice, Help Center & repository links |
 
 ---
 
@@ -393,7 +393,7 @@ After page finish, `AdBlocker.injectCookieDismiss(webView)` runs an idempotent s
 Modeled after the predecessor project's reliable updater, `ChromeUpdater.kt` delivers end-to-end self-updating without relying on any app store:
 
 ### 14.1 Update Discovery Pipeline
-1. **Primary Feed (`fetchFromUpdateFeed`):** Fetches `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` via OkHttp with `Cache-Control: no-cache` and `User-Agent: ChromeOnSteroids/0.01`.
+1. **Primary Feed (`fetchFromUpdateFeed`):** Fetches `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` via OkHttp with `Cache-Control: no-cache` and `User-Agent: ChromeOnSteroids/0.09`.
 2. **Fallback Feed (`fetchFromGitHubApi`):** If GitHub Pages is unreachable, queries `https://api.github.com/repos/frosty-sys/CHROMEonSTEROIDS/releases/latest` directly.
 3. **Asset Scoring (`pick_best_apk` mirror logic):** Ignores any F-Droid APK and prefers `ChromeOnSteroids-v<ver>-github.apk` → `chromeonsteroids*github*.apk` → `*github*.apk` → any non-F-Droid APK.
 4. **Checksum Discovery:** Reads `sha256` directly from `update.json`, or downloads `SHA256SUMS.txt` from the matching release to extract the 64-hex lowercase digest for the exact APK filename.
@@ -469,7 +469,7 @@ Chrome on Steroids is built specifically to stay reliable across **14 Android AP
 - Pure static HTML (`index.html`), CSS (`styles.css`), and vanilla JS (`app.js`) — **zero npm, bundler, or Node build step**.
 - Automatically adapts between **Light** and **Dark** themes.
 - Renders interactive HTML/CSS replicas of Chrome on Steroids screens (NTP/Omnibox, Steroids AI sheet, Tabs & Groups, Overflow Menu, Privacy/Appearance, Accessibility Zoom) while real device screenshots are prepared (**"Screenshots coming soon"** placeholder).
-- Fetches live release metadata from `update.json` (with fallback defaults synchronized by `bump_version.py`), displaying version (`v0.01`), download button for `ChromeOnSteroids-v0.01-github.apk`, source archive link, and SHA-256 verification info.
+- Fetches live release metadata from `update.json` (with fallback defaults synchronized by `bump_version.py`), displaying version (`v0.09`), download button for `ChromeOnSteroids-v0.09-github.apk`, source archive link, and SHA-256 verification info.
 
 ### 17.2 Searchable 37-Guide Help Center (`website/help/`)
 Contains **37 dedicated guide HTML pages**, plus `index.html`, `search-index.js`, `help.css`, and `help.js`:
@@ -549,7 +549,7 @@ adb logcat | grep -iE "chromeonsteroids|ChromeUpdater|SteroidsAi|AndroidRuntime"
 ### Verifying APK Signatures & Checksums
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
-apksigner verify --verbose --print-certs ChromeOnSteroids-v0.01-github.apk
+apksigner verify --verbose --print-certs ChromeOnSteroids-v0.09-github.apk
 ```
 
 ---
@@ -677,20 +677,20 @@ When `.github/workflows/deploy-website.yml` runs, `.github/scripts/generate_upda
 
 ```json
 {
-  "tag_name": "v0.01",
-  "version": "0.01",
-  "version_code": 1,
-  "name": "Chrome on Steroids v0.01",
-  "summary": "Initial release of Chrome on Steroids (v0.01, versionCode 1)...",
-  "first_sentence": "Initial release of Chrome on Steroids (v0.01, versionCode 1)...",
-  "body": "# Chrome on Steroids v0.01\n\n...",
+  "tag_name": "v0.09",
+  "version": "0.09",
+  "version_code": 9,
+  "name": "Chrome on Steroids v0.09",
+  "summary": "Initial release of Chrome on Steroids (v0.09, versionCode 9)...",
+  "first_sentence": "Initial release of Chrome on Steroids (v0.09, versionCode 9)...",
+  "body": "# Chrome on Steroids v0.09\n\n...",
   "published_at": "2026-12-25T00:00:00Z",
-  "html_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/tag/v0.01",
-  "apk_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.01/ChromeOnSteroids-v0.01-github.apk",
-  "apk_name": "ChromeOnSteroids-v0.01-github.apk",
+  "html_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/tag/v0.09",
+  "apk_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.09/ChromeOnSteroids-v0.09-github.apk",
+  "apk_name": "ChromeOnSteroids-v0.09-github.apk",
   "apk_size": 0,
   "sha256": "<64-hex-sha256-when-available>",
-  "sha256sums_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.01/SHA256SUMS.txt",
+  "sha256sums_url": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.09/SHA256SUMS.txt",
   "source": "GitHub Releases"
 }
 ```
@@ -777,7 +777,7 @@ Every screen and interactive element in **Chrome on Steroids** follows practical
 
 ---
 
-## 28. Manual QA Test Matrix (`v0.01`)
+## 28. Manual QA Test Matrix (`v0.09`)
 
 Before cutting any tagged release, test the following critical scenarios across at least one older device/emulator (API 23–28) and one modern device (API 33–36):
 
@@ -812,7 +812,7 @@ Never edit version strings in only one file. Use `.github/scripts/bump_version.p
 | `website/index.html` | Hero pill, floating pill, release tag, release title, APK links, cache-busting `?v=` params |
 | `website/app.js` | `DEFAULT_TAG` constant |
 | `website/help/*.html` | APK download links and `help.css` / `help.js` / `search-index.js` `?v=` params |
-| `.github/ISSUE_TEMPLATE/bug_report.yml` | Version placeholder (`e.g., v0.01`) |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Version placeholder (`e.g., v0.09`) |
 | `SECURITY.md` | Supported Versions table row (`Latest`) |
 | `app/src/main/java/com/frostysys/chrome/util/ChromeUpdater.kt` | `USER_AGENT` string |
 
@@ -829,10 +829,10 @@ Expected result when everything matches `app/build.gradle.kts`: `DONE (changed=F
 Every guide under `website/help/` is linked from `website/help/index.html` and indexed inside `website/help/search-index.js` for zero-latency client-side search:
 
 ### 30.1 Getting Started & Installation
-1. `getting-started.html` — Quick orientation to Chrome on Steroids `v0.01`
+1. `getting-started.html` — Quick orientation to Chrome on Steroids `v0.09`
 2. `first-launch-overview.html` — What happens on first launch (theme, NTP, AI pre-warmup)
 3. `android-6-compatibility.html` — Android 6.0 Marshmallow (`API 23`) support and WebView notes
-4. `installation-and-apk.html` — Installing `ChromeOnSteroids-v0.01-github.apk` via browser or ADB
+4. `installation-and-apk.html` — Installing `ChromeOnSteroids-v0.09-github.apk` via browser or ADB
 5. `updates-and-checksums.html` — Using the in-app updater and verifying `SHA256SUMS.txt`
 
 ### 30.2 New Tab Page & Omnibox

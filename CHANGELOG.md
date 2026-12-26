@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.09] - 2026-12-26 (`versionCode 9`)
+
+Multi-store extension installs for **Chrome Web Store**, **Firefox Add-ons (`.xpi`)**, **Microsoft Edge Add-ons**, and **Opera Add-ons** with a native **Add to Chrome on Steroids** bar, expanded `chrome.*` / `browser.*` APIs, dynamic `BuildConfig.VERSION_NAME` headers, and upgraded automated repo-wide version syncing.
+
+### Added
+- **Multi-Store Extension Support (`ExtensionStore.kt`, `ExtensionsActivity.kt`)**: Install and update extensions from Chrome Web Store (`.crx`), Firefox Add-ons (`.xpi` via AMO API v5 + `latest.xpi` fallback), Edge Add-ons, Opera Add-ons, direct `.crx`/`.xpi` links, and local `.crx`/`.xpi`/`.zip` files.
+- **Native Store Install Bar (`activity_main.xml`, `MainActivity.kt`)**: Crisp Android bar rendered directly above the bottom toolbar on supported store detail pages so desktop viewport zoom never hides or shrinks the install button.
+- **Enhanced `chrome.*` & `browser.*` Shim (`ExtensionEngine.kt`)**: Added Firefox `browser_specific_settings.gecko.id`, multiple `background.scripts`, `runtime.getBrowserInfo`/`getPlatformInfo`/`connect`, `storage.managed`, `extension`, `tabs` events, and stubs for `windows`, `contextMenus`, `webRequest`, and `cookies`.
+- **Automated Repo-Wide Version Sync (`bump_version.py`, `bump-version.yml`)**: Expanded sync coverage to all 49 Help Center guides, `search-index.js`, `README.md`, `SECURITY.md`, `AI_SYSTEM.md`, and `documentation.md`, plus a `--check` verification mode.
+
+### Changed & Fixed
+- Fixed Chrome Web Store *"Item currently unavailable"* banner and disabled **Add to Chrome** button by unlocking/relabeling store buttons as **Add to Steroids**.
+- Replaced hardcoded `0.01` / `0.05` User-Agent & Client-Agent headers in `VideoDownloadHelper.kt` and `SteroidsAiRouter.kt` with `BuildConfig.VERSION_NAME`.
+- Bumped to **`v0.09` (`versionCode = 9`)** across Gradle, website, Help Center, Fastlane, `SECURITY.md`, `README.md`, `AI_SYSTEM.md`, `documentation.md`, and issue templates.
+
+---
+
 ## [0.08] - 2026-12-26 (`versionCode 8`)
 
 Resumable downloads saved to **`Downloads/Chrome on Steroids`** with Chrome-style progress ring, MB left & ETA, **Continue** and cross-link auto-resume, plus exported **Activity Intents** and **`steroids://`** deep links documented in `documentation.md` and the Help Center.

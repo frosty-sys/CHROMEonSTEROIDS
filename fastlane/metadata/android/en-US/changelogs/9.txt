@@ -1,0 +1,7 @@
+Chrome on Steroids v0.09:
+• Added multi-store extensions support for Chrome Web Store, Firefox Add-ons (.xpi), Edge, and Opera
+• Added crisp native Add to Chrome on Steroids bar above the bottom toolbar on store detail pages
+• Unlocked Chrome Web Store & Firefox Add-ons buttons as Add to Steroids and hid unsupported-browser banners
+• Expanded chrome.* & browser.* WebExtension API compatibility and direct .crx/.xpi link installs
+• Switched app User-Agent headers to dynamic BuildConfig.VERSION_NAME
+• Upgraded automated repo-wide version sync workflow across all 49 Help Center guides and docs

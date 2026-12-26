@@ -2,22 +2,27 @@ name: Auto Sync & Bump Repository Versions
 
 on:
   release:
-    types: [published]
+    types: [published, edited]
   push:
     branches: [main]
     paths:
       - "app/build.gradle.kts"
+      - "app/src/**"
+      - "app/releases/**"
       - "README.md"
       - "documentation.md"
+      - "AI_SYSTEM.md"
       - "CHANGELOG.md"
       - "SECURITY.md"
+      - "CONTRIBUTING.md"
       - "website/**"
+      - ".github/ISSUE_TEMPLATE/**"
       - ".github/scripts/bump_version.py"
       - ".github/workflows/bump-version.yml"
   workflow_dispatch:
     inputs:
       version:
-        description: "Optional Chrome on Steroids version to bump to (leave blank to sync current version)"
+        description: "Optional Chrome on Steroids version to bump to (leave blank to sync current Gradle version)"
         required: false
         default: ""
         type: string
@@ -81,6 +86,7 @@ jobs:
           fi
 
           python3 .github/scripts/bump_version.py "${ARGS[@]}"
+          python3 .github/scripts/bump_version.py --check
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
           if git diff --quiet; then

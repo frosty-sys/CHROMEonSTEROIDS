@@ -2,6 +2,7 @@ package com.frostysys.chrome.util
 
 import android.net.Uri
 import android.webkit.WebView
+import com.frostysys.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -127,7 +128,7 @@ object VideoDownloadHelper {
                     .url(endpoint)
                     .header("Accept", "application/json")
                     .header("Content-Type", "application/json")
-                    .header("User-Agent", "ChromeOnSteroids/0.05")
+                    .header("User-Agent", "ChromeOnSteroids/${BuildConfig.VERSION_NAME}")
                     .post(payload.toString().toRequestBody(JSON_MEDIA))
                     .build()
                 client.newCall(req).execute().use { resp ->
@@ -206,7 +207,7 @@ object VideoDownloadHelper {
             val req = Request.Builder()
                 .url("https://cobalt.directory/api/working?type=api")
                 .header("Accept", "application/json")
-                .header("User-Agent", "ChromeOnSteroids/0.05")
+                .header("User-Agent", "ChromeOnSteroids/${BuildConfig.VERSION_NAME}")
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
@@ -244,7 +245,7 @@ object VideoDownloadHelper {
                 val req = Request.Builder()
                     .url("https://instances.cobalt.best/api/instances.json")
                     .header("Accept", "application/json")
-                    .header("User-Agent", "ChromeOnSteroids/0.05")
+                    .header("User-Agent", "ChromeOnSteroids/${BuildConfig.VERSION_NAME}")
                     .get()
                     .build()
                 client.newCall(req).execute().use { resp ->

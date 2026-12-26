@@ -1,6 +1,7 @@
 package com.frostysys.chrome.ai
 
 import android.content.Context
+import com.frostysys.BuildConfig
 import com.frostysys.chrome.data.TriggerStore
 import com.frostysys.chrome.util.KeystoreCrypto
 import com.frostysys.chrome.util.NetworkPolicy
@@ -482,7 +483,7 @@ object SteroidsAiRouter {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "ChromeOnSteroids/0.01")
+            setRequestProperty("User-Agent", "ChromeOnSteroids/${BuildConfig.VERSION_NAME}")
         }
         val payload = JSONObject().apply {
             put("model", modelId)
@@ -506,7 +507,7 @@ object SteroidsAiRouter {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("apikey", "0000000000")
-            setRequestProperty("Client-Agent", "ChromeOnSteroids:0.01:android")
+            setRequestProperty("Client-Agent", "ChromeOnSteroids:${BuildConfig.VERSION_NAME}:android")
         }
         val payload = JSONObject().apply {
             put("prompt", clamped)
@@ -524,7 +525,7 @@ object SteroidsAiRouter {
             delay(1_250L)
             val poll = (URL("https://aihorde.net/api/v2/generate/text/status/$jobId").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000; readTimeout = 5_000
-                setRequestProperty("Client-Agent", "ChromeOnSteroids:0.01:android")
+                setRequestProperty("Client-Agent", "ChromeOnSteroids:${BuildConfig.VERSION_NAME}:android")
             }
             if (poll.responseCode in 200..299) {
                 val json = JSONObject(poll.inputStream.bufferedReader().use { it.readText() })
@@ -558,7 +559,7 @@ object SteroidsAiRouter {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "ChromeOnSteroids/0.01")
+            setRequestProperty("User-Agent", "ChromeOnSteroids/${BuildConfig.VERSION_NAME}")
             if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
             extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
@@ -734,7 +735,7 @@ object SteroidsAiRouter {
             try {
                 val conn = (URL("https://aihorde.net/api/v2/status/models?type=text").openConnection() as HttpURLConnection).apply {
                     connectTimeout = 3_500; readTimeout = 4_000
-                    setRequestProperty("Client-Agent", "ChromeOnSteroids:0.01:android")
+                    setRequestProperty("Client-Agent", "ChromeOnSteroids:${BuildConfig.VERSION_NAME}:android")
                 }
                 if (conn.responseCode in 200..299) {
                     val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
