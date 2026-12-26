@@ -594,6 +594,73 @@
             </HorizontalScrollView>
         </FrameLayout>
 
+        <!-- Native Store Extension Install Bar (always crisp & unaffected by desktop viewport zoom) -->
+        <LinearLayout
+            android:id="@+id/storeInstallBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FF0F172A"
+            android:gravity="center_vertical"
+            android:minHeight="58dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="10dp"
+                android:contentDescription="@string/extensions"
+                android:src="@drawable/ic_extension"
+                app:tint="#FF38BDF8" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/tvStoreBarTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Add to Chrome on Steroids"
+                    android:textColor="#FFE0F2FE"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStoreBarSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Chrome Web Store"
+                    android:textColor="#FF94A3B8"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStoreBarInstall"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="40dp"
+                android:paddingHorizontal="14dp"
+                android:text="Add"
+                android:textAllCaps="false"
+                android:textColor="#FF082F49"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                app:backgroundTint="#FF38BDF8"
+                app:cornerRadius="20dp" />
+        </LinearLayout>
+
         <!-- Persistent Bottom Toolbar (matches Chrome Beta screenshots 1:1!) -->
         <LinearLayout
             android:id="@+id/bottomToolbar"

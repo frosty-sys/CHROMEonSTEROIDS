@@ -15,7 +15,7 @@ import java.util.Locale
 object DesktopModeHelper {
 
     const val DESKTOP_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
 
     fun isChromeWebStoreUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
@@ -23,9 +23,14 @@ object DesktopModeHelper {
         return low.contains("chromewebstore.google.com") || low.contains("chrome.google.com/webstore")
     }
 
-    /** Chrome Web Store must always request the desktop site to stay install-capable. */
+    fun isEdgeAddonsUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return url.lowercase(Locale.US).contains("microsoftedge.microsoft.com/addons")
+    }
+
+    /** Chrome Web Store & Edge Add-ons always request the desktop site to stay install-capable. */
     fun shouldUseDesktopUa(url: String?, userDesktopEnabled: Boolean): Boolean =
-        userDesktopEnabled || isChromeWebStoreUrl(url)
+        userDesktopEnabled || isChromeWebStoreUrl(url) || isEdgeAddonsUrl(url)
 
     /** True when the user toggled Desktop Mode OFF on Chrome Web Store (desktop site + mobile reflow UI). */
     fun shouldUseCwsMobileReflow(url: String?, userDesktopEnabled: Boolean): Boolean =
@@ -55,9 +60,9 @@ object DesktopModeHelper {
                 try {
                   var uaData = {
                     brands: [
-                      { brand: 'Google Chrome', version: '131' },
-                      { brand: 'Chromium', version: '131' },
-                      { brand: 'Not_A Brand', version: '24' }
+                      { brand: 'Google Chrome', version: '134' },
+                      { brand: 'Chromium', version: '134' },
+                      { brand: 'Not:A-Brand', version: '24' }
                     ],
                     mobile: false,
                     platform: 'Windows',
@@ -69,7 +74,7 @@ object DesktopModeHelper {
                         platformVersion: '15.0.0',
                         architecture: 'x86',
                         bitness: '64',
-                        uaFullVersion: '131.0.6778.204'
+                        uaFullVersion: '134.0.6998.89'
                       });
                     }
                   };

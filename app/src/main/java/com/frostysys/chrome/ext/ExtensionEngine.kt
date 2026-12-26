@@ -14,12 +14,12 @@ import java.io.FileInputStream
 import java.util.Locale
 
 /**
- * Runtime engine for executing Chrome Extensions inside WebViews:
- *  - URL match-pattern evaluation (&lt;all_urls&gt;, scheme/host/path globs)
- *  - chrome.* JS API shim (runtime, storage, tabs, scripting, action, i18n, permissions)
- *  - Content script CSS & JS injection respecting run_at
+ * Runtime engine for executing Chrome & Firefox WebExtensions inside Android WebView:
+ *  - URL match-pattern evaluation (<all_urls>, scheme/host/path globs)
+ *  - chrome.* and browser.* (Promise-based Firefox) JS API shim
+ *  - Content script CSS & JS injection respecting run_at and avoiding duplicates
  *  - Local synthetic origin loader for extension popups & options pages
- *  - Native Chrome Web Store page banner injector ("Add to Chrome on Steroids")
+ *  - Store helper scripts for Chrome Web Store, Firefox Add-ons, Edge Add-ons, and Opera Add-ons
  */
 object ExtensionEngine {
     const val EXT_ORIGIN_SCHEME = "https"
@@ -65,7 +65,7 @@ object ExtensionEngine {
         return WebResourceResponse(mime, "utf-8", 200, "OK", headers, FileInputStream(target))
     }
 
-    /** Evaluate Chrome extension URL match pattern (`<all_urls>`, host wildcards, path globs). */
+    /** Evaluate Chrome/Firefox extension URL match pattern (`<all_urls>`, host wildcards, path globs). */
     fun matchesPattern(url: String, pattern: String): Boolean {
         val p = pattern.trim()
         if (p == "<all_urls>") {
@@ -118,7 +118,7 @@ object ExtensionEngine {
             if (matching.isEmpty()) continue
 
             val extDir = ExtensionStore.extensionDir(ctx, ext.id)
-            // Always provide chrome.* API shim before extension scripts run
+            // Always provide chrome.* / browser.* API shim before extension scripts run
             val shim = buildChromeApiShimJs(ctx, ext, url)
             webView.evaluateJavascript(shim, null)
 
@@ -138,22 +138,40 @@ object ExtensionEngine {
                     val jsFile = File(extDir, jsRel)
                     if (!jsFile.isFile) continue
                     val jsText = runCatching { jsFile.readText(Charsets.UTF_8) }.getOrNull() ?: continue
-                    val wrapped = "(function(){try{\n$jsText\n}catch(err){console.warn('[COS Ext ${ext.id}]',err);}})();"
+                    val guardKey = JSONObject.quote("__cosRan_${ext.id}_${jsRel.hashCode()}_${url.substringBefore('#')}")
+                    val wrapped = "(function(){try{if(window[$guardKey])return;window[$guardKey]=true;\n$jsText\n}catch(err){console.warn('[COS Ext ${ext.id}]',err);}})();"
                     webView.evaluateJavascript(wrapped, null)
                 }
             }
         }
     }
 
+    /** Backwards-compatible alias for Chrome Web Store + Firefox/Edge/Opera store helpers. */
+    fun injectChromeWebStoreHelper(webView: WebView?, url: String) = injectStoreHelper(webView, url)
+
     /**
-     * Injects a SPA-aware Chrome Web Store helper:
-     *  - Shows the floating "Add to Steroids" install bar on any extension detail page (including pushState nav)
-     *  - Intercepts taps on the native "Add to Chrome" button so users can install straight from the store UI
+     * Enhances Chrome Web Store, Firefox Add-ons, Edge Add-ons, and Opera Add-ons pages:
+     *  - Hides misleading "Item currently unavailable" / "Only with Firefox" unsupported banners
+     *  - Re-enables disabled "Add to Chrome" / "Add to Firefox" buttons as "Add to Steroids"
+     *  - Routes taps directly into CosExtBridge for 1-tap CRX/XPI install
+     * (The crisp native Android floating bar is rendered above the toolbar by MainActivity.)
      */
-    fun injectChromeWebStoreHelper(webView: WebView?, url: String) {
+    fun injectStoreHelper(webView: WebView?, url: String) {
         if (webView == null) return
         val low = url.lowercase(Locale.US)
-        if (!low.contains("chromewebstore.google.com") && !low.contains("chrome.google.com/webstore")) return
+        when {
+            low.contains("chromewebstore.google.com") || low.contains("chrome.google.com/webstore") ->
+                injectCwsPatcher(webView)
+            low.contains("addons.mozilla.org") ->
+                injectAmoPatcher(webView)
+            low.contains("microsoftedge.microsoft.com/addons") ->
+                injectEdgePatcher(webView)
+            low.contains("addons.opera.com") ->
+                injectOperaPatcher(webView)
+        }
+    }
+
+    private fun injectCwsPatcher(webView: WebView) {
         val js = """
             (function(){
               try {
@@ -166,53 +184,184 @@ object ExtensionEngine {
                   if (btn) { btn.textContent = 'Installing…'; btn.disabled = true; }
                   if (window.CosExtBridge && CosExtBridge.installFromStore) {
                     CosExtBridge.installFromStore(id);
+                  } else if (window.CosExtBridge && CosExtBridge.installFromStoreUrl) {
+                    CosExtBridge.installFromStoreUrl(location.href);
                   }
                 }
-                function syncBar() {
+                function patchCwsUi() {
                   var id = extractId(location.href);
-                  var existing = document.getElementById('cos-cws-bar');
-                  if (!id) {
-                    if (existing) existing.remove();
-                    return;
+                  if (!id) return;
+                  // Hide Google's misleading "Item currently unavailable. Please check the troubleshooting guide." banner
+                  var alerts = document.querySelectorAll('[role="alert"], [aria-live], div, section');
+                  for (var i = 0; i < alerts.length; i++) {
+                    var el = alerts[i];
+                    if (el.children.length > 6) continue;
+                    var txt = (el.innerText || '').toLowerCase();
+                    if ((txt.indexOf('item currently unavailable') !== -1 || txt.indexOf('switch to chrome to install') !== -1 || txt.indexOf('browser is not supported') !== -1) && el.offsetHeight > 0 && el.offsetHeight < 140) {
+                      el.style.display = 'none';
+                    }
                   }
-                  if (existing && existing.getAttribute('data-ext-id') === id) return;
-                  if (existing) existing.remove();
-                  var bar = document.createElement('div');
-                  bar.id = 'cos-cws-bar';
-                  bar.setAttribute('data-ext-id', id);
-                  bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:2147483647;background:#1e293b;color:#fff;border:1px solid #38bdf8;border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 10px 28px rgba(0,0,0,0.45);font-family:Roboto,sans-serif;';
-                  bar.innerHTML = '<div style="min-width:0"><div style="font-size:13px;font-weight:700;color:#e0f2fe">Add to Chrome on Steroids</div><div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">ID: ' + id + '</div></div>';
-                  var btn = document.createElement('button');
-                  btn.textContent = 'Add extension';
-                  btn.style.cssText = 'background:#38bdf8;color:#082f49;border:none;border-radius:999px;padding:9px 15px;font-size:12px;font-weight:700;flex-shrink:0;cursor:pointer;';
-                  btn.onclick = function(ev){ ev.stopPropagation(); triggerInstall(id, btn); };
-                  bar.appendChild(btn);
-                  (document.body || document.documentElement).appendChild(bar);
+                  // Re-enable disabled "Add to Chrome" buttons and relabel as "Add to Steroids"
+                  var btns = document.querySelectorAll('button, [role="button"]');
+                  for (var j = 0; j < btns.length; j++) {
+                    var b = btns[j];
+                    var label = ((b.innerText || b.getAttribute('aria-label') || '') + '').trim().toLowerCase();
+                    if (label.indexOf('add to chrome') !== -1 || label === 'add to steroids') {
+                      b.disabled = false;
+                      b.removeAttribute('disabled');
+                      b.setAttribute('aria-disabled', 'false');
+                      b.style.pointerEvents = 'auto';
+                      b.style.opacity = '1';
+                      b.style.cursor = 'pointer';
+                      b.style.background = '#0b57d0';
+                      b.style.color = '#ffffff';
+                      if (label.indexOf('add to chrome') !== -1 && !b.getAttribute('data-cos-patched')) {
+                        b.setAttribute('data-cos-patched', '1');
+                        var spans = b.querySelectorAll('span');
+                        if (spans.length > 0) {
+                          for (var k = 0; k < spans.length; k++) {
+                            if ((spans[k].textContent || '').toLowerCase().indexOf('add to chrome') !== -1) {
+                              spans[k].textContent = 'Add to Steroids';
+                            }
+                          }
+                        } else {
+                          b.textContent = 'Add to Steroids';
+                        }
+                      }
+                    }
+                  }
                 }
                 if (!window.__cosCwsHelperInstalled) {
                   window.__cosCwsHelperInstalled = true;
-                  // Hook native "Add to Chrome" button directly on Chrome Web Store detail pages
                   document.addEventListener('click', function(ev){
                     var id = extractId(location.href);
                     if (!id) return;
                     var el = ev.target && ev.target.closest ? ev.target.closest('button,[role="button"]') : null;
-                    if (!el || el.closest('#cos-cws-bar')) return;
+                    if (!el) return;
                     var label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim().toLowerCase();
-                    if (label.indexOf('add to chrome') !== -1 || label === 'install') {
+                    if (label.indexOf('add to chrome') !== -1 || label.indexOf('add to steroids') !== -1 || label === 'install') {
                       ev.preventDefault();
                       ev.stopPropagation();
-                      var barBtn = document.querySelector('#cos-cws-bar button');
-                      triggerInstall(id, barBtn);
+                      triggerInstall(id, el);
                     }
                   }, true);
                   var origPush = history.pushState;
-                  history.pushState = function(){ var r = origPush.apply(this, arguments); setTimeout(syncBar, 120); return r; };
+                  history.pushState = function(){ var r = origPush.apply(this, arguments); setTimeout(patchCwsUi, 200); return r; };
                   var origRep = history.replaceState;
-                  history.replaceState = function(){ var r = origRep.apply(this, arguments); setTimeout(syncBar, 120); return r; };
-                  window.addEventListener('popstate', function(){ setTimeout(syncBar, 120); });
-                  setInterval(syncBar, 1500);
+                  history.replaceState = function(){ var r = origRep.apply(this, arguments); setTimeout(patchCwsUi, 200); return r; };
+                  window.addEventListener('popstate', function(){ setTimeout(patchCwsUi, 200); });
+                  setInterval(patchCwsUi, 1400);
                 }
-                syncBar();
+                patchCwsUi();
+              } catch(e){}
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectAmoPatcher(webView: WebView) {
+        val js = """
+            (function(){
+              try {
+                function isAddonDetail() {
+                  return /\/(?:firefox|android)\/addon\/[^\/?#]+/i.test(location.href);
+                }
+                function triggerAmoInstall(targetUrl, btn) {
+                  if (btn) { btn.textContent = 'Installing…'; btn.disabled = true; }
+                  if (window.CosExtBridge && CosExtBridge.installFromStoreUrl) {
+                    CosExtBridge.installFromStoreUrl(targetUrl || location.href);
+                  }
+                }
+                function patchAmoUi() {
+                  if (!isAddonDetail()) return;
+                  var notices = document.querySelectorAll('.Notice, .GetFirefoxButton, [class*="Notice-warning"], [class*="GetFirefox"]');
+                  for (var i = 0; i < notices.length; i++) {
+                    var t = (notices[i].innerText || '').toLowerCase();
+                    if (t.indexOf('only with firefox') !== -1 || t.indexOf('need firefox') !== -1 || t.indexOf('download firefox') !== -1) {
+                      notices[i].style.display = 'none';
+                    }
+                  }
+                  var buttons = document.querySelectorAll('a.AMInstallButton-button, button.AMInstallButton-button, a.InstallButtonWrapper-download-link, a[href*=".xpi"]');
+                  for (var j = 0; j < buttons.length; j++) {
+                    var b = buttons[j];
+                    b.classList.remove('AMInstallButton-button--disabled', 'disabled');
+                    b.removeAttribute('disabled');
+                    b.style.pointerEvents = 'auto';
+                    b.style.opacity = '1';
+                    var txt = (b.innerText || '').toLowerCase();
+                    if (!b.getAttribute('data-cos-patched') && (txt.indexOf('add to firefox') !== -1 || txt.indexOf('only with firefox') !== -1 || txt.indexOf('download file') !== -1)) {
+                      b.setAttribute('data-cos-patched', '1');
+                      b.textContent = 'Add to Steroids';
+                    }
+                  }
+                }
+                if (!window.__cosAmoHelperInstalled) {
+                  window.__cosAmoHelperInstalled = true;
+                  document.addEventListener('click', function(ev){
+                    var el = ev.target && ev.target.closest ? ev.target.closest('a,button,[role="button"]') : null;
+                    if (!el) return;
+                    var href = el.getAttribute && (el.getAttribute('href') || '');
+                    var label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim().toLowerCase();
+                    var isXpi = href && href.toLowerCase().indexOf('.xpi') !== -1;
+                    if (isXpi || (isAddonDetail() && (label.indexOf('add to firefox') !== -1 || label.indexOf('add to steroids') !== -1 || label.indexOf('download anyway') !== -1))) {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      triggerAmoInstall(isXpi ? el.href : location.href, el);
+                    }
+                  }, true);
+                  setInterval(patchAmoUi, 1400);
+                }
+                patchAmoUi();
+              } catch(e){}
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectEdgePatcher(webView: WebView) {
+        val js = """
+            (function(){
+              try {
+                if (window.__cosEdgeHelperInstalled) return;
+                window.__cosEdgeHelperInstalled = true;
+                document.addEventListener('click', function(ev){
+                  if (!/\/addons\/detail\//i.test(location.href)) return;
+                  var el = ev.target && ev.target.closest ? ev.target.closest('button,[role="button"]') : null;
+                  if (!el) return;
+                  var label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim().toLowerCase();
+                  if (label === 'get' || label === 'add extension' || label === 'add to steroids') {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    if (window.CosExtBridge && CosExtBridge.installFromStoreUrl) {
+                      CosExtBridge.installFromStoreUrl(location.href);
+                    }
+                  }
+                }, true);
+              } catch(e){}
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectOperaPatcher(webView: WebView) {
+        val js = """
+            (function(){
+              try {
+                if (window.__cosOperaHelperInstalled) return;
+                window.__cosOperaHelperInstalled = true;
+                document.addEventListener('click', function(ev){
+                  if (!/\/extensions\/details\//i.test(location.href)) return;
+                  var el = ev.target && ev.target.closest ? ev.target.closest('a,button,[role="button"]') : null;
+                  if (!el) return;
+                  var label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim().toLowerCase();
+                  if (label.indexOf('add to opera') !== -1 || label.indexOf('add to steroids') !== -1) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    if (window.CosExtBridge && CosExtBridge.installFromStoreUrl) {
+                      CosExtBridge.installFromStoreUrl(location.href);
+                    }
+                  }
+                }, true);
               } catch(e){}
             })();
         """.trimIndent()
@@ -220,8 +369,8 @@ object ExtensionEngine {
     }
 
     /**
-     * Builds the JavaScript `window.chrome` / `window.browser` shim exposing common MV2/MV3 APIs
-     * to both content scripts and extension popup/options pages.
+     * Builds the JavaScript `window.chrome` / `window.browser` shim exposing common MV2/MV3
+     * and Firefox WebExtension APIs to both content scripts and extension popup/options pages.
      */
     fun buildChromeApiShimJs(ctx: Context, ext: ChromeExtension, activeUrl: String): String {
         val localData = ExtensionStore.getStorageJson(ctx, ext.id, "local").toString()
@@ -233,27 +382,31 @@ object ExtensionEngine {
         val baseQ = JSONObject.quote(baseOriginFor(ext.id) + "/")
         val urlQ = JSONObject.quote(activeUrl)
         val permsQ = JSONArray(ext.permissions).toString()
+        val safeKey = ext.id.replace(Regex("[^a-zA-Z0-9]"), "_")
 
         return """
             (function(){
-              if (window.__cosExtShimLoaded_${ext.id.replace(Regex("[^a-zA-Z0-9]"), "_")}) return;
-              window.__cosExtShimLoaded_${ext.id.replace(Regex("[^a-zA-Z0-9]"), "_")} = true;
+              if (window.__cosExtShimLoaded_$safeKey) return;
+              window.__cosExtShimLoaded_$safeKey = true;
               const EXT_ID = $extIdQ;
               const BASE_URL = $baseQ;
               const MANIFEST = { name: $extNameQ, version: $extVerQ, manifest_version: ${ext.manifestVersion}, permissions: $permsQ };
               const memStorage = {
                 local: $localData,
                 sync: $syncData,
-                session: $sessionData
+                session: $sessionData,
+                managed: {}
               };
               const msgListeners = [];
               const storageListeners = [];
 
               function makeEvent(list) {
+                const arr = list || [];
                 return {
-                  addListener: (fn) => { if (typeof fn === 'function') list.push(fn); },
-                  removeListener: (fn) => { const i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); },
-                  hasListener: (fn) => list.includes(fn)
+                  addListener: (fn) => { if (typeof fn === 'function') arr.push(fn); },
+                  removeListener: (fn) => { const i = arr.indexOf(fn); if (i >= 0) arr.splice(i, 1); },
+                  hasListener: (fn) => arr.includes(fn),
+                  hasListeners: () => arr.length > 0
                 };
               }
 
@@ -278,11 +431,13 @@ object ExtensionEngine {
                       changes[k] = { oldValue: store[k], newValue: items[k] };
                       store[k] = items[k];
                     });
-                    try {
-                      if (window.CosExtBridge && CosExtBridge.storageSet) {
-                        CosExtBridge.storageSet(EXT_ID, area, JSON.stringify(items || {}));
-                      }
-                    } catch(e){}
+                    if (area !== 'managed') {
+                      try {
+                        if (window.CosExtBridge && CosExtBridge.storageSet) {
+                          CosExtBridge.storageSet(EXT_ID, area, JSON.stringify(items || {}));
+                        }
+                      } catch(e){}
+                    }
                     storageListeners.forEach(fn => { try { fn(changes, area); } catch(e){} });
                     if (typeof cb === 'function') cb();
                     return Promise.resolve();
@@ -291,21 +446,25 @@ object ExtensionEngine {
                     const arr = Array.isArray(keys) ? keys : [keys];
                     const store = memStorage[area] || {};
                     arr.forEach(k => delete store[k]);
-                    try {
-                      if (window.CosExtBridge && CosExtBridge.storageRemove) {
-                        CosExtBridge.storageRemove(EXT_ID, area, JSON.stringify(arr));
-                      }
-                    } catch(e){}
+                    if (area !== 'managed') {
+                      try {
+                        if (window.CosExtBridge && CosExtBridge.storageRemove) {
+                          CosExtBridge.storageRemove(EXT_ID, area, JSON.stringify(arr));
+                        }
+                      } catch(e){}
+                    }
                     if (typeof cb === 'function') cb();
                     return Promise.resolve();
                   },
                   clear: function(cb) {
                     memStorage[area] = {};
-                    try {
-                      if (window.CosExtBridge && CosExtBridge.storageClear) {
-                        CosExtBridge.storageClear(EXT_ID, area);
-                      }
-                    } catch(e){}
+                    if (area !== 'managed') {
+                      try {
+                        if (window.CosExtBridge && CosExtBridge.storageClear) {
+                          CosExtBridge.storageClear(EXT_ID, area);
+                        }
+                      } catch(e){}
+                    }
                     if (typeof cb === 'function') cb();
                     return Promise.resolve();
                   }
@@ -318,6 +477,25 @@ object ExtensionEngine {
                 lastError: null,
                 getManifest: () => MANIFEST,
                 getURL: (p) => BASE_URL + String(p || '').replace(/^\/+/, ''),
+                getBrowserInfo: (cb) => {
+                  const info = { name: 'Firefox', vendor: 'Chrome on Steroids', version: '134.0', buildID: '20261226' };
+                  if (typeof cb === 'function') cb(info);
+                  return Promise.resolve(info);
+                },
+                getPlatformInfo: (cb) => {
+                  const info = { os: 'android', arch: 'arm64' };
+                  if (typeof cb === 'function') cb(info);
+                  return Promise.resolve(info);
+                },
+                setUninstallURL: () => Promise.resolve(),
+                connect: (connectInfo) => ({
+                  name: (connectInfo && connectInfo.name) || '',
+                  postMessage: () => {},
+                  disconnect: () => {},
+                  onMessage: makeEvent([]),
+                  onDisconnect: makeEvent([])
+                }),
+                onConnect: makeEvent([]),
                 onMessage: makeEvent(msgListeners),
                 onInstalled: makeEvent([]),
                 onStartup: makeEvent([]),
@@ -325,7 +503,10 @@ object ExtensionEngine {
                   try { if (window.CosExtBridge && CosExtBridge.openOptions) CosExtBridge.openOptions(EXT_ID); } catch(e){}
                   return Promise.resolve();
                 },
-                sendMessage: function(msg, cb) {
+                sendMessage: function(extOrMsg, msgOrCb, maybeCb) {
+                  const hasExtId = typeof extOrMsg === 'string' && maybeCb !== undefined;
+                  const msg = hasExtId ? msgOrCb : extOrMsg;
+                  const cb = hasExtId ? maybeCb : (typeof msgOrCb === 'function' ? msgOrCb : null);
                   let resp = null;
                   msgListeners.forEach(fn => {
                     try { fn(msg, { id: EXT_ID, url: location.href }, (r) => { resp = r; }); } catch(e){}
@@ -340,10 +521,18 @@ object ExtensionEngine {
                 }
               });
 
+              c.extension = Object.assign(c.extension || {}, {
+                getURL: c.runtime.getURL,
+                inIncognitoContext: false,
+                isAllowedIncognitoAccess: (cb) => { if (cb) cb(true); return Promise.resolve(true); },
+                isAllowedFileSchemeAccess: (cb) => { if (cb) cb(false); return Promise.resolve(false); }
+              });
+
               c.storage = {
                 local: makeStorageArea('local'),
                 sync: makeStorageArea('sync'),
                 session: makeStorageArea('session'),
+                managed: makeStorageArea('managed'),
                 onChanged: makeEvent(storageListeners)
               };
 
@@ -359,6 +548,18 @@ object ExtensionEngine {
                   if (typeof cb === 'function') cb(tabs);
                   return Promise.resolve(tabs);
                 },
+                get: function(tabId, cb) {
+                  return c.tabs.query({}, (tabs) => {
+                    const found = tabs.find(t => t.id === tabId) || tabs[0] || { id: 1, url: $urlQ, active: true };
+                    if (typeof cb === 'function') cb(found);
+                  });
+                },
+                getCurrent: function(cb) {
+                  return c.tabs.query({ active: true }, (tabs) => {
+                    const t = tabs[0] || { id: 1, url: $urlQ, active: true };
+                    if (typeof cb === 'function') cb(t);
+                  });
+                },
                 create: function(props, cb) {
                   const u = (props && props.url) || 'chrome://newtab';
                   try { if (window.CosExtBridge && CosExtBridge.openNewTab) CosExtBridge.openNewTab(u); } catch(e){}
@@ -371,6 +572,10 @@ object ExtensionEngine {
                   if (u && window.CosExtBridge && CosExtBridge.navigateActiveTab) CosExtBridge.navigateActiveTab(u);
                   if (typeof cb === 'function') cb({ id: tabId || 1, url: u || $urlQ });
                   return Promise.resolve({ id: tabId || 1, url: u || $urlQ });
+                },
+                remove: function(tabIds, cb) {
+                  if (typeof cb === 'function') cb();
+                  return Promise.resolve();
                 },
                 reload: function(tabId, props, cb) {
                   try { if (window.CosExtBridge && CosExtBridge.reloadActiveTab) CosExtBridge.reloadActiveTab(); } catch(e){}
@@ -407,7 +612,11 @@ object ExtensionEngine {
                   } catch(e){}
                   if (typeof cb === 'function') cb();
                   return Promise.resolve();
-                }
+                },
+                onCreated: makeEvent([]),
+                onUpdated: makeEvent([]),
+                onActivated: makeEvent([]),
+                onRemoved: makeEvent([])
               });
 
               c.scripting = Object.assign(c.scripting || {}, {
@@ -434,16 +643,54 @@ object ExtensionEngine {
                   } catch(e){}
                   if (typeof cb === 'function') cb();
                   return Promise.resolve();
-                }
+                },
+                removeCSS: () => Promise.resolve(),
+                registerContentScripts: () => Promise.resolve()
               });
 
-              c.action = c.browserAction = Object.assign(c.action || {}, {
+              const actionApi = Object.assign(c.action || {}, {
                 setBadgeText: () => Promise.resolve(),
                 setBadgeBackgroundColor: () => Promise.resolve(),
                 setTitle: () => Promise.resolve(),
                 setIcon: () => Promise.resolve(),
+                enable: () => Promise.resolve(),
+                disable: () => Promise.resolve(),
                 onClicked: makeEvent([])
               });
+              c.action = c.browserAction = c.pageAction = actionApi;
+
+              c.windows = c.windows || {
+                getCurrent: (opts, cb) => { const w = { id: 1, focused: true, type: 'normal' }; if (typeof opts === 'function') opts(w); else if (cb) cb(w); return Promise.resolve(w); },
+                getLastFocused: (opts, cb) => { const w = { id: 1, focused: true, type: 'normal' }; if (typeof opts === 'function') opts(w); else if (cb) cb(w); return Promise.resolve(w); },
+                getAll: (opts, cb) => { const ws = [{ id: 1, focused: true, type: 'normal' }]; if (typeof opts === 'function') opts(ws); else if (cb) cb(ws); return Promise.resolve(ws); },
+                create: (opts, cb) => { const u = opts && opts.url; if (u && window.CosExtBridge && CosExtBridge.openNewTab) CosExtBridge.openNewTab(Array.isArray(u) ? u[0] : u); const w = { id: 1 }; if (cb) cb(w); return Promise.resolve(w); },
+                update: (id, info, cb) => { if (cb) cb({ id }); return Promise.resolve({ id }); },
+                remove: (id, cb) => { if (cb) cb(); return Promise.resolve(); }
+              };
+
+              c.contextMenus = c.contextMenus || {
+                create: () => 'cos-menu',
+                update: () => Promise.resolve(),
+                remove: () => Promise.resolve(),
+                removeAll: () => Promise.resolve(),
+                onClicked: makeEvent([])
+              };
+
+              c.webRequest = c.webRequest || {
+                onBeforeRequest: makeEvent([]),
+                onBeforeSendHeaders: makeEvent([]),
+                onHeadersReceived: makeEvent([]),
+                onCompleted: makeEvent([]),
+                onErrorOccurred: makeEvent([])
+              };
+
+              c.cookies = c.cookies || {
+                get: (details, cb) => { if (cb) cb(null); return Promise.resolve(null); },
+                getAll: (details, cb) => { if (cb) cb([]); return Promise.resolve([]); },
+                set: (details, cb) => { if (cb) cb(null); return Promise.resolve(null); },
+                remove: (details, cb) => { if (cb) cb(null); return Promise.resolve(null); },
+                onChanged: makeEvent([])
+              };
 
               c.i18n = {
                 getMessage: (k) => k || '',

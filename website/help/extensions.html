@@ -89,45 +89,46 @@
           <span>Desktop Chrome Extensions</span>
         </nav>
         <div class="doc-badge">Page Tools &amp; Menu • Extensions Guide</div>
-        <h1>Desktop Chrome Extensions</h1>
-        <p class="doc-lead">Install and run Manifest V2 &amp; V3 Chrome extensions right inside Chrome on Steroids — directly from the Chrome Web Store or local <code>.crx</code> / <code>.zip</code> packages.</p>
+        <h1>Desktop Chrome &amp; Firefox Extensions</h1>
+        <p class="doc-lead">Install and run Manifest V2 &amp; V3 WebExtensions right inside Chrome on Steroids — from the Chrome Web Store, Firefox Add-ons (<code>.xpi</code>), Microsoft Edge Add-ons, Opera Add-ons, or local <code>.crx</code> / <code>.xpi</code> / <code>.zip</code> packages.</p>
 
         <h2>1. Opening the Extensions Menu</h2>
         <ul>
-          <li>Tap the <strong>three-dot menu (⋮)</strong> → <strong>Extensions</strong> to open the desktop-style quick popup sheet showing all active extensions.</li>
+          <li>Tap the <strong>three-dot menu (⋮)</strong> → <strong>Extensions</strong> to open the quick popup sheet with one-tap access to active extensions plus <strong>Chrome</strong>, <strong>Firefox</strong>, and <strong>Manage</strong> buttons.</li>
           <li><strong>Pin to Toolbar:</strong> Open <strong>Settings → Appearance</strong> and assign either the customizable <strong>Tabs slot</strong> or <strong>Share slot</strong> on the top bar to <strong>Extensions</strong> for one-tap access from any page.</li>
           <li>Tap <strong>Manage</strong> inside the quick sheet to open the full Extensions Manager.</li>
         </ul>
 
-        <h2>2. Installing from the Chrome Web Store</h2>
+        <h2>2. Installing from Supported Extension Stores</h2>
         <ol>
-          <li>Open <strong>Extensions → Web Store</strong> (or navigate directly to <code>chromewebstore.google.com</code>).</li>
-          <li>Open any public extension detail page.</li>
-          <li>A sleek bottom install bar automatically appears — tap <strong>Add to Steroids</strong>.</li>
-          <li>Chrome on Steroids downloads the signed <code>.crx</code> package from Google's official update server, safely unpacks CRX2/CRX3 headers with Zip-Slip path protection, parses <code>manifest.json</code> (including localized <code>_locales</code> messages), and activates the extension immediately.</li>
+          <li>Open <strong>Extensions</strong> and tap <strong>Chrome Store</strong>, <strong>Firefox Add-ons</strong>, <strong>Edge</strong>, or <strong>Opera</strong>.</li>
+          <li>Open any extension detail page.</li>
+          <li>A crisp native <strong>Add to Chrome on Steroids</strong> bar automatically appears right above the bottom toolbar — even if the website shows an unsupported-browser warning or disables its own button.</li>
+          <li>On Chrome Web Store and Firefox Add-ons, the page's own install button is also unlocked and relabeled as <strong>Add to Steroids</strong>.</li>
+          <li>Chrome on Steroids downloads the <code>.crx</code> or <code>.xpi</code> package directly from the official store endpoint, strips CRX2/CRX3 headers (or reads XPI/ZIP directly) with Zip-Slip path protection, parses <code>manifest.json</code> (including Firefox <code>browser_specific_settings.gecko.id</code> and <code>_locales</code>), and enables it immediately.</li>
         </ol>
-        <p>You can also paste any Chrome Web Store URL or 32-letter extension ID directly into <strong>Extensions → Paste Web Store URL or 32-char ID</strong> and tap <strong>Install</strong>.</p>
+        <p>You can also paste any Chrome, Firefox, Edge, or Opera extension URL — or tap any direct <code>.crx</code> / <code>.xpi</code> link on the web — to install in one tap.</p>
 
-        <h2>3. Importing Local <code>.crx</code> or <code>.zip</code> Packages</h2>
-        <p>For unpacked developer builds or third-party archives:</p>
+        <h2>3. Importing Local <code>.crx</code>, <code>.xpi</code>, or <code>.zip</code> Packages</h2>
+        <p>For unpacked developer builds or downloaded archives:</p>
         <ol>
           <li>Open <strong>⋮ → Extensions → Manage</strong>.</li>
-          <li>Tap <strong>Import CRX/ZIP</strong> (or the <strong>+</strong> icon in the top bar).</li>
-          <li>Pick your <code>.crx</code> or <code>.zip</code> file using Android's zero-permission document picker.</li>
+          <li>Tap <strong>CRX/XPI/ZIP</strong> (or the <strong>+</strong> icon in the top bar).</li>
+          <li>Pick your <code>.crx</code>, <code>.xpi</code>, or <code>.zip</code> file using Android's zero-permission document picker.</li>
         </ol>
 
         <h2>4. How Extensions Control Your Opened Pages</h2>
-        <p>Chrome on Steroids injects a dedicated <code>chrome.*</code> / <code>browser.*</code> JavaScript runtime bridge into matching webpages as well as each extension's popup and options views:</p>
+        <p>Chrome on Steroids injects a dedicated <code>chrome.*</code> / <code>browser.*</code> (Promise-based Firefox) JavaScript runtime bridge into matching webpages as well as each extension's popup and options views:</p>
         <ul>
-          <li><strong>Content Scripts (CSS &amp; JS):</strong> Automatically evaluates Chrome URL match patterns (<code>&lt;all_urls&gt;</code>, <code>*://*.example.com/*</code>, path globs, and <code>exclude_matches</code>) and injects CSS/JS honoring <code>run_at</code> (<code>document_start</code> vs <code>document_end</code> / <code>document_idle</code>).</li>
+          <li><strong>Content Scripts (CSS &amp; JS):</strong> Automatically evaluates URL match patterns (<code>&lt;all_urls&gt;</code>, <code>*://*.example.com/*</code>, path globs, and <code>exclude_matches</code>) and injects CSS/JS honoring <code>run_at</code> (<code>document_start</code> vs <code>document_end</code> / <code>document_idle</code>) without duplicate execution.</li>
           <li><strong>Popup &amp; Options UIs:</strong> Tapping an extension in the quick sheet or manager loads its real HTML/CSS/JS popup in a bottom sheet served from an isolated virtual origin (<code>https://cos-ext-&lt;id&gt;.local/</code>) so local scripts, styles, and icons work cleanly without CORS errors.</li>
-          <li><strong>Supported <code>chrome.*</code> APIs:</strong>
+          <li><strong>Supported <code>chrome.*</code> &amp; <code>browser.*</code> APIs:</strong>
             <ul>
-              <li><code>chrome.storage.local</code>, <code>chrome.storage.sync</code>, <code>chrome.storage.session</code> (persisted per extension)</li>
-              <li><code>chrome.tabs.query</code>, <code>create</code>, <code>update</code>, <code>reload</code>, <code>sendMessage</code>, <code>executeScript</code>, <code>insertCSS</code></li>
-              <li><code>chrome.scripting.executeScript</code> and <code>chrome.scripting.insertCSS</code></li>
-              <li><code>chrome.runtime.getManifest</code>, <code>getURL</code>, <code>sendMessage</code>, <code>onMessage</code>, <code>openOptionsPage</code></li>
-              <li><code>chrome.i18n</code>, <code>chrome.permissions</code>, <code>chrome.action</code> / <code>browserAction</code> stubs</li>
+              <li><code>storage.local</code>, <code>storage.sync</code>, <code>storage.session</code>, <code>storage.managed</code> (persisted per extension)</li>
+              <li><code>tabs.query</code>, <code>get</code>, <code>getCurrent</code>, <code>create</code>, <code>update</code>, <code>reload</code>, <code>sendMessage</code>, <code>executeScript</code>, <code>insertCSS</code></li>
+              <li><code>scripting.executeScript</code> and <code>scripting.insertCSS</code></li>
+              <li><code>runtime.getManifest</code>, <code>getURL</code>, <code>getBrowserInfo</code>, <code>getPlatformInfo</code>, <code>connect</code>, <code>sendMessage</code>, <code>onMessage</code>, <code>openOptionsPage</code></li>
+              <li><code>extension</code>, <code>i18n</code>, <code>permissions</code>, <code>action</code> / <code>browserAction</code> / <code>pageAction</code>, plus safe compatibility stubs for <code>windows</code>, <code>contextMenus</code>, <code>webRequest</code>, <code>cookies</code>, <code>alarms</code>, and <code>notifications</code></li>
             </ul>
           </li>
         </ul>
@@ -135,13 +136,13 @@
         <h2>5. Managing, Updating &amp; Removing Extensions</h2>
         <ul>
           <li><strong>Enable / Disable:</strong> Use the switch on each extension card, or pause all extensions globally with the header toggle.</li>
-          <li><strong>Details &amp; Permissions:</strong> Tap <strong>Details</strong> on any extension card to inspect its ID, manifest version, scripts, and requested permissions.</li>
-          <li><strong>Update from Web Store:</strong> Tap the refresh icon on Web Store extensions to fetch and install the latest CRX version in place.</li>
-          <li><strong>Remove:</strong> Tap the trash icon to delete extension files and clear its saved <code>chrome.storage</code> data.</li>
+          <li><strong>Details &amp; Permissions:</strong> Tap <strong>Details</strong> on any extension card to inspect its ID, source store, manifest version, scripts, and requested permissions.</li>
+          <li><strong>Update from Store:</strong> Tap the refresh icon on Chrome, Firefox, Edge, or Opera extensions to fetch and install the latest package in place.</li>
+          <li><strong>Remove:</strong> Tap the trash icon to delete extension files and clear its saved extension storage.</li>
         </ul>
 
-        <h2>6. Security &amp; Compatibility Notes</h2>
-        <p>Because Chrome on Steroids runs on Android System WebView (not desktop Chromium's native C++ extension host), content-script extensions, style injectors, userscript helpers, page enhancers, dark readers, and popup tools work best. Extensions relying exclusively on desktop-only C++ APIs (such as <code>chrome.nativeMessaging</code>, binary NPAPI/WASM host bridges, or kernel-level <code>declarativeNetRequest</code> rulesets) may run with reduced functionality. All archives are verified against path traversal (Zip Slip) and no external executable <code>.dex</code> / <code>.so</code> code is ever loaded.</p>
+        <h2>6. Security &amp; Compatibility Notes (vs. Titanium Browser)</h2>
+        <p>Titanium Browser compiles a full custom C++ Chromium/Vanadium engine fork. Because Chrome on Steroids is a lightweight pure Kotlin app powered by Android System WebView, it cannot embed Titanium's native C++ extension host (nor load external executable <code>.dex</code> / <code>.so</code> code). Instead, Chrome on Steroids runs a sandboxed WebExtension compatibility engine directly inside WebView — great for content-script extensions, style injectors, dark readers, page enhancers, userscript tools, and popup utilities across both Chrome (<code>.crx</code>) and Firefox (<code>.xpi</code>). Extensions that depend exclusively on desktop-only C++ APIs (such as <code>nativeMessaging</code> or engine-level <code>declarativeNetRequest</code> blocking) may have limited functionality.</p>
 
         <h2>Bonus: Dino Game &amp; Built-In PDF / DOCX Viewer</h2>
         <ul>

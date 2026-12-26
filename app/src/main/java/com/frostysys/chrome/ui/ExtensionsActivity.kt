@@ -56,25 +56,37 @@ class ExtensionsActivity : AppCompatActivity() {
         }
 
         val launchImport = {
-            importLauncher.launch(arrayOf("application/x-chrome-extension", "application/zip", "application/octet-stream", "*/*"))
+            importLauncher.launch(
+                arrayOf(
+                    "application/x-chrome-extension",
+                    "application/x-xpinstall",
+                    "application/zip",
+                    "application/octet-stream",
+                    "*/*"
+                )
+            )
         }
         b.btnExtImportFile.setOnClickListener { launchImport() }
         b.btnImportLocalCrx.setOnClickListener { launchImport() }
 
-        b.btnOpenWebStore.setOnClickListener {
+        val openStoreUrl: (String) -> Unit = { storeUrl ->
             val intent = Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
-                data = android.net.Uri.parse(ExtensionStore.CWS_HOME_URL)
+                data = android.net.Uri.parse(storeUrl)
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             startActivity(intent)
             finish()
         }
+        b.btnOpenWebStore.setOnClickListener { openStoreUrl(ExtensionStore.CWS_HOME_URL) }
+        b.btnOpenFirefoxStore.setOnClickListener { openStoreUrl(ExtensionStore.AMO_HOME_URL) }
+        b.btnOpenEdgeStore.setOnClickListener { openStoreUrl(ExtensionStore.EDGE_HOME_URL) }
+        b.btnOpenOperaStore.setOnClickListener { openStoreUrl(ExtensionStore.OPERA_HOME_URL) }
 
         b.btnInstallByUrl.setOnClickListener {
             val raw = b.etStoreUrlOrId.text?.toString().orEmpty().trim()
             if (raw.isBlank()) {
-                Toast.makeText(this, "Paste a Chrome Web Store URL or extension ID", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Paste a Chrome, Firefox, Edge, or Opera store URL", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             installFromStore(raw)
@@ -96,20 +108,37 @@ class ExtensionsActivity : AppCompatActivity() {
 
     private fun installFromStore(urlOrId: String) {
         b.btnInstallByUrl.isEnabled = false
-        setStatus("Contacting Chrome Web Store…")
+        setStatus("Fetching extension package…")
         lifecycleScope.launch {
-            val res = ExtensionStore.installFromChromeWebStore(this@ExtensionsActivity, urlOrId) { msg ->
+            val res = ExtensionStore.installFromAnyStore(this@ExtensionsActivity, urlOrId) { msg ->
                 runOnUiThread { setStatus(msg) }
             }
             b.btnInstallByUrl.isEnabled = true
             res.onSuccess { ext ->
                 b.etStoreUrlOrId.setText("")
-                setStatus("Installed ${ext.name} v${ext.version}")
+                setStatus("Installed ${ext.name} v${ext.version} (${ExtensionStore.sourceLabel(ext.source)})")
                 Toast.makeText(this@ExtensionsActivity, "Installed ${ext.name}!", Toast.LENGTH_SHORT).show()
                 renderList()
             }.onFailure { err ->
                 setStatus("Error: ${err.message}")
                 Toast.makeText(this@ExtensionsActivity, err.message ?: "Download failed", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun updateExtensionFromStore(ext: ChromeExtension) {
+        setStatus("Updating ${ext.name}…")
+        lifecycleScope.launch {
+            val res = ExtensionStore.updateExtension(this@ExtensionsActivity, ext) { msg ->
+                runOnUiThread { setStatus(msg) }
+            }
+            res.onSuccess { updated ->
+                setStatus("Updated ${updated.name} to v${updated.version}")
+                Toast.makeText(this@ExtensionsActivity, "Updated ${updated.name}!", Toast.LENGTH_SHORT).show()
+                renderList()
+            }.onFailure { err ->
+                setStatus("Update failed: ${err.message}")
+                Toast.makeText(this@ExtensionsActivity, err.message ?: "Update failed", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -166,7 +195,7 @@ class ExtensionsActivity : AppCompatActivity() {
             maxLines = 1
         })
         infoCol.addView(TextView(this).apply {
-            text = "v${ext.version} · MV${ext.manifestVersion} · ${if (ext.source == "cws") "Chrome Web Store" else "Local package"}"
+            text = "v${ext.version} · MV${ext.manifestVersion} · ${ExtensionStore.sourceLabel(ext.source)}"
             textSize = 12f
             setTextColor(getColor(R.color.chrome_text_secondary))
         })
@@ -245,14 +274,14 @@ class ExtensionsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         })
 
-        if (ext.source == "cws") {
+        if (ExtensionStore.isUpdatableSource(ext.source)) {
             actions.addView(ImageButton(this).apply {
                 setImageResource(R.drawable.ic_refresh)
                 setColorFilter(getColor(R.color.chrome_icon_tint))
                 background = null
                 contentDescription = "Update ${ext.name}"
                 layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48))
-                setOnClickListener { installFromStore(ext.id) }
+                setOnClickListener { updateExtensionFromStore(ext) }
             })
         }
         actions.addView(ImageButton(this).apply {
@@ -283,7 +312,7 @@ class ExtensionsActivity : AppCompatActivity() {
         val msg = buildString {
             appendLine("ID: ${ext.id}")
             appendLine("Version: ${ext.version} (Manifest v${ext.manifestVersion})")
-            appendLine("Source: ${if (ext.source == "cws") "Chrome Web Store" else "Local CRX/ZIP"}")
+            appendLine("Source: ${ExtensionStore.sourceLabel(ext.source)}")
             if (ext.popupPath.isNotBlank()) appendLine("Popup: ${ext.popupPath}")
             if (ext.optionsPath.isNotBlank()) appendLine("Options: ${ext.optionsPath}")
             if (ext.backgroundScript.isNotBlank()) appendLine("Background: ${ext.backgroundScript}")

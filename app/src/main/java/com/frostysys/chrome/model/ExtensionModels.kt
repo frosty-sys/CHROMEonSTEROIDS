@@ -17,12 +17,13 @@ data class ChromeExtension(
     val manifestVersion: Int = 3,
     val enabled: Boolean = true,
     val pinned: Boolean = false,
-    val source: String = "cws", // "cws" | "local"
+    val source: String = "cws", // "cws" | "amo" | "edge" | "opera" | "direct" | "local"
     val storeUrl: String = "",
     val iconPath: String = "",
     val popupPath: String = "",
     val optionsPath: String = "",
     val backgroundScript: String = "",
+    val backgroundScripts: List<String> = emptyList(),
     val backgroundIsModule: Boolean = false,
     val permissions: List<String> = emptyList(),
     val hostPermissions: List<String> = emptyList(),

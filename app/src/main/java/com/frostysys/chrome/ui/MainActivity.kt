@@ -965,17 +965,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         return true
                     }
                     if (scheme == "http" || scheme == "https") {
-                        // Intercept direct CRX download links from Chrome Web Store
-                        if (rawUrl.contains("clients2.google.com/service/update2/crx", true) || rawUrl.endsWith(".crx", true)) {
-                            com.frostysys.chrome.ext.ExtensionStore.extractExtensionId(rawUrl)?.let { extId ->
-                                Toast.makeText(this@MainActivity, "Installing extension…", Toast.LENGTH_SHORT).show()
-                                lifecycleScope.launch {
-                                    com.frostysys.chrome.ext.ExtensionStore.installFromChromeWebStore(this@MainActivity, extId)
-                                        .onSuccess { Toast.makeText(this@MainActivity, "Added ${it.name}!", Toast.LENGTH_SHORT).show() }
-                                        .onFailure { Toast.makeText(this@MainActivity, it.message ?: "Install failed", Toast.LENGTH_LONG).show() }
-                                }
-                                return true
-                            }
+                        // Intercept direct CRX/XPI extension package links from Chrome, Firefox, Edge, Opera, or any website
+                        if (com.frostysys.chrome.ext.ExtensionStore.isDirectExtensionDownloadUrl(rawUrl)) {
+                            installExtensionWithFeedback(rawUrl)
+                            return true
                         }
                         if (DocumentViewerActivity.isSupportedDocUrl(rawUrl)) {
                             openInDocumentViewer(rawUrl)
@@ -1071,7 +1064,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         com.frostysys.chrome.util.ScrollGuard.inject(view)
                         VideoDownloadHelper.injectPageObservers(view)
                         com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_idle")
-                        com.frostysys.chrome.ext.ExtensionEngine.injectChromeWebStoreHelper(view, url)
+                        com.frostysys.chrome.ext.ExtensionEngine.injectStoreHelper(view, url)
                         if (recordMode != RecordMode.NONE) {
                             view?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
                         }
@@ -1256,19 +1249,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 fun installFromStore(extId: String?) {
                     val id = extId?.trim().orEmpty()
                     if (id.isBlank()) return
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Installing extension…", Toast.LENGTH_SHORT).show()
-                        lifecycleScope.launch {
-                            val res = com.frostysys.chrome.ext.ExtensionStore.installFromChromeWebStore(this@MainActivity, id)
-                            res.onSuccess { ext ->
-                                Toast.makeText(this@MainActivity, "Added ${ext.name}!", Toast.LENGTH_SHORT).show()
-                                evaluateJavascript("var b=document.querySelector('#cos-cws-bar button');if(b){b.textContent='Added ✓';b.style.background='#4ade80';}", null)
-                            }.onFailure { err ->
-                                Toast.makeText(this@MainActivity, err.message ?: "Install failed", Toast.LENGTH_LONG).show()
-                                evaluateJavascript("var b=document.querySelector('#cos-cws-bar button');if(b){b.textContent='Retry';b.disabled=false;}", null)
-                            }
-                        }
-                    }
+                    runOnUiThread { installExtensionWithFeedback(id) }
+                }
+
+                @android.webkit.JavascriptInterface
+                fun installFromStoreUrl(storeUrl: String?) {
+                    val u = storeUrl?.trim().orEmpty()
+                    if (u.isBlank()) return
+                    runOnUiThread { installExtensionWithFeedback(u) }
                 }
 
                 @android.webkit.JavascriptInterface
@@ -1381,8 +1369,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             if (!tab.isIncognito) {
                 ChromeStore.addHistory(this, tab.title.ifBlank { FaviconLoader.displayHost(clean) }, clean)
             }
-            if (com.frostysys.chrome.util.DesktopModeHelper.isChromeWebStoreUrl(clean)) {
-                com.frostysys.chrome.ext.ExtensionEngine.injectChromeWebStoreHelper(view, clean)
+            if (com.frostysys.chrome.ext.ExtensionStore.isStoreHost(clean)) {
+                com.frostysys.chrome.ext.ExtensionEngine.injectStoreHelper(view, clean)
             }
             if (ChromePrefs.isAdBlockEnabled(this)) {
                 val ytDot = AdBlocker.maybeInjectYouTubeDot(clean)
@@ -1417,8 +1405,75 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
     }
 
+    /** Shows a crisp native Android install bar on Chrome, Firefox, Edge, and Opera extension pages. */
+    private fun syncStoreInstallBar(url: String) {
+        val bar = b.storeInstallBar
+        if (recordMode != RecordMode.NONE || url.isBlank()) {
+            bar.visibility = View.GONE
+            return
+        }
+        val info = com.frostysys.chrome.ext.ExtensionStore.detectStorePage(url)
+        if (info == null) {
+            bar.visibility = View.GONE
+            return
+        }
+        val installed = com.frostysys.chrome.ext.ExtensionStore.findInstalledForStore(this, info)
+        bar.visibility = View.VISIBLE
+        b.tvStoreBarTitle.text = installed?.name ?: "Add to Chrome on Steroids"
+        b.tvStoreBarSubtitle.text = if (installed != null) {
+            "${info.storeLabel} • Installed v${installed.version}"
+        } else {
+            "${info.storeLabel} • ${info.idOrSlug}"
+        }
+        b.btnStoreBarInstall.isEnabled = true
+        b.btnStoreBarInstall.text = if (installed != null) "Update" else "Add"
+        b.btnStoreBarInstall.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            android.graphics.Color.parseColor(if (installed != null) "#4ADE80" else "#38BDF8")
+        )
+        b.btnStoreBarInstall.setOnClickListener {
+            installExtensionWithFeedback(info.canonicalUrl)
+        }
+    }
+
+    private fun installExtensionWithFeedback(urlOrId: String) {
+        b.btnStoreBarInstall.isEnabled = false
+        b.btnStoreBarInstall.text = "Installing…"
+        Toast.makeText(this, "Downloading extension…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val res = com.frostysys.chrome.ext.ExtensionStore.installFromAnyStore(this@MainActivity, urlOrId) { msg ->
+                runOnUiThread {
+                    if (b.storeInstallBar.visibility == View.VISIBLE) {
+                        b.tvStoreBarSubtitle.text = msg
+                    }
+                }
+            }
+            res.onSuccess { ext ->
+                Toast.makeText(
+                    this@MainActivity,
+                    "Added ${ext.name} v${ext.version}!",
+                    Toast.LENGTH_SHORT
+                ).show()
+                activeTab()?.url?.let { syncStoreInstallBar(it) }
+                activeTab()?.let { webViews[it.id] }?.evaluateJavascript(
+                    "(function(){var bs=document.querySelectorAll('button,[role=\"button\"],a.AMInstallButton-button');for(var i=0;i<bs.length;i++){var t=(bs[i].innerText||'').toLowerCase();if(t.indexOf('installing')!==-1||t.indexOf('add to steroids')!==-1){bs[i].textContent='Added ✓';bs[i].disabled=false;}}})();",
+                    null
+                )
+            }.onFailure { err ->
+                Toast.makeText(this@MainActivity, err.message ?: "Extension install failed", Toast.LENGTH_LONG).show()
+                b.btnStoreBarInstall.isEnabled = true
+                b.btnStoreBarInstall.text = "Retry"
+                b.tvStoreBarSubtitle.text = err.message ?: "Install failed"
+                activeTab()?.let { webViews[it.id] }?.evaluateJavascript(
+                    "(function(){var bs=document.querySelectorAll('button,[role=\"button\"],a.AMInstallButton-button');for(var i=0;i<bs.length;i++){var t=(bs[i].innerText||'').toLowerCase();if(t.indexOf('installing')!==-1){bs[i].textContent='Retry';bs[i].disabled=false;}}})();",
+                    null
+                )
+            }
+        }
+    }
+
     /** Renders compact floating SVG icon buttons above the bottom toolbar for matching triggers. */
     private fun renderFloatingTriggerButtons(url: String) {
+        syncStoreInstallBar(url)
         val bar = b.floatingTriggerBar
         val scroll = b.floatingTriggerScroll
         bar.removeAllViews()
@@ -1806,6 +1861,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun enqueueDownload(url: String, ua: String?, disposition: String?, mime: String?, size: Long) {
+        if (com.frostysys.chrome.ext.ExtensionStore.isDirectExtensionDownloadUrl(url) ||
+            mime.equals("application/x-chrome-extension", true) ||
+            mime.equals("application/x-xpinstall", true)
+        ) {
+            installExtensionWithFeedback(url)
+            return
+        }
         if (DocumentViewerActivity.isSupportedDocUrl(url, mime.orEmpty())) {
             openInDocumentViewer(url, mime.orEmpty())
             return
@@ -3291,7 +3353,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         })
         val enabledList = com.frostysys.chrome.ext.ExtensionStore.list(this).filter { it.enabled }
         root.addView(TextView(this).apply {
-            text = if (enabledList.isEmpty()) "No active extensions yet — open the Chrome Web Store to add one." else "Tap an extension to open its popup on this page."
+            text = if (enabledList.isEmpty()) "No active extensions yet — open Chrome Web Store or Firefox Add-ons to add one." else "Tap an extension to open its popup on this page."
             textSize = 12.5f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, UiAnimUtil.dp(this, 4), 0, UiAnimUtil.dp(this, 12))
@@ -3354,22 +3416,39 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             setPadding(0, UiAnimUtil.dp(this, 6), 0, 0)
         }
         val btnStore = com.google.android.material.button.MaterialButton(this).apply {
-            text = "Web Store"
+            text = "Chrome"
             isAllCaps = false
+            textSize = 12.5f
             layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
-                marginEnd = UiAnimUtil.dp(this@MainActivity, 6)
+                marginEnd = UiAnimUtil.dp(this@MainActivity, 4)
             }
             setOnClickListener {
                 sheet.dismiss()
                 loadInActiveTab(com.frostysys.chrome.ext.ExtensionStore.CWS_HOME_URL)
             }
         }
+        val btnFirefox = com.google.android.material.button.MaterialButton(this).apply {
+            text = "Firefox"
+            isAllCaps = false
+            textSize = 12.5f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#334155"))
+            layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
+                marginEnd = UiAnimUtil.dp(this@MainActivity, 4)
+                marginStart = UiAnimUtil.dp(this@MainActivity, 4)
+            }
+            setOnClickListener {
+                sheet.dismiss()
+                loadInActiveTab(com.frostysys.chrome.ext.ExtensionStore.AMO_HOME_URL)
+            }
+        }
         val btnManage = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Manage"
             isAllCaps = false
+            textSize = 12.5f
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
-                marginStart = UiAnimUtil.dp(this@MainActivity, 6)
+                marginStart = UiAnimUtil.dp(this@MainActivity, 4)
             }
             setOnClickListener {
                 sheet.dismiss()
@@ -3377,6 +3456,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             }
         }
         btnRow.addView(btnStore)
+        btnRow.addView(btnFirefox)
         btnRow.addView(btnManage)
         root.addView(btnRow)
 

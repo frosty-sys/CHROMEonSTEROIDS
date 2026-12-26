@@ -24,9 +24,16 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
- * Safe persistent store, CRX2/CRX3 unpacker, manifest parser, and Chrome Web Store downloader.
- * Zero external executable (.dex/.so) loading; strictly extracts web extension assets (JS/CSS/HTML/JSON/images)
- * into app-private filesDir/extensions/<id>/ with Zip-Slip path traversal protection.
+ * Multi-store WebExtension installer, CRX2/CRX3 & Firefox XPI/ZIP unpacker, and manifest parser.
+ * Supports:
+ *  - Chrome Web Store (.crx)
+ *  - Firefox Add-ons / AMO (.xpi)
+ *  - Microsoft Edge Add-ons (.crx)
+ *  - Opera Add-ons (.crx / .zip)
+ *  - Direct .crx / .xpi / .zip URLs and local SAF packages
+ *
+ * Strictly extracts JS/CSS/HTML/JSON/image assets into app-private filesDir/extensions/<id>/
+ * with Zip-Slip path traversal protection. Never loads external executable .dex/.so code.
  */
 object ExtensionStore {
     private const val PREFS = "cos_extensions_store"
@@ -36,8 +43,39 @@ object ExtensionStore {
     private const val MAX_DOWNLOAD_BYTES = 60L * 1024L * 1024L
 
     const val CWS_HOME_URL = "https://chromewebstore.google.com/"
+    const val AMO_HOME_URL = "https://addons.mozilla.org/en-US/firefox/extensions/"
+    const val EDGE_HOME_URL = "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home"
+    const val OPERA_HOME_URL = "https://addons.opera.com/en/extensions/"
+
+    private const val DESKTOP_CHROME_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    private const val DESKTOP_FIREFOX_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0"
+
     private val EXT_ID_REGEX = Regex("^[a-p]{32}$")
-    private val CWS_DETAIL_REGEX = Regex("chrome(?:webstore\\.google\\.com|\\.google\\.com/webstore)/detail/(?:[^/]+/)?([a-p]{32})", RegexOption.IGNORE_CASE)
+    private val CWS_DETAIL_REGEX = Regex(
+        "chrome(?:webstore\\.google\\.com|\\.google\\.com/webstore)/detail/(?:[^/?#]+/)?([a-p]{32})",
+        RegexOption.IGNORE_CASE
+    )
+    private val AMO_DETAIL_REGEX = Regex(
+        "addons\\.mozilla\\.org/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:firefox|android)/addon/([^/?#]+)",
+        RegexOption.IGNORE_CASE
+    )
+    private val EDGE_DETAIL_REGEX = Regex(
+        "microsoftedge\\.microsoft\\.com/addons/detail/(?:[^/?#]+/)?([a-z]{32})",
+        RegexOption.IGNORE_CASE
+    )
+    private val OPERA_DETAIL_REGEX = Regex(
+        "addons\\.opera\\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?extensions/details/([^/?#]+)",
+        RegexOption.IGNORE_CASE
+    )
+
+    data class StorePageInfo(
+        val source: String, // "cws" | "amo" | "edge" | "opera"
+        val idOrSlug: String,
+        val storeLabel: String,
+        val canonicalUrl: String
+    )
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -55,7 +93,61 @@ object ExtensionStore {
     fun extensionDir(ctx: Context, id: String): File = File(extensionsRoot(ctx), sanitizeId(id))
 
     private fun sanitizeId(raw: String): String =
-        raw.lowercase(Locale.US).replace(Regex("[^a-z0-9_-]"), "").take(48).ifBlank { "ext_${UUID.randomUUID().toString().take(8)}" }
+        raw.lowercase(Locale.US).replace(Regex("[^a-z0-9_-]"), "_").replace(Regex("_+"), "_").trim('_').take(48)
+            .ifBlank { "ext_${UUID.randomUUID().toString().take(8)}" }
+
+    fun sourceLabel(source: String): String = when (source.lowercase(Locale.US)) {
+        "cws" -> "Chrome Web Store"
+        "amo" -> "Firefox Add-ons"
+        "edge" -> "Edge Add-ons"
+        "opera" -> "Opera Add-ons"
+        "direct" -> "Direct package"
+        else -> "Local package"
+    }
+
+    fun isUpdatableSource(source: String): Boolean =
+        source.lowercase(Locale.US) in setOf("cws", "amo", "edge", "opera")
+
+    fun isStoreHost(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val low = url.lowercase(Locale.US)
+        return low.contains("chromewebstore.google.com") ||
+            low.contains("chrome.google.com/webstore") ||
+            low.contains("addons.mozilla.org") ||
+            low.contains("microsoftedge.microsoft.com/addons") ||
+            low.contains("addons.opera.com")
+    }
+
+    /** Detects supported extension detail pages across Chrome, Firefox, Edge, and Opera stores. */
+    fun detectStorePage(url: String?): StorePageInfo? {
+        if (url.isNullOrBlank()) return null
+        CWS_DETAIL_REGEX.find(url)?.groupValues?.getOrNull(1)?.lowercase(Locale.US)?.let { id ->
+            return StorePageInfo("cws", id, "Chrome Web Store", "https://chromewebstore.google.com/detail/$id")
+        }
+        AMO_DETAIL_REGEX.find(url)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.let { slug ->
+            return StorePageInfo("amo", slug, "Firefox Add-ons", "https://addons.mozilla.org/en-US/firefox/addon/$slug/")
+        }
+        EDGE_DETAIL_REGEX.find(url)?.groupValues?.getOrNull(1)?.lowercase(Locale.US)?.let { id ->
+            return StorePageInfo("edge", id, "Edge Add-ons", "https://microsoftedge.microsoft.com/addons/detail/$id")
+        }
+        OPERA_DETAIL_REGEX.find(url)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.let { slug ->
+            return StorePageInfo("opera", slug, "Opera Add-ons", "https://addons.opera.com/en/extensions/details/$slug/")
+        }
+        return null
+    }
+
+    /** True for direct downloadable .crx / .xpi package URLs across the web. */
+    fun isDirectExtensionDownloadUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val low = url.lowercase(Locale.US)
+        val path = low.substringBefore('?').substringBefore('#')
+        return path.endsWith(".crx") ||
+            path.endsWith(".xpi") ||
+            low.contains("clients2.google.com/service/update2/crx") ||
+            low.contains("addons.mozilla.org/firefox/downloads/") ||
+            low.contains("edge.microsoft.com/extensionwebstorebase/v1/crx") ||
+            low.contains("addons.opera.com/extensions/download/")
+    }
 
     /** Extract a 32-char Chrome Web Store ID from a store URL or raw ID. */
     fun extractExtensionId(input: String): String? {
@@ -63,17 +155,37 @@ object ExtensionStore {
         if (EXT_ID_REGEX.matches(trimmed.lowercase(Locale.US))) return trimmed.lowercase(Locale.US)
         CWS_DETAIL_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it.lowercase(Locale.US) }
         val rawMatch = Regex("([a-p]{32})", RegexOption.IGNORE_CASE).find(trimmed)
-        if (rawMatch != null && trimmed.contains("chrome", ignoreCase = true) && trimmed.contains("store", ignoreCase = true)) {
+        if (rawMatch != null && (
+                trimmed.contains("chrome", ignoreCase = true) ||
+                    trimmed.contains("clients2.google.com", ignoreCase = true) ||
+                    trimmed.contains("id%3D", ignoreCase = true) ||
+                    trimmed.contains("id=", ignoreCase = true)
+                )
+        ) {
             return rawMatch.groupValues[1].lowercase(Locale.US)
         }
         return null
     }
 
-    fun isChromeWebStoreDetailUrl(url: String): Boolean =
-        CWS_DETAIL_REGEX.containsMatchIn(url)
+    fun extractFirefoxSlug(input: String): String? {
+        val trimmed = input.trim()
+        AMO_DETAIL_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { return it }
+        if (trimmed.startsWith("amo:", ignoreCase = true)) {
+            return trimmed.substringAfter(":").trim().takeIf { it.isNotBlank() }
+        }
+        return null
+    }
 
-    fun buildCrxDownloadUrl(extId: String, prod: String = "chromiumcrx"): String =
-        "https://clients2.google.com/service/update2/crx?response=redirect&os=win&arch=x64&os_arch=x86_64&nacl_arch=x86-64&prod=$prod&prodchannel=&prodversion=131.0.6778.204&lang=en-US&acceptformat=crx2,crx3&x=id%3D${extId}%26installsource%3Dondemand%26uc"
+    fun isChromeWebStoreDetailUrl(url: String): Boolean = CWS_DETAIL_REGEX.containsMatchIn(url)
+
+    fun buildCrxDownloadUrl(
+        extId: String,
+        prod: String = "chromiumcrx",
+        os: String = "win",
+        arch: String = "x64",
+        prodVersion: String = "134.0.6998.89"
+    ): String =
+        "https://clients2.google.com/service/update2/crx?response=redirect&os=$os&arch=$arch&os_arch=x86_64&nacl_arch=x86-64&prod=$prod&prodchannel=&prodversion=$prodVersion&lang=en-US&acceptformat=crx2,crx3&x=id%3D${extId}%26installsource%3Dondemand%26uc"
 
     fun list(ctx: Context): List<ChromeExtension> {
         val raw = prefs(ctx).getString(KEY_LIST, null) ?: return emptyList()
@@ -120,6 +232,21 @@ object ExtensionStore {
         ed.apply()
     }
 
+    /** Check whether a store page's extension is already installed. */
+    fun findInstalledForStore(ctx: Context, info: StorePageInfo): ChromeExtension? {
+        val expectedId = when (info.source) {
+            "amo" -> sanitizeId("amo_${info.idOrSlug}")
+            "edge" -> sanitizeId("edge_${info.idOrSlug}")
+            "opera" -> sanitizeId("opera_${info.idOrSlug}")
+            else -> sanitizeId(info.idOrSlug)
+        }
+        return list(ctx).firstOrNull {
+            it.id.equals(expectedId, true) ||
+                (info.canonicalUrl.isNotBlank() && it.storeUrl.equals(info.canonicalUrl, true)) ||
+                (info.source == "cws" && it.id.equals(info.idOrSlug, true))
+        }
+    }
+
     // ── chrome.storage persistence ──────────────────────────────────────────────────────────
     fun getStorageJson(ctx: Context, extId: String, area: String): JSONObject {
         val key = "${STORAGE_PREFIX}${area}_${sanitizeId(extId)}"
@@ -154,7 +281,40 @@ object ExtensionStore {
         return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
     }
 
-    // ── Install from Chrome Web Store ───────────────────────────────────────────────────────
+    // ── Smart multi-store installer ─────────────────────────────────────────────────────────
+    suspend fun installFromAnyStore(
+        ctx: Context,
+        input: String,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<ChromeExtension> = withContext(Dispatchers.IO) {
+        val trimmed = input.trim()
+        val page = detectStorePage(trimmed)
+        when {
+            page?.source == "amo" -> installFromFirefoxAddons(ctx, page.idOrSlug, onStatus)
+            page?.source == "edge" -> installFromEdgeAddons(ctx, page.idOrSlug, onStatus)
+            page?.source == "opera" -> installFromOperaAddons(ctx, page.idOrSlug, onStatus)
+            page?.source == "cws" -> installFromChromeWebStore(ctx, page.idOrSlug, onStatus)
+            trimmed.startsWith("amo:", ignoreCase = true) -> installFromFirefoxAddons(ctx, trimmed, onStatus)
+            isDirectExtensionDownloadUrl(trimmed) -> installFromDirectUrl(ctx, trimmed, onStatus)
+            extractExtensionId(trimmed) != null -> installFromChromeWebStore(ctx, trimmed, onStatus)
+            else -> Result.failure(
+                IllegalArgumentException("Paste a Chrome Web Store, Firefox Add-ons, Edge Add-ons, or Opera Add-ons URL, or a direct .crx/.xpi link.")
+            )
+        }
+    }
+
+    suspend fun updateExtension(
+        ctx: Context,
+        ext: ChromeExtension,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<ChromeExtension> = when (ext.source.lowercase(Locale.US)) {
+        "amo" -> installFromFirefoxAddons(ctx, ext.storeUrl.ifBlank { ext.id.removePrefix("amo_") }, onStatus)
+        "edge" -> installFromEdgeAddons(ctx, ext.storeUrl.ifBlank { ext.id.removePrefix("edge_") }, onStatus)
+        "opera" -> installFromOperaAddons(ctx, ext.storeUrl.ifBlank { ext.id.removePrefix("opera_") }, onStatus)
+        else -> installFromChromeWebStore(ctx, ext.storeUrl.ifBlank { ext.id }, onStatus)
+    }
+
+    // ── Install from Chrome Web Store (.crx) ────────────────────────────────────────────────
     suspend fun installFromChromeWebStore(
         ctx: Context,
         urlOrId: String,
@@ -163,59 +323,221 @@ object ExtensionStore {
         runCatching {
             val extId = extractExtensionId(urlOrId)
                 ?: throw IllegalArgumentException("Could not find a valid 32-letter Chrome Web Store extension ID.")
-            onStatus?.invoke("Downloading extension package from Chrome Web Store…")
+            onStatus?.invoke("Downloading CRX package from Chrome Web Store…")
             val candidateUrls = listOf(
-                buildCrxDownloadUrl(extId, "chromiumcrx"),
-                buildCrxDownloadUrl(extId, "chromecrx")
+                buildCrxDownloadUrl(extId, "chromiumcrx", "win", "x64", "134.0.6998.89"),
+                buildCrxDownloadUrl(extId, "chromecrx", "win", "x64", "134.0.6998.89"),
+                buildCrxDownloadUrl(extId, "chromiumcrx", "linux", "x64", "131.0.6778.204"),
+                buildCrxDownloadUrl(extId, "chromecrx", "win", "x64", "131.0.6778.204")
             )
-            var downloaded: ByteArray? = null
-            var lastErr = "Chrome Web Store did not return a CRX package."
-            for (crxUrl in candidateUrls) {
-                val req = Request.Builder()
-                    .url(crxUrl)
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Safari/537.36")
-                    .header("Accept", "*/*")
-                    .build()
-                runCatching {
-                    httpClient.newCall(req).execute().use { resp ->
-                        if (resp.code == 204) {
-                            throw IllegalStateException("Chrome Web Store returned 204 (no update package for this ID).")
-                        }
-                        if (!resp.isSuccessful) {
-                            throw IllegalStateException("Chrome Web Store returned HTTP ${resp.code}.")
-                        }
-                        val body = resp.body ?: throw IllegalStateException("Empty download response from Chrome Web Store.")
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(16 * 1024)
-                        var total = 0L
-                        body.byteStream().use { input ->
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                total += n
-                                if (total > MAX_DOWNLOAD_BYTES) {
-                                    throw IllegalStateException("Extension exceeds 60 MB limit.")
-                                }
-                                out.write(buf, 0, n)
-                            }
-                        }
-                        val arr = out.toByteArray()
-                        if (arr.size < 16) {
-                            throw IllegalStateException("Downloaded package is too small or blocked by Chrome Web Store.")
-                        }
-                        arr
-                    }
-                }.onSuccess { downloaded = it }.onFailure { lastErr = it.message ?: lastErr }
-                if (downloaded != null) break
-            }
-            val bytes = downloaded ?: throw IllegalStateException(lastErr)
+            val bytes = downloadFirstValidPackage(candidateUrls, DESKTOP_CHROME_UA, "Chrome Web Store")
             onStatus?.invoke("Unpacking extension manifest & scripts…")
             val storeUrl = "https://chromewebstore.google.com/detail/$extId"
             installFromBytes(ctx, bytes, forcedId = extId, source = "cws", storeUrl = storeUrl)
         }
     }
 
-    // ── Install local .crx or .zip via SAF Uri ──────────────────────────────────────────────
+    // ── Install from Firefox Add-ons / AMO (.xpi) ───────────────────────────────────────────
+    suspend fun installFromFirefoxAddons(
+        ctx: Context,
+        urlOrSlug: String,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<ChromeExtension> = withContext(Dispatchers.IO) {
+        runCatching {
+            val slug = extractFirefoxSlug(urlOrSlug) ?: urlOrSlug.trim().trim('/')
+            if (slug.isBlank()) {
+                throw IllegalArgumentException("Could not find a valid Firefox Add-ons slug or URL.")
+            }
+            val encodedSlug = Uri.encode(slug)
+            onStatus?.invoke("Looking up Firefox Add-on ($slug)…")
+
+            val candidateXpiUrls = mutableListOf<String>()
+            var apiName: String? = null
+            var apiSummary: String? = null
+            // Query AMO public REST API v5 first to get exact signed current_version XPI URL
+            runCatching {
+                val apiReq = Request.Builder()
+                    .url("https://addons.mozilla.org/api/v5/addons/addon/$encodedSlug/")
+                    .header("User-Agent", DESKTOP_FIREFOX_UA)
+                    .header("Accept", "application/json")
+                    .build()
+                httpClient.newCall(apiReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isNotBlank()) {
+                            val json = JSONObject(body)
+                            apiName = json.optJSONObject("name")?.let { n ->
+                                n.optString("en-US").ifBlank {
+                                    n.keys().asSequence().firstOrNull()?.let { k -> n.optString(k) }.orEmpty()
+                                }
+                            }?.takeIf { it.isNotBlank() }
+                            apiSummary = json.optJSONObject("summary")?.let { s ->
+                                s.optString("en-US").ifBlank {
+                                    s.keys().asSequence().firstOrNull()?.let { k -> s.optString(k) }.orEmpty()
+                                }
+                            }?.takeIf { it.isNotBlank() }
+                            val cv = json.optJSONObject("current_version")
+                            cv?.optJSONObject("file")?.optString("url")?.takeIf { it.startsWith("http") }?.let {
+                                candidateXpiUrls.add(it)
+                            }
+                            cv?.optJSONArray("files")?.let { files ->
+                                for (i in 0 until files.length()) {
+                                    files.optJSONObject(i)?.optString("url")?.takeIf { it.startsWith("http") }?.let {
+                                        if (it !in candidateXpiUrls) candidateXpiUrls.add(it)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Reliable Mozilla latest.xpi redirect fallback
+            candidateXpiUrls.add("https://addons.mozilla.org/firefox/downloads/latest/$encodedSlug/latest.xpi")
+
+            onStatus?.invoke("Downloading Firefox .xpi package…")
+            val bytes = downloadFirstValidPackage(candidateXpiUrls, DESKTOP_FIREFOX_UA, "Firefox Add-ons")
+            onStatus?.invoke("Unpacking XPI manifest & scripts…")
+            val canonicalUrl = "https://addons.mozilla.org/en-US/firefox/addon/$slug/"
+            val installed = installFromBytes(
+                ctx = ctx,
+                rawBytes = bytes,
+                forcedId = "amo_$slug",
+                source = "amo",
+                storeUrl = canonicalUrl
+            )
+            // Backfill localized name/description from AMO metadata if manifest used unresolved __MSG_*__
+            val finalExt = installed.copy(
+                name = if (installed.name.startsWith("__MSG_") && !apiName.isNullOrBlank()) apiName!! else installed.name,
+                description = if ((installed.description.isBlank() || installed.description.startsWith("__MSG_")) && !apiSummary.isNullOrBlank()) {
+                    apiSummary!!
+                } else installed.description
+            )
+            if (finalExt != installed) upsert(ctx, finalExt)
+            finalExt
+        }
+    }
+
+    // ── Install from Microsoft Edge Add-ons (.crx) ──────────────────────────────────────────
+    suspend fun installFromEdgeAddons(
+        ctx: Context,
+        urlOrId: String,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<ChromeExtension> = withContext(Dispatchers.IO) {
+        runCatching {
+            val extId = EDGE_DETAIL_REGEX.find(urlOrId.trim())?.groupValues?.getOrNull(1)?.lowercase(Locale.US)
+                ?: urlOrId.trim().lowercase(Locale.US).takeIf { Regex("^[a-z]{32}$").matches(it) }
+                ?: throw IllegalArgumentException("Could not find a valid 32-letter Microsoft Edge extension ID.")
+            onStatus?.invoke("Downloading CRX from Microsoft Edge Add-ons…")
+            val crxUrl = "https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&x=id%3D${extId}%26installsource%3Dondemand%26uc"
+            val bytes = downloadFirstValidPackage(listOf(crxUrl), DESKTOP_CHROME_UA, "Edge Add-ons")
+            onStatus?.invoke("Unpacking Edge extension…")
+            installFromBytes(
+                ctx = ctx,
+                rawBytes = bytes,
+                forcedId = "edge_$extId",
+                source = "edge",
+                storeUrl = "https://microsoftedge.microsoft.com/addons/detail/$extId"
+            )
+        }
+    }
+
+    // ── Install from Opera Add-ons (.crx / .zip) ────────────────────────────────────────────
+    suspend fun installFromOperaAddons(
+        ctx: Context,
+        urlOrSlug: String,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<ChromeExtension> = withContext(Dispatchers.IO) {
+        runCatching {
+            val slug = OPERA_DETAIL_REGEX.find(urlOrSlug.trim())?.groupValues?.getOrNull(1)?.trim()
+                ?: urlOrSlug.trim().trim('/')
+            if (slug.isBlank()) throw IllegalArgumentException("Could not find a valid Opera Add-ons slug.")
+            onStatus?.invoke("Downloading package from Opera Add-ons…")
+            val dlUrl = "https://addons.opera.com/extensions/download/${Uri.encode(slug)}/"
+            val bytes = downloadFirstValidPackage(listOf(dlUrl), DESKTOP_CHROME_UA, "Opera Add-ons")
+            onStatus?.invoke("Unpacking Opera extension…")
+            installFromBytes(
+                ctx = ctx,
+                rawBytes = bytes,
+                forcedId = "opera_$slug",
+                source = "opera",
+                storeUrl = "https://addons.opera.com/en/extensions/details/$slug/"
+            )
+        }
+    }
+
+    // ── Install from any direct .crx / .xpi / .zip URL ──────────────────────────────────────
+    suspend fun installFromDirectUrl(
+        ctx: Context,
+        url: String,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<ChromeExtension> = withContext(Dispatchers.IO) {
+        runCatching {
+            val low = url.lowercase(Locale.US)
+            if (low.contains("clients2.google.com/service/update2/crx")) {
+                extractExtensionId(url)?.let { id ->
+                    return@runCatching installFromChromeWebStore(ctx, id, onStatus).getOrThrow()
+                }
+            }
+            val ua = if (low.contains("mozilla") || low.endsWith(".xpi")) DESKTOP_FIREFOX_UA else DESKTOP_CHROME_UA
+            val source = if (low.contains("mozilla") || low.endsWith(".xpi")) "amo" else "direct"
+            onStatus?.invoke("Downloading extension package…")
+            val bytes = downloadFirstValidPackage(listOf(url), ua, "Extension server")
+            onStatus?.invoke("Unpacking extension manifest & scripts…")
+            installFromBytes(ctx, bytes, forcedId = null, source = source, storeUrl = url)
+        }
+    }
+
+    private fun downloadFirstValidPackage(urls: List<String>, userAgent: String, storeName: String): ByteArray {
+        var lastErr = "$storeName did not return a valid extension package."
+        for (url in urls) {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "*/*")
+                .build()
+            val attempt = runCatching {
+                httpClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 204) {
+                        throw IllegalStateException("$storeName returned 204 (no package available for this ID).")
+                    }
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("$storeName returned HTTP ${resp.code}.")
+                    }
+                    val body = resp.body ?: throw IllegalStateException("Empty download response from $storeName.")
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    body.byteStream().use { input ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > MAX_DOWNLOAD_BYTES) {
+                                throw IllegalStateException("Extension exceeds 60 MB limit.")
+                            }
+                            out.write(buf, 0, n)
+                        }
+                    }
+                    val arr = out.toByteArray()
+                    if (arr.size < 16) {
+                        throw IllegalStateException("Downloaded package is too small or blocked by $storeName.")
+                    }
+                    // Sanity check: must be CRX ("Cr24") or ZIP/XPI ("PK\x03\x04")
+                    val isZip = arr[0] == 0x50.toByte() && arr[1] == 0x4B.toByte()
+                    val isCrx = arr[0] == 'C'.code.toByte() && arr[1] == 'r'.code.toByte() && arr[2] == '2'.code.toByte() && arr[3] == '4'.code.toByte()
+                    if (!isZip && !isCrx) {
+                        throw IllegalStateException("$storeName returned an unexpected file (not CRX/XPI/ZIP).")
+                    }
+                    arr
+                }
+            }
+            attempt.onSuccess { return it }
+            attempt.onFailure { lastErr = it.message ?: lastErr }
+        }
+        throw IllegalStateException(lastErr)
+    }
+
+    // ── Install local .crx / .xpi / .zip via SAF Uri ────────────────────────────────────────
     suspend fun installFromUri(ctx: Context, uri: Uri): Result<ChromeExtension> = withContext(Dispatchers.IO) {
         runCatching {
             val bytes = ctx.contentResolver.openInputStream(uri)?.use { input ->
@@ -235,7 +557,7 @@ object ExtensionStore {
         }
     }
 
-    /** Strips CRX2/CRX3 header if present, safely unpacks ZIP, and parses manifest.json. */
+    /** Strips CRX2/CRX3 header if present (XPI & ZIP pass straight through), unpacks safely, parses manifest.json. */
     private fun installFromBytes(
         ctx: Context,
         rawBytes: ByteArray,
@@ -244,9 +566,8 @@ object ExtensionStore {
         storeUrl: String
     ): ChromeExtension {
         val zipBytes = stripCrxHeader(rawBytes)
-        val extId = sanitizeId(forcedId ?: "local_${UUID.randomUUID().toString().replace("-", "").take(12)}")
-        val targetDir = extensionDir(ctx, extId)
-        val tempDir = File(extensionsRoot(ctx), ".tmp_$extId").apply {
+        val tempId = sanitizeId(forcedId ?: "tmp_${UUID.randomUUID().toString().replace("-", "").take(12)}")
+        val tempDir = File(extensionsRoot(ctx), ".tmp_$tempId").apply {
             if (exists()) deleteRecursively()
             mkdirs()
         }
@@ -288,16 +609,15 @@ object ExtensionStore {
                 }
             }
             if (entryCount == 0) {
-                throw IllegalStateException("Package is not a valid CRX or ZIP extension archive.")
+                throw IllegalStateException("Package is not a valid CRX, XPI, or ZIP extension archive.")
             }
 
             // Support zips wrapped in a single top-level directory
             val manifestFile = File(tempDir, "manifest.json").takeIf { it.isFile }
                 ?: tempDir.listFiles()?.firstOrNull { it.isDirectory && File(it, "manifest.json").isFile }?.let { sub ->
-                    val nestedRoot = sub
-                    val promoted = File(extensionsRoot(ctx), ".prom_$extId")
+                    val promoted = File(extensionsRoot(ctx), ".prom_$tempId")
                     if (promoted.exists()) promoted.deleteRecursively()
-                    nestedRoot.renameTo(promoted)
+                    sub.renameTo(promoted)
                     tempDir.deleteRecursively()
                     promoted.renameTo(tempDir)
                     File(tempDir, "manifest.json")
@@ -305,8 +625,22 @@ object ExtensionStore {
                 ?: throw IllegalStateException("No manifest.json found inside extension package.")
 
             val manifestText = manifestFile.readText(Charsets.UTF_8)
-            val parsed = parseManifest(tempDir, extId, manifestText, source, storeUrl)
+            val manifestJson = JSONObject(manifestText)
+            val geckoId = manifestJson.optJSONObject("browser_specific_settings")
+                ?.optJSONObject("gecko")?.optString("id").orEmpty()
+                .ifBlank {
+                    manifestJson.optJSONObject("applications")
+                        ?.optJSONObject("gecko")?.optString("id").orEmpty()
+                }
+            val finalId = sanitizeId(
+                forcedId
+                    ?: geckoId.takeIf { it.isNotBlank() }?.let { "amo_$it" }
+                    ?: "local_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            )
+            val effectiveSource = if (source == "local" && geckoId.isNotBlank()) "amo" else source
+            val parsed = parseManifest(tempDir, finalId, manifestJson, effectiveSource, storeUrl)
 
+            val targetDir = extensionDir(ctx, finalId)
             if (targetDir.exists()) targetDir.deleteRecursively()
             if (!tempDir.renameTo(targetDir)) {
                 tempDir.copyRecursively(targetDir, overwrite = true)
@@ -321,7 +655,7 @@ object ExtensionStore {
     }
 
     private fun stripCrxHeader(bytes: ByteArray): ByteArray {
-        // Already a ZIP ("PK\x03\x04")
+        // Already a ZIP / XPI ("PK\x03\x04")
         if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
             return bytes
         }
@@ -357,7 +691,7 @@ object ExtensionStore {
                 return bytes.copyOfRange(i, bytes.size)
             }
         }
-        throw IllegalStateException("Invalid CRX/ZIP file format.")
+        throw IllegalStateException("Invalid CRX/XPI/ZIP file format.")
     }
 
     private fun resolveLocalized(extDir: File, raw: String, defaultLocale: String): String {
@@ -382,11 +716,10 @@ object ExtensionStore {
     private fun parseManifest(
         extDir: File,
         extId: String,
-        manifestText: String,
+        json: JSONObject,
         source: String,
         storeUrl: String
     ): ChromeExtension {
-        val json = JSONObject(manifestText)
         val defaultLocale = json.optString("default_locale")
         val mv = json.optInt("manifest_version", 3)
         val name = resolveLocalized(extDir, json.optString("name").ifBlank { extId }, defaultLocale)
@@ -403,38 +736,46 @@ object ExtensionStore {
             iconPath = best?.second?.trimStart('/').orEmpty()
         }
 
-        // Action / browser_action / page_action popup
+        // Action / browser_action / page_action popup (MV2 & MV3 & Firefox)
         val actionObj = json.optJSONObject("action")
             ?: json.optJSONObject("browser_action")
             ?: json.optJSONObject("page_action")
         val popupPath = actionObj?.optString("default_popup")?.trimStart('/').orEmpty()
         if (iconPath.isBlank()) {
             val actIcon = actionObj?.opt("default_icon")
-            if (actIcon is String) iconPath = actIcon.trimStart('/')
-            else if (actIcon is JSONObject) {
+            if (actIcon is String && !actIcon.endsWith(".svg", true)) {
+                iconPath = actIcon.trimStart('/')
+            } else if (actIcon is JSONObject) {
                 iconPath = actIcon.keys().asSequence()
                     .mapNotNull { k -> k.toIntOrNull()?.let { sz -> sz to actIcon.optString(k) } }
+                    .filter { (_, p) -> p.isNotBlank() && !p.endsWith(".svg", true) }
                     .maxByOrNull { (sz, _) -> sz }?.second?.trimStart('/').orEmpty()
             }
         }
 
-        // Options page (MV2 & MV3)
+        // Options page (MV2 & MV3 & Firefox)
         val optionsPath = json.optString("options_page").ifBlank {
             json.optJSONObject("options_ui")?.optString("page").orEmpty()
         }.trimStart('/')
 
-        // Background script / service worker
+        // Background script(s) / service worker (MV2, MV3, Firefox)
         var bgScript = ""
+        val bgScripts = mutableListOf<String>()
         var bgModule = false
         json.optJSONObject("background")?.let { bg ->
             val sw = bg.optString("service_worker")
             if (sw.isNotBlank()) {
-                bgScript = sw.trimStart('/')
+                val cleaned = sw.trimStart('/')
+                bgScript = cleaned
+                bgScripts.add(cleaned)
                 bgModule = bg.optString("type").equals("module", true)
             } else {
-                val scripts = bg.optJSONArray("scripts")
-                if (scripts != null && scripts.length() > 0) {
-                    bgScript = scripts.optString(0).trimStart('/')
+                val scripts = json.optJSONArray("scripts")
+                if (scripts != null) {
+                    for (i in 0 until scripts.length()) {
+                        scripts.optString(i).trim().trimStart('/').takeIf { it.isNotBlank() }?.let { bgScripts.add(it) }
+                    }
+                    bgScript = bgScripts.firstOrNull().orEmpty()
                 }
             }
         }
@@ -473,6 +814,7 @@ object ExtensionStore {
             popupPath = popupPath,
             optionsPath = optionsPath,
             backgroundScript = bgScript,
+            backgroundScripts = bgScripts,
             backgroundIsModule = bgModule,
             permissions = perms,
             hostPermissions = hostPerms,
@@ -503,6 +845,7 @@ object ExtensionStore {
         put("popupPath", e.popupPath)
         put("optionsPath", e.optionsPath)
         put("backgroundScript", e.backgroundScript)
+        put("backgroundScripts", JSONArray(e.backgroundScripts))
         put("backgroundIsModule", e.backgroundIsModule)
         put("permissions", JSONArray(e.permissions))
         put("hostPermissions", JSONArray(e.hostPermissions))
@@ -538,6 +881,10 @@ object ExtensionStore {
                 )
             }
         }
+        val bgSingle = o.optString("backgroundScript")
+        val bgList = jsonArrayToList(o.optJSONArray("backgroundScripts")).ifEmpty {
+            if (bgSingle.isNotBlank()) listOf(bgSingle) else emptyList()
+        }
         return ChromeExtension(
             id = o.optString("id"),
             name = o.optString("name"),
@@ -551,7 +898,8 @@ object ExtensionStore {
             iconPath = o.optString("iconPath"),
             popupPath = o.optString("popupPath"),
             optionsPath = o.optString("optionsPath"),
-            backgroundScript = o.optString("backgroundScript"),
+            backgroundScript = bgSingle.ifBlank { bgList.firstOrNull().orEmpty() },
+            backgroundScripts = bgList,
             backgroundIsModule = o.optBoolean("backgroundIsModule", false),
             permissions = jsonArrayToList(o.optJSONArray("permissions")),
             hostPermissions = jsonArrayToList(o.optJSONArray("hostPermissions")),
