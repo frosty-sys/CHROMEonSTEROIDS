@@ -11,7 +11,7 @@ window.COS_HELP_INDEX = [
     "title": "Installation & APK Files",
     "section": "Start Here",
     "keywords": "install apk sideload github fdroid unknown sources update",
-    "summary": "How to download, verify, and install ChromeOnSteroids-v0.10-github.apk on Android phones and tablets."
+    "summary": "How to download, verify, and install ChromeOnSteroids-v0.09-github.apk on Android phones and tablets."
   },
   {
     "file": "first-launch-overview.html",

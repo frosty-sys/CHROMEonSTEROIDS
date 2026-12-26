@@ -196,8 +196,8 @@ Many reasoning-capable open-weights models emit internal chain-of-thought blocks
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Kilo Gateway** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | `HTTP-Referer: https://chromeonsteroids.app`, `X-Title: Chrome on Steroids` |
 | **OVHcloud AI** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | Standard OpenAI chat/completions |
-| **Pollinations.ai** | 5 s | 16 s | caller (`0.6`) | server default | `User-Agent: ChromeOnSteroids/0.10`, `"private": true` |
-| **AI Horde** | 6 s (post) / 5 s (poll) | 10 s (post) / 5 s (poll) | `0.4` | `384` tokens | `apikey: 0000000000`, `Client-Agent: ChromeOnSteroids:0.10:android`, `max_context_length: 4096` |
+| **Pollinations.ai** | 5 s | 16 s | caller (`0.6`) | server default | `User-Agent: ChromeOnSteroids/0.09`, `"private": true` |
+| **AI Horde** | 6 s (post) / 5 s (poll) | 10 s (post) / 5 s (poll) | `0.4` | `384` tokens | `apikey: 0000000000`, `Client-Agent: ChromeOnSteroids:0.09:android`, `max_context_length: 4096` |
 | **Sandbase** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | `Authorization: Bearer <key>` |
 | **Google Gemini** | 6 s | 20 s | caller (`0.6`) | server default | Native `generateContent` payload (`contents[0].parts[0].text`) |
 | **Custom OpenAI** | 5 s | 20 s | caller (`0.6`) | `1400` tokens | Optional `Authorization: Bearer <key>`, base URL normalized by `normalizeBaseUrl()` |
@@ -307,7 +307,7 @@ The examples below document the exact HTTP request and response structures handl
 POST /chat/completions HTTP/1.1
 Content-Type: application/json; charset=UTF-8
 Accept: application/json
-User-Agent: ChromeOnSteroids/0.10
+User-Agent: ChromeOnSteroids/0.09
 Authorization: Bearer <anonymous | user-api-key>
 ```
 
@@ -359,7 +359,7 @@ After `stripThink()`, the bottom sheet renders only:
 POST https://text.pollinations.ai/openai HTTP/1.1
 Content-Type: application/json; charset=UTF-8
 Accept: application/json
-User-Agent: ChromeOnSteroids/0.10
+User-Agent: ChromeOnSteroids/0.09
 ```
 
 ```json

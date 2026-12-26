@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Extension Runtime &amp; Background Host — Chrome on Steroids Help Center</title>
-  <meta name="description" content="How Chrome on Steroids v0.10 runs MV2 background pages, MV3 service workers, byte-0 API injection, DNR blocking rules, and Chrome vs Firefox identity spoofing." />
+  <meta name="description" content="How Chrome on Steroids v0.09 runs MV2 background pages, MV3 service workers, byte-0 API injection, DNR blocking rules, and Chrome vs Firefox identity spoofing." />
   <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="help.css?v=0.10" />
+  <link rel="stylesheet" href="help.css?v=0.09" />
 </head>
 <body>
   <header class="help-topbar">
@@ -73,7 +73,7 @@
         </nav>
         <div class="doc-badge">Extensions • Architecture</div>
         <h1>Extension Runtime &amp; Background Host</h1>
-        <p class="doc-lead">Chrome on Steroids v0.10 introduces a persistent headless background host, byte-0 HTML API injection, a declarativeNetRequest (DNR) rule engine, and per-extension Chrome vs. Firefox identity spoofing.</p>
+        <p class="doc-lead">Chrome on Steroids v0.09 introduces a persistent headless background host, byte-0 HTML API injection, a declarativeNetRequest (DNR) rule engine, and per-extension Chrome vs. Firefox identity spoofing.</p>
 
         <h2>1. Byte-0 API Injection</h2>
         <p>Earlier WebView extension hosts injected <code>chrome.*</code> shims in <code>onPageStarted</code>, which raced with bundled scripts and caused blank popups or stuck splash screens. In v0.10, <code>ExtensionEngine.interceptExtensionResource()</code> prepends the viewport reset CSS and full <code>chrome.*</code>/<code>browser.*</code> shim directly into <code>&lt;head&gt;</code> before the very first byte of extension JavaScript runs.</p>
@@ -97,7 +97,7 @@
       </footer>
     </main>
   </div>
-  <script src="search-index.js?v=0.10"></script>
-  <script src="help.js?v=0.10"></script>
+  <script src="search-index.js?v=0.09"></script>
+  <script src="help.js?v=0.09"></script>
 </body>
 </html>
