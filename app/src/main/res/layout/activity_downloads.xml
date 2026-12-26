@@ -7,8 +7,9 @@
     android:background="@color/chrome_bg"
     android:orientation="vertical">
 
-    <!-- Top Chrome Downloads Toolbar -->
+    <!-- Normal Top Chrome Downloads Toolbar -->
     <LinearLayout
+        android:id="@+id/llDlToolbarNormal"
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:gravity="center_vertical"
@@ -43,6 +44,15 @@
             app:tint="@color/chrome_icon_tint" />
 
         <ImageButton
+            android:id="@+id/btnDlSearchToggle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_search"
+            android:src="@drawable/ic_search"
+            app:tint="@color/chrome_icon_tint" />
+
+        <ImageButton
             android:id="@+id/btnDlClear"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -52,26 +62,78 @@
             app:tint="@color/chrome_icon_tint" />
     </LinearLayout>
 
-    <!-- Storage Summary Line (matches Chrome Downloads screenshots!) -->
+    <!-- Multi-Select Action Toolbar (matches Chrome Screenshot 2) -->
+    <LinearLayout
+        android:id="@+id/llDlToolbarSelect"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/chrome_surface_elevated"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/btnDlSelectClose"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Cancel selection"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/chrome_icon_tint" />
+
+        <TextView
+            android:id="@+id/tvDlSelectedCount"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="0 selected"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="20sp" />
+
+        <ImageButton
+            android:id="@+id/btnDlSelectShare"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/share"
+            android:src="@drawable/ic_share"
+            app:tint="@color/chrome_icon_tint" />
+
+        <ImageButton
+            android:id="@+id/btnDlSelectDelete"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Delete selected"
+            android:src="@drawable/ic_delete"
+            app:tint="@color/chrome_icon_tint" />
+    </LinearLayout>
+
+    <!-- Storage Summary Line -->
     <TextView
         android:id="@+id/tvDlStorageSummary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingHorizontal="18dp"
         android:paddingTop="4dp"
-        android:paddingBottom="10dp"
+        android:paddingBottom="8dp"
         android:textColor="@color/chrome_text_secondary"
         android:textSize="13sp" />
 
     <!-- Search Input -->
     <LinearLayout
+        android:id="@+id/llDlSearchBar"
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="4dp"
         android:background="@drawable/bg_omnibox_pill"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="14dp">
+        android:paddingHorizontal="14dp"
+        android:visibility="gone">
 
         <ImageView
             android:layout_width="18dp"
@@ -94,13 +156,22 @@
             android:textColor="@color/chrome_text_primary"
             android:textColorHint="@color/chrome_text_hint"
             android:textSize="15sp" />
+
+        <ImageButton
+            android:id="@+id/btnDlSearchClear"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Clear search"
+            android:src="@drawable/ic_close"
+            app:tint="@color/chrome_text_secondary" />
     </LinearLayout>
 
     <!-- Category Filter Chips: All / Videos / Audio / Images / Pages / Other -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="4dp"
         android:clipToPadding="false"
         android:paddingHorizontal="14dp"
         android:scrollbars="none">
@@ -124,8 +195,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingTop="6dp"
-            android:paddingBottom="24dp" />
+            android:paddingTop="4dp"
+            android:paddingBottom="28dp" />
 
         <LinearLayout
             android:id="@+id/dlEmptyState"
@@ -134,6 +205,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:orientation="vertical"
+            android:paddingHorizontal="32dp"
             android:visibility="gone">
 
             <ImageView
@@ -147,9 +219,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Your downloaded files appear here"
+                android:gravity="center"
+                android:text="Files saved to Downloads/Chrome on Steroids appear here"
                 android:textColor="@color/chrome_text_secondary"
-                android:textSize="15sp" />
+                android:textSize="14.5sp" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>

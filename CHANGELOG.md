@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.08] - 2026-12-26 (`versionCode 8`)
+
+Resumable downloads saved to **`Downloads/Chrome on Steroids`** with Chrome-style progress ring, MB left & ETA, **Continue** and cross-link auto-resume, plus exported **Activity Intents** and **`steroids://`** deep links documented in `documentation.md` and the Help Center.
+
+### Added
+- **Resumable Download Engine (`DownloadEngine.kt`)**: Persistent `.part` files, HTTP `Range` resume, automatic resume from a different link/mirror for the same filename, live progress notifications, Android 10+ `MediaStore.Downloads` (`Download/Chrome on Steroids`), and Android 6.0–9 runtime `WRITE_EXTERNAL_STORAGE` permission handling.
+- **Chrome-Style Downloads UI (`DownloadsActivity.kt`, `DownloadProgressView.kt`)**: Circular progress ring around Pause/Continue icon, live `downloaded/total MB • MB left • secs left`, `Continue` & `New link` pills, date headers (`Just now`, `Today`, `Yesterday`), item overflow menu (`Share`, `Rename`, `Delete`), and long-press multi-select.
+- **Exported Activity Intents & `steroids://` Deep Links (`AppIntents.kt`, `AndroidManifest.xml`)**: Exported actions and URIs for launching every app activity cleanly from shortcuts, automation apps, or `adb`.
+- **Docs & Help Center (`49 Guides`)**: Created `app/releases/RELEASE_NOTES_v0.08.md` from `TEMPLATE.md`, updated `documentation.md`, added `website/help/activity-intents.html`, and refreshed `website/help/downloads-manager.html`.
+
+### Changed & Fixed
+- Routed `MainActivity`, `WebAppActivity`, and `ViewSourceActivity` downloads through `DownloadEngine` into `Downloads/Chrome on Steroids`.
+- Bumped to **`v0.08` (`versionCode = 8`)** across Gradle, website, Help Center, issue templates, and `SECURITY.md`.
+
+---
+
 ## [0.07] - 2026-12-25 (`versionCode 7`)
 
 Progressive AI copy retry backoff, scroll-safe pull-to-refresh with a Settings toggle, native desktop Chrome Extensions & Chrome Web Store support, the offline Chrome Dino game (`steroids://dino`), and a built-in PDF/DOCX viewer & text editor for **Chrome on Steroids**.

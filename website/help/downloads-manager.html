@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Downloads Manager — Chrome on Steroids Help Center</title>
-  <meta name="description" content="Track downloaded files, manage download prompts, and open saved content cleanly." />
+  <meta name="description" content="Resumable downloads saved to Downloads/Chrome on Steroids with live MB left, ETA, Pause/Continue ring, cross-link auto-resume, Share/Rename/Delete, and multi-select." />
   <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +17,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="help.css?v=0.07" />
+  <link rel="stylesheet" href="help.css?v=0.08" />
 </head>
 <body>
   <header class="help-topbar">
@@ -36,7 +36,7 @@
 
     <div class="topbar-search-wrap">
       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
-      <input id="help-search-input" class="search-input" type="search" placeholder="Search 48 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 49 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
       <div id="help-search-results" class="search-results" role="listbox"></div>
     </div>
 
@@ -53,83 +53,34 @@
 
   <div class="help-shell">
     <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
-<div class="sidebar-group">
-<div class="sidebar-group-title">Help Center</div>
-<a class="sidebar-link" href="index.html">Overview (48 Guides)</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Start Here</div>
-<a class="sidebar-link" href="getting-started.html">Getting Started</a>
-<a class="sidebar-link" href="installation-and-apk.html">Installation &amp; APK Files</a>
-<a class="sidebar-link" href="first-launch-overview.html">First Launch Overview</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Browsing &amp; NTP</div>
-<a class="sidebar-link" href="new-tab-page.html">New Tab Page</a>
-<a class="sidebar-link" href="shortcuts-and-discover.html">Shortcuts &amp; Discover Feed</a>
-<a class="sidebar-link" href="omnibox-and-search.html">Omnibox &amp; Search Engines</a>
-<a class="sidebar-link" href="voice-and-visual-search.html">Voice &amp; Visual Search</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Tabs &amp; Groups</div>
-<a class="sidebar-link" href="tabs-and-switcher.html">Tabs &amp; Tab Switcher</a>
-<a class="sidebar-link" href="tab-groups.html">Tab Groups</a>
-<a class="sidebar-link" href="incognito-mode.html">Incognito Mode</a>
-<a class="sidebar-link" href="recently-closed-tabs.html">Recently Closed Tabs</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Page Tools &amp; Menu</div>
-<a class="sidebar-link" href="overflow-menu.html">Overflow Menu Guide</a>
-<a class="sidebar-link" href="find-in-page.html">Find in Page</a>
-<a class="sidebar-link" href="desktop-site-and-zoom.html">Desktop Site &amp; Page Zoom</a>
-<a class="sidebar-link" href="share-and-translate.html">Share &amp; Translate</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Collections</div>
-<a class="sidebar-link" href="bookmarks.html">Bookmarks</a>
-<a class="sidebar-link" href="browsing-history.html">Browsing History</a>
-<a class="sidebar-link active" href="downloads-manager.html">Downloads Manager</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Steroids AI</div>
-<a class="sidebar-link" href="steroids-overview.html">Steroids on Chrome Overview</a>
-<a class="sidebar-link" href="free-ai-router.html">Free AI Routing Strategy</a>
-<a class="sidebar-link" href="attached-tab-context.html">Attached Tab Context</a>
-<a class="sidebar-link" href="byok-sandbase-gemini.html">Sandbase &amp; Gemini BYOK</a>
-<a class="sidebar-link" href="custom-openai-endpoint.html">Custom OpenAI Endpoint</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Settings &amp; Appearance</div>
-<a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
-<a class="sidebar-link" href="appearance-and-themes.html">Appearance &amp; Themes</a>
-<a class="sidebar-link" href="address-bar-position.html">Address Bar Position &amp; Shortcut</a>
-<a class="sidebar-link" href="customise-ntp.html">Customise New Tab Page</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Privacy &amp; Security</div>
-<a class="sidebar-link" href="privacy-and-security.html">Privacy &amp; Security</a>
-<a class="sidebar-link" href="ad-and-tracker-blocker.html">Ad &amp; Tracker Blocker</a>
-<a class="sidebar-link" href="delete-browsing-data.html">Delete Browsing Data</a>
-<a class="sidebar-link" href="safety-check.html">Safety Check &amp; Autofill</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Accessibility &amp; System</div>
-<a class="sidebar-link" href="accessibility-and-zoom.html">Accessibility &amp; Zoom</a>
-<a class="sidebar-link" href="site-settings-and-languages.html">Site Settings &amp; Languages</a>
-<a class="sidebar-link" href="default-browser-and-notifications.html">Default Browser &amp; System</a>
-</div>
-<div class="sidebar-group">
-<div class="sidebar-group-title">Support &amp; Releases</div>
-<a class="sidebar-link" href="updates-and-checksums.html">Updates &amp; SHA-256 Checksums</a>
-<a class="sidebar-link" href="android-6-compatibility.html">Android 6.0+ Compatibility</a>
-<a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
-</div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (49 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Collections</div>
+        <a class="sidebar-link" href="bookmarks.html">Bookmarks</a>
+        <a class="sidebar-link" href="browsing-history.html">Browsing History</a>
+        <a class="sidebar-link active" href="downloads-manager.html">Downloads Manager</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Power Features &amp; Automation</div>
+        <a class="sidebar-link" href="activity-intents.html">Activity Intents &amp; Deep Links</a>
+        <a class="sidebar-link" href="triggers-overview.html">Triggers (.str) &amp; Click-and-Show</a>
+        <a class="sidebar-link" href="floating-trigger-buttons.html">Floating Trigger Buttons &amp; Icon Picker</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="getting-started.html">Getting Started</a>
+        <a class="sidebar-link" href="settings-overview.html">Settings Overview</a>
+        <a class="sidebar-link" href="troubleshooting-and-faq.html">Troubleshooting &amp; FAQ</a>
+      </div>
     </aside>
 
     <main class="help-main">
       <div class="mobile-search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
-        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 48 guides…" autocomplete="off" aria-label="Search help guides" />
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 49 guides…" autocomplete="off" aria-label="Search help guides" />
         <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
       </div>
 
@@ -140,34 +91,60 @@
           <span>Collections</span> <span>/</span>
           <span>Downloads Manager</span>
         </nav>
-        <div class="doc-badge">Collections • Guide 18 of 37</div>
+        <div class="doc-badge">Collections • Resumable Downloads</div>
         <h1>Downloads Manager</h1>
-        <p class="doc-lead">Track downloaded files, manage download prompts, and open saved content cleanly.</p>
-        <h2>Viewing Downloads</h2>
-        <p>Open the overflow menu and tap <strong>Downloads</strong> to review saved items and open them with compatible Android apps.</p>
-        <h2>Ask Where to Save</h2>
-        <p>Toggle <strong>Ask where to save files</strong> inside <strong>Settings → Downloads</strong> to control download confirmation behavior.</p>
+        <p class="doc-lead">Save every file to <strong><code>Downloads/Chrome on Steroids</code></strong> with live Chrome-style progress rings, exact MB downloaded / MB left / ETA, offline <strong>Continue</strong> recovery, and automatic resume even from a different mirror link.</p>
+
+        <h2>1. Where Files Are Saved &amp; Permissions</h2>
+        <ul>
+          <li><strong>Default Folder:</strong> All completed files land in <strong><code>Downloads/Chrome on Steroids/</code></strong>.</li>
+          <li><strong>Android 10+ (API 29+):</strong> Saves via <code>MediaStore.Downloads</code> automatically with zero broad storage permission pop-ups.</li>
+          <li><strong>Android 6.0–9 (API 23–28):</strong> Prompts once for runtime <code>WRITE_EXTERNAL_STORAGE</code> permission before saving directly into <code>Downloads/Chrome on Steroids</code>.</li>
+        </ul>
+
+        <h2>2. Live Progress &amp; Chrome-Style Controls</h2>
+        <ul>
+          <li><strong>Circular Progress Ring:</strong> Wraps the Pause / Continue button just like Chrome — tap the ring to pause or continue at any time.</li>
+          <li><strong>Live Byte &amp; Time Readout:</strong> Displays <code>151.70 MB/524.29 MB • 372.59 MB left • 19 secs left</code> directly under the filename.</li>
+          <li><strong>Date Sections:</strong> Groups items cleanly under <strong>Just now</strong>, <strong>Today</strong>, <strong>Yesterday</strong>, and earlier dates, with a top storage bar showing used and total space.</li>
+          <li><strong>Category Chips:</strong> Filter quickly between <strong>All</strong>, <strong>Videos</strong>, <strong>Audio</strong>, <strong>Images</strong>, <strong>Pages</strong>, and <strong>Other</strong>.</li>
+        </ul>
+
+        <h2>3. Continuing After Internet Loss or Expired Links</h2>
+        <p>Unlike standard browsers that wipe progress when a connection drops, Chrome on Steroids keeps every downloaded byte safely written to a persistent <code>.part</code> file on disk:</p>
+        <ol>
+          <li><strong>Connection Dropped / Paused:</strong> Tap <strong>Continue</strong> (or the play icon inside the ring) once your internet returns — Chrome on Steroids resumes right where it stopped using HTTP <code>Range</code>.</li>
+          <li><strong>Link Offline or Expired (401 / 403 / 404 / 410):</strong> Tap <strong>New link</strong> to paste a fresh URL, <strong>or simply return to the webpage and click the download link for the same file again</strong>.</li>
+          <li><strong>Automatic Cross-Link Resume:</strong> Whenever you start downloading a file whose normalized filename matches an incomplete download — <em>even from a completely different link or mirror</em> — Chrome on Steroids automatically resumes from the saved partial bytes instead of starting over from 0 MB.</li>
+        </ol>
+
+        <h2>4. Managing Files (Overflow &amp; Multi-Select)</h2>
+        <ul>
+          <li><strong>Overflow Menu (⋮):</strong> Tap the three dots beside any file to <strong>Share</strong>, <strong>Rename</strong>, or <strong>Delete</strong> (with an option to delete the actual file from storage).</li>
+          <li><strong>Multi-Select:</strong> Long-press any item to enter selection mode (<code>1 selected</code>), tap additional items, and batch <strong>Share</strong> or <strong>Delete</strong> from the top bar.</li>
+        </ul>
+
         <div class="doc-help-box">
-          <div><strong>Need the APK or found an issue?</strong><p>Grab the latest universal release or ask on GitHub.</p></div>
+          <div><strong>Need the latest APK or found an issue?</strong><p>Grab v0.08 or open an issue on GitHub.</p></div>
           <div class="btn-row" style="margin:0">
-            <a class="btn btn-primary" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.07/ChromeOnSteroids-v0.07-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.08/ChromeOnSteroids-v0.08-github.apk" rel="noopener noreferrer">Download APK</a>
             <a class="btn" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
           </div>
         </div>
         <nav class="doc-pager" aria-label="Guide pagination">
           <a class="pager-card" href="browsing-history.html"><div class="pager-label">Previous</div><div class="pager-title">← Browsing History</div></a>
-          <a class="pager-card next" href="steroids-overview.html"><div class="pager-label">Next</div><div class="pager-title">Steroids on Chrome Overview →</div></a>
+          <a class="pager-card next" href="activity-intents.html"><div class="pager-label">Next</div><div class="pager-title">Activity Intents &amp; Deep Links →</div></a>
         </nav>
       </article>
 
       <footer class="help-footer">
-        <span>Chrome on Steroids Help Center • 48 Guides • GPL-3.0</span>
+        <span>Chrome on Steroids Help Center • 49 Guides • GPL-3.0</span>
         <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
       </footer>
     </main>
   </div>
 
-  <script src="search-index.js?v=0.07"></script>
-  <script src="help.js?v=0.07"></script>
+  <script src="search-index.js?v=0.08"></script>
+  <script src="help.js?v=0.08"></script>
 </body>
 </html>

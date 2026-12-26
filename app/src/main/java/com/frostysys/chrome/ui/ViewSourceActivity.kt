@@ -72,7 +72,9 @@ class ViewSourceActivity : AppCompatActivity() {
         setContentView(R.layout.activity_view_source)
         UiAnimUtil.applySystemBarInsets(findViewById(R.id.viewSourceRoot))
 
-        pageUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
+        pageUrl = intent.getStringExtra(EXTRA_URL)
+            ?: intent.data?.getQueryParameter("url")
+            ?: ""
         val cachePath = intent.getStringExtra(EXTRA_HTML_FILE).orEmpty()
 
         findViewById<TextView>(R.id.tvSourceUrl).text = pageUrl
@@ -166,40 +168,18 @@ class ViewSourceActivity : AppCompatActivity() {
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = rawHtml.toByteArray(Charsets.UTF_8)
-                    val path = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val cv = ContentValues().apply {
-                            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                            put(MediaStore.Downloads.MIME_TYPE, "text/html")
-                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        }
-                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
-                            ?: error("Could not create download entry")
-                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        uri.toString()
-                    } else {
-                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                            ?: filesDir
-                        if (!dir.exists()) dir.mkdirs()
-                        val out = File(dir, fileName)
-                        FileOutputStream(out).use { it.write(bytes) }
-                        out.absolutePath
-                    }
-                    ChromeStore.addDownload(
-                        this@ViewSourceActivity,
-                        DownloadItem(
-                            fileName = fileName,
-                            url = pageUrl,
-                            filePath = path,
-                            sizeBytes = bytes.size.toLong(),
-                            status = "Completed",
-                            mimeType = "text/html"
-                        )
+                    com.frostysys.chrome.download.DownloadEngine.saveDirectBytesToDownloads(
+                        ctx = this@ViewSourceActivity,
+                        fileName = fileName,
+                        mimeType = "text/html",
+                        sourceUrl = pageUrl,
+                        bytes = bytes
                     )
                     fileName
                 }
             }
             saved.onSuccess {
-                Toast.makeText(this@ViewSourceActivity, "Saved $it to Downloads", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ViewSourceActivity, "Saved $it to Downloads/Chrome on Steroids", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@ViewSourceActivity, "Save failed: ${err.message}", Toast.LENGTH_SHORT).show()
             }

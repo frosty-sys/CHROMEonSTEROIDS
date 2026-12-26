@@ -123,11 +123,35 @@ data class DownloadItem(
     val url: String,
     val filePath: String,
     val sizeBytes: Long = 0L,
-    val status: String = "Completed",
+    val status: String = STATUS_COMPLETED,
     val createdAtMs: Long = System.currentTimeMillis(),
     val downloadManagerId: Long = -1L,
-    val mimeType: String = ""
-)
+    val mimeType: String = "",
+    val downloadedBytes: Long = 0L,
+    val partPath: String = "",
+    val speedBytesPerSec: Long = 0L,
+    val etaSeconds: Long = -1L,
+    val etag: String = "",
+    val lastModified: String = "",
+    val supportsRange: Boolean = true,
+    val errorMessage: String = "",
+    val updatedAtMs: Long = createdAtMs,
+    val publicUri: String = ""
+) {
+    val isActive: Boolean get() = status == STATUS_DOWNLOADING
+    val isResumable: Boolean
+        get() = status == STATUS_PAUSED || status == STATUS_OFFLINE || status == STATUS_LINK_EXPIRED || status == STATUS_FAILED
+
+    companion object {
+        const val STATUS_DOWNLOADING = "Downloading"
+        const val STATUS_PAUSED = "Paused"
+        const val STATUS_OFFLINE = "Offline"
+        const val STATUS_LINK_EXPIRED = "Link expired"
+        const val STATUS_FAILED = "Failed"
+        const val STATUS_COMPLETED = "Completed"
+        const val STATUS_CANCELLED = "Cancelled"
+    }
+}
 
 data class ShortcutItem(
     val id: String = UUID.randomUUID().toString(),

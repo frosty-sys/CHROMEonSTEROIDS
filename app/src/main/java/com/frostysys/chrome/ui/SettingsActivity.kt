@@ -223,7 +223,9 @@ class SettingsActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { navigateBack() }
         })
 
-        val initial = intent.getStringExtra(EXTRA_SCREEN) ?: SCREEN_ROOT
+        val initial = intent.getStringExtra(EXTRA_SCREEN)
+            ?: com.frostysys.chrome.util.AppIntents.parseSettingsScreenFromUri(intent?.data)
+            ?: SCREEN_ROOT
         backStack.add(initial)
         renderCurrent()
     }

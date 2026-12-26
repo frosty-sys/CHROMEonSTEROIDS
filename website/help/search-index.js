@@ -129,8 +129,8 @@ window.COS_HELP_INDEX = [
     "file": "downloads-manager.html",
     "title": "Downloads Manager",
     "section": "Collections",
-    "keywords": "downloads files apk save location manager",
-    "summary": "Track downloaded files, manage download prompts, and open saved content cleanly."
+    "keywords": "downloads files apk resume continue pause progress ring mb left eta chrome on steroids folder mirror link multi select rename share",
+    "summary": "Resumable downloads saved to Downloads/Chrome on Steroids with live MB left, ETA, Pause/Continue ring, cross-link auto-resume, and multi-select."
   },
   {
     "file": "steroids-overview.html",
@@ -334,5 +334,12 @@ window.COS_HELP_INDEX = [
     "section": "Power Features & Automation",
     "keywords": "toolbar slot tabs share extensions logo picker app name pull to reload scroll guard settings search",
     "summary": "Customize top bar button slots, toggle smart pull-to-refresh, search specific Settings toggles, and change your launcher logo and name."
+  },
+  {
+    "file": "activity-intents.html",
+    "title": "Activity Intents & Deep Links",
+    "section": "Power Features & Automation",
+    "keywords": "activity intents deep links steroids:// tasker macrodroid adb am start shortcuts launch settings downloads dino ai",
+    "summary": "Launch any Chrome on Steroids screen directly using exported Android Activity Intents, steroids:// deep links, Tasker/MacroDroid, or adb."
   }
 ];

@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/dlRowRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="10dp">
+
+    <!-- Leading Slot: Progress ring (active/resumable) OR file icon OR selected checkmark -->
+    <FrameLayout
+        android:id="@+id/flDlLeading"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="Download status">
+
+        <com.frostysys.chrome.ui.DownloadProgressView
+            android:id="@+id/dpvDlRing"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/ivDlRingAction"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:contentDescription="Pause or continue download"
+            android:src="@drawable/ic_pause"
+            android:visibility="gone"
+            app:tint="@color/chrome_green" />
+
+        <FrameLayout
+            android:id="@+id/flDlIconCircle"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_circle_surface">
+
+            <ImageView
+                android:id="@+id/ivDlFileIcon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:contentDescription="File type"
+                android:src="@drawable/ic_download_done"
+                app:tint="@color/chrome_icon_tint" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/flDlSelectedBadge"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_circle_surface"
+            android:backgroundTint="@color/chrome_green"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:contentDescription="Selected"
+                android:src="@drawable/ic_check"
+                app:tint="@android:color/white" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <!-- Center Text & Resume Action Pills -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvDlTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="15.5sp" />
+
+        <TextView
+            android:id="@+id/tvDlSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/chrome_text_secondary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tvDlMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="2"
+            android:textColor="@color/chrome_red"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/llDlActionPills"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btnDlContinue"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_ntp_action_pill"
+                android:backgroundTint="@color/chrome_green_bg"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="Continue"
+                android:textColor="@color/chrome_green"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnDlNewLink"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_ntp_action_pill"
+                android:backgroundTint="@color/chrome_surface_pill"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="New link"
+                android:textColor="@color/chrome_text_primary"
+                android:textSize="12.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Trailing Action: X (cancel active/resumable) OR 3-dot overflow (completed) -->
+    <ImageButton
+        android:id="@+id/btnDlCancel"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Cancel download"
+        android:src="@drawable/ic_close"
+        android:visibility="gone"
+        app:tint="@color/chrome_icon_tint" />
+
+    <ImageButton
+        android:id="@+id/btnDlMore"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="More options"
+        android:src="@drawable/ic_more_vert"
+        app:tint="@color/chrome_icon_tint" />
+</LinearLayout>

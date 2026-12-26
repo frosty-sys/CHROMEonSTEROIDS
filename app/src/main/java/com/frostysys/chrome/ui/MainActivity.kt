@@ -346,6 +346,62 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             startAiApiRecording(name, url)
             return
         }
+
+        when (intent.action) {
+            com.frostysys.chrome.util.AppIntents.ACTION_OPEN_INCOGNITO -> {
+                createNewTab(url = BrowserTab.INCOGNITO_URL, incognito = true)
+                return
+            }
+            com.frostysys.chrome.util.AppIntents.ACTION_OPEN_DINO -> {
+                createNewTab(url = "steroids://dino", incognito = false)
+                return
+            }
+            com.frostysys.chrome.util.AppIntents.ACTION_OPEN_AI -> {
+                b.rootContainer.post { showAskSteroidsSheet() }
+                return
+            }
+            com.frostysys.chrome.util.AppIntents.ACTION_OPEN_VOICE_AGENT -> {
+                b.rootContainer.post { launchVoiceAgent() }
+                return
+            }
+            com.frostysys.chrome.util.AppIntents.ACTION_OPEN_TABS -> {
+                b.rootContainer.post { openTabSwitcher() }
+                return
+            }
+            com.frostysys.chrome.util.AppIntents.ACTION_DOWNLOAD_URL -> {
+                val dlUrl = intent.getStringExtra(com.frostysys.chrome.util.AppIntents.EXTRA_URL) ?: intent.dataString
+                val dlName = intent.getStringExtra(com.frostysys.chrome.util.AppIntents.EXTRA_FILE_NAME)
+                if (!dlUrl.isNullOrBlank() && (dlUrl.startsWith("http://") || dlUrl.startsWith("https://"))) {
+                    val disp = if (!dlName.isNullOrBlank()) "attachment; filename=\"$dlName\"" else null
+                    enqueueDownload(dlUrl, null, disp, null, 0L)
+                }
+                return
+            }
+        }
+
+        val dataUri = intent.data
+        if (dataUri != null && dataUri.scheme.equals(com.frostysys.chrome.util.AppIntents.SCHEME, ignoreCase = true)) {
+            val host = dataUri.host?.lowercase().orEmpty()
+            when (host) {
+                "dino" -> createNewTab(url = "steroids://dino", incognito = false)
+                "incognito" -> createNewTab(url = BrowserTab.INCOGNITO_URL, incognito = true)
+                "newtab", "home" -> createNewTab(url = BrowserTab.NEW_TAB_URL, incognito = false)
+                "ai" -> b.rootContainer.post { showAskSteroidsSheet() }
+                "voice" -> b.rootContainer.post { launchVoiceAgent() }
+                "tabs" -> b.rootContainer.post { openTabSwitcher() }
+                "open" -> dataUri.getQueryParameter("url")?.takeIf { it.isNotBlank() }?.let { createNewTab(url = it, incognito = false) }
+                "download" -> dataUri.getQueryParameter("url")?.takeIf { it.isNotBlank() }?.let { dlUrl ->
+                    val name = dataUri.getQueryParameter("name")
+                    val disp = if (!name.isNullOrBlank()) "attachment; filename=\"$name\"" else null
+                    enqueueDownload(dlUrl, null, disp, null, 0L)
+                }
+                else -> com.frostysys.chrome.util.AppIntents.routeDeepLinkToActivity(this, dataUri)?.let {
+                    startActivity(it)
+                }
+            }
+            return
+        }
+
         val dataUrl = intent.dataString
         if (!dataUrl.isNullOrBlank() && (dataUrl.startsWith("http://") || dataUrl.startsWith("https://"))) {
             createNewTab(url = dataUrl, incognito = false)
@@ -1777,34 +1833,23 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val startEnqueue = {
             runCatching {
                 val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-                val req = DownloadManager.Request(Uri.parse(url)).apply {
-                    setTitle(fileName)
-                    setDescription("Downloading with Chrome on Steroids")
-                    setMimeType(resolvedMime)
-                    if (!ua.isNullOrBlank()) addRequestHeader("User-Agent", ua)
-                    if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
-                    activeTab()?.url?.takeIf { it.startsWith("http") }?.let { addRequestHeader("Referer", it) }
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setAllowedOverMetered(true)
-                    setAllowedOverRoaming(true)
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                }
-                val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-                val dmId = dm.enqueue(req)
-                val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$fileName"
-                ChromeStore.addDownload(
-                    this,
-                    DownloadItem(
-                        fileName = fileName,
-                        url = url,
-                        filePath = path,
-                        sizeBytes = size,
-                        status = "Downloading",
-                        downloadManagerId = dmId,
-                        mimeType = resolvedMime
-                    )
+                val referer = activeTab()?.url?.takeIf { it.startsWith("http") }
+                val res = com.frostysys.chrome.download.DownloadEngine.startOrResume(
+                    ctx = this,
+                    url = url,
+                    fileName = fileName,
+                    mimeType = resolvedMime,
+                    expectedSize = size,
+                    userAgent = ua,
+                    cookies = cookies,
+                    referer = referer
                 )
-                Snackbar.make(b.rootContainer, "Downloading $fileName", Snackbar.LENGTH_SHORT)
+                val msg = when {
+                    res.resumedFromDifferentLink -> "Resuming $fileName from new link (${com.frostysys.chrome.download.DownloadEngine.formatSize(res.item.downloadedBytes)} saved)"
+                    res.resumedFromExisting -> "Continuing $fileName from ${com.frostysys.chrome.download.DownloadEngine.formatSize(res.item.downloadedBytes)}"
+                    else -> "Downloading $fileName to Downloads/Chrome on Steroids"
+                }
+                Snackbar.make(b.rootContainer, msg, Snackbar.LENGTH_LONG)
                     .setAction("View") { openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
                     .show()
             }.onFailure {
@@ -1812,12 +1857,25 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             }
         }
 
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+        val maybeRequestNotificationsAndStart = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                ensureRuntimePermission(Manifest.permission.POST_NOTIFICATIONS) { _ ->
+                    startEnqueue()
+                }
+            } else {
+                startEnqueue()
+            }
+        }
+
+        if (com.frostysys.chrome.download.DownloadEngine.needsLegacyWritePermission()) {
             ensureRuntimePermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) { ok ->
-                if (ok) startEnqueue() else Toast.makeText(this, "Storage permission needed on Android 9 and lower", Toast.LENGTH_SHORT).show()
+                if (ok) maybeRequestNotificationsAndStart()
+                else Toast.makeText(this, "Storage permission needed to save to Downloads/Chrome on Steroids", Toast.LENGTH_SHORT).show()
             }
         } else {
-            startEnqueue()
+            maybeRequestNotificationsAndStart()
         }
     }
 
@@ -1834,21 +1892,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 dataUrl.substring(comma + 1).toByteArray(Charsets.UTF_8)
             }
             val fileName = "download_${System.currentTimeMillis()}.$ext"
-            val outDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
-            val outFile = File(outDir, fileName)
-            FileOutputStream(outFile).use { it.write(bytes) }
-            ChromeStore.addDownload(
-                this,
-                DownloadItem(
-                    fileName = fileName,
-                    url = "data:$mime",
-                    filePath = outFile.absolutePath,
-                    sizeBytes = bytes.size.toLong(),
-                    status = "Completed",
-                    mimeType = mime
-                )
+            com.frostysys.chrome.download.DownloadEngine.saveDirectBytesToDownloads(
+                ctx = this,
+                fileName = fileName,
+                mimeType = mime,
+                sourceUrl = "data:$mime",
+                bytes = bytes
             )
-            Snackbar.make(b.rootContainer, "Saved $fileName", Snackbar.LENGTH_SHORT)
+            Snackbar.make(b.rootContainer, "Saved $fileName to Downloads/Chrome on Steroids", Snackbar.LENGTH_SHORT)
                 .setAction("Open") { openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
                 .show()
         }.onFailure {

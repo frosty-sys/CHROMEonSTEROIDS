@@ -316,17 +316,20 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     private fun downloadWebAppVideo(targetUrl: String, title: String, isDirect: Boolean) {
-        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         fun queue(url: String, fileName: String, mime: String) {
             runCatching {
-                val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
-                    setTitle(fileName)
-                    setMimeType(mime)
-                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
+                val res = com.frostysys.chrome.download.DownloadEngine.startOrResume(
+                    ctx = this,
+                    url = url,
+                    fileName = fileName,
+                    mimeType = mime
+                )
+                val msg = when {
+                    res.resumedFromDifferentLink -> "Resuming $fileName from new link…"
+                    res.resumedFromExisting -> "Resuming $fileName…"
+                    else -> "Downloading $fileName to Downloads/Chrome on Steroids"
                 }
-                dm.enqueue(req)
-                Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show()
             }

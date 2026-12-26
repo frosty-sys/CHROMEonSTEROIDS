@@ -1,0 +1,5 @@
+v0.08:
+- Resumable Download Engine saving to Downloads/Chrome on Steroids with persistent .part files and HTTP Range resume.
+- Chrome-style Downloads UI with circular progress ring, MB downloaded/left & ETA, Continue & New link buttons, date headers, Share/Rename/Delete menu, and multi-select.
+- Automatic cross-link resume when tapping a new link for the same filename.
+- Exported Activity Intents and steroids:// deep links for every screen, documented in documentation.md and Help Center (49 Guides).

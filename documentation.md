@@ -1,6 +1,6 @@
 # Chrome on Steroids — Complete Technical & User Documentation
 
-**Version:** `v0.01` (`versionCode 1`)  
+**Version:** `v0.08` (`versionCode 8`)  
 **Package ID:** `com.frostysys.chromeonsteroids`  
 **Minimum SDK:** Android 6.0 Marshmallow (`API 23`)  
 **Target / Compile SDK:** Android 16 (`API 36`)  
@@ -982,3 +982,84 @@ When adding or modifying a user-visible feature:
 - **Community Standards:** Governed by `CODE_OF_CONDUCT.md` (Contributor Covenant v2.1).
 - **Security Disclosures:** Governed by `SECURITY.md` (private GitHub Security Advisories recommended).
 - **Data Privacy:** Chrome on Steroids collects zero telemetry and requires no account. All local data stays strictly on your Android device. External websites and third-party AI providers follow their own privacy policies and terms of service.
+
+---
+
+## 35. Resumable Downloads Engine (`DownloadEngine.kt`) — v0.08
+
+Chrome on Steroids replaces opaque `DownloadManager` queueing with a persistent, resumable OkHttp download engine (`app/src/main/java/com/frostysys/chrome/download/DownloadEngine.kt`):
+
+### Storage & Permissions
+- **Default Destination:** `Downloads/Chrome on Steroids/`
+  - **Android 10+ (API 29+):** Writes finalized files via `MediaStore.Downloads` with `RELATIVE_PATH = "Download/Chrome on Steroids"` (zero broad storage permissions required).
+  - **Android 6.0–9 (API 23–28):** Prompts for runtime `WRITE_EXTERNAL_STORAGE` (scoped with `android:maxSdkVersion="28"`) and writes directly to `Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)/Chrome on Steroids`.
+- **Crash-Safe `.part` Files:** Active downloads stream into persistent `.part` files under `getExternalFilesDir(DIRECTORY_DOWNLOADS)/Chrome on Steroids/.parts/<id>.part`. On app restart, `DownloadEngine.ensureInitialized(ctx)` transitions interrupted `"Downloading"` entries to `"Paused"` preserving exact disk length.
+
+### HTTP Range Resume & Cross-Link Auto-Resume
+- Sends `Range: bytes=<offset>-` when resuming any partial download.
+- Handles `206 Partial Content` (append from offset), `416 Range Not Satisfiable` (complete if already full size), `200 OK` (clean restart when server lacks Range support), `401/403/404/410/451` (`Link expired` state with mirror prompt), and network drop exceptions (`Offline` state preserving all bytes written).
+- **Automatic Same-Filename Resume:** Clicking any download link whose normalized filename matches an incomplete entry — **even from a different URL or mirror** — automatically updates the target URL and resumes from the saved byte offset.
+
+### Chrome-Style Downloads UI (`DownloadsActivity.kt`, `DownloadProgressView.kt`)
+- Circular progress ring (`DownloadProgressView`) wrapping Pause / Continue toggle.
+- Live progress readout: `151.70 MB/524.29 MB • 372.59 MB left • 19 secs left`.
+- Prominent **Continue** and **New link** recovery pills when paused, offline, or expired.
+- Date headers (`Just now`, `Today - dd MMM yyyy`, `Yesterday - dd MMM yyyy`), collapsible search bar, item overflow menu (`Share`, `Rename`, `Delete`), and long-press multi-select (`N selected` with batch Share & Delete).
+
+---
+
+## 36. Exported Activity Intents & `steroids://` Deep Links (`AppIntents.kt`) — v0.08
+
+All primary screens are exported in `AndroidManifest.xml` so launchers, Tasker, MacroDroid, shortcuts, and `adb shell am start` can launch them directly.
+
+**Package Name:** `com.frostysys.chromeonsteroids`
+
+| Screen / Feature | Intent Action | `steroids://` URI | Optional Extras / Query |
+| :--- | :--- | :--- | :--- |
+| New Tab / Home | `android.intent.action.VIEW` | `steroids://home` | — |
+| Open URL in New Tab | `android.intent.action.VIEW` | `steroids://open?url=https://...` | `url` |
+| Incognito Tab | `com.frostysys.chromeonsteroids.action.OPEN_INCOGNITO` | `steroids://incognito` | — |
+| Chrome Dino Game | `com.frostysys.chromeonsteroids.action.OPEN_DINO` | `steroids://dino` | — |
+| Steroids AI Chat | `com.frostysys.chromeonsteroids.action.OPEN_AI` | `steroids://ai?prompt=...` | `extra_prompt` / `prompt` |
+| Voice Agent | `com.frostysys.chromeonsteroids.action.OPEN_VOICE_AGENT` | `steroids://voice` | — |
+| Tab Switcher | `com.frostysys.chromeonsteroids.action.OPEN_TABS` | `steroids://tabs` | — |
+| Start / Resume Download | `com.frostysys.chromeonsteroids.action.DOWNLOAD_URL` | `steroids://download?url=...&name=...` | `extra_url`, `extra_file_name` |
+| Settings (any screen) | `com.frostysys.chromeonsteroids.action.OPEN_SETTINGS` | `steroids://settings/<screen>` | `extra_settings_screen` |
+| Downloads Manager | `com.frostysys.chromeonsteroids.action.OPEN_DOWNLOADS` | `steroids://downloads` | — |
+| Bookmarks | `com.frostysys.chromeonsteroids.action.OPEN_BOOKMARKS` | `steroids://bookmarks` | — |
+| History | `com.frostysys.chromeonsteroids.action.OPEN_HISTORY` | `steroids://history` | — |
+| Recent Tabs | `com.frostysys.chromeonsteroids.action.OPEN_RECENT_TABS` | `steroids://recent-tabs` | — |
+| Delete Browsing Data | `com.frostysys.chromeonsteroids.action.OPEN_DELETE_DATA` | `steroids://delete-data` | — |
+| Extensions Manager | `com.frostysys.chromeonsteroids.action.OPEN_EXTENSIONS` | `steroids://extensions` | — |
+| Triggers (`.str` / `.stra`) | `com.frostysys.chromeonsteroids.action.OPEN_TRIGGERS` | `steroids://triggers` | — |
+| View Page Source | `com.frostysys.chromeonsteroids.action.VIEW_SOURCE` | `steroids://view-source?url=...` | `extra_url` |
+| PDF / DOCX Viewer | `com.frostysys.chromeonsteroids.action.OPEN_DOCUMENT` | `steroids://document?url=...` | `data` URI (`pdf` / `docx`) |
+| Setup Wizard | `com.frostysys.chromeonsteroids.action.OPEN_SETUP` | `steroids://setup` | — |
+| Web App Window | `com.frostysys.chromeonsteroids.action.OPEN_WEBAPP` | `steroids://webapp?url=...` | `extra_url` |
+
+### Settings Sub-Screen Slugs
+`search_engine`, `privacy`, `safety_check`, `autofill`, `tabs`, `appearance`, `address_bar`, `address_shortcut`, `logo_picker`, `steroids`, `steroids_permissions`, `steroids_providers`, `accessibility`, `site_settings`, `languages`, `downloads`, `updates`, `about`.
+
+### Example `adb` Commands
+```bash
+# Open Downloads Manager
+adb shell am start -a com.frostysys.chromeonsteroids.action.OPEN_DOWNLOADS
+
+# Open Privacy Settings directly
+adb shell am start -a android.intent.action.VIEW -d "steroids://settings/privacy"
+
+# Launch Chrome Dino game
+adb shell am start -a android.intent.action.VIEW -d "steroids://dino"
+
+# Open Steroids AI Voice Agent
+adb shell am start -a com.frostysys.chromeonsteroids.action.OPEN_VOICE_AGENT
+
+# Start or auto-resume a download into Downloads/Chrome on Steroids
+adb shell am start -a com.frostysys.chromeonsteroids.action.DOWNLOAD_URL \
+  --es extra_url "https://example.com/archive.zip" \
+  --es extra_file_name "archive.zip"
+```
+
+### Security Note
+Exported Activity Intents only navigate to user-facing screens. Destructive actions such as deleting browsing data or clearing downloads always require explicit in-app confirmation.
+

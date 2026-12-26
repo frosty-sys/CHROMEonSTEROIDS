@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Activity Intents &amp; Deep Links — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Launch any Chrome on Steroids screen directly using exported Android Activity Intents, steroids:// deep links, Tasker/MacroDroid shortcuts, or adb commands." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.08" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 49 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (49 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Power Features &amp; Automation</div>
+        <a class="sidebar-link active" href="activity-intents.html">Activity Intents &amp; Deep Links</a>
+        <a class="sidebar-link" href="triggers-overview.html">Triggers (.str) &amp; Click-and-Show</a>
+        <a class="sidebar-link" href="floating-trigger-buttons.html">Floating Trigger Buttons &amp; Icon Picker</a>
+        <a class="sidebar-link" href="steroids-ai-bridge.html">Steroids AI Bridge (.stra)</a>
+        <a class="sidebar-link" href="chrome-dino-game.html">Offline Chrome Dino Game</a>
+        <a class="sidebar-link" href="pdf-and-docx-viewer.html">PDF &amp; DOCX Viewer &amp; Editor</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Collections</div>
+        <a class="sidebar-link" href="downloads-manager.html">Downloads Manager</a>
+      </div>
+    </aside>
+
+    <main class="help-main">
+      <div class="mobile-search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+        <input id="help-mobile-search-input" class="search-input" type="search" placeholder="Search 49 guides…" autocomplete="off" aria-label="Search help guides" />
+        <div id="help-mobile-search-results" class="search-results" role="listbox"></div>
+      </div>
+
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Power Features &amp; Automation</span> <span>/</span>
+          <span>Activity Intents &amp; Deep Links</span>
+        </nav>
+        <div class="doc-badge">Power Features • Developer &amp; Automation</div>
+        <h1>Activity Intents &amp; Deep Links</h1>
+        <p class="doc-lead">Jump straight into any Chrome on Steroids screen from Tasker, MacroDroid, Shortcut Maker, custom launchers, or <code>adb shell am start</code> using exported Intent actions and <code>steroids://</code> URIs.</p>
+
+        <p><strong>Package name:</strong> <code>com.frostysys.chromeonsteroids</code></p>
+
+        <h2>1. All Exported Activity Actions &amp; <code>steroids://</code> URIs</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>Screen / Feature</th><th>Intent Action</th><th><code>steroids://</code> URI</th><th>Optional Extras / Query</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>New Tab / Home</td><td><code>android.intent.action.VIEW</code></td><td><code>steroids://home</code></td><td>—</td></tr>
+              <tr><td>Open URL in New Tab</td><td><code>android.intent.action.VIEW</code></td><td><code>steroids://open?url=https://...</code></td><td><code>url</code></td></tr>
+              <tr><td>Incognito Tab</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_INCOGNITO</code></td><td><code>steroids://incognito</code></td><td>—</td></tr>
+              <tr><td>Chrome Dino Game</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_DINO</code></td><td><code>steroids://dino</code></td><td>—</td></tr>
+              <tr><td>Steroids AI Chat</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_AI</code></td><td><code>steroids://ai?prompt=...</code></td><td><code>extra_prompt</code> / <code>prompt</code></td></tr>
+              <tr><td>Voice Agent</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_VOICE_AGENT</code></td><td><code>steroids://voice</code></td><td>—</td></tr>
+              <tr><td>Tab Switcher</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_TABS</code></td><td><code>steroids://tabs</code></td><td>—</td></tr>
+              <tr><td>Start / Resume Download</td><td><code>com.frostysys.chromeonsteroids.action.DOWNLOAD_URL</code></td><td><code>steroids://download?url=...&amp;name=...</code></td><td><code>extra_url</code>, <code>extra_file_name</code></td></tr>
+              <tr><td>Settings (any screen)</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_SETTINGS</code></td><td><code>steroids://settings/&lt;screen&gt;</code></td><td><code>extra_settings_screen</code></td></tr>
+              <tr><td>Downloads Manager</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_DOWNLOADS</code></td><td><code>steroids://downloads</code></td><td>—</td></tr>
+              <tr><td>Bookmarks</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_BOOKMARKS</code></td><td><code>steroids://bookmarks</code></td><td>—</td></tr>
+              <tr><td>History</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_HISTORY</code></td><td><code>steroids://history</code></td><td>—</td></tr>
+              <tr><td>Recent Tabs</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_RECENT_TABS</code></td><td><code>steroids://recent-tabs</code></td><td>—</td></tr>
+              <tr><td>Delete Browsing Data</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_DELETE_DATA</code></td><td><code>steroids://delete-data</code></td><td>—</td></tr>
+              <tr><td>Extensions Manager</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_EXTENSIONS</code></td><td><code>steroids://extensions</code></td><td>—</td></tr>
+              <tr><td>Triggers (.str / .stra)</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_TRIGGERS</code></td><td><code>steroids://triggers</code></td><td>—</td></tr>
+              <tr><td>View Page Source</td><td><code>com.frostysys.chromeonsteroids.action.VIEW_SOURCE</code></td><td><code>steroids://view-source?url=...</code></td><td><code>extra_url</code></td></tr>
+              <tr><td>PDF / DOCX Viewer</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_DOCUMENT</code></td><td><code>steroids://document?url=...</code></td><td><code>data</code> URI (<code>pdf</code>/<code>docx</code>)</td></tr>
+              <tr><td>Setup Wizard</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_SETUP</code></td><td><code>steroids://setup</code></td><td>—</td></tr>
+              <tr><td>Web App Window</td><td><code>com.frostysys.chromeonsteroids.action.OPEN_WEBAPP</code></td><td><code>steroids://webapp?url=...</code></td><td><code>extra_url</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>2. Settings Sub-Screen Slugs</h2>
+        <p>Pass any of these slugs in <code>steroids://settings/&lt;slug&gt;</code> or as string extra <code>extra_settings_screen</code>:</p>
+        <p><code>search_engine</code>, <code>privacy</code>, <code>safety_check</code>, <code>autofill</code>, <code>tabs</code>, <code>appearance</code>, <code>address_bar</code>, <code>address_shortcut</code>, <code>logo_picker</code>, <code>steroids</code>, <code>steroids_permissions</code>, <code>steroids_providers</code>, <code>accessibility</code>, <code>site_settings</code>, <code>languages</code>, <code>downloads</code>, <code>updates</code>, <code>about</code>.</p>
+
+        <h2>3. Quick <code>adb shell am start</code> Examples</h2>
+        <pre><code># Open Downloads Manager
+adb shell am start -a com.frostysys.chromeonsteroids.action.OPEN_DOWNLOADS
+
+# Open Privacy Settings directly
+adb shell am start -a android.intent.action.VIEW -d "steroids://settings/privacy"
+
+# Launch Chrome Dino game
+adb shell am start -a android.intent.action.VIEW -d "steroids://dino"
+
+# Open Steroids AI Voice Agent
+adb shell am start -a com.frostysys.chromeonsteroids.action.OPEN_VOICE_AGENT
+
+# Start or auto-resume a file download into Downloads/Chrome on Steroids
+adb shell am start -a com.frostysys.chromeonsteroids.action.DOWNLOAD_URL \
+  --es extra_url "https://example.com/archive.zip" \
+  --es extra_file_name "archive.zip"</code></pre>
+
+        <h2>4. Tasker &amp; MacroDroid Usage</h2>
+        <p>Create a <strong>Send Intent</strong> / <strong>Launch Activity</strong> action with package <code>com.frostysys.chromeonsteroids</code>, set the <strong>Action</strong> from the table above (or <code>android.intent.action.VIEW</code> with a <code>steroids://</code> URI in <strong>Data</strong>), and leave Target set to <strong>Activity</strong>.</p>
+
+        <h2>5. Safety Note</h2>
+        <p>Exported Activity Intents only open the matching user-facing screen. Destructive operations such as deleting browsing data or clearing downloads always require explicit in-app confirmation.</p>
+
+        <div class="doc-help-box">
+          <div><strong>Need the latest APK or building an integration?</strong><p>Download v0.08 or open a discussion on GitHub.</p></div>
+          <div class="btn-row" style="margin:0">
+            <a class="btn btn-primary" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.08/ChromeOnSteroids-v0.08-github.apk" rel="noopener noreferrer">Download APK</a>
+            <a class="btn" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/issues/new/choose" target="_blank" rel="noopener noreferrer">Open Issue</a>
+          </div>
+        </div>
+        <nav class="doc-pager" aria-label="Guide pagination">
+          <a class="pager-card" href="downloads-manager.html"><div class="pager-label">Previous</div><div class="pager-title">← Downloads Manager</div></a>
+          <a class="pager-card next" href="index.html"><div class="pager-label">Next</div><div class="pager-title">Help Center Overview →</div></a>
+        </nav>
+      </article>
+
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 49 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+
+  <script src="search-index.js?v=0.08"></script>
+  <script src="help.js?v=0.08"></script>
+</body>
+</html>

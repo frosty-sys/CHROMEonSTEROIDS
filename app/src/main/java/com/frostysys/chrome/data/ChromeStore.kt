@@ -310,6 +310,7 @@ object ChromeStore {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
+                val created = o.optLong("createdAtMs", 0L)
                 out.add(
                     DownloadItem(
                         id = o.optString("id"),
@@ -317,10 +318,20 @@ object ChromeStore {
                         url = o.optString("url"),
                         filePath = o.optString("filePath"),
                         sizeBytes = o.optLong("sizeBytes", 0L),
-                        status = o.optString("status", "Completed"),
-                        createdAtMs = o.optLong("createdAtMs", 0L),
+                        status = o.optString("status", DownloadItem.STATUS_COMPLETED),
+                        createdAtMs = created,
                         downloadManagerId = o.optLong("downloadManagerId", -1L),
-                        mimeType = o.optString("mimeType", "")
+                        mimeType = o.optString("mimeType", ""),
+                        downloadedBytes = o.optLong("downloadedBytes", 0L),
+                        partPath = o.optString("partPath", ""),
+                        speedBytesPerSec = o.optLong("speedBytesPerSec", 0L),
+                        etaSeconds = o.optLong("etaSeconds", -1L),
+                        etag = o.optString("etag", ""),
+                        lastModified = o.optString("lastModified", ""),
+                        supportsRange = o.optBoolean("supportsRange", true),
+                        errorMessage = o.optString("errorMessage", ""),
+                        updatedAtMs = o.optLong("updatedAtMs", created),
+                        publicUri = o.optString("publicUri", "")
                     )
                 )
             }
@@ -330,8 +341,20 @@ object ChromeStore {
 
     fun addDownload(ctx: Context, item: DownloadItem) {
         val list = loadDownloads(ctx)
+        list.removeAll { it.id == item.id }
         list.add(0, item)
-        saveDownloads(ctx, list.take(150))
+        saveDownloads(ctx, list.take(200))
+    }
+
+    fun upsertDownload(ctx: Context, item: DownloadItem) {
+        val list = loadDownloads(ctx)
+        val idx = list.indexOfFirst { it.id == item.id }
+        if (idx >= 0) {
+            list[idx] = item
+        } else {
+            list.add(0, item)
+        }
+        saveDownloads(ctx, list.take(200))
     }
 
     fun updateDownloadByManagerId(
@@ -350,7 +373,8 @@ object ChromeStore {
                 status = status,
                 sizeBytes = if (sizeBytes > 0L) sizeBytes else cur.sizeBytes,
                 filePath = if (!filePath.isNullOrBlank()) filePath else cur.filePath,
-                mimeType = if (!mimeType.isNullOrBlank()) mimeType else cur.mimeType
+                mimeType = if (!mimeType.isNullOrBlank()) mimeType else cur.mimeType,
+                updatedAtMs = System.currentTimeMillis()
             )
             saveDownloads(ctx, list)
         }
@@ -369,6 +393,16 @@ object ChromeStore {
                 put("createdAtMs", d.createdAtMs)
                 put("downloadManagerId", d.downloadManagerId)
                 put("mimeType", d.mimeType)
+                put("downloadedBytes", d.downloadedBytes)
+                put("partPath", d.partPath)
+                put("speedBytesPerSec", d.speedBytesPerSec)
+                put("etaSeconds", d.etaSeconds)
+                put("etag", d.etag)
+                put("lastModified", d.lastModified)
+                put("supportsRange", d.supportsRange)
+                put("errorMessage", d.errorMessage)
+                put("updatedAtMs", d.updatedAtMs)
+                put("publicUri", d.publicUri)
             })
         }
         p(ctx).edit().putString("downloads_json", arr.toString()).apply()
