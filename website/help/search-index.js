@@ -11,7 +11,7 @@ window.COS_HELP_INDEX = [
     "title": "Installation & APK Files",
     "section": "Start Here",
     "keywords": "install apk sideload github fdroid unknown sources update",
-    "summary": "How to download, verify, and install ChromeOnSteroids-v0.09-github.apk on Android phones and tablets."
+    "summary": "How to download, verify, and install ChromeOnSteroids-v0.10-github.apk on Android phones and tablets."
   },
   {
     "file": "first-launch-overview.html",
@@ -341,5 +341,54 @@ window.COS_HELP_INDEX = [
     "section": "Power Features & Automation",
     "keywords": "activity intents deep links steroids:// tasker macrodroid adb am start shortcuts launch settings downloads dino ai",
     "summary": "Launch any Chrome on Steroids screen directly using exported Android Activity Intents, steroids:// deep links, Tasker/MacroDroid, or adb."
+  },
+  {
+    "file": "comet-live-voice-agent.html",
+    "title": "Comet Live Voice Agent",
+    "section": "Steroids AI",
+    "keywords": "comet live voice agent morph toolbar waveform amber teal glow glass card tap to type cancel stop",
+    "summary": "Hands-free Comet-style Live Voice Agent with morphing dot-matrix waveform pill, floating glass response card, and tap-to-type mode."
+  },
+  {
+    "file": "comet-chat-and-dictation.html",
+    "title": "Comet Chat & Inline Dictation",
+    "section": "Steroids AI",
+    "keywords": "comet chat inline dictation voice typing summarise translate tile live send morph button",
+    "summary": "Refreshed Steroids AI chat sheet with site context card, Summarise/Translate tiles, inline prompt dictation, and Live-to-Send button morph."
+  },
+  {
+    "file": "extension-runtime-and-background.html",
+    "title": "Extension Runtime & Background Host",
+    "section": "Page Tools & Menu",
+    "keywords": "extension runtime background host service worker mv2 mv3 byte 0 injection dnr declarativeNetRequest firefox chrome identity",
+    "summary": "Persistent headless WebView background host, byte-0 API injection, MV3 DNR rule engine, and Chrome vs. Firefox identity spoofing."
+  },
+  {
+    "file": "youtube-adblock-and-sponsorblock.html",
+    "title": "YouTube AdBlock & SponsorBlock",
+    "section": "Page Tools & Menu",
+    "keywords": "youtube adblock ublock adguard sponsorblock skip ads sponsor segments",
+    "summary": "How installed ad blockers and SponsorBlock automatically skip YouTube video ads and sponsored segments inside Chrome on Steroids."
+  },
+  {
+    "file": "opera-edge-firefox-extensions.html",
+    "title": "Opera, Edge & Firefox Stores",
+    "section": "Page Tools & Menu",
+    "keywords": "opera edge firefox amo chrome web store crx xpi nex install fresh desktop tab",
+    "summary": "Install extensions cleanly in fresh desktop-mode tabs from Chrome Web Store, Firefox Add-ons, Edge Add-ons, and Opera Add-ons."
+  },
+  {
+    "file": "extension-popups-and-scrolling.html",
+    "title": "Extension Popups & Scroll Lock",
+    "section": "Page Tools & Menu",
+    "keywords": "extension popup scroll lock bottom sheet fit 1:1 zoom options reload",
+    "summary": "Scroll freely inside extension popups without closing the sheet and toggle crisp Fit/1:1 viewport scaling."
+  },
+  {
+    "file": "troubleshooting-extensions.html",
+    "title": "Troubleshooting Extensions",
+    "section": "Page Tools & Menu",
+    "keywords": "troubleshooting extensions blank popup splash screen delete button zoom webview",
+    "summary": "Fixes for blank popups, stuck loading splashes, action button layout, and Android System WebView extension limits."
   }
 ];

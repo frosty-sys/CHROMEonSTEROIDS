@@ -118,12 +118,129 @@
                 android:textColor="#FFFFFF"
                 android:textSize="24sp" />
 
+            <!-- Comet Site Context Card (shown when on a webpage) -->
+            <LinearLayout
+                android:id="@+id/cometSiteHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_comet_tile"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="12dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/ivCometSiteFavicon"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:contentDescription="@null" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvCometSiteTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvCometSiteHost"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="#9AA0A6"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Comet Side-by-Side Quick Action Tiles: Summarise | Translate -->
+            <LinearLayout
+                android:id="@+id/cometQuickTilesRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/tileSummarise"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_comet_tile"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_document"
+                        app:tint="#FF38BDF8" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:text="Summarise"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/tileTranslate"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_comet_tile"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_translate"
+                        app:tint="#FF22D3EE" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:text="Translate"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- 3 Context-aware Suggested Prompt Rows -->
             <LinearLayout
                 android:id="@+id/promptRow1"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="14dp"
                 android:background="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
@@ -220,8 +337,9 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Floating Input Pill (matches Video 1 00:47 1:1!) -->
+    <!-- Floating Input Pill (Comet-style with inline dictation + Live/Send morph!) -->
     <LinearLayout
+        android:id="@+id/steroidsInputCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="14dp"
@@ -231,6 +349,36 @@
         android:paddingHorizontal="12dp"
         android:paddingTop="10dp"
         android:paddingBottom="8dp">
+
+        <!-- Inline Voice Dictation Pill Banner (shown while speaking into the input box) -->
+        <LinearLayout
+            android:id="@+id/inlineDictationPill"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_omnibox_pill"
+            android:backgroundTint="#33F59E0B"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:background="@drawable/bg_circle_surface"
+                android:backgroundTint="#FFFBBF24" />
+
+            <TextView
+                android:id="@+id/tvInlineDictationLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Listening…"
+                android:textColor="#FFFDE68A"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <!-- Attached Current Tab Context Chip -->
         <LinearLayout
@@ -288,7 +436,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="40dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -311,20 +459,30 @@
                 android:layout_width="38dp"
                 android:layout_height="38dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/cd_voice_search"
+                android:contentDescription="Dictate into prompt"
                 android:src="@drawable/ic_mic"
                 app:tint="#C4C7C5" />
 
+            <!-- Dual-mode circular button: Comet Live waveform (empty input) <-> Send arrow (typing) -->
             <FrameLayout
                 android:id="@+id/btnSteroidsSend"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_circle_surface"
-                android:backgroundTint="#323846"
+                android:backgroundTint="#FFFFFFFF"
                 android:clickable="true"
-                android:contentDescription="@string/cd_send"
+                android:contentDescription="Open Live Voice Agent"
                 android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivLiveIcon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_comet_live"
+                    app:tint="#FF111827" />
 
                 <ImageView
                     android:id="@+id/ivSendIcon"
@@ -333,14 +491,15 @@
                     android:layout_gravity="center"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_send_up"
-                    app:tint="#FFFFFF" />
+                    android:visibility="gone"
+                    app:tint="#FF111827" />
 
                 <ProgressBar
                     android:id="@+id/pbSteroidsSending"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_gravity="center"
-                    android:indeterminateTint="#8AB4F8"
+                    android:indeterminateTint="#FF111827"
                     android:visibility="gone" />
             </FrameLayout>
         </LinearLayout>

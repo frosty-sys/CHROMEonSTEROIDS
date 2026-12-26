@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.10] - 2026-12-26 (`versionCode 10`)
+
+Comet-style **Live Voice Agent** & refreshed AI chat sheet with inline dictation, persistent **WebExtension background host** with byte-0 API injection, MV3 **declarativeNetRequest** blocking, **YouTube AdBlock & SponsorBlock** boosters, fixed **Opera Add-ons** & store tab launches, popup scroll lock, edge-to-edge **Extensions UI**, and **7 new Help Center guides (56 total)**.
+
+### Added
+- **Comet Live Voice Agent (`CometVoiceController.kt`, `CometWaveBarView.kt`)**: Morphs bottom toolbar icons outward while blooming a 60fps dot-matrix waveform pill beneath a frosted glass card with warm-amber ↔ deep-teal ambient glow, streaming replies, mute/mic/keyboard/stop controls, and tap-to-type inline input.
+- **Comet Chat Refresh (`SteroidsSheetDialog.kt`, `dialog_steroids_sheet.xml`)**: Added site context header card, **Summarise** / **Translate** quick tiles, inline `SpeechRecognizer` dictation directly into the prompt field, and dual-mode white circular **Live ↔ Send** morph button.
+- **Extension Background Host & DNR Engine (`ExtensionBackgroundHost.kt`, `ExtensionRuleEngine.kt`)**: Persistent headless WebView host for MV2 `background.page`/`scripts` & MV3 `service_worker`, central message router, native OkHttp CORS-bypassing fetch bridge, and MV3 static JSON DNR blocking in `shouldInterceptRequest()`.
+- **YouTube AdBlock & SponsorBlock Boosters (`ExtensionEngine.kt`)**: Automatic ad skipping/hiding for ad blockers and live SponsorBlock segment skipping via `sponsor.ajay.app`.
+- **7 New Help Center Guides (`56 Guides`)**: Added `comet-live-voice-agent.html`, `comet-chat-and-dictation.html`, `extension-runtime-and-background.html`, `youtube-adblock-and-sponsorblock.html`, `opera-edge-firefox-extensions.html`, `extension-popups-and-scrolling.html`, and `troubleshooting-extensions.html`.
+
+### Changed & Fixed
+- Fixed MV2 `background.scripts` parsing bug in `ExtensionStore.kt` and moved `chrome.*`/`browser.*` injection to byte-0 inside `interceptExtensionResource()`.
+- Fixed Opera Add-ons downloads with `OPR/116` headers, `Referer`, and detail-page scraping fallback.
+- Fixed Chrome/Firefox/Edge/Opera store launches via `openStoreInNewTab()` and `EXTRA_OPEN_STORE_URL`.
+- Fixed extension popup scroll lock (`BottomSheetBehavior.isDraggable` paused while touching WebView), `textZoom = 100`, and **Fit/1:1** toggle.
+- Fixed `ExtensionsActivity` edge-to-edge system bar insets and right-pinned `Refresh` + red `Delete` buttons.
+- Bumped to **`v0.10` (`versionCode = 10`)** across Gradle, website, Help Center, Fastlane, `SECURITY.md`, `README.md`, `AI_SYSTEM.md`, and `documentation.md`.
+
+---
+
 ## [0.09] - 2026-12-26 (`versionCode 9`)
 
 Multi-store extension installs for **Chrome Web Store**, **Firefox Add-ons (`.xpi`)**, **Microsoft Edge Add-ons**, and **Opera Add-ons** with a native **Add to Chrome on Steroids** bar, expanded `chrome.*` / `browser.*` APIs, dynamic `BuildConfig.VERSION_NAME` headers, and upgraded automated repo-wide version syncing.

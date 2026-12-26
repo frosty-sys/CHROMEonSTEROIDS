@@ -6,7 +6,8 @@ data class ExtensionContentScript(
     val jsFiles: List<String> = emptyList(),
     val cssFiles: List<String> = emptyList(),
     val runAt: String = "document_idle",
-    val allFrames: Boolean = false
+    val allFrames: Boolean = false,
+    val world: String = "ISOLATED"
 )
 
 data class ChromeExtension(
@@ -24,7 +25,9 @@ data class ChromeExtension(
     val optionsPath: String = "",
     val backgroundScript: String = "",
     val backgroundScripts: List<String> = emptyList(),
+    val backgroundPage: String = "",
     val backgroundIsModule: Boolean = false,
+    val dnrRulePaths: List<String> = emptyList(),
     val permissions: List<String> = emptyList(),
     val hostPermissions: List<String> = emptyList(),
     val contentScripts: List<ExtensionContentScript> = emptyList(),

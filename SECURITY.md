@@ -6,7 +6,7 @@ Security updates, regression fixes, and privacy improvements are actively provid
 
 | Version | Status | Support Details |
 | :--- | :---: | :--- |
-| **`v0.09`** *(Latest)* | ✅ | Active security patches, bug fixes, and verified GitHub Release APKs (`versionCode 9`) |
+| **`v0.10`** *(Latest)* | ✅ | Active security patches, bug fixes, and verified GitHub Release APKs (`versionCode 10`) |
 | **`< v0.01`** | ❌ | No prior Chrome on Steroids releases supported |
 
 Legacy predecessor builds are no longer maintained in this repository. Users should install and stay up to date with official **Chrome on Steroids** `-github` APKs built directly by GitHub Actions.
@@ -77,7 +77,7 @@ If you discover a security issue affecting WebView handling, `KeystoreCrypto`, `
 
 * **Vulnerability Description:** Clear summary of the issue, affected class/file (e.g., `ChromeUpdater.kt`, `NetworkPolicy.kt`, `build.yml`), and potential impact.
 * **Reproduction Steps:** Minimal step-by-step instructions, sample URL/payload, or proof-of-concept.
-* **Environment Details:** Affected Chrome on Steroids version (e.g., `v0.09`), Android device model, Android OS version (API 23–36), and installed Android System WebView version.
+* **Environment Details:** Affected Chrome on Steroids version (e.g., `v0.10`), Android device model, Android OS version (API 23–36), and installed Android System WebView version.
 * **Suggested Fix *(Optional)*:** Any recommended patch or mitigation ideas.
 
 ### ⏱️ Response Timeline & Disclosure Process

@@ -1,10 +1,17 @@
 package com.frostysys.chrome.ui
 
+import android.Manifest
 import android.animation.ObjectAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -69,6 +76,8 @@ class SteroidsSheetDialog(
     private val adapter = AiMessageAdapter()
     private var attachedTab: BrowserTab? = null
     private var isSending = false
+    private var isDictating = false
+    private var dictationRecognizer: SpeechRecognizer? = null
     private var shimmerAnim: ObjectAnimator? = null
     private var activePopup: PopupWindow? = null
     private var btnIncognito: ImageButton? = null
@@ -81,8 +90,18 @@ class SteroidsSheetDialog(
     private lateinit var ivAttachedFavicon: ImageView
     private lateinit var tvAttachedTitle: TextView
     private lateinit var etInput: EditText
+    private lateinit var btnMic: ImageButton
+    private lateinit var btnSend: FrameLayout
+    private lateinit var ivLive: ImageView
     private lateinit var ivSend: ImageView
     private lateinit var pbSending: ProgressBar
+    private lateinit var inlineDictationPill: View
+    private lateinit var tvInlineDictationLabel: TextView
+    private lateinit var cometSiteHeader: View
+    private lateinit var ivCometSiteFavicon: ImageView
+    private lateinit var tvCometSiteTitle: TextView
+    private lateinit var tvCometSiteHost: TextView
+    private lateinit var cometQuickTilesRow: View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,8 +127,18 @@ class SteroidsSheetDialog(
         ivAttachedFavicon = findViewById(R.id.ivAttachedFavicon)!!
         tvAttachedTitle = findViewById(R.id.tvAttachedTitle)!!
         etInput = findViewById(R.id.etSteroidsInput)!!
+        btnMic = findViewById(R.id.btnSteroidsMic)!!
+        btnSend = findViewById(R.id.btnSteroidsSend)!!
+        ivLive = findViewById(R.id.ivLiveIcon)!!
         ivSend = findViewById(R.id.ivSendIcon)!!
         pbSending = findViewById(R.id.pbSteroidsSending)!!
+        inlineDictationPill = findViewById(R.id.inlineDictationPill)!!
+        tvInlineDictationLabel = findViewById(R.id.tvInlineDictationLabel)!!
+        cometSiteHeader = findViewById(R.id.cometSiteHeader)!!
+        ivCometSiteFavicon = findViewById(R.id.ivCometSiteFavicon)!!
+        tvCometSiteTitle = findViewById(R.id.tvCometSiteTitle)!!
+        tvCometSiteHost = findViewById(R.id.tvCometSiteHost)!!
+        cometQuickTilesRow = findViewById(R.id.cometQuickTilesRow)!!
 
         rvMessages.layoutManager = LinearLayoutManager(context).apply { stackFromEnd = true }
         rvMessages.adapter = adapter
@@ -129,11 +158,30 @@ class SteroidsSheetDialog(
         }
 
         val hasPage = currentTab != null && !currentTab.isNewTab
+        if (hasPage && currentTab != null) {
+            cometSiteHeader.visibility = View.VISIBLE
+            cometQuickTilesRow.visibility = View.VISIBLE
+            tvCometSiteTitle.text = currentTab.title.ifBlank { FaviconLoader.displayHost(currentTab.url) }
+            tvCometSiteHost.text = FaviconLoader.displayHost(currentTab.url)
+            FaviconLoader.load(ivCometSiteFavicon, currentTab.url, currentTab.title)
+            findViewById<View>(R.id.tileSummarise)?.setOnClickListener {
+                etInput.setText("Summarise this page clearly with key points")
+                sendCurrentInput()
+            }
+            findViewById<View>(R.id.tileTranslate)?.setOnClickListener {
+                etInput.setText("Translate the main content of this page into English")
+                sendCurrentInput()
+            }
+        } else {
+            cometSiteHeader.visibility = View.GONE
+            cometQuickTilesRow.visibility = View.GONE
+        }
+
         val prompts = if (hasPage) {
             listOf(
-                "Summarise this page",
                 "Give me the key takeaways in bullet points",
-                "Explain this page simply like I'm 12"
+                "Explain this page simply like I'm 12",
+                "Find any dates, prices, or links mentioned"
             )
         } else {
             listOf(
@@ -171,18 +219,44 @@ class SteroidsSheetDialog(
         val btnMore = findViewById<ImageButton>(R.id.btnSheetMore)!!
         btnMore.setOnClickListener { showModernSheetMenu(btnMore) }
         findViewById<ImageButton>(R.id.btnSteroidsModels)?.setOnClickListener { showModernModelPicker() }
-        // Clicking the microphone in normal AI chat opens the compact Voice Agent!
-        findViewById<ImageButton>(R.id.btnSteroidsMic)?.setOnClickListener {
-            dismiss()
-            onOpenVoiceAgent()
+        // Inline mic button dictates directly into the prompt input box (Comet-style)
+        btnMic.setOnClickListener {
+            if (isDictating) {
+                stopInlineDictation()
+            } else {
+                startInlineDictation()
+            }
         }
         findViewById<ImageView>(R.id.btnRemoveAttachedTab)?.setOnClickListener {
             attachedTab = null
             renderAttachedChip()
         }
-        findViewById<FrameLayout>(R.id.btnSteroidsSend)?.setOnClickListener { sendCurrentInput() }
+
+        // Morph circular button between Comet Live waveform (empty input) and Send arrow (typed input)
+        etInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateActionButtonMode()
+            }
+        })
+        updateActionButtonMode()
+
+        btnSend.setOnClickListener {
+            if (isSending) return@setOnClickListener
+            val hasText = etInput.text?.toString()?.isNotBlank() == true
+            if (hasText) {
+                stopInlineDictation()
+                sendCurrentInput()
+            } else {
+                stopInlineDictation()
+                dismiss()
+                onOpenVoiceAgent()
+            }
+        }
         etInput.setOnEditorActionListener { _, actionId, event ->
             if (actionId == EditorInfo.IME_ACTION_SEND || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
+                stopInlineDictation()
                 sendCurrentInput()
                 true
             } else false
@@ -200,7 +274,117 @@ class SteroidsSheetDialog(
         }
     }
 
+    private fun updateActionButtonMode() {
+        if (isSending) {
+            ivLive.visibility = View.GONE
+            ivSend.visibility = View.GONE
+            pbSending.visibility = View.VISIBLE
+            return
+        }
+        pbSending.visibility = View.GONE
+        val hasText = etInput.text?.toString()?.isNotBlank() == true
+        if (hasText) {
+            if (ivSend.visibility != View.VISIBLE) {
+                ivLive.visibility = View.GONE
+                ivSend.visibility = View.VISIBLE
+                ivSend.scaleX = 0.72f
+                ivSend.scaleY = 0.72f
+                ivSend.alpha = 0f
+                ivSend.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150L).start()
+            }
+            btnSend.contentDescription = context.getString(R.string.cd_send)
+        } else {
+            if (ivLive.visibility != View.VISIBLE) {
+                ivSend.visibility = View.GONE
+                ivLive.visibility = View.VISIBLE
+                ivLive.scaleX = 0.72f
+                ivLive.scaleY = 0.72f
+                ivLive.alpha = 0f
+                ivLive.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150L).start()
+            }
+            btnSend.contentDescription = "Open Live Voice Agent"
+        }
+    }
+
+    private fun startInlineDictation() {
+        hostActivity.ensureRuntimePermission(Manifest.permission.RECORD_AUDIO) { granted ->
+            if (!granted) {
+                Toast.makeText(context, "Microphone permission is required for voice typing", Toast.LENGTH_SHORT).show()
+                return@ensureRuntimePermission
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                Toast.makeText(context, "Speech recognition service unavailable", Toast.LENGTH_SHORT).show()
+                return@ensureRuntimePermission
+            }
+            val baseText = etInput.text?.toString()?.trim().orEmpty()
+            isDictating = true
+            inlineDictationPill.visibility = View.VISIBLE
+            tvInlineDictationLabel.text = "Listening…"
+            btnMic.imageTintList = ColorStateList.valueOf(Color.parseColor("#FBBF24"))
+
+            runCatching { dictationRecognizer?.destroy() }
+            dictationRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        tvInlineDictationLabel.text = "Listening…"
+                    }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {
+                        tvInlineDictationLabel.text = "Finalizing…"
+                    }
+                    override fun onError(error: Int) {
+                        stopInlineDictation()
+                        if (error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_NO_MATCH) {
+                            Toast.makeText(context, "Voice typing stopped", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (partial.isNotBlank()) {
+                            val combined = if (baseText.isBlank()) partial else "$baseText $partial"
+                            etInput.setText(combined)
+                            etInput.setSelection(combined.length)
+                        }
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val finalText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (finalText.isNotBlank()) {
+                            val combined = if (baseText.isBlank()) finalText else "$baseText $finalText"
+                            etInput.setText(combined)
+                            etInput.setSelection(combined.length)
+                        }
+                        stopInlineDictation()
+                    }
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            }
+            runCatching { dictationRecognizer?.startListening(intent) }.onFailure {
+                stopInlineDictation()
+            }
+        }
+    }
+
+    private fun stopInlineDictation() {
+        isDictating = false
+        inlineDictationPill.visibility = View.GONE
+        btnMic.imageTintList = ColorStateList.valueOf(Color.parseColor("#C4C7C5"))
+        runCatching {
+            dictationRecognizer?.stopListening()
+            dictationRecognizer?.cancel()
+            dictationRecognizer?.destroy()
+        }
+        dictationRecognizer = null
+    }
+
     override fun onStop() {
+        stopInlineDictation()
         activePopup?.dismiss()
         shimmerAnim?.cancel()
         super.onStop()
@@ -403,8 +587,7 @@ class SteroidsSheetDialog(
 
     private fun setSending(sending: Boolean) {
         isSending = sending
-        ivSend.visibility = if (sending) View.GONE else View.VISIBLE
-        pbSending.visibility = if (sending) View.VISIBLE else View.GONE
+        updateActionButtonMode()
     }
 
     // Modern rounded dark dropdown menu (replaces ugly flat AlertDialog)

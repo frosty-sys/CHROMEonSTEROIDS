@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Comet Live Voice Agent — Chrome on Steroids Help Center</title>
+  <meta name="description" content="Hands-free Comet-style Live Voice Agent with morphing dot-matrix waveform toolbar, floating glass response card, warm-to-teal glow, and tap-to-type mode." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.10" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 56 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (56 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Steroids AI</div>
+        <a class="sidebar-link active" href="comet-live-voice-agent.html">Comet Live Voice Agent</a>
+        <a class="sidebar-link" href="comet-chat-and-dictation.html">Comet Chat &amp; Inline Dictation</a>
+        <a class="sidebar-link" href="voice-and-text-agents.html">Voice &amp; Text Web Agents</a>
+        <a class="sidebar-link" href="steroids-overview.html">Steroids on Chrome Overview</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensions</div>
+        <a class="sidebar-link" href="extensions.html">Desktop Chrome Extensions</a>
+        <a class="sidebar-link" href="troubleshooting-extensions.html">Troubleshooting Extensions</a>
+      </div>
+    </aside>
+    <main class="help-main">
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Steroids AI</span> <span>/</span>
+          <span>Comet Live Voice Agent</span>
+        </nav>
+        <div class="doc-badge">Steroids AI • v0.10</div>
+        <h1>Comet Live Voice Agent</h1>
+        <p class="doc-lead">Talk directly to your browser with the new inline Live Voice Agent: your bottom toolbar icons slide smoothly outward while a dot-matrix waveform pill blooms up beneath a floating translucent glass response card.</p>
+
+        <h2>1. Opening Live Voice Mode</h2>
+        <ul>
+          <li>Open the <strong>Steroids on Chrome</strong> chat sheet and tap the white circular <strong>Live waveform</strong> button while the input box is empty.</li>
+          <li>You can also long-press the volume key or launch via the <code>steroids://voice</code> deep link / <code>ACTION_OPEN_VOICE_AGENT</code> intent.</li>
+          <li>Because the overlay anchors cleanly to the bottom toolbar slot, it works seamlessly whether your address bar is set to <strong>Top</strong> (default) or <strong>Bottom</strong>.</li>
+        </ul>
+
+        <h2>2. Dynamic Ambient Glow States</h2>
+        <ul>
+          <li><strong>Warm Amber / Gold:</strong> Actively listening to your microphone or thinking through multi-step browser actions.</li>
+          <li><strong>Deep Teal / Cyan:</strong> Streaming the AI response word-by-word and speaking it aloud via Android Text-to-Speech.</li>
+          <li><strong>Neutral Slate:</strong> Idle or typing mode while you enter a command manually.</li>
+        </ul>
+
+        <h2>3. Controls Inside the Floating Card</h2>
+        <ul>
+          <li><strong>Tap the card or keyboard icon:</strong> Pauses voice listening and reveals an inline text field so you can type follow-up commands without closing the overlay.</li>
+          <li><strong>Speaker icon:</strong> Mutes or unmutes spoken replies while keeping live word-by-word text streaming active.</li>
+          <li><strong>Mic button:</strong> Resumes listening immediately from any state.</li>
+          <li><strong>Stop square (■) or × close button:</strong> Cancels active listening, speech, or agent steps and smoothly glides your toolbar icons back into place.</li>
+        </ul>
+
+        <h2>4. Autonomous Browser Actions &amp; Privacy</h2>
+        <p>Live Voice Mode uses the same multi-step <code>BrowserAgentHelper</code> loop as the text chat (up to 10 steps per request). When active inside an <strong>Incognito tab</strong>, voice conversations are never saved to AI chat history.</p>
+      </article>
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 56 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+  <script src="search-index.js?v=0.10"></script>
+  <script src="help.js?v=0.10"></script>
+</body>
+</html>

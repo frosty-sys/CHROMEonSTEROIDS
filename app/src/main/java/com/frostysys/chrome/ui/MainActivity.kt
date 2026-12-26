@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     companion object {
         const val EXTRA_OPEN_URL = "extra_open_url"
+        const val EXTRA_OPEN_STORE_URL = "extra_open_store_url"
         const val EXTRA_RUN_TRIGGER_ID = "extra_run_trigger_id"
         const val EXTRA_RECORD_TRIGGER_URL = "extra_record_trigger_url"
         const val EXTRA_RECORD_AI_API_URL = "extra_record_ai_api_url"
@@ -152,6 +153,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private lateinit var tabGridAdapter: TabGridAdapter
     private lateinit var tabGroupAdapter: TabGroupAdapter
     private lateinit var omniboxAdapter: OmniboxSuggestionAdapter
+    private lateinit var cometVoiceController: CometVoiceController
 
     private val setupWizardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         applyAppearancePreferences()
@@ -234,6 +236,30 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
 
         SteroidsAiRouter.preWarmProviderCatalogs(this)
+        com.frostysys.chrome.ext.ExtensionBackgroundHost.ensureAllRunning(this)
+
+        cometVoiceController = CometVoiceController(
+            host = this,
+            rootOverlay = b.cometVoiceOverlay,
+            responseCard = b.cometResponseCard,
+            cardGlowBg = b.cometCardGlowBg,
+            tvStatus = b.tvCometStatus,
+            tvTranscript = b.tvCometTranscript,
+            btnCardClose = b.btnCometCardClose,
+            btnMute = b.btnCometMute,
+            btnKeyboard = b.btnCometKeyboard,
+            btnMic = b.btnCometMic,
+            typingRow = b.cometTypingRow,
+            etTypeInput = b.etCometTypeInput,
+            btnTypeSend = b.btnCometTypeSend,
+            livePill = b.cometLivePill,
+            waveBar = b.cometWaveBar,
+            btnStop = b.btnCometStop,
+            toolbarViewsToMorph = {
+                listOf(b.btnBottomHome, b.btnBottomSteroids, b.btnBottomNewTab, b.btnBottomTabs)
+            },
+            onExecuteAction = { action, value, extra -> executeAgentAction(action, value, extra) }
+        )
 
         WebAutomationEngine.registerActiveBrowserHost(this)
         setupRecorderBar()
@@ -269,6 +295,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     override fun onDestroy() {
+        if (::cometVoiceController.isInitialized) cometVoiceController.destroy()
+        com.frostysys.chrome.ext.ExtensionBackgroundHost.stopAll()
         WebAutomationEngine.registerActiveBrowserHost(null)
         activePopup?.dismiss()
         if (downloadReceiverRegistered) {
@@ -329,6 +357,11 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        intent.getStringExtra(EXTRA_OPEN_STORE_URL)?.takeIf { it.isNotBlank() }?.let { storeUrl ->
+            intent.removeExtra(EXTRA_OPEN_STORE_URL)
+            b.rootContainer.post { openStoreInNewTab(storeUrl) }
+            return
+        }
         intent.getStringExtra(EXTRA_RUN_TRIGGER_ID)?.takeIf { it.isNotBlank() }?.let { id ->
             intent.removeExtra(EXTRA_RUN_TRIGGER_ID)
             runSavedTriggerById(id)
@@ -855,6 +888,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             b.webViewHost.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         applyWebViewPrefs(wv, tab)
+        com.frostysys.chrome.ext.ExtensionBackgroundHost.registerActiveTab(wv, tab.url, tab.title)
         renderFloatingTriggerButtons(tab.url)
         if (wv.url.isNullOrBlank()) {
             if (isDinoUrl(tab.url)) {
@@ -891,6 +925,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     val u = request?.url?.toString().orEmpty()
                     val isMain = request?.isForMainFrame == true
                     if (!isMain && ChromePrefs.isAdBlockEnabled(this@MainActivity) && AdBlocker.isAdOrTracker(u, false)) {
+                        return AdBlocker.emptyResponseForUrl(u)
+                    }
+                    if (!isMain && com.frostysys.chrome.ext.ExtensionRuleEngine.shouldBlockRequest(this@MainActivity, u, false)) {
                         return AdBlocker.emptyResponseForUrl(u)
                     }
                     if (!isMain) {
@@ -1063,6 +1100,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         }
                         com.frostysys.chrome.util.ScrollGuard.inject(view)
                         VideoDownloadHelper.injectPageObservers(view)
+                        com.frostysys.chrome.ext.ExtensionBackgroundHost.registerActiveTab(view, url, tab.title)
                         com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_idle")
                         com.frostysys.chrome.ext.ExtensionEngine.injectStoreHelper(view, url)
                         if (recordMode != RecordMode.NONE) {
@@ -1330,6 +1368,16 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
 
                 @android.webkit.JavascriptInterface
+                fun routeRuntimeMessage(extId: String, msgJson: String) {
+                    com.frostysys.chrome.ext.ExtensionBackgroundHost.routeMessage(extId, msgJson, "content")
+                }
+
+                @android.webkit.JavascriptInterface
+                fun nativeFetch(url: String, method: String, body: String, contentType: String): String {
+                    return com.frostysys.chrome.ext.ExtensionBackgroundHost.performNativeFetch(url, method, body, contentType)
+                }
+
+                @android.webkit.JavascriptInterface
                 fun openOptions(extId: String) {
                     runOnUiThread {
                         val ext = com.frostysys.chrome.ext.ExtensionStore.get(this@MainActivity, extId) ?: return@runOnUiThread
@@ -1366,6 +1414,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             renderFloatingTriggerButtons(clean)
         }
         if (changed) {
+            com.frostysys.chrome.ext.ExtensionBackgroundHost.registerActiveTab(view, clean, tab.title)
             if (!tab.isIncognito) {
                 ChromeStore.addHistory(this, tab.title.ifBlank { FaviconLoader.displayHost(clean) }, clean)
             }
@@ -1841,7 +1890,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         } else null
     }
 
-    private fun ensureRuntimePermission(permission: String, onResult: (Boolean) -> Unit) {
+    fun ensureRuntimePermission(permission: String, onResult: (Boolean) -> Unit) {
         if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
             onResult(true)
             return
@@ -2701,10 +2750,42 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 Toast.makeText(this, "Microphone permission is required for the Voice Agent", Toast.LENGTH_SHORT).show()
                 return@ensureRuntimePermission
             }
-            VoiceAgentDialog(this) { action, value, extra ->
-                executeAgentAction(action, value, extra)
-            }.show()
+            if (::cometVoiceController.isInitialized) {
+                cometVoiceController.open()
+            } else {
+                VoiceAgentDialog(this) { action, value, extra ->
+                    executeAgentAction(action, value, extra)
+                }.show()
+            }
         }
+    }
+
+    /** Opens an extension store cleanly in a fresh desktop-mode tab so previous tab history never overrides it. */
+    private fun openStoreInNewTab(storeUrl: String) {
+        val url = storeUrl.trim()
+        if (url.isBlank()) return
+        runCatching { closeTabSwitcher() }
+        runCatching { closeOmnibox() }
+        activePopup?.dismiss()
+        if (::cometVoiceController.isInitialized && cometVoiceController.isOpen) cometVoiceController.close()
+
+        val tab = createNewTab(url = url, incognito = false)
+        tab.desktopMode = true
+        tab.url = url
+        tab.title = when {
+            url.contains("chromewebstore", true) -> "Chrome Web Store"
+            url.contains("addons.mozilla.org", true) -> "Firefox Add-ons"
+            url.contains("microsoftedge.microsoft.com", true) -> "Edge Add-ons"
+            url.contains("addons.opera.com", true) -> "Opera Add-ons"
+            else -> FaviconLoader.displayHost(url)
+        }
+        val wv = getOrCreateWebView(tab)
+        applyWebViewPrefs(wv, tab, url)
+        wv.stopLoading()
+        wv.loadUrl(url)
+        ChromeStore.saveTabs(this, tabs, activeTabId)
+        renderActiveTab()
+        updateTabCounts()
     }
 
     fun executeAgentAction(action: String, value: String, extra: String = "") {
@@ -3411,54 +3492,61 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             root.addView(row)
         }
 
-        val btnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val btnScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
             setPadding(0, UiAnimUtil.dp(this, 6), 0, 0)
         }
-        val btnStore = com.google.android.material.button.MaterialButton(this).apply {
-            text = "Chrome"
-            isAllCaps = false
-            textSize = 12.5f
-            layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
-                marginEnd = UiAnimUtil.dp(this@MainActivity, 4)
-            }
-            setOnClickListener {
-                sheet.dismiss()
-                loadInActiveTab(com.frostysys.chrome.ext.ExtensionStore.CWS_HOME_URL)
-            }
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val btnFirefox = com.google.android.material.button.MaterialButton(this).apply {
-            text = "Firefox"
-            isAllCaps = false
-            textSize = 12.5f
-            setTextColor(Color.WHITE)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#334155"))
-            layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
-                marginEnd = UiAnimUtil.dp(this@MainActivity, 4)
-                marginStart = UiAnimUtil.dp(this@MainActivity, 4)
-            }
-            setOnClickListener {
-                sheet.dismiss()
-                loadInActiveTab(com.frostysys.chrome.ext.ExtensionStore.AMO_HOME_URL)
-            }
+        fun addStoreChip(label: String, bgHex: String, onClick: () -> Unit) {
+            btnRow.addView(com.google.android.material.button.MaterialButton(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                insetTop = 0
+                insetBottom = 0
+                minimumWidth = 0
+                minWidth = 0
+                setPadding(UiAnimUtil.dp(this, 14), 0, UiAnimUtil.dp(this, 14), 0)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor(bgHex))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    UiAnimUtil.dp(this, 44)
+                ).apply { marginEnd = UiAnimUtil.dp(this@MainActivity, 6) }
+                setOnClickListener {
+                    sheet.dismiss()
+                    onClick()
+                }
+            })
         }
-        val btnManage = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        addStoreChip("Chrome", "#2563EB") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.CWS_HOME_URL) }
+        addStoreChip("Firefox", "#EA580C") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.AMO_HOME_URL) }
+        addStoreChip("Edge", "#0284C7") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.EDGE_HOME_URL) }
+        addStoreChip("Opera", "#DC2626") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.OPERA_HOME_URL) }
+        btnRow.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Manage"
             isAllCaps = false
-            textSize = 12.5f
+            textSize = 12f
             setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, UiAnimUtil.dp(this, 48), 1f).apply {
-                marginStart = UiAnimUtil.dp(this@MainActivity, 4)
-            }
+            insetTop = 0
+            insetBottom = 0
+            minimumWidth = 0
+            minWidth = 0
+            setPadding(UiAnimUtil.dp(this, 14), 0, UiAnimUtil.dp(this, 14), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                UiAnimUtil.dp(this, 44)
+            )
             setOnClickListener {
                 sheet.dismiss()
                 UiAnimUtil.startSlideActivity(this@MainActivity, Intent(this@MainActivity, ExtensionsActivity::class.java))
             }
-        }
-        btnRow.addView(btnStore)
-        btnRow.addView(btnFirefox)
-        btnRow.addView(btnManage)
-        root.addView(btnRow)
+        })
+        btnScroll.addView(btnRow)
+        root.addView(btnScroll)
 
         scroll.addView(root)
         sheet.setContentView(scroll)
@@ -3470,6 +3558,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    ::cometVoiceController.isInitialized && cometVoiceController.isOpen -> cometVoiceController.close()
                     isFullscreenActive -> toggleFullscreenMode()
                     activePopup?.isShowing == true -> activePopup?.dismiss()
                     b.tabSwitcherOverlay.visibility == View.VISIBLE -> closeTabSwitcher()

@@ -49,6 +49,8 @@ object ExtensionStore {
 
     private const val DESKTOP_CHROME_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    private const val DESKTOP_OPERA_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 OPR/116.0.0.0"
     private const val DESKTOP_FIREFOX_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0"
 
@@ -230,6 +232,31 @@ object ExtensionStore {
         val ed = prefs(ctx).edit()
         listOf("local", "sync", "session").forEach { area -> ed.remove("${STORAGE_PREFIX}${area}_$id") }
         ed.apply()
+    }
+
+    fun hasAdblockExtension(ctx: Context): Boolean {
+        return list(ctx).any { ext ->
+            ext.enabled && (
+                ext.name.contains("ublock", true) ||
+                    ext.name.contains("adguard", true) ||
+                    ext.name.contains("adblock", true) ||
+                    ext.name.contains("ad block", true) ||
+                    ext.name.contains("ghostery", true) ||
+                    ext.id.contains("ublock", true) ||
+                    ext.id.contains("adguard", true) ||
+                    ext.dnrRulePaths.isNotEmpty()
+                )
+        }
+    }
+
+    fun hasSponsorBlockExtension(ctx: Context): Boolean {
+        return list(ctx).any { ext ->
+            ext.enabled && (
+                ext.name.contains("sponsorblock", true) ||
+                    ext.name.contains("sponsor block", true) ||
+                    ext.id.contains("sponsorblock", true)
+                )
+        }
     }
 
     /** Check whether a store page's extension is already installed. */
@@ -441,19 +468,64 @@ object ExtensionStore {
         }
     }
 
-    // ── Install from Opera Add-ons (.crx / .zip) ────────────────────────────────────────────
+    // ── Install from Opera Add-ons (.crx / .nex / .zip) ─────────────────────────────────────
     suspend fun installFromOperaAddons(
         ctx: Context,
         urlOrSlug: String,
         onStatus: ((String) -> Unit)? = null
     ): Result<ChromeExtension> = withContext(Dispatchers.IO) {
         runCatching {
-            val slug = OPERA_DETAIL_REGEX.find(urlOrSlug.trim())?.groupValues?.getOrNull(1)?.trim()
-                ?: urlOrSlug.trim().trim('/')
+            val trimmed = urlOrSlug.trim()
+            val slug = OPERA_DETAIL_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.trim()?.trim('/')
+                ?: trimmed.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/').trim()
             if (slug.isBlank()) throw IllegalArgumentException("Could not find a valid Opera Add-ons slug.")
+            val encodedSlug = Uri.encode(slug)
+            val detailUrl = if (OPERA_DETAIL_REGEX.containsMatchIn(trimmed)) {
+                trimmed.substringBefore('#')
+            } else {
+                "https://addons.opera.com/en/extensions/details/$encodedSlug/"
+            }
+            onStatus?.invoke("Looking up Opera Add-on ($slug)…")
+            val candidateUrls = mutableListOf(
+                "https://addons.opera.com/extensions/download/$encodedSlug/",
+                "https://addons.opera.com/extensions/download/$encodedSlug/?format=crx",
+                "https://addons.opera.com/en/extensions/download/$encodedSlug/"
+            )
+            // Scrape details page HTML for direct signed CDN / download link fallback
+            runCatching {
+                val pageReq = Request.Builder()
+                    .url(detailUrl)
+                    .header("User-Agent", DESKTOP_OPERA_UA)
+                    .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .build()
+                httpClient.newCall(pageReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val html = resp.body?.string().orEmpty()
+                        val dlMatches = Regex(
+                            """(?:href|data-url|data-install-url)=["']([^"']*(?:/extensions/download/[^"']+|\.(?:crx|nex|zip)(?:\?[^"']*)?))["']""",
+                            RegexOption.IGNORE_CASE
+                        ).findAll(html)
+                        for (m in dlMatches) {
+                            val raw = m.groupValues[1].replace("&amp;", "&").trim()
+                            val abs = when {
+                                raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
+                                raw.startsWith("//") -> "https:$raw"
+                                raw.startsWith("/") -> "https://addons.opera.com$raw"
+                                else -> "https://addons.opera.com/en/extensions/details/$encodedSlug/$raw"
+                            }
+                            if (abs !in candidateUrls) candidateUrls.add(0, abs)
+                        }
+                    }
+                }
+            }
             onStatus?.invoke("Downloading package from Opera Add-ons…")
-            val dlUrl = "https://addons.opera.com/extensions/download/${Uri.encode(slug)}/"
-            val bytes = downloadFirstValidPackage(listOf(dlUrl), DESKTOP_CHROME_UA, "Opera Add-ons")
+            val bytes = downloadFirstValidPackage(
+                urls = candidateUrls,
+                userAgent = DESKTOP_OPERA_UA,
+                storeName = "Opera Add-ons",
+                referer = detailUrl
+            )
             onStatus?.invoke("Unpacking Opera extension…")
             installFromBytes(
                 ctx = ctx,
@@ -487,14 +559,21 @@ object ExtensionStore {
         }
     }
 
-    private fun downloadFirstValidPackage(urls: List<String>, userAgent: String, storeName: String): ByteArray {
+    private fun downloadFirstValidPackage(
+        urls: List<String>,
+        userAgent: String,
+        storeName: String,
+        referer: String = ""
+    ): ByteArray {
         var lastErr = "$storeName did not return a valid extension package."
         for (url in urls) {
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(url)
                 .header("User-Agent", userAgent)
-                .header("Accept", "*/*")
-                .build()
+                .header("Accept", "application/x-chrome-extension,application/x-xpinstall,application/zip,application/octet-stream,*/*")
+                .header("Accept-Language", "en-US,en;q=0.9")
+            if (referer.isNotBlank()) reqBuilder.header("Referer", referer)
+            val req = reqBuilder.build()
             val attempt = runCatching {
                 httpClient.newCall(req).execute().use { resp ->
                     if (resp.code == 204) {
@@ -758,11 +837,16 @@ object ExtensionStore {
             json.optJSONObject("options_ui")?.optString("page").orEmpty()
         }.trimStart('/')
 
-        // Background script(s) / service worker (MV2, MV3, Firefox)
+        // Background script(s) / page / service worker (MV2, MV3, Firefox)
         var bgScript = ""
         val bgScripts = mutableListOf<String>()
+        var bgPage = ""
         var bgModule = false
         json.optJSONObject("background")?.let { bg ->
+            val page = bg.optString("page")
+            if (page.isNotBlank()) {
+                bgPage = page.trimStart('/')
+            }
             val sw = bg.optString("service_worker")
             if (sw.isNotBlank()) {
                 val cleaned = sw.trimStart('/')
@@ -770,12 +854,23 @@ object ExtensionStore {
                 bgScripts.add(cleaned)
                 bgModule = bg.optString("type").equals("module", true)
             } else {
-                val scripts = json.optJSONArray("scripts")
+                val scripts = bg.optJSONArray("scripts")
                 if (scripts != null) {
                     for (i in 0 until scripts.length()) {
                         scripts.optString(i).trim().trimStart('/').takeIf { it.isNotBlank() }?.let { bgScripts.add(it) }
                     }
                     bgScript = bgScripts.firstOrNull().orEmpty()
+                }
+            }
+        }
+
+        // MV3 declarative_net_request static rulesets (uBlock Origin Lite, AdGuard MV3, etc.)
+        val dnrRulePaths = mutableListOf<String>()
+        json.optJSONObject("declarative_net_request")?.optJSONArray("rule_resources")?.let { rr ->
+            for (i in 0 until rr.length()) {
+                val entry = rr.optJSONObject(i) ?: continue
+                if (entry.optBoolean("enabled", true)) {
+                    entry.optString("path").trimStart('/').takeIf { it.isNotBlank() }?.let { dnrRulePaths.add(it) }
                 }
             }
         }
@@ -794,7 +889,8 @@ object ExtensionStore {
                         jsFiles = jsonArrayToList(cs.optJSONArray("js")).map { it.trimStart('/') },
                         cssFiles = jsonArrayToList(cs.optJSONArray("css")).map { it.trimStart('/') },
                         runAt = cs.optString("run_at").ifBlank { "document_idle" },
-                        allFrames = cs.optBoolean("all_frames", false)
+                        allFrames = cs.optBoolean("all_frames", false),
+                        world = cs.optString("world").ifBlank { "ISOLATED" }
                     )
                 )
             }
@@ -815,7 +911,9 @@ object ExtensionStore {
             optionsPath = optionsPath,
             backgroundScript = bgScript,
             backgroundScripts = bgScripts,
+            backgroundPage = bgPage,
             backgroundIsModule = bgModule,
+            dnrRulePaths = dnrRulePaths,
             permissions = perms,
             hostPermissions = hostPerms,
             contentScripts = contentScripts
@@ -846,7 +944,9 @@ object ExtensionStore {
         put("optionsPath", e.optionsPath)
         put("backgroundScript", e.backgroundScript)
         put("backgroundScripts", JSONArray(e.backgroundScripts))
+        put("backgroundPage", e.backgroundPage)
         put("backgroundIsModule", e.backgroundIsModule)
+        put("dnrRulePaths", JSONArray(e.dnrRulePaths))
         put("permissions", JSONArray(e.permissions))
         put("hostPermissions", JSONArray(e.hostPermissions))
         put("installedAtMs", e.installedAtMs)
@@ -859,6 +959,7 @@ object ExtensionStore {
                 put("cssFiles", JSONArray(cs.cssFiles))
                 put("runAt", cs.runAt)
                 put("allFrames", cs.allFrames)
+                put("world", cs.world)
             })
         }
         put("contentScripts", csArr)
@@ -876,7 +977,8 @@ object ExtensionStore {
                         jsFiles = jsonArrayToList(cs.optJSONArray("jsFiles")),
                         cssFiles = jsonArrayToList(cs.optJSONArray("cssFiles")),
                         runAt = cs.optString("runAt").ifBlank { "document_idle" },
-                        allFrames = cs.optBoolean("allFrames", false)
+                        allFrames = cs.optBoolean("allFrames", false),
+                        world = cs.optString("world").ifBlank { "ISOLATED" }
                     )
                 )
             }
@@ -900,7 +1002,9 @@ object ExtensionStore {
             optionsPath = o.optString("optionsPath"),
             backgroundScript = bgSingle.ifBlank { bgList.firstOrNull().orEmpty() },
             backgroundScripts = bgList,
+            backgroundPage = o.optString("backgroundPage"),
             backgroundIsModule = o.optBoolean("backgroundIsModule", false),
+            dnrRulePaths = jsonArrayToList(o.optJSONArray("dnrRulePaths")),
             permissions = jsonArrayToList(o.optJSONArray("permissions")),
             hostPermissions = jsonArrayToList(o.optJSONArray("hostPermissions")),
             contentScripts = csList,

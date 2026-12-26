@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>YouTube AdBlock &amp; SponsorBlock — Chrome on Steroids Help Center</title>
+  <meta name="description" content="How installed ad blockers and SponsorBlock extensions automatically skip YouTube video ads and sponsored segments inside Chrome on Steroids." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.10" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 56 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (56 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensions</div>
+        <a class="sidebar-link" href="extensions.html">Desktop Chrome Extensions</a>
+        <a class="sidebar-link" href="extension-runtime-and-background.html">Extension Runtime &amp; Background Host</a>
+        <a class="sidebar-link active" href="youtube-adblock-and-sponsorblock.html">YouTube AdBlock &amp; SponsorBlock</a>
+        <a class="sidebar-link" href="ad-and-tracker-blocker.html">Built-in Ad &amp; Tracker Blocker</a>
+      </div>
+    </aside>
+    <main class="help-main">
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Extensions</span> <span>/</span>
+          <span>YouTube AdBlock &amp; SponsorBlock</span>
+        </nav>
+        <div class="doc-badge">Extensions • YouTube</div>
+        <h1>YouTube AdBlock &amp; SponsorBlock</h1>
+        <p class="doc-lead">When you install and enable an ad blocker (like uBlock Origin or AdGuard) or SponsorBlock, Chrome on Steroids activates dedicated YouTube playback helpers so ads and sponsor segments are skipped cleanly even inside Android WebView.</p>
+
+        <h2>1. YouTube AdBlock Boost</h2>
+        <ul>
+          <li>Automatically activates when any enabled extension matches an ad blocker (uBlock Origin, AdGuard, AdBlock Plus, etc.).</li>
+          <li>Hides YouTube ad banners, masthead promotions, and companion ad slots via CSS injection.</li>
+          <li>Detects active video ad playback, mutes audio, fast-forwards to the end of the ad stream, and auto-clicks Skip buttons immediately.</li>
+          <li>Works alongside the MV3 DNR rule engine and the built-in <strong>Ad &amp; Tracker Blocker</strong>.</li>
+        </ul>
+
+        <h2>2. SponsorBlock Live Segment Skipping</h2>
+        <ul>
+          <li>Automatically activates when SponsorBlock is installed and enabled.</li>
+          <li>Fetches crowd-sourced sponsor segments from <code>https://sponsor.ajay.app/api/skipSegments</code> using the CORS-free native OkHttp bridge.</li>
+          <li>Monitors the active YouTube <code>&lt;video&gt;</code> element and skips <code>sponsor</code> segments automatically, displaying a small toast badge when a jump happens.</li>
+        </ul>
+
+        <h2>3. Tip for Best Results</h2>
+        <p>Keep both your extension and Chrome on Steroids' built-in ad blocker enabled in <strong>Settings → Privacy &amp; Security</strong>. If a YouTube layout changes, refresh the tab or toggle the extension off and back on inside <strong>Extensions</strong> to restart its runtime cleanly.</p>
+      </article>
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 56 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+  <script src="search-index.js?v=0.10"></script>
+  <script src="help.js?v=0.10"></script>
+</body>
+</html>

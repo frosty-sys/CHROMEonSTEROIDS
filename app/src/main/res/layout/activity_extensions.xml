@@ -1,19 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/extRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/chrome_bg"
     android:orientation="vertical">
 
-    <!-- Header -->
+    <!-- Header (receives top status bar WindowInsets padding in ExtensionsActivity) -->
     <LinearLayout
+        android:id="@+id/extHeader"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="wrap_content"
         android:background="@color/chrome_toolbar_bg"
+        android:elevation="4dp"
         android:gravity="center_vertical"
+        android:minHeight="56dp"
         android:orientation="horizontal"
-        android:paddingHorizontal="6dp">
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp">
 
         <ImageButton
             android:id="@+id/btnExtBack"
@@ -39,7 +44,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Import CRX or ZIP extension"
+            android:contentDescription="Import CRX, XPI, or ZIP extension"
             android:src="@drawable/ic_add"
             app:tint="@color/chrome_icon_tint" />
 
@@ -51,17 +56,27 @@
             android:contentDescription="Enable extensions globally" />
     </LinearLayout>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/chrome_divider" />
+
     <ScrollView
+        android:id="@+id/extScrollView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingHorizontal="16dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="28dp">
 
             <!-- Quick Install Card -->
             <LinearLayout
@@ -74,7 +89,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Install Chrome &amp; Firefox Extensions"
+                    android:text="Install Extensions from Any Store"
                     android:textColor="@color/chrome_text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -83,7 +98,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Browse Chrome Web Store, Firefox Add-ons, Edge, or Opera and tap Add to Steroids — or paste any store URL / import a local .crx, .xpi, or .zip package."
+                    android:lineSpacingExtra="2dp"
+                    android:text="Open Chrome Web Store, Firefox Add-ons, Edge, or Opera and tap Add to Steroids — or paste any store URL or import a local .crx, .xpi, or .zip package."
                     android:textColor="@color/chrome_text_secondary"
                     android:textSize="12.5sp" />
 
@@ -99,11 +115,14 @@
                         android:layout_height="48dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="Chrome Store"
                         android:textAllCaps="false"
                         android:textSize="12.5sp"
                         app:cornerRadius="24dp"
-                        app:icon="@drawable/ic_extension" />
+                        app:icon="@drawable/ic_extension"
+                        app:iconSize="18dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOpenFirefoxStore"
@@ -112,6 +131,8 @@
                         android:layout_height="48dp"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="Firefox Add-ons"
                         android:textAllCaps="false"
                         android:textSize="12.5sp"
@@ -128,37 +149,43 @@
                         android:id="@+id/btnOpenEdgeStore"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="Edge"
                         android:textAllCaps="false"
                         android:textSize="12sp"
-                        app:cornerRadius="22dp" />
+                        app:cornerRadius="24dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOpenOperaStore"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:layout_marginHorizontal="4dp"
                         android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="Opera"
                         android:textAllCaps="false"
                         android:textSize="12sp"
-                        app:cornerRadius="22dp" />
+                        app:cornerRadius="24dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnImportLocalCrx"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="4dp"
-                        android:layout_weight="1.3"
+                        android:layout_weight="1.35"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="CRX/XPI/ZIP"
                         android:textAllCaps="false"
                         android:textSize="12sp"
-                        app:cornerRadius="22dp" />
+                        app:cornerRadius="24dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -174,7 +201,7 @@
                         android:layout_height="48dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_omnibox_pill"
-                        android:hint="Chrome, Firefox, Edge, Opera URL or ID"
+                        android:hint="Store URL or extension ID"
                         android:imeOptions="actionDone"
                         android:inputType="textUri"
                         android:maxLines="1"
@@ -188,6 +215,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="Install"
                         android:textAllCaps="false"
                         app:cornerRadius="24dp" />
@@ -208,7 +237,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Runs MV2 &amp; MV3 Chrome/Edge/Opera (.crx) and Firefox (.xpi) WebExtensions inside Android WebView — including content scripts (JS/CSS), popups, options pages, chrome.* &amp; browser.* APIs, storage, and tabs. Native C++ Chromium APIs (like Titanium Browser's Vanadium fork) are not available on System WebView."
+                android:lineSpacingExtra="2dp"
+                android:text="Runs MV2 &amp; MV3 Chrome/Edge/Opera (.crx) and Firefox (.xpi) WebExtensions with a persistent background host, live chrome.* / browser.* messaging, DNR network blocking, YouTube ad &amp; SponsorBlock compatibility, and CORS-bypassing host fetches."
                 android:textColor="@color/chrome_text_secondary"
                 android:textSize="12sp" />
 

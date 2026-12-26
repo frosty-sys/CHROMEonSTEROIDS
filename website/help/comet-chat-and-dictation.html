@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Comet Chat &amp; Inline Dictation — Chrome on Steroids Help Center</title>
+  <meta name="description" content="How the refreshed Steroids AI chat sheet works with site context cards, Summarise/Translate tiles, inline prompt dictation, and the Live-to-Send morph button." />
+  <link rel="icon" type="image/svg+xml" href="../assets/chrome-steroids-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cos_site_theme");
+        if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css?v=0.10" />
+</head>
+<body>
+  <header class="help-topbar">
+    <div class="topbar-left">
+      <button id="help-menu-btn" class="icon-btn menu-btn" type="button" aria-label="Toggle guide navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+      </button>
+      <div class="brand-group">
+        <a class="brand" href="../index.html">
+          <img src="../assets/chrome-steroids-logo.svg" alt="Chrome on Steroids logo" width="30" height="30" />
+          <span>Chrome on Steroids</span>
+        </a>
+        <a class="brand-badge" href="index.html">Help</a>
+      </div>
+    </div>
+    <div class="topbar-search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+      <input id="help-search-input" class="search-input" type="search" placeholder="Search 56 guides… (press /)" autocomplete="off" aria-label="Search help guides" />
+      <div id="help-search-results" class="search-results" role="listbox"></div>
+    </div>
+    <div class="topbar-right">
+      <a class="nav-back-link" href="../index.html">Download Site</a>
+      <button id="help-theme-btn" class="icon-btn" type="button" aria-label="Toggle theme" title="Theme: Auto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"></path></svg>
+        <span id="help-theme-label">Auto</span>
+      </button>
+    </div>
+  </header>
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+  <div class="help-shell">
+    <aside id="help-sidebar" class="help-sidebar" aria-label="Help documentation navigation">
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Help Center</div>
+        <a class="sidebar-link" href="index.html">Overview (56 Guides)</a>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Steroids AI</div>
+        <a class="sidebar-link" href="comet-live-voice-agent.html">Comet Live Voice Agent</a>
+        <a class="sidebar-link active" href="comet-chat-and-dictation.html">Comet Chat &amp; Inline Dictation</a>
+        <a class="sidebar-link" href="attached-tab-context.html">Attached Tab Context</a>
+        <a class="sidebar-link" href="free-ai-router.html">Free AI Routing Strategy</a>
+      </div>
+    </aside>
+    <main class="help-main">
+      <article class="doc-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../index.html">Home</a> <span>/</span>
+          <a href="index.html">Help Center</a> <span>/</span>
+          <span>Steroids AI</span> <span>/</span>
+          <span>Comet Chat &amp; Inline Dictation</span>
+        </nav>
+        <div class="doc-badge">Steroids AI • v0.10</div>
+        <h1>Comet Chat &amp; Inline Dictation</h1>
+        <p class="doc-lead">The Steroids chat bottom sheet now adapts dynamically to what you are doing: empty input offers Live Voice, typing morphs smoothly into Send, and the microphone dictates straight into your prompt box.</p>
+
+        <h2>1. Site Context Card &amp; Quick Action Tiles</h2>
+        <ul>
+          <li>When you open AI chat on a webpage, a sleek site card displays the page favicon, title, and hostname.</li>
+          <li>Two side-by-side quick tiles sit directly beneath: <strong>Summarise</strong> and <strong>Translate</strong>. Tap either tile to run the prompt immediately with the active page text attached.</li>
+        </ul>
+
+        <h2>2. Inline Voice Dictation</h2>
+        <p>Tapping the <strong>Microphone</strong> icon inside the chat sheet no longer jumps you out to the Live Voice overlay. Instead:</p>
+        <ul>
+          <li>An amber <strong>Listening…</strong> pill appears inside the input bar.</li>
+          <li>Spoken words stream in real time straight into the prompt field so you can edit or append text before sending.</li>
+          <li>Tap the mic icon again to stop dictating early.</li>
+        </ul>
+
+        <h2>3. Dual-Mode Live / Send Button</h2>
+        <ul>
+          <li><strong>Input is empty:</strong> The right circular white button displays the <strong>Comet Live waveform</strong> icon and opens the floating Live Voice Agent.</li>
+          <li><strong>Input has text:</strong> The Send arrow smoothly scales in and replaces the Live icon so you can send your typed or dictated prompt with one tap.</li>
+        </ul>
+      </article>
+      <footer class="help-footer">
+        <span>Chrome on Steroids Help Center • 56 Guides • GPL-3.0</span>
+        <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </footer>
+    </main>
+  </div>
+  <script src="search-index.js?v=0.10"></script>
+  <script src="help.js?v=0.10"></script>
+</body>
+</html>

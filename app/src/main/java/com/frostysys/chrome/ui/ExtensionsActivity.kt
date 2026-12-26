@@ -2,6 +2,7 @@ package com.frostysys.chrome.ui
 
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -10,12 +11,15 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.frostysys.R
 import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.ext.ExtensionBackgroundHost
+import com.frostysys.chrome.ext.ExtensionRuleEngine
 import com.frostysys.chrome.ext.ExtensionStore
 import com.frostysys.chrome.model.ChromeExtension
 import com.frostysys.databinding.ActivityExtensionsBinding
@@ -33,6 +37,8 @@ class ExtensionsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val res = ExtensionStore.installFromUri(this@ExtensionsActivity, uri)
             res.onSuccess { ext ->
+                ExtensionRuleEngine.invalidate()
+                ExtensionBackgroundHost.restartExtension(this@ExtensionsActivity, ext)
                 setStatus("Installed ${ext.name} v${ext.version}")
                 Toast.makeText(this@ExtensionsActivity, "Installed ${ext.name}", Toast.LENGTH_SHORT).show()
                 renderList()
@@ -45,13 +51,24 @@ class ExtensionsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         b = ActivityExtensionsBinding.inflate(layoutInflater)
         setContentView(b.root)
 
-        b.btnExtBack.setOnClickListener { finish() }
+        // Ensure header clears status bar/cutout and scroll area clears navigation bar
+        UiAnimUtil.applySystemBarInsets(b.extHeader, top = true, bottom = false)
+        UiAnimUtil.applySystemBarInsets(b.extScrollView, top = false, bottom = true)
+
+        b.btnExtBack.setOnClickListener { UiAnimUtil.finishWithSlide(this) }
         b.swExtensionsGlobal.isChecked = ChromePrefs.isExtensionsEnabled(this)
         b.swExtensionsGlobal.setOnCheckedChangeListener { _, checked ->
             ChromePrefs.setExtensionsEnabled(this, checked)
+            ExtensionRuleEngine.invalidate()
+            if (checked) {
+                ExtensionBackgroundHost.ensureAllRunning(this)
+            } else {
+                ExtensionBackgroundHost.stopAll()
+            }
             Toast.makeText(this, if (checked) "Extensions enabled" else "Extensions paused", Toast.LENGTH_SHORT).show()
         }
 
@@ -72,7 +89,8 @@ class ExtensionsActivity : AppCompatActivity() {
         val openStoreUrl: (String) -> Unit = { storeUrl ->
             val intent = Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
-                data = android.net.Uri.parse(storeUrl)
+                data = Uri.parse(storeUrl)
+                putExtra(MainActivity.EXTRA_OPEN_STORE_URL, storeUrl)
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             startActivity(intent)
@@ -115,6 +133,8 @@ class ExtensionsActivity : AppCompatActivity() {
             }
             b.btnInstallByUrl.isEnabled = true
             res.onSuccess { ext ->
+                ExtensionRuleEngine.invalidate()
+                ExtensionBackgroundHost.restartExtension(this@ExtensionsActivity, ext)
                 b.etStoreUrlOrId.setText("")
                 setStatus("Installed ${ext.name} v${ext.version} (${ExtensionStore.sourceLabel(ext.source)})")
                 Toast.makeText(this@ExtensionsActivity, "Installed ${ext.name}!", Toast.LENGTH_SHORT).show()
@@ -133,6 +153,8 @@ class ExtensionsActivity : AppCompatActivity() {
                 runOnUiThread { setStatus(msg) }
             }
             res.onSuccess { updated ->
+                ExtensionRuleEngine.invalidate()
+                ExtensionBackgroundHost.restartExtension(this@ExtensionsActivity, updated)
                 setStatus("Updated ${updated.name} to v${updated.version}")
                 Toast.makeText(this@ExtensionsActivity, "Updated ${updated.name}!", Toast.LENGTH_SHORT).show()
                 renderList()
@@ -159,12 +181,32 @@ class ExtensionsActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildCompactActionButton(label: String, onClick: () -> Unit): MaterialButton =
+        MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            text = label
+            textSize = 12.5f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = UiAnimUtil.dp(this, 40)
+            minimumHeight = UiAnimUtil.dp(this, 40)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(UiAnimUtil.dp(this, 10), 0, UiAnimUtil.dp(this, 10), 0)
+            setTextColor(getColor(R.color.chrome_accent))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                UiAnimUtil.dp(this@ExtensionsActivity, 44)
+            )
+            setOnClickListener { onClick() }
+        }
+
     private fun buildExtensionCard(ext: ChromeExtension): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_chrome_card_24)
             val p = UiAnimUtil.dp(this, 16)
-            setPadding(p, p, p, UiAnimUtil.dp(this, 12))
+            setPadding(p, p, p, UiAnimUtil.dp(this, 10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -193,6 +235,7 @@ class ExtensionsActivity : AppCompatActivity() {
             paint.isFakeBoldText = true
             setTextColor(getColor(R.color.chrome_text_primary))
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
         infoCol.addView(TextView(this).apply {
             text = "v${ext.version} · MV${ext.manifestVersion} · ${ExtensionStore.sourceLabel(ext.source)}"
@@ -204,6 +247,12 @@ class ExtensionsActivity : AppCompatActivity() {
             contentDescription = "Toggle ${ext.name}"
             setOnCheckedChangeListener { _, checked ->
                 ExtensionStore.setEnabled(this@ExtensionsActivity, ext.id, checked)
+                ExtensionRuleEngine.invalidate()
+                if (checked) {
+                    ExtensionBackgroundHost.restartExtension(this@ExtensionsActivity, ext.copy(enabled = true))
+                } else {
+                    ExtensionBackgroundHost.stopExtension(ext.id)
+                }
             }
         }
         topRow.addView(icon)
@@ -217,15 +266,19 @@ class ExtensionsActivity : AppCompatActivity() {
                 textSize = 13f
                 setTextColor(getColor(R.color.chrome_text_secondary))
                 setPadding(0, UiAnimUtil.dp(this, 8), 0, 0)
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
             })
         }
 
-        // Script / Permission summary pill
+        // Script / Capability summary pill
         val detailsText = buildList {
-            if (ext.contentScripts.isNotEmpty()) add("${ext.contentScripts.size} content script(s)")
-            if (ext.popupPath.isNotBlank()) add("Popup UI")
+            if (ext.contentScripts.isNotEmpty()) add("${ext.contentScripts.size} script(s)")
+            if (ext.backgroundScript.isNotBlank() || ext.backgroundPage.isNotBlank()) add("Background")
+            if (ext.dnrRulePaths.isNotEmpty()) add("${ext.dnrRulePaths.size} DNR ruleset(s)")
+            if (ext.popupPath.isNotBlank()) add("Popup")
             if (ext.optionsPath.isNotBlank()) add("Options")
-            if (ext.permissions.isNotEmpty()) add("${ext.permissions.size} permission(s)")
+            if (ext.permissions.isNotEmpty()) add("${ext.permissions.size} perm(s)")
         }.joinToString(" · ")
         if (detailsText.isNotBlank()) {
             card.addView(TextView(this).apply {
@@ -236,58 +289,64 @@ class ExtensionsActivity : AppCompatActivity() {
             })
         }
 
-        // Action Row
-        val actions = LinearLayout(this).apply {
+        // Divider above actions
+        card.addView(View(this).apply {
+            setBackgroundColor(getColor(R.color.chrome_divider))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiAnimUtil.dp(this@ExtensionsActivity, 1)
+            ).apply {
+                topMargin = UiAnimUtil.dp(this@ExtensionsActivity, 10)
+            }
+        })
+
+        // Responsive action bar: scrollable compact buttons on left + FIXED Refresh & Delete icons on right
+        // Guarantees the Delete button is ALWAYS visible even when Popup + Options + Details are all present.
+        val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, UiAnimUtil.dp(this, 8), 0, 0)
+            setPadding(0, UiAnimUtil.dp(this, 2), 0, 0)
         }
 
+        val leftScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val leftBtns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         if (ext.popupPath.isNotBlank()) {
-            actions.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-                text = "Open"
-                textSize = 12.5f
-                isAllCaps = false
-                setOnClickListener {
-                    ExtensionPopupDialog.show(this@ExtensionsActivity, ext, ext.popupPath)
-                }
+            leftBtns.addView(buildCompactActionButton("Open") {
+                ExtensionPopupDialog.show(this@ExtensionsActivity, ext, ext.popupPath)
             })
         }
         if (ext.optionsPath.isNotBlank()) {
-            actions.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-                text = "Options"
-                textSize = 12.5f
-                isAllCaps = false
-                setOnClickListener {
-                    ExtensionPopupDialog.show(this@ExtensionsActivity, ext, ext.optionsPath, "Options")
-                }
+            leftBtns.addView(buildCompactActionButton("Options") {
+                ExtensionPopupDialog.show(this@ExtensionsActivity, ext, ext.optionsPath, "Options")
             })
         }
-        actions.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-            text = "Details"
-            textSize = 12.5f
-            isAllCaps = false
-            setOnClickListener { showDetailsDialog(ext) }
+        leftBtns.addView(buildCompactActionButton("Details") {
+            showDetailsDialog(ext)
         })
+        leftScroll.addView(leftBtns)
+        actionsRow.addView(leftScroll)
 
-        actions.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-        })
-
+        // Fixed right-aligned Update + Remove cluster (never overflows!)
         if (ExtensionStore.isUpdatableSource(ext.source)) {
-            actions.addView(ImageButton(this).apply {
+            actionsRow.addView(ImageButton(this).apply {
                 setImageResource(R.drawable.ic_refresh)
                 setColorFilter(getColor(R.color.chrome_icon_tint))
-                background = null
+                setBackgroundResource(resolveSelectableBg())
                 contentDescription = "Update ${ext.name}"
                 layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48))
                 setOnClickListener { updateExtensionFromStore(ext) }
             })
         }
-        actions.addView(ImageButton(this).apply {
+        actionsRow.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_delete)
             setColorFilter(Color.parseColor("#F28B82"))
-            background = null
+            setBackgroundResource(resolveSelectableBg())
             contentDescription = "Remove ${ext.name}"
             layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48))
             setOnClickListener {
@@ -295,7 +354,9 @@ class ExtensionsActivity : AppCompatActivity() {
                     .setTitle("Remove ${ext.name}?")
                     .setMessage("This deletes the extension files and saved extension storage.")
                     .setPositiveButton("Remove") { _, _ ->
+                        ExtensionBackgroundHost.stopExtension(ext.id)
                         ExtensionStore.remove(this@ExtensionsActivity, ext.id)
+                        ExtensionRuleEngine.invalidate()
                         renderList()
                     }
                     .setNegativeButton("Cancel", null)
@@ -303,8 +364,14 @@ class ExtensionsActivity : AppCompatActivity() {
             }
         })
 
-        card.addView(actions)
+        card.addView(actionsRow)
         return card
+    }
+
+    private fun resolveSelectableBg(): Int {
+        val tv = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+        return tv.resourceId
     }
 
     private fun showDetailsDialog(ext: ChromeExtension) {
@@ -313,9 +380,12 @@ class ExtensionsActivity : AppCompatActivity() {
             appendLine("ID: ${ext.id}")
             appendLine("Version: ${ext.version} (Manifest v${ext.manifestVersion})")
             appendLine("Source: ${ExtensionStore.sourceLabel(ext.source)}")
+            appendLine("Browser identity: ${if (ext.source.equals("amo", true)) "Firefox WebExtension" else "Chromium Extension"}")
             if (ext.popupPath.isNotBlank()) appendLine("Popup: ${ext.popupPath}")
             if (ext.optionsPath.isNotBlank()) appendLine("Options: ${ext.optionsPath}")
-            if (ext.backgroundScript.isNotBlank()) appendLine("Background: ${ext.backgroundScript}")
+            if (ext.backgroundPage.isNotBlank()) appendLine("Background page: ${ext.backgroundPage}")
+            else if (ext.backgroundScript.isNotBlank()) appendLine("Background: ${ext.backgroundScript}")
+            if (ext.dnrRulePaths.isNotEmpty()) appendLine("DNR rulesets: ${ext.dnrRulePaths.joinToString()}")
             appendLine("Content script groups: ${ext.contentScripts.size}")
             if (perms.isNotEmpty()) {
                 appendLine()

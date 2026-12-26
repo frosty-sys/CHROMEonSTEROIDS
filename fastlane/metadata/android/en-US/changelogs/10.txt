@@ -1,0 +1,5 @@
+- Comet-style Live Voice Agent with morphing dot-matrix toolbar, floating glass card, warm-to-teal glow, streaming replies, and tap-to-type mode.
+- Refreshed AI chat sheet with site context card, Summarise/Translate tiles, inline prompt dictation, and Live-to-Send button morph.
+- Upgraded WebExtension engine: persistent MV2/MV3 background host, byte-0 API injection, MV3 DNR blocking, Firefox vs. Chrome identity spoofing, and YouTube AdBlock/SponsorBlock boosters.
+- Fixed Opera Add-ons downloads, fresh desktop-mode store tab launches, popup scroll lock, edge-to-edge Extensions UI, and pinned Delete button.
+- Added 7 new Help Center guides (56 guides total).
