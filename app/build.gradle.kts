@@ -10,8 +10,8 @@ android {
     applicationId = "com.frostysys.chromeonsteroids"
     minSdk = 23
     targetSdk = 36
-    versionCode = 6
-    versionName = "0.06"
+    versionCode = 7
+    versionName = "0.07"
 
     vectorDrawables.useSupportLibrary = true
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

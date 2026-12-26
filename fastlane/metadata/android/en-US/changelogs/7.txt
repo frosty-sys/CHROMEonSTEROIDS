@@ -1,0 +1,7 @@
+v0.07:
+• Progressive AI copy retry backoff (1s, 2s, 3s, 4s, then every 5s) instead of premature fallback.
+• Fixed pull-to-refresh triggering while a page or inner container can still scroll up.
+• Added Pull down to reload toggle in Settings → Appearance.
+• Native desktop Chrome Extensions & Web Store support (CRX2/CRX3/ZIP + help docs).
+• Classic Chrome Dino game at steroids://dino & offline with high score.
+• Built-in PDF & DOCX viewer/editor with mobile mode and system handler.

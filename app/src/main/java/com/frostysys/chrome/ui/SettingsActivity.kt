@@ -140,6 +140,7 @@ class SettingsActivity : AppCompatActivity() {
             SearchEntry("Top bar Share button slot", "Replace Share button with any action", SCREEN_ADDRESS_SHORTCUT, "share button slot shortcut replace top bar", "Appearance"),
             SearchEntry("Bottom toolbar", "Home, Steroids, New tab, Tabs bar", SCREEN_APPEARANCE, "bottom toolbar navigation bar", "Appearance"),
             SearchEntry("Show Steroids in toolbar", "Quick AI assistant button in bottom bar", SCREEN_APPEARANCE, "steroids button toolbar ai", "Appearance"),
+            SearchEntry("Pull down to reload", "Swipe down at top of page to refresh (disable if unwanted)", SCREEN_APPEARANCE, "pull down to refresh reload swipe scroll up top disable", "Appearance"),
             SearchEntry("Homepage", "Enable or disable custom homepage URL", SCREEN_APPEARANCE, "homepage home url", "Appearance"),
             SearchEntry("Run setup wizard again", "Re-open onboarding setup flow", SCREEN_APPEARANCE, "setup wizard onboarding welcome", "Appearance") {
                 startActivity(Intent(this, SetupWizardActivity::class.java))
@@ -707,7 +708,7 @@ class SettingsActivity : AppCompatActivity() {
             ChromePrefs.THEME_DARK -> "Dark"
             else -> "System default"
         }
-        addRow(0, 11, "Theme", themeLabel, showChevron = true) {
+        addRow(0, 12, "Theme", themeLabel, showChevron = true) {
             val labels = arrayOf("System default", "Light", "Dark")
             val vals = arrayOf(ChromePrefs.THEME_SYSTEM, ChromePrefs.THEME_LIGHT, ChromePrefs.THEME_DARK)
             AlertDialog.Builder(this).setTitle("Theme").setItems(labels) { _, w ->
@@ -715,15 +716,15 @@ class SettingsActivity : AppCompatActivity() {
                 recreate()
             }.show()
         }
-        addRow(1, 11, "App logo & name", LogoHelper.selectedLogoLabel(this), R.drawable.ic_image, showChevron = true) { pushScreen(SCREEN_LOGO) }
-        addRow(2, 11, "Show search engine logo", "Display Google / engine branding on home screen", checked = ChromePrefs.isShowSearchEngineLogo(this), onToggle = { ChromePrefs.setShowSearchEngineLogo(this, it) })
-        addRow(3, 11, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
-        addRow(4, 11, "Show tabs button on top bar", "Hidden by default when using the bottom bar", checked = ChromePrefs.isShowTopBarTabsButton(this), onToggle = {
+        addRow(1, 12, "App logo & name", LogoHelper.selectedLogoLabel(this), R.drawable.ic_image, showChevron = true) { pushScreen(SCREEN_LOGO) }
+        addRow(2, 12, "Show search engine logo", "Display Google / engine branding on home screen", checked = ChromePrefs.isShowSearchEngineLogo(this), onToggle = { ChromePrefs.setShowSearchEngineLogo(this, it) })
+        addRow(3, 12, "Address bar", if (ChromePrefs.getAddressBarPosition(this) == ChromePrefs.ADDRESS_BAR_BOTTOM) "Bottom" else "Top", showChevron = true) { pushScreen(SCREEN_ADDRESS_BAR) }
+        addRow(4, 12, "Show tabs button on top bar", "Hidden by default when using the bottom bar", checked = ChromePrefs.isShowTopBarTabsButton(this), onToggle = {
             ChromePrefs.setShowTopBarTabsButton(this, it)
             renderCurrent()
         })
         addRow(
-            5, 11,
+            5, 12,
             "Top bar Tabs button slot",
             ToolbarActionCatalog.find(ChromePrefs.getTopBarTabsSlot(this)).label,
             ToolbarActionCatalog.find(ChromePrefs.getTopBarTabsSlot(this)).iconRes,
@@ -735,7 +736,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         addRow(
-            6, 11,
+            6, 12,
             "Top bar Share button slot",
             ToolbarActionCatalog.find(ChromePrefs.getTopBarShareSlot(this)).label,
             ToolbarActionCatalog.find(ChromePrefs.getTopBarShareSlot(this)).iconRes,
@@ -746,10 +747,11 @@ class SettingsActivity : AppCompatActivity() {
                 renderCurrent()
             }
         }
-        addRow(7, 11, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
-        addRow(8, 11, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
-        addRow(9, 11, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
-        addRow(10, 11, "Run setup wizard again", "Re-open the Comet-style onboarding flow", R.drawable.ic_refresh, showChevron = true) {
+        addRow(7, 12, "Bottom toolbar", "Home, Steroids, New tab, Tabs", checked = ChromePrefs.isBottomToolbarEnabled(this), onToggle = { ChromePrefs.setBottomToolbarEnabled(this, it) })
+        addRow(8, 12, "Show Steroids in toolbar", "Quick AI assistant button", checked = ChromePrefs.isShowSteroidsInToolbar(this), onToggle = { ChromePrefs.setShowSteroidsInToolbar(this, it) })
+        addRow(9, 12, "Pull down to reload", "Only triggers when page cannot scroll up any further", checked = ChromePrefs.isPullToRefreshEnabled(this), onToggle = { ChromePrefs.setPullToRefreshEnabled(this, it) })
+        addRow(10, 12, "Homepage", if (ChromePrefs.isHomepageEnabled(this)) ChromePrefs.getHomepageUrl(this) else "Off", checked = ChromePrefs.isHomepageEnabled(this), onToggle = { ChromePrefs.setHomepageEnabled(this, it) })
+        addRow(11, 12, "Run setup wizard again", "Re-open the Comet-style onboarding flow", R.drawable.ic_refresh, showChevron = true) {
             startActivity(Intent(this, SetupWizardActivity::class.java))
         }
     }

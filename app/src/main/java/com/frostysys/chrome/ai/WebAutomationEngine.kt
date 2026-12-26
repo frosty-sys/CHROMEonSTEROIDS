@@ -406,30 +406,38 @@ object WebAutomationEngine {
                 delay(650L)
             }
 
-            // 6. Click Copy button and read clipboard if configured, otherwise extract delta from page text
-            val copiedReply = if (config.copySelector.isNotBlank()) {
-                val sentinel = "__COS_CLIP_${System.currentTimeMillis()}__"
+            // 6. If a Copy button selector is configured, retry with progressive backoff (1s, 2s, 3s, 4s, 5s, then every 5s)
+            //    instead of prematurely falling back to partial/broken DOM text.
+            if (config.copySelector.isNotBlank()) {
                 val cm = withContext(Dispatchers.Main) {
                     ctx.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 }
-                withContext(Dispatchers.Main) {
-                    cm.setPrimaryClip(ClipData.newPlainText("cos_sentinel", sentinel))
-                }
-                val clickedCopy = clickLastMatching(wv, config.copySelector)
-                if (clickedCopy) {
-                    delay(450L)
+                val copyDeadline = maxOf(startAt + timeoutMs, System.currentTimeMillis() + 180_000L)
+                var attempt = 0
+                while (System.currentTimeMillis() < copyDeadline) {
+                    attempt++
+                    val sentinel = "__COS_CLIP_${System.currentTimeMillis()}_${attempt}__"
                     withContext(Dispatchers.Main) {
-                        val txt = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                        if (txt.isNotBlank() && txt != sentinel) txt else ""
+                        cm.setPrimaryClip(ClipData.newPlainText("cos_sentinel", sentinel))
                     }
-                } else ""
-            } else ""
-
-            if (copiedReply.isNotBlank()) {
-                return@runCatching copiedReply.trim()
+                    val clickedCopy = clickLastMatching(wv, config.copySelector)
+                    if (clickedCopy) {
+                        // Give the site a brief moment to populate the clipboard asynchronously
+                        delay(550L)
+                        val txt = withContext(Dispatchers.Main) {
+                            cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                        }
+                        if (txt.isNotBlank() && txt != sentinel) {
+                            return@runCatching txt.trim()
+                        }
+                    }
+                    val waitSec = minOf(attempt, 5)
+                    delay(waitSec * 1_000L)
+                }
+                throw IllegalStateException("Timed out waiting to copy response from ${config.name} after repeated retries.")
             }
 
-            // Fallback: diff text after prompt
+            // Only used when no Copy button selector was configured by the user
             val finalText = extractLastPageText(wv)
             val reply = extractAssistantDelta(beforeText, finalText, prompt)
             if (reply.isBlank()) throw IllegalStateException("Timed out waiting for response from ${config.name}.")

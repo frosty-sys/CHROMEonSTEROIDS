@@ -139,6 +139,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private val tabs = mutableListOf<BrowserTab>()
     private val tabGroups = mutableListOf<TabGroup>()
     private val webViews = mutableMapOf<String, WebView>()
+    private val innerCanScrollUp = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private var activeTabId: String? = null
     private var switcherMode = SWITCHER_NORMAL
     private var activePopup: PopupWindow? = null
@@ -219,10 +220,16 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.webSwipeRefresh.setDistanceToTriggerSync(UiAnimUtil.dp(this, 170))
         b.webSwipeRefresh.setSlingshotDistance(UiAnimUtil.dp(this, 110))
         b.webSwipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            val wv = currentWebView()
-            wv != null && (wv.scrollY > 0 || wv.canScrollVertically(-1))
+            if (!ChromePrefs.isPullToRefreshEnabled(this)) return@setOnChildScrollUpCallback true
+            val tab = activeTab() ?: return@setOnChildScrollUpCallback true
+            val wv = currentWebView() ?: return@setOnChildScrollUpCallback true
+            wv.scrollY > 0 || wv.canScrollVertically(-1) || (innerCanScrollUp[tab.id] == true)
         }
         b.webSwipeRefresh.setOnRefreshListener {
+            if (!ChromePrefs.isPullToRefreshEnabled(this)) {
+                b.webSwipeRefresh.isRefreshing = false
+                return@setOnRefreshListener
+            }
             currentWebView()?.reload() ?: run { b.webSwipeRefresh.isRefreshing = false }
         }
 
@@ -450,6 +457,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.btnNtpAiMode.visibility = if (aiOn) View.VISIBLE else View.GONE
         // Hide second New Tab / plus button in top search bar when bottom toolbar is enabled or AI is off
         b.btnNtpOmniboxPlus.visibility = if (!showBottom && aiOn) View.VISIBLE else View.GONE
+        val ptrEnabled = ChromePrefs.isPullToRefreshEnabled(this)
+        b.webSwipeRefresh.isEnabled = ptrEnabled
+        if (!ptrEnabled) b.webSwipeRefresh.isRefreshing = false
 
         LogoHelper.applySelectedLogo(this, b.ivNtpAppLogo)
 
@@ -929,6 +939,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                             b.pageProgressBar.visibility = View.VISIBLE
                         }
                         if (!url.startsWith("file://")) {
+                            innerCanScrollUp[tab.id] = false
+                            com.frostysys.chrome.util.ScrollGuard.inject(view)
                             com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_start")
                         }
                     }
@@ -958,6 +970,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         if (ChromePrefs.isAdBlockEnabled(this@MainActivity)) {
                             AdBlocker.injectCosmeticAndCookieDismiss(view)
                         }
+                        com.frostysys.chrome.util.ScrollGuard.inject(view)
                         VideoDownloadHelper.injectPageObservers(view)
                         com.frostysys.chrome.ext.ExtensionEngine.injectContentScripts(this@MainActivity, view, url, "document_idle")
                         com.frostysys.chrome.ext.ExtensionEngine.injectChromeWebStoreHelper(view, url)
@@ -1116,6 +1129,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     runOnUiThread { handleRecordedElement(selector, label.orEmpty(), isInput) }
                 }
             }, "CosPageBridge")
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface
+                fun setCanScrollUp(canScroll: Boolean) {
+                    innerCanScrollUp[tab.id] = canScroll
+                }
+            }, "CosScrollBridge")
             addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface
                 fun saveHighScore(score: Int) {

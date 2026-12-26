@@ -61,6 +61,7 @@ class WebAppActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private var currentUrl: String = ""
     private var currentTitle: String = ""
+    @Volatile private var innerCanScrollUp = false
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -90,10 +91,18 @@ class WebAppActivity : AppCompatActivity() {
         swipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.chrome_accent))
         swipeRefresh.setDistanceToTriggerSync(UiAnimUtil.dp(this, 170))
         swipeRefresh.setSlingshotDistance(UiAnimUtil.dp(this, 110))
+        swipeRefresh.isEnabled = ChromePrefs.isPullToRefreshEnabled(this)
         swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            webView.scrollY > 0 || webView.canScrollVertically(-1)
+            if (!ChromePrefs.isPullToRefreshEnabled(this)) return@setOnChildScrollUpCallback true
+            webView.scrollY > 0 || webView.canScrollVertically(-1) || innerCanScrollUp
         }
-        swipeRefresh.setOnRefreshListener { webView.reload() }
+        swipeRefresh.setOnRefreshListener {
+            if (!ChromePrefs.isPullToRefreshEnabled(this)) {
+                swipeRefresh.isRefreshing = false
+                return@setOnRefreshListener
+            }
+            webView.reload()
+        }
 
         webView.settings.apply {
             javaScriptEnabled = ChromePrefs.isJsEnabled(this@WebAppActivity)
@@ -184,9 +193,11 @@ class WebAppActivity : AppCompatActivity() {
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                innerCanScrollUp = false
                 if (!url.isNullOrBlank()) {
                     currentUrl = url
                     progressBar.visibility = View.VISIBLE
+                    com.frostysys.chrome.util.ScrollGuard.inject(view)
                     postWebAppNotification()
                 }
             }
@@ -200,6 +211,7 @@ class WebAppActivity : AppCompatActivity() {
                     if (ChromePrefs.isAdBlockEnabled(this@WebAppActivity)) {
                         AdBlocker.injectCosmeticAndCookieDismiss(view)
                     }
+                    com.frostysys.chrome.util.ScrollGuard.inject(view)
                     VideoDownloadHelper.injectPageObservers(view)
                     postWebAppNotification()
                 }
@@ -225,6 +237,12 @@ class WebAppActivity : AppCompatActivity() {
                 }
             }
         }, "CosPageBridge")
+        webView.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun setCanScrollUp(canScroll: Boolean) {
+                innerCanScrollUp = canScroll
+            }
+        }, "CosScrollBridge")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -268,6 +286,9 @@ class WebAppActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val ptrEnabled = ChromePrefs.isPullToRefreshEnabled(this)
+        swipeRefresh.isEnabled = ptrEnabled
+        if (!ptrEnabled) swipeRefresh.isRefreshing = false
         postWebAppNotification()
     }
 

@@ -279,4 +279,8 @@ object ChromePrefs {
     // Extensions runtime toggle
     fun isExtensionsEnabled(ctx: Context): Boolean = p(ctx).getBoolean("extensions_enabled", true)
     fun setExtensionsEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("extensions_enabled", enabled).apply()
+
+    // Pull down at top of page to reload
+    fun isPullToRefreshEnabled(ctx: Context): Boolean = p(ctx).getBoolean("pull_to_refresh_enabled", true)
+    fun setPullToRefreshEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("pull_to_refresh_enabled", enabled).apply()
 }

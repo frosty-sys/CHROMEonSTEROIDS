@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.07] - 2026-12-25 (`versionCode 7`)
+
+Progressive AI copy retry backoff, scroll-safe pull-to-refresh with a Settings toggle, native desktop Chrome Extensions & Chrome Web Store support, the offline Chrome Dino game (`steroids://dino`), and a built-in PDF/DOCX viewer & text editor for **Chrome on Steroids**.
+
+### Added
+- **Pull Down to Reload Toggle (`SettingsActivity`, `ChromePrefs`)**: Added **Pull down to reload** under **Settings → Appearance** (indexed in deep Settings search) to disable the pull-to-refresh gesture across browser tabs and Web App windows.
+- **Inner-Container Scroll Guard (`ScrollGuard.kt`)**: Added a capturing JS scroll/touch observer wired to `CosScrollBridge` in `MainActivity` and `WebAppActivity` so pull-to-refresh only activates when the window and any nested scrollable container can no longer scroll up.
+- **Desktop Chrome Extensions & Chrome Web Store (`ExtensionsActivity`, `ExtensionStore`, `ExtensionEngine`, `ExtensionPopupDialog`)**: Added Zip-Slip-safe CRX2/CRX3/ZIP unpacking, MV2/MV3 manifest parsing, `chrome.*` JS shim with persistent `chrome.storage`, Chrome Web Store install banner, overflow menu entry, toolbar slot support, and Help Center guide (`website/help/extensions.html`).
+- **Chrome Dino Game (`assets/dino/dino.html`)**: Added the classic offline runner accessible at `steroids://dino`, `chrome://dino`, or offline errors with persistent high score, cacti, pterodactyls, duck/fast-fall, day/night inversion, and 8-bit sounds.
+- **In-App PDF & DOCX Viewer & Editor (`DocumentViewerActivity`, `PdfTextParser`, `DocxCodec`)**: Added mobile-friendly reading mode, inline text editing, and exported manifest intent filters to act as a system PDF/DOCX viewer.
+
+### Changed & Fixed
+- **Progressive AI Copy Retry Backoff (`WebAutomationEngine.kt`)**: Replaced single-shot copy + premature fallback with progressive backoff (`1s → 2s → 3s → 4s → 5s → 5s…`) and async clipboard wait so slow web AI responses copy cleanly instead of returning broken DOM text deltas.
+- **Scroll-Safe Pull-to-Refresh**: Fixed `SwipeRefreshLayout` triggering reload prematurely while webpages or SPA inner scroll containers can still scroll upward.
+- **Version Sync**: Bumped to **`v0.07` (`versionCode = 7`)** across Gradle, website, Help Center, `website/update.json`, `SECURITY.md`, issue templates, and Fastlane metadata.
+
+---
+
 ## [0.06] - 2026-12-25 (`versionCode 6`)
 
 Deep Settings search, expandable scroll-safe bottom sheets, the **Triggers (`.str`)** web automation system, the **Steroids AI API Bridge (`.stra`)** with a pure-Kotlin localhost OpenAI-compatible server, and hands-free multi-step autonomous Voice & Text agents for **Chrome on Steroids**.
