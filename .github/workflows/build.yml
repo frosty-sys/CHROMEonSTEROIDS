@@ -204,7 +204,7 @@ jobs:
           ls -lh release-apks/
 
       - name: Upload Signed GitHub APK, Source Archive & Checksums
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github
           path: |
