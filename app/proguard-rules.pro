@@ -69,3 +69,11 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
 -dontwarn org.bouncycastle.**
+
+# Dual-engine GeckoView bridge (loaded reflectively on API 26+ gecko builds)
+-keep class com.frostysys.chrome.engine.BrowserEngineManager { *; }
+-keep class com.frostysys.chrome.engine.GeckoEngineImpl { *; }
+-keep class com.frostysys.chrome.engine.GeckoEngineImpl$* { *; }
+-keep class org.mozilla.geckoview.** { *; }
+-dontwarn org.mozilla.geckoview.**
+

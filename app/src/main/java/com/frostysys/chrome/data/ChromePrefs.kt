@@ -29,6 +29,16 @@ object ChromePrefs {
     fun setSearchEngine(ctx: Context, engine: SearchEngine) =
         p(ctx).edit().putString("search_engine", engine.id).apply()
 
+    fun getBrowserEngine(ctx: Context): String {
+        val stored = p(ctx).getString("browser_engine", null)
+        return when (stored) {
+            "gecko", "webview" -> stored
+            else -> "gecko" // Defaults to GeckoView whenever available on device/build
+        }
+    }
+    fun setBrowserEngine(ctx: Context, engineId: String) =
+        p(ctx).edit().putString("browser_engine", if (engineId == "webview") "webview" else "gecko").apply()
+
     // Appearance
     fun getThemeMode(ctx: Context): String = p(ctx).getString("theme_mode", THEME_DARK) ?: THEME_DARK
     fun setThemeMode(ctx: Context, mode: String) {

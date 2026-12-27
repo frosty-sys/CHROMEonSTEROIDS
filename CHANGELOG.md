@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.12] - 2026-12-26 (`versionCode 16`)
+
+Added **dual-engine browsing** with **Mozilla GeckoView 150** as the default engine on Android 8.0+ and a **Settings toggle** back to Android WebView, preserved **Android 6.0–7.x** compatibility via automatic WebView fallback, introduced a dedicated **WebView-only release APK flavor**, and refined **toolbar customization** and **Live Voice** controls.
+
+### Added
+- **Dual-Engine Product Flavors (`app/build.gradle.kts`, `settings.gradle.kts`, `libs.versions.toml`)**: Added `engine` flavor dimension (`gecko` default with GeckoView 150 and `tools:overrideLibrary` for API 23 install; `webview` lightweight flavor excluding GeckoView entirely).
+- **GeckoView Engine Bridge (`BrowserEngine.kt`, `GeckoEngineImpl.kt`)**: Implemented flavor-safe reflective loading guarded by `SDK_INT >= 26`, full `GeckoSession` navigation/title/progress/download/find/new-tab/desktop-mode wiring, built-in Dino loading, and `WebExtensionController.install()` support.
+- **Browser Engine Settings (`SettingsActivity.kt`, `ChromePrefs.kt`)**: Added **Settings → Basics → Browser engine** with radio toggle between GeckoView and Android WebView, searchable entry, compatibility messages, and flavor/engine display in **About Chrome**.
+- **Dual-APK CI Pipeline (`.github/workflows/build.yml`)**: Builds, zipaligns, signs, checksums, and attaches both `ChromeOnSteroids-v0.12-github.apk` (GeckoView + WebView) and `ChromeOnSteroids-v0.12-github-webview.apk` (WebView-only).
+
+### Changed & Improved
+- All top (Left, Tabs, Share) and bottom (Buttons 1–4) toolbar slots are customizable, **Downloads** replaces **Home** by default, and **Live Voice Mode** can be assigned directly to any toolbar button.
+- The small square stop button closes Live Voice Mode immediately, and re-tapping the voice button when assigned to AI (or any Live Voice toolbar button) toggles it off.
+- Added R8 keep rules for `BrowserEngineManager`, `GeckoEngineImpl`, and `org.mozilla.geckoview.**`.
+
+---
+
 ## [0.11] - 2026-12-26 (`versionCode 13`)
 
 Refined **Live Voice controls** (tap activates voice, press-and-hold reveals typing without opening keyboard, auto-listen after speech, new hide toggles), isolated **WebExtension message buses** with async reply correlation, `_locales` i18n, and rebuilt MV3 **DNR rules**, comprehensive **security hardening** across browsing tabs, extension sandboxing, localhost AI server, updater, TLS, DNS, backups, and exports, plus **6 new Help Center guides (62 total)**.

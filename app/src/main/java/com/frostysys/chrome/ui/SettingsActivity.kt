@@ -52,6 +52,7 @@ class SettingsActivity : AppCompatActivity() {
         const val EXTRA_SCREEN = "extra_settings_screen"
         const val SCREEN_ROOT = "root"
         const val SCREEN_SEARCH_ENGINE = "search_engine"
+        const val SCREEN_BROWSER_ENGINE = "browser_engine"
         const val SCREEN_PRIVACY = "privacy"
         const val SCREEN_SAFETY_CHECK = "safety_check"
         const val SCREEN_AUTOFILL = "autofill"
@@ -103,6 +104,7 @@ class SettingsActivity : AppCompatActivity() {
         listOf(
             // Top-level & Basics
             SearchEntry("Search engine", "Google, Brave, Bing, Yahoo!, DuckDuckGo", SCREEN_SEARCH_ENGINE, "search engine google brave bing yahoo duckduckgo default"),
+            SearchEntry("Browser engine", "Switch between GeckoView and Android WebView", SCREEN_BROWSER_ENGINE, "browser engine geckoview gecko firefox webview switch"),
             SearchEntry("Default browser", "Set Chrome on Steroids as default browser", SCREEN_ROOT, "default browser role app", "Basics") { openDefaultBrowserChooser() },
             SearchEntry("Privacy and security", "Delete data, Ad blocker, HTTPS-First, Do Not Track, DNS", SCREEN_PRIVACY, "privacy security safe"),
             SearchEntry("Safety check", "Review browser protections and updates", SCREEN_SAFETY_CHECK, "safety check audit"),
@@ -267,6 +269,7 @@ class SettingsActivity : AppCompatActivity() {
         when (screen) {
             SCREEN_ROOT -> renderRoot(etSearch.text.toString())
             SCREEN_SEARCH_ENGINE -> renderSearchEngine()
+            SCREEN_BROWSER_ENGINE -> renderBrowserEngine()
             SCREEN_PRIVACY -> renderPrivacy()
             SCREEN_SAFETY_CHECK -> renderSafetyCheck()
             SCREEN_AUTOFILL -> renderAutofill()
@@ -392,11 +395,12 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         addSection("Basics")
-        addRow(0, 5, "Search engine", ChromePrefs.getSearchEngine(this).displayName, R.drawable.ic_search, showChevron = true) { pushScreen(SCREEN_SEARCH_ENGINE) }
-        addRow(1, 5, "Privacy and security", "Ad blocker, HTTPS-First, browsing data", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
-        addRow(2, 5, "Safety check", "Your browser looks good", R.drawable.ic_check_circle, showChevron = true) { pushScreen(SCREEN_SAFETY_CHECK) }
-        addRow(3, 5, "Default browser", "Set Chrome on Steroids as default", R.drawable.ic_globe, showChevron = true) { openDefaultBrowserChooser() }
-        addRow(4, 5, "Autofill and passwords", "Password options & breach alerts", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_AUTOFILL) }
+        addRow(0, 6, "Search engine", ChromePrefs.getSearchEngine(this).displayName, R.drawable.ic_search, showChevron = true) { pushScreen(SCREEN_SEARCH_ENGINE) }
+        addRow(1, 6, "Browser engine", com.frostysys.chrome.engine.BrowserEngineManager.activeEngineLabel(this), R.drawable.ic_globe, showChevron = true) { pushScreen(SCREEN_BROWSER_ENGINE) }
+        addRow(2, 6, "Privacy and security", "Ad blocker, HTTPS-First, browsing data", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
+        addRow(3, 6, "Safety check", "Your browser looks good", R.drawable.ic_check_circle, showChevron = true) { pushScreen(SCREEN_SAFETY_CHECK) }
+        addRow(4, 6, "Default browser", "Set Chrome on Steroids as default", R.drawable.ic_globe, showChevron = true) { openDefaultBrowserChooser() }
+        addRow(5, 6, "Autofill and passwords", "Password options & breach alerts", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_AUTOFILL) }
 
         addSection("Advanced")
         addRow(0, 10, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
@@ -423,6 +427,56 @@ class SettingsActivity : AppCompatActivity() {
                 renderCurrent()
             }
         }
+    }
+
+    private fun renderBrowserEngine() {
+        tvTitle.text = "Browser engine"
+        val geckoAvailable = com.frostysys.chrome.engine.BrowserEngineManager.isGeckoAvailableOnDevice()
+        val unavailableReason = com.frostysys.chrome.engine.BrowserEngineManager.unavailableReason()
+        val currentId = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
+
+        addSection("Rendering engine")
+        val geckoSubtitle = if (geckoAvailable) {
+            "Mozilla GeckoView ${BuildConfig.GECKOVIEW_VERSION.substringBefore('.')} — native WebExtensions, default on Android 8.0+"
+        } else {
+            unavailableReason ?: "Unavailable on this build or Android version"
+        }
+        addRow(
+            0, 2,
+            "GeckoView",
+            geckoSubtitle,
+            R.drawable.ic_globe,
+            radioChecked = currentId == com.frostysys.chrome.engine.BrowserEngineManager.ENGINE_GECKO
+        ) {
+            if (!geckoAvailable) {
+                Toast.makeText(this, unavailableReason ?: "GeckoView unavailable", Toast.LENGTH_LONG).show()
+                return@addRow
+            }
+            ChromePrefs.setBrowserEngine(this, com.frostysys.chrome.engine.BrowserEngineManager.ENGINE_GECKO)
+            Toast.makeText(this, "Switched to GeckoView — tabs will reload on return", Toast.LENGTH_SHORT).show()
+            renderCurrent()
+        }
+        addRow(
+            1, 2,
+            "Android WebView",
+            "System Chromium WebView — lightweight, full Android 6.0+ compatibility & legacy extension host",
+            R.drawable.ic_settings,
+            radioChecked = currentId == com.frostysys.chrome.engine.BrowserEngineManager.ENGINE_WEBVIEW
+        ) {
+            ChromePrefs.setBrowserEngine(this, com.frostysys.chrome.engine.BrowserEngineManager.ENGINE_WEBVIEW)
+            Toast.makeText(this, "Switched to Android WebView — tabs will reload on return", Toast.LENGTH_SHORT).show()
+            renderCurrent()
+        }
+
+        addSection("Build & compatibility")
+        val flavorLabel = if (BuildConfig.HAS_GECKOVIEW) "GeckoView + WebView build" else "WebView-only build"
+        addRow(0, 2, "Build variant", flavorLabel, R.drawable.ic_info)
+        addRow(
+            1, 2,
+            "Active engine",
+            com.frostysys.chrome.engine.BrowserEngineManager.activeEngineLabel(this),
+            R.drawable.ic_check_circle
+        )
     }
 
     private fun renderPrivacy() {
@@ -1417,13 +1471,17 @@ class SettingsActivity : AppCompatActivity() {
     private fun renderAbout() {
         tvTitle.text = "About Chrome"
         addSection("Application")
-        addRow(0, 4, "Application version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
-        addRow(1, 4, "Check for updates", "In-app APK downloader & SHA-256 installer", R.drawable.ic_download_done, showChevron = true) {
+        val flavorTag = if (BuildConfig.HAS_GECKOVIEW) "gecko" else "webview"
+        addRow(0, 5, "Application version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}, $flavorTag)")
+        addRow(1, 5, "Browser engine", com.frostysys.chrome.engine.BrowserEngineManager.activeEngineLabel(this), R.drawable.ic_globe, showChevron = true) {
+            pushScreen(SCREEN_BROWSER_ENGINE)
+        }
+        addRow(2, 5, "Check for updates", "In-app APK downloader & SHA-256 installer", R.drawable.ic_download_done, showChevron = true) {
             pushScreen(SCREEN_UPDATES)
             checkUpdatesNow()
         }
-        addRow(2, 4, "Operating system", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ${Build.MODEL}")
-        addRow(3, 4, "Legal & Open Source", "Built with Kotlin, AndroidX, Material Components & WebView • GPL-3.0")
+        addRow(3, 5, "Operating system", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ${Build.MODEL}")
+        addRow(4, 5, "Legal & Open Source", "Built with Kotlin, AndroidX, Material Components, GeckoView & WebView • GPL-3.0")
     }
 
     private fun openDefaultBrowserChooser() {

@@ -10,14 +10,14 @@ android {
     applicationId = "com.frostysys.chromeonsteroids"
     minSdk = 23
     targetSdk = 36
-    versionCode = 15
-    versionName = "0.11"
+    versionCode = 16
+    versionName = "0.12"
 
     vectorDrawables.useSupportLibrary = true
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  flavorDimensions += "distribution"
+  flavorDimensions += listOf("distribution", "engine")
   productFlavors {
     create("github") {
       isDefault = true
@@ -27,6 +27,17 @@ android {
     create("fdroid") {
       dimension = "distribution"
       buildConfigField("boolean", "IS_FDROID", "true")
+    }
+    create("gecko") {
+      isDefault = true
+      dimension = "engine"
+      buildConfigField("boolean", "HAS_GECKOVIEW", "true")
+      buildConfigField("String", "GECKOVIEW_VERSION", "\"150.0.20260511200624\"")
+    }
+    create("webview") {
+      dimension = "engine"
+      buildConfigField("boolean", "HAS_GECKOVIEW", "false")
+      buildConfigField("String", "GECKOVIEW_VERSION", "\"\"")
     }
   }
 
@@ -106,6 +117,7 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  add("geckoImplementation", libs.geckoview)
 
   testImplementation(libs.junit)
   testImplementation(libs.androidx.core)

@@ -140,8 +140,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private val tabs = mutableListOf<BrowserTab>()
     private val tabGroups = mutableListOf<TabGroup>()
     private val webViews = mutableMapOf<String, WebView>()
+    private val geckoTabs = mutableMapOf<String, com.frostysys.chrome.engine.GeckoTabController>()
     private val innerCanScrollUp = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private var activeTabId: String? = null
+    private var activeEngineMode: String = ""
     private var switcherMode = SWITCHER_NORMAL
     private var activePopup: PopupWindow? = null
     private var pendingVoiceCallback: ((String) -> Unit)? = null
@@ -224,6 +226,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.webSwipeRefresh.setOnChildScrollUpCallback { _, _ ->
             if (!ChromePrefs.isPullToRefreshEnabled(this)) return@setOnChildScrollUpCallback true
             val tab = activeTab() ?: return@setOnChildScrollUpCallback true
+            if (isGeckoTabActive(tab.id)) {
+                return@setOnChildScrollUpCallback true // Let GeckoView own vertical touch scroll
+            }
             val wv = currentWebView() ?: return@setOnChildScrollUpCallback true
             wv.scrollY > 0 || wv.canScrollVertically(-1) || (innerCanScrollUp[tab.id] == true)
         }
@@ -232,7 +237,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 b.webSwipeRefresh.isRefreshing = false
                 return@setOnRefreshListener
             }
-            currentWebView()?.reload() ?: run { b.webSwipeRefresh.isRefreshing = false }
+            val gt = currentGeckoTab()
+            if (gt != null) {
+                gt.reload()
+                b.webSwipeRefresh.isRefreshing = false
+            } else {
+                currentWebView()?.reload() ?: run { b.webSwipeRefresh.isRefreshing = false }
+            }
         }
 
         SteroidsAiRouter.preWarmProviderCatalogs(this)
@@ -270,6 +281,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         setupRecorderBar()
         handleIncomingIntent(intent)
         registerDownloadReceiver()
+        activeEngineMode = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
         applyAppearancePreferences()
         renderActiveTab()
         renderNtp()
@@ -287,6 +299,18 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     override fun onResume() {
         super.onResume()
         WebAutomationEngine.registerActiveBrowserHost(this)
+        val currentEngine = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
+        if (activeEngineMode.isNotEmpty() && activeEngineMode != currentEngine) {
+            activeEngineMode = currentEngine
+            releaseAllBrowserViews()
+            Toast.makeText(
+                this,
+                "Switched to ${com.frostysys.chrome.engine.BrowserEngineManager.activeEngineLabel(this)}",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            activeEngineMode = currentEngine
+        }
         applyAppearancePreferences()
         renderNtp()
         renderActiveTab()
@@ -308,12 +332,22 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             runCatching { unregisterReceiver(downloadCompleteReceiver) }
             downloadReceiverRegistered = false
         }
+        releaseAllBrowserViews()
+        super.onDestroy()
+    }
+
+    private fun releaseAllBrowserViews() {
         webViews.values.forEach { wv ->
             (wv.parent as? ViewGroup)?.removeView(wv)
             wv.destroy()
         }
         webViews.clear()
-        super.onDestroy()
+        geckoTabs.values.forEach { gt ->
+            (gt.view.parent as? ViewGroup)?.removeView(gt.view)
+            gt.destroy()
+        }
+        geckoTabs.clear()
+        b.webViewHost.removeAllViews()
     }
 
     override fun getVisibleWebViewForBridge(): WebView? = currentWebView()
@@ -463,6 +497,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun activeTab(): BrowserTab? = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
     private fun currentWebView(): WebView? = activeTabId?.let { webViews[it] }
+    private fun currentGeckoTab(): com.frostysys.chrome.engine.GeckoTabController? = activeTabId?.let { geckoTabs[it] }
+    private fun isGeckoTabActive(tabId: String?): Boolean = tabId != null && geckoTabs.containsKey(tabId)
+    private fun useGeckoEngine(): Boolean = com.frostysys.chrome.engine.BrowserEngineManager.isUsingGecko(this)
 
     private fun setupAdapters() {
         tabGridAdapter = TabGridAdapter(
@@ -649,9 +686,20 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             }
             ToolbarActionCatalog.TABS -> openTabSwitcher()
             ToolbarActionCatalog.SHARE -> shareCurrentPage()
-            ToolbarActionCatalog.BACK -> if (wv?.canGoBack() == true) wv.goBack()
-            ToolbarActionCatalog.FORWARD -> if (wv?.canGoForward() == true) wv.goForward()
-            ToolbarActionCatalog.RELOAD -> wv?.reload()
+            ToolbarActionCatalog.BACK -> {
+                val gt = currentGeckoTab()
+                if (gt != null) { if (gt.canGoBack) gt.goBack() }
+                else if (wv?.canGoBack() == true) wv.goBack()
+            }
+            ToolbarActionCatalog.FORWARD -> {
+                val gt = currentGeckoTab()
+                if (gt != null) { if (gt.canGoForward) gt.goForward() }
+                else if (wv?.canGoForward() == true) wv.goForward()
+            }
+            ToolbarActionCatalog.RELOAD -> {
+                val gt = currentGeckoTab()
+                if (gt != null) gt.reload() else wv?.reload()
+            }
             ToolbarActionCatalog.BOOKMARK -> {
                 if (tab != null && !tab.isNewTab) {
                     val saved = ChromeStore.toggleBookmark(this, tab.title, tab.url)
@@ -679,7 +727,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             ToolbarActionCatalog.DESKTOP_SITE -> {
                 if (tab != null) {
                     tab.desktopMode = !tab.desktopMode
-                    wv?.let { applyWebViewPrefs(it, tab); it.reload() }
+                    val gt = currentGeckoTab()
+                    if (gt != null) {
+                        gt.setDesktopMode(tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this))
+                        gt.reload()
+                    } else {
+                        wv?.let { applyWebViewPrefs(it, tab); it.reload() }
+                    }
                     Toast.makeText(this, if (tab.desktopMode) "Desktop site ON" else "Desktop site OFF", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -840,6 +894,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             (wv.parent as? ViewGroup)?.removeView(wv)
             wv.destroy()
         }
+        geckoTabs.remove(tab.id)?.let { gt ->
+            (gt.view.parent as? ViewGroup)?.removeView(gt.view)
+            gt.destroy()
+        }
         tabs.removeAt(idx)
         if (tabs.isEmpty()) {
             val fresh = BrowserTab()
@@ -867,8 +925,16 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         if (isDinoUrl(target)) {
             tab.url = "steroids://dino"
             tab.title = "Dino Game"
-            val wv = getOrCreateWebView(tab)
-            wv.loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
+            if (useGeckoEngine()) {
+                val gt = getOrCreateGeckoTab(tab)
+                if (gt != null) {
+                    gt.loadUrl("resource://android/assets/dino/dino.html")
+                } else {
+                    getOrCreateWebView(tab).loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
+                }
+            } else {
+                getOrCreateWebView(tab).loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
+            }
             ChromeStore.saveTabs(this, tabs, activeTabId)
             renderActiveTab()
             return
@@ -885,8 +951,16 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
         tab.url = target
         tab.lastActiveAtMs = System.currentTimeMillis()
-        val wv = getOrCreateWebView(tab)
-        wv.loadUrl(target)
+        if (useGeckoEngine()) {
+            val gt = getOrCreateGeckoTab(tab)
+            if (gt != null) {
+                gt.loadUrl(target)
+            } else {
+                getOrCreateWebView(tab).loadUrl(target)
+            }
+        } else {
+            getOrCreateWebView(tab).loadUrl(target)
+        }
         ChromeStore.saveTabs(this, tabs, activeTabId)
         renderActiveTab()
     }
@@ -918,6 +992,25 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.tvWebUrl.text = if (isDinoUrl(tab.url)) "steroids://dino" else FaviconLoader.displayHost(tab.url)
         b.ivSiteStatus.setImageResource(if (isDinoUrl(tab.url)) R.drawable.ic_info else if (FaviconLoader.isSecureUrl(tab.url)) R.drawable.ic_lock else R.drawable.ic_info)
 
+        if (useGeckoEngine()) {
+            val gt = getOrCreateGeckoTab(tab)
+            if (gt != null) {
+                if (gt.view.parent !== b.webViewHost) {
+                    b.webViewHost.removeAllViews()
+                    (gt.view.parent as? ViewGroup)?.removeView(gt.view)
+                    b.webViewHost.addView(gt.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                }
+                gt.setDesktopMode(tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this))
+                gt.setJavascriptEnabled(ChromePrefs.isJsEnabled(this))
+                gt.setTrackingProtection(ChromePrefs.isAdBlockEnabled(this))
+                renderFloatingTriggerButtons(tab.url)
+                if (gt.currentUrl.isBlank()) {
+                    gt.loadUrl(if (isDinoUrl(tab.url)) "resource://android/assets/dino/dino.html" else tab.url)
+                }
+                return
+            }
+        }
+
         val wv = getOrCreateWebView(tab)
         if (wv.parent !== b.webViewHost) {
             b.webViewHost.removeAllViews()
@@ -934,6 +1027,82 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 wv.loadUrl(tab.url)
             }
         }
+    }
+
+    private fun getOrCreateGeckoTab(tab: BrowserTab): com.frostysys.chrome.engine.GeckoTabController? {
+        geckoTabs[tab.id]?.let { return it }
+        val ctrl = com.frostysys.chrome.engine.BrowserEngineManager.createGeckoTab(
+            context = this,
+            incognito = tab.isIncognito,
+            desktopMode = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this),
+            jsEnabled = ChromePrefs.isJsEnabled(this),
+            trackingProtection = ChromePrefs.isAdBlockEnabled(this),
+            callbacks = object : com.frostysys.chrome.engine.GeckoTabCallbacks {
+                override fun onLocationChanged(url: String) {
+                    if (url.startsWith("resource://android/assets/dino/")) {
+                        tab.url = "steroids://dino"
+                    } else if (!url.startsWith("about:blank")) {
+                        tab.url = url
+                    }
+                    if (activeTabId == tab.id) {
+                        b.tvWebUrl.text = if (isDinoUrl(tab.url)) "steroids://dino" else FaviconLoader.displayHost(tab.url)
+                        b.ivSiteStatus.setImageResource(
+                            if (isDinoUrl(tab.url)) R.drawable.ic_info
+                            else if (FaviconLoader.isSecureUrl(tab.url)) R.drawable.ic_lock
+                            else R.drawable.ic_info
+                        )
+                        renderFloatingTriggerButtons(tab.url)
+                    }
+                }
+
+                override fun onTitleChanged(title: String) {
+                    tab.title = title
+                    if (!tab.isIncognito && !tab.isNewTab && tab.url.startsWith("http", true)) {
+                        ChromeStore.addHistory(this@MainActivity, title, tab.url)
+                    }
+                }
+
+                override fun onProgressChanged(progress: Int) {
+                    if (activeTabId == tab.id) {
+                        if (progress in 1..99) {
+                            b.pageProgressBar.visibility = View.VISIBLE
+                            b.pageProgressBar.progress = progress
+                        } else {
+                            b.pageProgressBar.visibility = View.GONE
+                        }
+                    }
+                }
+
+                override fun onPageStart(url: String) {
+                    if (activeTabId == tab.id) {
+                        b.pageProgressBar.visibility = View.VISIBLE
+                    }
+                }
+
+                override fun onPageStop(success: Boolean) {
+                    if (activeTabId == tab.id) {
+                        b.pageProgressBar.visibility = View.GONE
+                        b.webSwipeRefresh.isRefreshing = false
+                    }
+                    ChromeStore.saveTabs(this@MainActivity, tabs, activeTabId)
+                }
+
+                override fun onExternalDownload(
+                    url: String,
+                    contentDisposition: String?,
+                    mimeType: String?,
+                    contentLength: Long
+                ) {
+                    enqueueDownload(url, null, contentDisposition, mimeType, contentLength)
+                }
+
+                override fun onNewTabRequested(url: String) {
+                    createNewTab(url, tab.isIncognito)
+                }
+            }
+        ) ?: return null
+        geckoTabs[tab.id] = ctrl
+        return ctrl
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -2491,12 +2660,19 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             val btnBack = menuView.findViewById<ImageButton>(R.id.menuBtnBack)
             val btnFwd = menuView.findViewById<ImageButton>(R.id.menuBtnForward)
             val btnBm = menuView.findViewById<ImageButton>(R.id.menuBtnBookmark)
-            btnBack.alpha = if (wv?.canGoBack() == true) 1f else 0.35f
-            btnFwd.alpha = if (wv?.canGoForward() == true) 1f else 0.35f
+            val gt = currentGeckoTab()
+            btnBack.alpha = if ((gt?.canGoBack ?: wv?.canGoBack()) == true) 1f else 0.35f
+            btnFwd.alpha = if ((gt?.canGoForward ?: wv?.canGoForward()) == true) 1f else 0.35f
             btnBm.setImageResource(if (ChromeStore.isBookmarked(this, tab.url)) R.drawable.ic_star_filled else R.drawable.ic_star)
 
-            btnBack.setOnClickListener { wv?.goBack(); popup.dismiss() }
-            btnFwd.setOnClickListener { wv?.goForward(); popup.dismiss() }
+            btnBack.setOnClickListener {
+                if (gt != null) gt.goBack() else wv?.goBack()
+                popup.dismiss()
+            }
+            btnFwd.setOnClickListener {
+                if (gt != null) gt.goForward() else wv?.goForward()
+                popup.dismiss()
+            }
             btnBm.setOnClickListener {
                 val saved = ChromeStore.toggleBookmark(this, tab.title, tab.url)
                 Toast.makeText(this, if (saved) "Bookmarked" else "Bookmark removed", Toast.LENGTH_SHORT).show()
@@ -2506,7 +2682,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 popup.dismiss()
                 openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java))
             }
-            menuView.findViewById<View>(R.id.menuBtnReload).setOnClickListener { wv?.reload(); popup.dismiss() }
+            menuView.findViewById<View>(R.id.menuBtnReload).setOnClickListener {
+                if (gt != null) gt.reload() else wv?.reload()
+                popup.dismiss()
+            }
             menuView.findViewById<View>(R.id.menuBtnFullscreen).setOnClickListener { popup.dismiss(); toggleFullscreenMode() }
 
             menuView.findViewById<View>(R.id.menuInstallShortcut).setOnClickListener { popup.dismiss(); showInstallAndShortcutSheet() }
@@ -2519,12 +2698,17 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             cbDesktop.isChecked = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this)
             menuView.findViewById<View>(R.id.menuDesktopSite).setOnClickListener {
                 tab.desktopMode = !tab.desktopMode
-                wv?.let {
-                    applyWebViewPrefs(it, tab, tab.url)
-                    if (isCws && !tab.desktopMode) {
-                        Toast.makeText(this, "Chrome Web Store kept on desktop site with mobile UI reflow", Toast.LENGTH_SHORT).show()
+                if (gt != null) {
+                    gt.setDesktopMode(tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this))
+                    gt.reload()
+                } else {
+                    wv?.let {
+                        applyWebViewPrefs(it, tab, tab.url)
+                        if (isCws && !tab.desktopMode) {
+                            Toast.makeText(this, "Chrome Web Store kept on desktop site with mobile UI reflow", Toast.LENGTH_SHORT).show()
+                        }
+                        it.reload()
                     }
-                    it.reload()
                 }
                 popup.dismiss()
             }
@@ -2623,15 +2807,36 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     // ── Find in Page Bar ──────────────────────────────────────────────────────────────────────
     private fun setupFindBar() {
         b.btnFindClose.setOnClickListener {
-            currentWebView()?.clearMatches()
+            val gt = currentGeckoTab()
+            if (gt != null) gt.clearFind() else currentWebView()?.clearMatches()
             b.findBar.visibility = View.GONE
         }
-        b.btnFindNext.setOnClickListener { currentWebView()?.findNext(true) }
-        b.btnFindPrev.setOnClickListener { currentWebView()?.findNext(false) }
+        b.btnFindNext.setOnClickListener {
+            val gt = currentGeckoTab()
+            if (gt != null) {
+                gt.findNext(true) { cur, total -> b.tvFindCount.text = "$cur/$total" }
+            } else {
+                currentWebView()?.findNext(true)
+            }
+        }
+        b.btnFindPrev.setOnClickListener {
+            val gt = currentGeckoTab()
+            if (gt != null) {
+                gt.findNext(false) { cur, total -> b.tvFindCount.text = "$cur/$total" }
+            } else {
+                currentWebView()?.findNext(false)
+            }
+        }
         b.etFindQuery.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, bIdx: Int, c: Int) {
-                currentWebView()?.findAllAsync(s?.toString().orEmpty())
+                val q = s?.toString().orEmpty()
+                val gt = currentGeckoTab()
+                if (gt != null) {
+                    gt.findAll(q) { cur, total -> b.tvFindCount.text = if (total > 0) "$cur/$total" else "" }
+                } else {
+                    currentWebView()?.findAllAsync(q)
+                }
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -3635,10 +3840,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     b.tabSwitcherOverlay.visibility == View.VISIBLE -> closeTabSwitcher()
                     b.omniboxOverlay.visibility == View.VISIBLE -> closeOmnibox()
                     b.findBar.visibility == View.VISIBLE -> {
-                        currentWebView()?.clearMatches()
+                        val gt = currentGeckoTab()
+                        if (gt != null) gt.clearFind() else currentWebView()?.clearMatches()
                         b.findBar.visibility = View.GONE
                     }
-                    activeTab()?.isNewTab == false && currentWebView()?.canGoBack() == true -> currentWebView()?.goBack()
+                    activeTab()?.isNewTab == false && (currentGeckoTab()?.canGoBack == true || currentWebView()?.canGoBack() == true) -> {
+                        val gt = currentGeckoTab()
+                        if (gt != null) gt.goBack() else currentWebView()?.goBack()
+                    }
                     activeTab()?.isNewTab == false -> loadInActiveTab(BrowserTab.NEW_TAB_URL)
                     else -> finish()
                 }

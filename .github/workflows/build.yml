@@ -130,12 +130,12 @@ jobs:
           path.write_text(text, encoding="utf-8")
           PY
 
-      - name: Build Unsigned Universal GitHub Release APK
+      - name: Build Unsigned GeckoView & WebView-only GitHub Release APKs
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleGithubRelease --build-cache --stacktrace
+          ./gradlew :app:assembleGithubGeckoRelease :app:assembleGithubWebviewRelease --build-cache --stacktrace
 
-      - name: Decode Keystore, Zipalign, Sign, Hash, and Verify APK
+      - name: Decode Keystore, Zipalign, Sign, Hash, and Verify Both APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
@@ -155,60 +155,61 @@ jobs:
           ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
           APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
 
-          # Search flavor output first, then plain release output, then any release APK.
-          RAW_APK=""
-          for candidate_dir in "app/build/outputs/apk/github/release" "app/build/outputs/apk/release"; do
-            if [ -d "$candidate_dir" ]; then
-              RAW_APK=$(find "$candidate_dir" -maxdepth 2 -name "*.apk" | head -n 1 || true)
-              if [ -n "$RAW_APK" ]; then
-                break
-              fi
+          sign_variant() {
+            local FLAVOR_DIR="$1"
+            local OUT_NAME="$2"
+            local RAW_APK=""
+            if [ -d "$FLAVOR_DIR" ]; then
+              RAW_APK=$(find "$FLAVOR_DIR" -maxdepth 2 -name "*.apk" | head -n 1 || true)
             fi
-          done
-          if [ -z "$RAW_APK" ]; then
-            RAW_APK=$(find app/build/outputs/apk -path "*release*" ! -path "*fdroid*" -name "*.apk" | head -n 1 || true)
-          fi
-          if [ -z "$RAW_APK" ]; then
-            echo "ERROR: Could not find built release APK under app/build/outputs/apk"
-            find app/build/outputs/apk -maxdepth 4 2>/dev/null || true
-            exit 1
-          fi
+            if [ -z "$RAW_APK" ]; then
+              echo "ERROR: Could not find built APK under ${FLAVOR_DIR}"
+              find app/build/outputs/apk -maxdepth 4 2>/dev/null || true
+              exit 1
+            fi
+            echo "Using built APK (${OUT_NAME}): ${RAW_APK}"
+            local ALIGNED_APK="release-apks/aligned-${OUT_NAME}"
+            local SIGNED_APK="release-apks/${OUT_NAME}"
+            "$ZIPALIGN" -f -p 4 "$RAW_APK" "$ALIGNED_APK"
+            "$APKSIGNER" sign \
+              --ks release-keystore.jks \
+              --ks-pass "pass:${KEYSTORE_PASSWORD}" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass "pass:${KEY_PASSWORD}" \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out "$SIGNED_APK" \
+              "$ALIGNED_APK"
+            "$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK"
+            rm -f "$ALIGNED_APK"
+          }
 
-          echo "Using built APK: ${RAW_APK}"
-          ALIGNED_APK="release-apks/aligned-release.apk"
-          SIGNED_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          GECKO_APK_NAME="ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          WEBVIEW_APK_NAME="ChromeOnSteroids-v${VERSION_NAME}-github-webview.apk"
+          sign_variant "app/build/outputs/apk/githubGecko/release" "$GECKO_APK_NAME"
+          sign_variant "app/build/outputs/apk/githubWebview/release" "$WEBVIEW_APK_NAME"
 
-          "$ZIPALIGN" -f -p 4 "$RAW_APK" "$ALIGNED_APK"
-          "$APKSIGNER" sign \
-            --ks release-keystore.jks \
-            --ks-pass "pass:${KEYSTORE_PASSWORD}" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --key-pass "pass:${KEY_PASSWORD}" \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out "$SIGNED_APK" \
-            "$ALIGNED_APK"
-
-          "$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK"
-          rm -f "$ALIGNED_APK" release-keystore.jks
+          rm -f release-keystore.jks
 
           (
             cd release-apks
             sha256sum \
-              "ChromeOnSteroids-v${VERSION_NAME}-github.apk" \
+              "$GECKO_APK_NAME" \
+              "$WEBVIEW_APK_NAME" \
               "ChromeOnSteroids-v${VERSION_NAME}.source-code.zip" \
               > SHA256SUMS.txt
           )
           cat release-apks/SHA256SUMS.txt
           ls -lh release-apks/
 
-      - name: Upload Signed GitHub APK, Source Archive & Checksums
+      - name: Upload Signed GitHub APKs, Source Archive & Checksums
         uses: actions/upload-artifact@v4
         with:
           name: ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github
           path: |
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github.apk
+            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-webview.apk
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}.source-code.zip
             release-apks/SHA256SUMS.txt
           if-no-files-found: error
@@ -219,6 +220,7 @@ jobs:
         with:
           files: |
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github.apk
+            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-webview.apk
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}.source-code.zip
             release-apks/SHA256SUMS.txt
           body_path: ${{ steps.fastlane.outputs.notes_file }}
@@ -249,10 +251,11 @@ jobs:
           echo "Checking release ${TAG_NAME} (ver=${RELEASE_VER}) for missing assets..."
           EXISTING=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' || true)
 
-          TARGET_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          TARGET_GECKO_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          TARGET_WEBVIEW_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-webview.apk"
           TARGET_ZIP="release-apks/ChromeOnSteroids-v${VERSION_NAME}.source-code.zip"
 
-          for FILE in "$TARGET_APK" "$TARGET_ZIP" "release-apks/SHA256SUMS.txt"; do
+          for FILE in "$TARGET_GECKO_APK" "$TARGET_WEBVIEW_APK" "$TARGET_ZIP" "release-apks/SHA256SUMS.txt"; do
             BASENAME=$(basename "$FILE")
             if ! echo "$EXISTING" | grep -qx "$BASENAME"; then
               echo "Uploading ${BASENAME} to release ${TAG_NAME}..."

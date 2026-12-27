@@ -1,0 +1,7 @@
+Chrome on Steroids v0.12 (build 16)
+- Added Mozilla GeckoView 150 engine (default on Android 8.0+) with WebView toggle in Settings.
+- Kept Android 6.0 and 7.x support with automatic Android WebView fallback.
+- Added lightweight WebView-only release APK flavor (no GeckoView bundled).
+- Updated CI build to compile, sign, and release both APKs with SHA-256 checksums.
+- All top and bottom toolbar buttons are customizable, Downloads replaces Home by default, and Live Voice Mode can be assigned to any slot.
+- Square stop button and re-tapping the AI voice button now close Live Voice Mode.

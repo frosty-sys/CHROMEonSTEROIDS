@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        GeckoView 144+ targets Android 8.0 (API 26), while Chrome on Steroids keeps
+        minSdk = 23 so Android 6.0 and 7.x devices can install and run on Android WebView.
+        BrowserEngineManager strictly guards all GeckoView class loading behind SDK_INT >= 26.
+    -->
+    <uses-sdk tools:overrideLibrary="org.mozilla.geckoview,org.mozilla.geckoview.thirdparty" />
+</manifest>
