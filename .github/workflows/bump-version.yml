@@ -7,7 +7,6 @@ on:
     branches: [main]
     paths:
       - "app/build.gradle.kts"
-      - "app/src/**"
       - "app/releases/**"
       - "README.md"
       - "documentation.md"
@@ -64,6 +63,7 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_CODE: ${{ inputs.version_code }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           ARGS=()
           RAW_VER="${INPUT_VERSION:-$RELEASE_TAG}"
@@ -76,6 +76,9 @@ jobs:
               exit 0
             fi
             ARGS+=(--version "$VER")
+            if [ "$EVENT_NAME" = "release" ]; then
+              ARGS+=(--no-downgrade)
+            fi
           else
             ARGS+=(--sync-current)
             VER=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')

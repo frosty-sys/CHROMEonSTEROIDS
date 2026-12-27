@@ -237,7 +237,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
         SteroidsAiRouter.preWarmProviderCatalogs(this)
         com.frostysys.chrome.ext.ExtensionBackgroundHost.tabsProvider = { buildTabsJsonForExtensions() }
-        com.frostysys.chrome.ext.ExtensionBackgroundHost.ensureAllRunning(this)
+        runCatching { com.frostysys.chrome.ext.ExtensionBackgroundHost.ensureAllRunning(this) }
 
         cometVoiceController = CometVoiceController(
             host = this,
@@ -1301,79 +1301,88 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     "https://microsoftedge.microsoft.com",
                     "https://addons.opera.com"
                 )
-                androidx.webkit.WebViewCompat.addWebMessageListener(
-                    this,
-                    "CosStoreBridge",
-                    allowedStoreOrigins
-                ) { _, message, sourceOrigin, isMainFrame, _ ->
-                    if (!isMainFrame) return@addWebMessageListener
-                    val originStr = sourceOrigin.toString().lowercase(java.util.Locale.US)
-                    if (allowedStoreOrigins.none { originStr.startsWith(it) }) return@addWebMessageListener
-                    val raw = message.data ?: return@addWebMessageListener
-                    val json = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
-                    val action = json.optString("action")
-                    val target = when (action) {
-                        "install_id" -> json.optString("id").trim()
-                        "install_url" -> json.optString("url").trim()
-                        else -> ""
-                    }
-                    if (target.isBlank()) return@addWebMessageListener
-                    runOnUiThread {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Install extension?")
-                            .setMessage("Install extension from ${FaviconLoader.displayHost(originStr)}?\n\n$target")
-                            .setPositiveButton("Install") { _, _ -> installExtensionWithFeedback(target) }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                runCatching {
+                    androidx.webkit.WebViewCompat.addWebMessageListener(
+                        this,
+                        "CosStoreBridge",
+                        allowedStoreOrigins
+                    ) { _, message, sourceOrigin, isMainFrame, _ ->
+                        if (!isMainFrame) return@addWebMessageListener
+                        val originStr = sourceOrigin.toString().lowercase(java.util.Locale.US)
+                        if (allowedStoreOrigins.none { originStr.startsWith(it) }) return@addWebMessageListener
+                        val raw = message.data ?: return@addWebMessageListener
+                        val json = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+                        val action = json.optString("action")
+                        val target = when (action) {
+                            "install_id" -> json.optString("id").trim()
+                            "install_url" -> json.optString("url").trim()
+                            else -> ""
+                        }
+                        if (target.isBlank()) return@addWebMessageListener
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Install extension?")
+                                .setMessage("Install extension from ${FaviconLoader.displayHost(originStr)}?\n\n$target")
+                                .setPositiveButton("Install") { _, _ -> installExtensionWithFeedback(target) }
+                                .setNegativeButton("Cancel", null)
+                                .show()
+                        }
                     }
                 }
 
-                // Narrow content-script messaging channel: NO nativeFetch, NO installFromStore, NO queryTabsJson
-                androidx.webkit.WebViewCompat.addWebMessageListener(
-                    this,
-                    "CosExtMsgBridge",
-                    setOf("https://*", "http://*")
-                ) { _, message, _, isMainFrame, _ ->
-                    if (!isMainFrame) return@addWebMessageListener
-                    val raw = message.data ?: return@addWebMessageListener
-                    if (raw.length > 256 * 1024) return@addWebMessageListener
-                    val json = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
-                    val extId = json.optString("extId").trim()
-                    if (extId.isBlank()) return@addWebMessageListener
-                    val installed = com.frostysys.chrome.ext.ExtensionStore.get(this@MainActivity, extId)
-                    if (installed == null || !installed.enabled) return@addWebMessageListener
-                    when (json.optString("type")) {
-                        "runtime_msg" -> {
-                            com.frostysys.chrome.ext.ExtensionBackgroundHost.routeMessage(
-                                installed.id,
-                                json.optString("msgJson", "{}"),
-                                "content",
-                                json.optString("reqId")
-                            )
-                        }
-                        "runtime_reply" -> {
-                            com.frostysys.chrome.ext.ExtensionBackgroundHost.routeMessageReply(
-                                installed.id,
-                                json.optString("reqId"),
-                                json.optString("replyJson", "null")
-                            )
-                        }
-                        "storage_set" -> {
-                            val area = json.optString("area", "local")
-                            if (area in setOf("local", "sync", "session")) {
-                                runCatching {
-                                    val items = org.json.JSONObject(json.optString("itemsJson", "{}"))
-                                    com.frostysys.chrome.ext.ExtensionStore.setStorageKeys(this@MainActivity, installed.id, area, items)
+                // Narrow content-script messaging channel: NO nativeFetch, NO installFromStore, NO queryTabsJson.
+                // Note: AndroidX WebKit rejects bare "https://*"/"http://*" with IllegalArgumentException;
+                // use "*" and strictly filter to http/https origins inside the listener.
+                runCatching {
+                    androidx.webkit.WebViewCompat.addWebMessageListener(
+                        this,
+                        "CosExtMsgBridge",
+                        setOf("*")
+                    ) { _, message, sourceOrigin, isMainFrame, _ ->
+                        if (!isMainFrame) return@addWebMessageListener
+                        val originStr = sourceOrigin.toString().lowercase(java.util.Locale.US)
+                        if (!originStr.startsWith("https://") && !originStr.startsWith("http://")) return@addWebMessageListener
+                        val raw = message.data ?: return@addWebMessageListener
+                        if (raw.length > 256 * 1024) return@addWebMessageListener
+                        val json = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+                        val extId = json.optString("extId").trim()
+                        if (extId.isBlank()) return@addWebMessageListener
+                        val installed = com.frostysys.chrome.ext.ExtensionStore.get(this@MainActivity, extId)
+                        if (installed == null || !installed.enabled) return@addWebMessageListener
+                        when (json.optString("type")) {
+                            "runtime_msg" -> {
+                                com.frostysys.chrome.ext.ExtensionBackgroundHost.routeMessage(
+                                    installed.id,
+                                    json.optString("msgJson", "{}"),
+                                    "content",
+                                    json.optString("reqId")
+                                )
+                            }
+                            "runtime_reply" -> {
+                                com.frostysys.chrome.ext.ExtensionBackgroundHost.routeMessageReply(
+                                    installed.id,
+                                    json.optString("reqId"),
+                                    json.optString("replyJson", "null")
+                                )
+                            }
+                            "storage_set" -> {
+                                val area = json.optString("area", "local")
+                                if (area in setOf("local", "sync", "session")) {
+                                    runCatching {
+                                        val items = org.json.JSONObject(json.optString("itemsJson", "{}"))
+                                        com.frostysys.chrome.ext.ExtensionStore.setStorageKeys(this@MainActivity, installed.id, area, items)
+                                    }
                                 }
                             }
-                        }
-                        "storage_remove" -> {
-                            val area = json.optString("area", "local")
-                            if (area in setOf("local", "sync", "session")) {
-                                runCatching {
-                                    val arr = org.json.JSONArray(json.optString("keysJson", "[]"))
-                                    val keys = (0 until arr.length()).map { arr.optString(it) }
-                                    com.frostysys.chrome.ext.ExtensionStore.removeStorageKeys(this@MainActivity, installed.id, area, keys)
+                            "storage_remove" -> {
+                                val area = json.optString("area", "local")
+                                if (area in setOf("local", "sync", "session")) {
+                                    runCatching {
+                                        val arr = org.json.JSONArray(json.optString("keysJson", "[]"))
+                                        val keys = (0 until arr.length()).map { arr.optString(it) }
+                                        com.frostysys.chrome.ext.ExtensionStore.removeStorageKeys(this@MainActivity, installed.id, area, keys)
+                                    }
                                 }
                             }
                         }
@@ -1408,7 +1417,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                             }
                         }
                         codeBuf.append("})();")
-                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, codeBuf.toString(), setOf("*"))
+                        runCatching {
+                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, codeBuf.toString(), setOf("*"))
+                        }
                     }
                 }
             }

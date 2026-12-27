@@ -13,7 +13,7 @@ class ChromeApp : Application() {
         DownloadEngine.ensureInitialized(this)
         SteroidsAiRouter.preWarmProviderCatalogs(this)
         if (ChromePrefs.isLocalAiServerEnabled(this)) {
-            LocalOpenAiServer.start(this)
+            runCatching { LocalOpenAiServer.start(this) }
         }
     }
 }

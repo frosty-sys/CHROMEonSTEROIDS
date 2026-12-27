@@ -23,6 +23,13 @@ def normalize_version(raw: str) -> str:
     return cleaned
 
 
+def version_tuple(ver: str) -> tuple[int, ...]:
+    parts = [int(p) for p in ver.split(".")]
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts)
+
+
 def compute_version_code(version: str, current_code: int) -> int:
     parts = [int(p) for p in version.split(".")]
     if len(parts) == 2:
@@ -149,6 +156,7 @@ def main() -> int:
     parser.add_argument("--version", default="", help="Target version (e.g. 0.09 or 1.0.0).")
     parser.add_argument("--version-code", type=int, default=0, help="Explicit Android versionCode.")
     parser.add_argument("--sync-current", action="store_true", help="Sync active files to app/build.gradle.kts.")
+    parser.add_argument("--no-downgrade", action="store_true", help="Skip without modifying files if target version is lower than Gradle versionName.")
     parser.add_argument("--check", action="store_true", help="Check if any active file is out of sync without modifying files.")
     args = parser.parse_args()
 
@@ -158,6 +166,9 @@ def main() -> int:
         vcode = args.version_code if args.version_code > 0 else cur_code
     elif args.version:
         ver = normalize_version(args.version)
+        if args.no_downgrade and version_tuple(ver) < version_tuple(cur_ver):
+            print(f"SKIP: Requested v{ver} is older than current Gradle v{cur_ver} (--no-downgrade active).")
+            return 0
         if ver == cur_ver and args.version_code <= 0:
             vcode = cur_code
         else:

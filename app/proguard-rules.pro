@@ -52,3 +52,20 @@
 -keep class com.hierynomus.security.bc.** { *; }
 -keep class org.bouncycastle.jce.provider.** { *; }
 -keep class org.bouncycastle.jcajce.provider.** { *; }
+
+# Keep crash line numbers and prevent R8 from stripping WebKit/OkHttp/bridge/model internals
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keep class com.frostysys.chrome.model.** { *; }
+-keep class com.frostysys.chrome.util.KeystoreCrypto { *; }
+-keep class com.frostysys.chrome.ext.ExtensionBackgroundHost { *; }
+-keep class com.frostysys.chrome.ext.ExtensionBackgroundHost$* { *; }
+-keep class com.frostysys.chrome.ui.ExtensionPopupDialog { *; }
+-keep class com.frostysys.chrome.ui.ExtensionPopupDialog$* { *; }
+-keep class androidx.webkit.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.bouncycastle.**

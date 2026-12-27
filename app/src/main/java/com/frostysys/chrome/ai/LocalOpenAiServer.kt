@@ -49,11 +49,14 @@ object LocalOpenAiServer {
         // Always ensure a 32-byte Keystore-backed Bearer token exists before binding
         ChromePrefs.getOrCreateLocalAiServerKey(app)
         return try {
-            val addr = InetAddress.getByName(rawHost)
-            if (!addr.isLoopbackAddress) {
-                running = false
-                lastError = "Refusing to bind Local AI Server to non-loopback address ($rawHost). Use 127.0.0.1 or localhost."
-                return false
+            val addr = when (rawHost.lowercase()) {
+                "127.0.0.1", "localhost" -> InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+                "::1", "[::1]" -> InetAddress.getLoopbackAddress()
+                else -> {
+                    running = false
+                    lastError = "Refusing to bind Local AI Server to non-loopback address ($rawHost). Use 127.0.0.1 or localhost."
+                    return false
+                }
             }
             val ss = ServerSocket(port, 16, addr)
             serverSocket = ss

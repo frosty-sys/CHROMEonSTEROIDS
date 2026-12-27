@@ -242,16 +242,15 @@ jobs:
           fi
 
           RELEASE_VER="${TAG_NAME#v}"
+          if [ "$RELEASE_VER" != "$VERSION_NAME" ]; then
+            echo "SKIP: Release ${TAG_NAME} (v${RELEASE_VER}) does not match built Gradle version v${VERSION_NAME}. Refusing to upload mismatched APK."
+            exit 0
+          fi
           echo "Checking release ${TAG_NAME} (ver=${RELEASE_VER}) for missing assets..."
           EXISTING=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' || true)
 
-          BUILT_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
-          TARGET_APK="release-apks/ChromeOnSteroids-v${RELEASE_VER}-github.apk"
-          if [ "$BUILT_APK" != "$TARGET_APK" ]; then cp "$BUILT_APK" "$TARGET_APK"; fi
-
-          BUILT_ZIP="release-apks/ChromeOnSteroids-v${VERSION_NAME}.source-code.zip"
-          TARGET_ZIP="release-apks/ChromeOnSteroids-v${RELEASE_VER}.source-code.zip"
-          if [ "$BUILT_ZIP" != "$TARGET_ZIP" ]; then cp "$BUILT_ZIP" "$TARGET_ZIP"; fi
+          TARGET_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          TARGET_ZIP="release-apks/ChromeOnSteroids-v${VERSION_NAME}.source-code.zip"
 
           for FILE in "$TARGET_APK" "$TARGET_ZIP" "release-apks/SHA256SUMS.txt"; do
             BASENAME=$(basename "$FILE")
