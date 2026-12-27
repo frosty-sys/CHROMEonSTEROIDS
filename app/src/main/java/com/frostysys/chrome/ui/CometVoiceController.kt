@@ -112,7 +112,10 @@ class CometVoiceController(
     init {
         applyThemeDrawables(curCardTop, curCardBot, curPillBg, curPillStroke, curStopFill)
 
-        // Single tap on the yellow button OR the voice pill activates voice listening (never opens keyboard)
+        // Small square button stops and closes Live Voice Mode
+        btnStop.setOnClickListener { close() }
+
+        // Single tap on the voice pill activates voice listening (never opens keyboard)
         val activateVoice: () -> Unit = {
             if (isOpen) {
                 if (isTypingMode) toggleTypingMode(false)
@@ -122,10 +125,9 @@ class CometVoiceController(
                 startListening()
             }
         }
-        btnStop.setOnClickListener { activateVoice() }
         centerPill.setOnClickListener { activateVoice() }
 
-        // Press & hold on the voice pill or yellow button reveals the typing bar WITHOUT auto-opening keyboard
+        // Press & hold on the voice pill reveals the typing bar WITHOUT auto-opening keyboard
         val openTypingNoKeyboard: () -> Boolean = {
             if (!isOpen) false
             else {
@@ -134,7 +136,6 @@ class CometVoiceController(
             }
         }
         centerPill.setOnLongClickListener { openTypingNoKeyboard() }
-        btnStop.setOnLongClickListener { openTypingNoKeyboard() }
 
         // Tapping the reply card reveals the typing bar without auto-opening the keyboard
         responseCard.setOnClickListener {

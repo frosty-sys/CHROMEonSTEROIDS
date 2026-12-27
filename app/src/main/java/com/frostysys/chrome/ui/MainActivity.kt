@@ -517,10 +517,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.incognitoOmnibox.setOnClickListener { openOmnibox("") }
 
         // Web address bar
-        b.btnWebHome.setOnClickListener {
-            val home = ChromePrefs.getHomepageUrl(this)
-            loadInActiveTab(if (home.isBlank() || home == "chrome://newtab") BrowserTab.NEW_TAB_URL else home)
-        }
+        b.btnWebHome.setOnClickListener { triggerToolbarAction(ChromePrefs.getTopBarHomeSlot(this)) }
         b.ivSiteStatus.setOnClickListener { showSiteInfoSheet() }
         b.webOmniboxPill.setOnClickListener { openOmnibox(activeTab()?.url.orEmpty()) }
         b.webOmniboxPill.setOnLongClickListener { showSiteInfoSheet(); true }
@@ -528,15 +525,11 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.btnWebTabs.setOnClickListener { triggerToolbarAction(ChromePrefs.getTopBarTabsSlot(this)) }
         b.btnWebMore.setOnClickListener { showChromeOverflowMenu(it, isWebpage = true) }
 
-        // Bottom toolbar (Home, Steroids, New tab, Tabs)
-        b.btnBottomHome.setOnClickListener {
-            loadInActiveTab(BrowserTab.NEW_TAB_URL)
-        }
-        b.btnBottomSteroids.setOnClickListener { showAskSteroidsSheet() }
-        b.btnBottomNewTab.setOnClickListener {
-            createNewTab(if (activeTab()?.isIncognito == true) BrowserTab.INCOGNITO_URL else BrowserTab.NEW_TAB_URL, activeTab()?.isIncognito == true)
-        }
-        b.btnBottomTabs.setOnClickListener { openTabSwitcher() }
+        // Bottom toolbar (all 4 slots customizable; default: Downloads, Steroids, New tab, Tabs)
+        b.btnBottomHome.setOnClickListener { triggerToolbarAction(ChromePrefs.getBottomBarSlot1(this)) }
+        b.btnBottomSteroids.setOnClickListener { triggerToolbarAction(ChromePrefs.getBottomBarSlot2(this)) }
+        b.btnBottomNewTab.setOnClickListener { triggerToolbarAction(ChromePrefs.getBottomBarSlot3(this)) }
+        b.btnBottomTabs.setOnClickListener { triggerToolbarAction(ChromePrefs.getBottomBarSlot4(this)) }
     }
 
     private fun applyAppearancePreferences() {
@@ -544,7 +537,6 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val showBottom = ChromePrefs.isBottomToolbarEnabled(this) && recordMode == RecordMode.NONE
         b.bottomToolbar.visibility = if (showBottom) View.VISIBLE else View.GONE
         b.recordingPromptBar.visibility = if (recordMode != RecordMode.NONE) View.VISIBLE else View.GONE
-        b.btnBottomSteroids.visibility = if (aiOn && ChromePrefs.isShowSteroidsInToolbar(this)) View.VISIBLE else View.GONE
         b.btnNtpAiMode.visibility = if (aiOn) View.VISIBLE else View.GONE
         // Hide second New Tab / plus button in top search bar when bottom toolbar is enabled or AI is off
         b.btnNtpOmniboxPlus.visibility = if (!showBottom && aiOn) View.VISIBLE else View.GONE
@@ -565,7 +557,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             col.addView(b.topWebToolbar, 0)
         }
 
-        // Apply customizable top-bar slots (Share slot & Tabs slot — Tabs slot hidden by default)
+        // Apply all customizable top-bar slots (Left default: Downloads, Share default: Share, Tabs default: Hidden)
+        applyTopBarSlot(
+            container = b.btnWebHome,
+            iconView = b.ivWebHomeIcon,
+            countView = b.tvWebHomeTabCount,
+            actionId = ChromePrefs.getTopBarHomeSlot(this)
+        )
         applyTopBarSlot(
             container = b.btnWebShortcut,
             iconView = b.ivWebShortcutIcon,
@@ -579,6 +577,35 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             actionId = ChromePrefs.getTopBarTabsSlot(this)
         )
 
+        // Apply all customizable bottom-bar slots (defaults: Downloads, Steroids, New tab, Tabs)
+        applyTopBarSlot(
+            container = b.btnBottomHome,
+            iconView = b.ivBottomHomeIcon,
+            countView = b.tvBottomHomeTabCount,
+            actionId = ChromePrefs.getBottomBarSlot1(this)
+        )
+        val slot2Action = ChromePrefs.getBottomBarSlot2(this)
+        applyTopBarSlot(
+            container = b.btnBottomSteroids,
+            iconView = b.ivBottomSteroidsIcon,
+            countView = b.tvBottomSteroidsTabCount,
+            actionId = if (slot2Action == ToolbarActionCatalog.ASK_STEROIDS && !ChromePrefs.isShowSteroidsInToolbar(this)) {
+                ToolbarActionCatalog.NONE
+            } else slot2Action
+        )
+        applyTopBarSlot(
+            container = b.btnBottomNewTab,
+            iconView = b.ivBottomNewTabIcon,
+            countView = b.tvBottomNewTabCount,
+            actionId = ChromePrefs.getBottomBarSlot3(this)
+        )
+        applyTopBarSlot(
+            container = b.btnBottomTabs,
+            iconView = b.ivBottomTabsCustomIcon,
+            countView = b.tvBottomTabCount,
+            actionId = ChromePrefs.getBottomBarSlot4(this)
+        )
+
         updateNtpBrandWordmark()
         updateTabCounts()
         if (::cometVoiceController.isInitialized) cometVoiceController.updateCardBottomMargin()
@@ -590,9 +617,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         countView: TextView,
         actionId: String
     ) {
-        if (actionId == ToolbarActionCatalog.NONE ||
-            (actionId == ToolbarActionCatalog.ASK_STEROIDS && !ChromePrefs.isAiEnabled(this))
-        ) {
+        val aiAction = actionId == ToolbarActionCatalog.ASK_STEROIDS || actionId == ToolbarActionCatalog.LIVE_VOICE
+        if (actionId == ToolbarActionCatalog.NONE || (aiAction && !ChromePrefs.isAiEnabled(this))) {
             container.visibility = View.GONE
             return
         }
@@ -617,6 +643,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val wv = currentWebView()
         when (actionId) {
             ToolbarActionCatalog.NONE -> Unit
+            ToolbarActionCatalog.HOME -> {
+                val home = ChromePrefs.getHomepageUrl(this)
+                loadInActiveTab(if (home.isBlank() || home == "chrome://newtab") BrowserTab.NEW_TAB_URL else home)
+            }
             ToolbarActionCatalog.TABS -> openTabSwitcher()
             ToolbarActionCatalog.SHARE -> shareCurrentPage()
             ToolbarActionCatalog.BACK -> if (wv?.canGoBack() == true) wv.goBack()
@@ -630,7 +660,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
             }
             ToolbarActionCatalog.FULLSCREEN -> toggleFullscreenMode()
-            ToolbarActionCatalog.NEW_TAB -> createNewTab(BrowserTab.NEW_TAB_URL, false)
+            ToolbarActionCatalog.NEW_TAB -> createNewTab(
+                if (tab?.isIncognito == true) BrowserTab.INCOGNITO_URL else BrowserTab.NEW_TAB_URL,
+                tab?.isIncognito == true
+            )
             ToolbarActionCatalog.NEW_INCOGNITO_TAB -> createNewTab(BrowserTab.INCOGNITO_URL, true)
             ToolbarActionCatalog.ADD_TO_GROUP -> tab?.let { showAddToGroupDialog(it) }
             ToolbarActionCatalog.NEW_WINDOW -> Toast.makeText(this, "Multi-window supported via Android Recents", Toast.LENGTH_SHORT).show()
@@ -651,13 +684,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
             }
             ToolbarActionCatalog.VOICE_SEARCH -> launchVoiceSearch(null)
+            ToolbarActionCatalog.LIVE_VOICE -> launchVoiceAgent()
             ToolbarActionCatalog.ASK_STEROIDS -> showAskSteroidsSheet()
             ToolbarActionCatalog.TRIGGERS -> UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
             ToolbarActionCatalog.EXTENSIONS -> showExtensionsQuickSheet()
             ToolbarActionCatalog.SETTINGS -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
             ToolbarActionCatalog.CUSTOMISE_NTP -> showCustomiseNtpSheet()
             ToolbarActionCatalog.HELP -> openHelpDocumentation()
-            else -> shareCurrentPage()
+            else -> Unit
         }
     }
 
@@ -2090,6 +2124,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val label = if (normalCount > 99) ":D" else normalCount.toString()
         val display = if (activeTab()?.isIncognito == true) "I" else label
         b.tvBottomTabCount.text = display
+        b.tvBottomHomeTabCount.text = display
+        b.tvBottomSteroidsTabCount.text = display
+        b.tvBottomNewTabCount.text = display
+        b.tvWebHomeTabCount.text = display
         b.tvWebTabCount.text = display
         b.tvWebShortcutTabCount.text = display
         b.tvSegNormalCount.text = label
@@ -2774,6 +2812,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun launchVoiceAgent() {
+        if (::cometVoiceController.isInitialized && cometVoiceController.isOpen) {
+            cometVoiceController.close()
+            return
+        }
         ensureRuntimePermission(Manifest.permission.RECORD_AUDIO) { granted ->
             if (!granted) {
                 Toast.makeText(this, "Microphone permission is required for the Voice Agent", Toast.LENGTH_SHORT).show()

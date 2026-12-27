@@ -24,13 +24,37 @@
             android:paddingHorizontal="6dp"
             android:visibility="gone">
 
-            <ImageButton
+            <FrameLayout
                 android:id="@+id/btnWebHome"
                 android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/cd_home"
-                android:src="@drawable/ic_home" />
+                android:clickable="true"
+                android:contentDescription="@string/downloads"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivWebHomeIcon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_download_done"
+                    app:tint="@color/chrome_icon_tint" />
+
+                <TextView
+                    android:id="@+id/tvWebHomeTabCount"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_tab_count_box"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <LinearLayout
                 android:id="@+id/webOmniboxPill"
@@ -670,23 +694,71 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageButton
+            <FrameLayout
                 android:id="@+id/btnBottomHome"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/cd_home"
-                android:src="@drawable/ic_home" />
+                android:clickable="true"
+                android:contentDescription="@string/downloads"
+                android:focusable="true">
 
-            <ImageButton
+                <ImageView
+                    android:id="@+id/ivBottomHomeIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_download_done"
+                    app:tint="@color/chrome_icon_tint" />
+
+                <TextView
+                    android:id="@+id/tvBottomHomeTabCount"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_tab_count_box"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/btnBottomSteroids"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
                 android:contentDescription="@string/cd_steroids"
-                android:src="@drawable/ic_steroids" />
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivBottomSteroidsIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_steroids"
+                    app:tint="@color/chrome_icon_tint" />
+
+                <TextView
+                    android:id="@+id/tvBottomSteroidsTabCount"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_tab_count_box"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <!-- Inline Comet Live Voice Pill (expands smoothly between icons; all 4 icons stay visible!) -->
             <LinearLayout
@@ -729,14 +801,38 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <ImageButton
+            <FrameLayout
                 android:id="@+id/btnBottomNewTab"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
                 android:contentDescription="@string/cd_new_tab"
-                android:src="@drawable/ic_add" />
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivBottomNewTabIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_add"
+                    app:tint="@color/chrome_icon_tint" />
+
+                <TextView
+                    android:id="@+id/tvBottomNewTabCount"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_tab_count_box"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="@color/chrome_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <FrameLayout
                 android:id="@+id/btnBottomTabs"
@@ -747,6 +843,16 @@
                 android:clickable="true"
                 android:contentDescription="@string/cd_tab_switcher"
                 android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivBottomTabsCustomIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_tab_groups"
+                    android:visibility="gone"
+                    app:tint="@color/chrome_icon_tint" />
 
                 <TextView
                     android:id="@+id/tvBottomTabCount"

@@ -10,13 +10,14 @@ data class ToolbarAction(
 )
 
 /**
- * Full catalog of actions available for customizable top-bar slots (Tabs slot & Share slot),
- * covering every item from the three-dot overflow menu plus Hidden/None and Tab Switcher.
+ * Full catalog of actions available for all customizable top-bar and bottom-bar slots,
+ * covering every item from the three-dot overflow menu plus Home, Live Voice Mode, Tab Switcher, and Hidden/None.
  */
 object ToolbarActionCatalog {
     const val HELP_DOCS_URL = "https://frosty-sys.github.io/CHROMEonSTEROIDS/help/index.html"
 
     const val NONE = "none"
+    const val HOME = "home"
     const val TABS = "tabs"
     const val SHARE = "share"
     const val BACK = "back"
@@ -39,6 +40,7 @@ object ToolbarActionCatalog {
     const val VIEW_SOURCE = "view_source"
     const val DESKTOP_SITE = "desktop_site"
     const val ASK_STEROIDS = "ask_steroids"
+    const val LIVE_VOICE = "live_voice"
     const val TRIGGERS = "triggers"
     const val EXTENSIONS = "extensions"
     const val VOICE_SEARCH = "voice_search"
@@ -47,7 +49,11 @@ object ToolbarActionCatalog {
     const val HELP = "help"
 
     val ALL: List<ToolbarAction> = listOf(
-        ToolbarAction(NONE, "Hidden (None)", R.drawable.ic_close, "Hide this button from the top bar"),
+        ToolbarAction(NONE, "Hidden (None)", R.drawable.ic_close, "Hide this button from the toolbar"),
+        ToolbarAction(DOWNLOADS_QUICK, "Downloads", R.drawable.ic_download_done, "Open Downloads manager"),
+        ToolbarAction(LIVE_VOICE, "Live Voice Mode", R.drawable.ic_mic, "Toggle Comet Live Voice Agent on/off"),
+        ToolbarAction(ASK_STEROIDS, "Ask Steroids", R.drawable.ic_steroids, "Open Steroids AI sheet"),
+        ToolbarAction(HOME, "Home", R.drawable.ic_home, "Go to New Tab / homepage"),
         ToolbarAction(TABS, "Tab switcher", R.drawable.ic_tab_groups, "Show open tab count badge"),
         ToolbarAction(SHARE, "Share", R.drawable.ic_share, "Share the current page"),
         ToolbarAction(BACK, "Back", R.drawable.ic_arrow_back, "Go back one page"),
@@ -61,7 +67,6 @@ object ToolbarActionCatalog {
         ToolbarAction(NEW_WINDOW, "New window", R.drawable.ic_new_window, "Multi-window hint"),
         ToolbarAction(HISTORY, "History", R.drawable.ic_history, "Open browsing history"),
         ToolbarAction(DELETE_DATA, "Delete browsing data", R.drawable.ic_delete, "Clear history, cookies & cache"),
-        ToolbarAction(DOWNLOADS_QUICK, "Downloads", R.drawable.ic_download_done, "Open Downloads manager"),
         ToolbarAction(BOOKMARKS_LIST, "Bookmarks", R.drawable.ic_star_filled, "Open saved bookmarks"),
         ToolbarAction(RECENT_TABS, "Recent tabs", R.drawable.ic_recent_tabs, "Reopen closed tabs"),
         ToolbarAction(INSTALL_SHORTCUT, "Install & create shortcut", R.drawable.ic_install_app, "Install as Web App or shortcut"),
@@ -70,7 +75,6 @@ object ToolbarActionCatalog {
         ToolbarAction(VIEW_SOURCE, "View source", R.drawable.ic_code, "Inspect HTML source code"),
         ToolbarAction(DESKTOP_SITE, "Desktop site", R.drawable.ic_desktop, "Toggle desktop user-agent"),
         ToolbarAction(VOICE_SEARCH, "Voice search", R.drawable.ic_mic, "Search with your voice"),
-        ToolbarAction(ASK_STEROIDS, "Ask Steroids", R.drawable.ic_steroids, "Open Steroids AI sheet"),
         ToolbarAction(TRIGGERS, "Triggers", R.drawable.ic_code, "Site automations & AI API bridge"),
         ToolbarAction(EXTENSIONS, "Extensions", R.drawable.ic_extension, "Desktop Chrome extensions & Web Store"),
         ToolbarAction(SETTINGS, "Settings", R.drawable.ic_settings, "Open browser settings"),

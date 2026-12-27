@@ -65,7 +65,13 @@ object ChromePrefs {
     fun getHomepageUrl(ctx: Context): String = p(ctx).getString("homepage_url", "chrome://newtab") ?: "chrome://newtab"
     fun setHomepageUrl(ctx: Context, url: String) = p(ctx).edit().putString("homepage_url", url.trim().ifBlank { "chrome://newtab" }).apply()
 
-    // Top Bar Custom Slots (Tabs button hidden by default; both Tabs and Share slots accept any menu action)
+    // Top Bar & Bottom Bar Custom Slots (no Home button by default — Downloads instead)
+    fun getTopBarHomeSlot(ctx: Context): String =
+        p(ctx).getString("top_bar_home_slot", "downloads") ?: "downloads"
+    fun setTopBarHomeSlot(ctx: Context, actionId: String) {
+        p(ctx).edit().putString("top_bar_home_slot", actionId).apply()
+    }
+
     fun isShowTopBarTabsButton(ctx: Context): Boolean = p(ctx).getBoolean("top_bar_tabs_visible", false)
     fun setShowTopBarTabsButton(ctx: Context, visible: Boolean) {
         val ed = p(ctx).edit().putBoolean("top_bar_tabs_visible", visible)
@@ -100,6 +106,30 @@ object ChromePrefs {
     }
     fun setTopBarShareSlot(ctx: Context, actionId: String) {
         p(ctx).edit().putString("top_bar_share_slot", actionId).apply()
+    }
+
+    fun getBottomBarSlot1(ctx: Context): String =
+        p(ctx).getString("bottom_bar_slot_1", "downloads") ?: "downloads"
+    fun setBottomBarSlot1(ctx: Context, actionId: String) {
+        p(ctx).edit().putString("bottom_bar_slot_1", actionId).apply()
+    }
+
+    fun getBottomBarSlot2(ctx: Context): String =
+        p(ctx).getString("bottom_bar_slot_2", "ask_steroids") ?: "ask_steroids"
+    fun setBottomBarSlot2(ctx: Context, actionId: String) {
+        p(ctx).edit().putString("bottom_bar_slot_2", actionId).apply()
+    }
+
+    fun getBottomBarSlot3(ctx: Context): String =
+        p(ctx).getString("bottom_bar_slot_3", "new_tab") ?: "new_tab"
+    fun setBottomBarSlot3(ctx: Context, actionId: String) {
+        p(ctx).edit().putString("bottom_bar_slot_3", actionId).apply()
+    }
+
+    fun getBottomBarSlot4(ctx: Context): String =
+        p(ctx).getString("bottom_bar_slot_4", "tabs") ?: "tabs"
+    fun setBottomBarSlot4(ctx: Context, actionId: String) {
+        p(ctx).edit().putString("bottom_bar_slot_4", actionId).apply()
     }
 
     // NTP Customisation
