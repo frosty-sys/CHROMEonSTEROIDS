@@ -18,6 +18,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.frostysys.R
 import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.engine.BrowserEngineManager
+import com.frostysys.chrome.engine.NativeGeckoExtension
 import com.frostysys.chrome.ext.ExtensionBackgroundHost
 import com.frostysys.chrome.ext.ExtensionRuleEngine
 import com.frostysys.chrome.ext.ExtensionStore
@@ -31,8 +33,19 @@ class ExtensionsActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityExtensionsBinding
 
+    private fun useGecko(): Boolean = BrowserEngineManager.isUsingGecko(this)
+
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
+        if (useGecko()) {
+            setStatus("Installing local .xpi natively in GeckoView…")
+            BrowserEngineManager.installGeckoExtension(this, uri.toString()) { ok, msg ->
+                setStatus(msg)
+                Toast.makeText(this, msg, if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                renderList()
+            }
+            return@registerForActivityResult
+        }
         setStatus("Unpacking local extension package…")
         lifecycleScope.launch {
             val res = ExtensionStore.installFromUri(this@ExtensionsActivity, uri)
@@ -96,6 +109,17 @@ class ExtensionsActivity : AppCompatActivity() {
             startActivity(intent)
             finish()
         }
+        if (useGecko()) {
+            b.btnOpenFirefoxStore.text = "Store"
+            b.btnOpenWebStore.text = "Chrome (exp)"
+            b.btnOpenEdgeStore.text = "Edge (exp)"
+            b.btnOpenOperaStore.text = "Opera (exp)"
+        } else {
+            b.btnOpenFirefoxStore.text = "Firefox (exp)"
+            b.btnOpenWebStore.text = "Chrome (exp)"
+            b.btnOpenEdgeStore.text = "Edge (exp)"
+            b.btnOpenOperaStore.text = "Opera (exp)"
+        }
         b.btnOpenWebStore.setOnClickListener { openStoreUrl(ExtensionStore.CWS_HOME_URL) }
         b.btnOpenFirefoxStore.setOnClickListener { openStoreUrl(ExtensionStore.AMO_HOME_URL) }
         b.btnOpenEdgeStore.setOnClickListener { openStoreUrl(ExtensionStore.EDGE_HOME_URL) }
@@ -130,10 +154,44 @@ class ExtensionsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        BrowserEngineManager.setCurrentActivity(this)
+        BrowserEngineManager.setHostHandlers(
+            onAmoInstallRequest = null,
+            onOpenNewTab = { url ->
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    action = Intent.ACTION_VIEW
+                    data = Uri.parse(url)
+                    putExtra(MainActivity.EXTRA_OPEN_STORE_URL, url)
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                startActivity(intent)
+            }
+        )
         renderList()
     }
 
     private fun installFromStore(urlOrId: String) {
+        if (useGecko() && (urlOrId.contains("addons.mozilla.org", true) || urlOrId.startsWith("amo:", true) || urlOrId.endsWith(".xpi", true))) {
+            b.btnInstallByUrl.isEnabled = false
+            setStatus("Resolving Firefox add-on package…")
+            lifecycleScope.launch {
+                val res = ExtensionStore.resolveAmoXpiUrl(urlOrId)
+                res.onFailure { err ->
+                    b.btnInstallByUrl.isEnabled = true
+                    setStatus("Error: ${err.message}")
+                    Toast.makeText(this@ExtensionsActivity, err.message ?: "Lookup failed", Toast.LENGTH_LONG).show()
+                }.onSuccess { xpiUrl ->
+                    BrowserEngineManager.installGeckoExtension(this@ExtensionsActivity, xpiUrl) { ok, msg ->
+                        b.btnInstallByUrl.isEnabled = true
+                        if (ok) b.etStoreUrlOrId.setText("")
+                        setStatus(msg)
+                        Toast.makeText(this@ExtensionsActivity, msg, if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                        renderList()
+                    }
+                }
+            }
+            return
+        }
         b.btnInstallByUrl.isEnabled = false
         setStatus("Fetching extension package…")
         lifecycleScope.launch {
@@ -180,6 +238,22 @@ class ExtensionsActivity : AppCompatActivity() {
     }
 
     private fun renderList() {
+        if (useGecko()) {
+            b.tvInstalledHeader.text = "Native GeckoView add-ons…"
+            b.llExtContainer.removeAllViews()
+            BrowserEngineManager.listGeckoExtensions(this) { items ->
+                b.tvInstalledHeader.text = "Native GeckoView add-ons (${items.size})"
+                b.tvExtEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                if (items.isEmpty()) {
+                    b.tvExtEmpty.text = "No native GeckoView add-ons installed yet. Tap Store to add Firefox extensions & themes."
+                }
+                b.llExtContainer.removeAllViews()
+                items.forEach { ext ->
+                    b.llExtContainer.addView(buildNativeGeckoCard(ext))
+                }
+            }
+            return
+        }
         val items = ExtensionStore.list(this)
         b.tvInstalledHeader.text = "Installed extensions (${items.size})"
         b.tvExtEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
@@ -190,8 +264,165 @@ class ExtensionsActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildNativeGeckoCard(ext: NativeGeckoExtension): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_chrome_card_24)
+            val p = UiAnimUtil.dp(this, 16)
+            setPadding(p, p, p, UiAnimUtil.dp(this, 10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = UiAnimUtil.dp(this@ExtensionsActivity, 12) }
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val icon = ImageView(this).apply {
+            if (ext.icon != null) setImageBitmap(ext.icon) else setImageResource(R.drawable.ic_extension)
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 40), UiAnimUtil.dp(this, 40)).apply {
+                marginEnd = UiAnimUtil.dp(this@ExtensionsActivity, 12)
+            }
+        }
+        val infoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        infoCol.addView(TextView(this).apply {
+            text = ext.name
+            textSize = 15.5f
+            paint.isFakeBoldText = true
+            setTextColor(getColor(R.color.chrome_text_primary))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        infoCol.addView(TextView(this).apply {
+            val type = if (ext.isTheme) "Theme" else "WebExtension"
+            text = "v${ext.version} · $type · GeckoView native"
+            textSize = 12f
+            setTextColor(getColor(R.color.chrome_text_secondary))
+        })
+        val sw = MaterialSwitch(this).apply {
+            isChecked = ext.enabled
+            contentDescription = "Toggle ${ext.name}"
+            setOnCheckedChangeListener { _, checked ->
+                BrowserEngineManager.setGeckoExtensionEnabled(this@ExtensionsActivity, ext.id, checked) { ok, msg ->
+                    if (!ok) {
+                        Toast.makeText(this@ExtensionsActivity, msg, Toast.LENGTH_SHORT).show()
+                        renderList()
+                    }
+                }
+            }
+        }
+        topRow.addView(icon)
+        topRow.addView(infoCol)
+        topRow.addView(sw)
+        card.addView(topRow)
+
+        if (ext.description.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = ext.description
+                textSize = 13f
+                setTextColor(getColor(R.color.chrome_text_secondary))
+                setPadding(0, UiAnimUtil.dp(this, 8), 0, 0)
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+        }
+
+        val summary = buildList {
+            if (ext.isTheme) add("Native theme")
+            if (ext.hasPopup) add("Popup")
+            if (ext.hasOptions) add("Options")
+            if (ext.permissions.isNotEmpty()) add("${ext.permissions.size} perm(s)")
+        }.joinToString(" · ")
+        if (summary.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = summary
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#8AB4F8"))
+                setPadding(0, UiAnimUtil.dp(this, 6), 0, 0)
+            })
+        }
+
+        card.addView(View(this).apply {
+            setBackgroundColor(getColor(R.color.chrome_divider))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiAnimUtil.dp(this@ExtensionsActivity, 1)
+            ).apply { topMargin = UiAnimUtil.dp(this@ExtensionsActivity, 10) }
+        })
+
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, UiAnimUtil.dp(this, 2), 0, 0)
+        }
+        val leftBtns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        if (ext.hasPopup) {
+            leftBtns.addView(buildCompactActionButton("Open") {
+                BrowserEngineManager.openGeckoExtensionPopup(this@ExtensionsActivity, ext.id) { ok, msg ->
+                    if (!ok) Toast.makeText(this@ExtensionsActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+        if (ext.hasOptions) {
+            leftBtns.addView(buildCompactActionButton("Options") {
+                BrowserEngineManager.openGeckoExtensionOptions(this@ExtensionsActivity, ext.id) { ok, msg ->
+                    if (!ok) Toast.makeText(this@ExtensionsActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+        leftBtns.addView(buildCompactActionButton("Details") {
+            val msg = buildString {
+                appendLine("ID: ${ext.id}")
+                appendLine("Version: ${ext.version}")
+                appendLine("Engine: GeckoView native")
+                appendLine("Type: ${if (ext.isTheme) "Theme" else "WebExtension"}")
+                if (ext.permissions.isNotEmpty()) {
+                    appendLine()
+                    appendLine("Permissions:")
+                    ext.permissions.forEach { appendLine("• $it") }
+                }
+            }
+            AlertDialog.Builder(this@ExtensionsActivity)
+                .setTitle(ext.name)
+                .setMessage(msg.trim())
+                .setPositiveButton("OK", null)
+                .show()
+        })
+        actionsRow.addView(leftBtns)
+        actionsRow.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_delete)
+            setColorFilter(Color.parseColor("#F28B82"))
+            setBackgroundResource(resolveSelectableBg())
+            contentDescription = "Remove ${ext.name}"
+            layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48))
+            setOnClickListener {
+                AlertDialog.Builder(this@ExtensionsActivity)
+                    .setTitle("Remove ${ext.name}?")
+                    .setMessage("This uninstalls the add-on from GeckoView.")
+                    .setPositiveButton("Remove") { _, _ ->
+                        BrowserEngineManager.uninstallGeckoExtension(this@ExtensionsActivity, ext.id) { ok, msg ->
+                            if (!ok) Toast.makeText(this@ExtensionsActivity, msg, Toast.LENGTH_LONG).show()
+                            renderList()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
+        card.addView(actionsRow)
+        return card
+    }
+
     private fun buildCompactActionButton(label: String, onClick: () -> Unit): MaterialButton =
-        MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+        MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = label
             textSize = 12.5f
             isAllCaps = false

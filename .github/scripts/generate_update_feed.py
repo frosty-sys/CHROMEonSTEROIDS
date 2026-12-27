@@ -136,10 +136,12 @@ def read_gradle_version(
     return (vn.group(1) if vn else default_ver, int(vc.group(1)) if vc else default_code)
 
 
-def pick_best_apk(assets: list[dict]) -> dict | None:
-    """Pick the best Chrome on Steroids APK asset (strictly ignore legacy/unrelated APKs)."""
-    best = None
-    best_score = -1
+def pick_edition_apks(assets: list[dict]) -> tuple[dict | None, dict | None]:
+    """Pick both the full (GeckoView + WebView) APK and WebView-only APK assets."""
+    full_apk = None
+    full_score = -1
+    webview_apk = None
+    webview_score = -1
     for a in assets:
         name = str(a.get("name", "")).strip()
         url = str(a.get("browser_download_url", "")).strip()
@@ -150,16 +152,28 @@ def pick_best_apk(assets: list[dict]) -> dict | None:
             continue
         if "fdroid" in lower or "f-droid" in lower:
             continue
-        if lower.startswith("chromeonsteroids-v") and ("-github.apk" in lower or "_github.apk" in lower):
-            score = 5
-        elif "chromeonsteroids" in lower and ("-github.apk" in lower or "_github.apk" in lower):
-            score = 4
+        if "webview" in lower:
+            score = 5 if lower.startswith("chromeonsteroids-v") and "github" in lower else 3
+            if score > webview_score:
+                webview_score = score
+                webview_apk = a
         else:
-            score = 3
-        if score > best_score:
-            best_score = score
-            best = a
-    return best
+            if lower.startswith("chromeonsteroids-v") and ("-github.apk" in lower or "_github.apk" in lower):
+                score = 5
+            elif "chromeonsteroids" in lower and ("-github.apk" in lower or "_github.apk" in lower):
+                score = 4
+            else:
+                score = 3
+            if score > full_score:
+                full_score = score
+                full_apk = a
+    return (full_apk, webview_apk)
+
+
+def pick_best_apk(assets: list[dict]) -> dict | None:
+    """Pick the best Chrome on Steroids APK asset (strictly ignore legacy/unrelated APKs)."""
+    full_apk, webview_apk = pick_edition_apks(assets)
+    return full_apk or webview_apk
 
 
 def _github_get_json(url: str) -> object | None:
@@ -250,7 +264,8 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     gradle_ver, gradle_code = read_gradle_version()
     release = fetch_latest_release()
-    best_apk = pick_best_apk(release.get("assets") or []) if release else None
+    full_apk, webview_apk = pick_edition_apks(release.get("assets") or []) if release else (None, None)
+    best_apk = full_apk or webview_apk
     if release and not best_apk:
         print(
             f"WARN: Latest GitHub release {release.get('tag_name')} has no ChromeOnSteroids APK asset; "
@@ -267,9 +282,17 @@ def main() -> int:
         body = strip_html_comments(raw_body)
         html_url = str(release.get("html_url") or f"https://github.com/{REPO}/releases/latest")
         published_at = str(release.get("published_at") or "")
-        apk_url = str(best_apk.get("browser_download_url"))
-        apk_name = str(best_apk.get("name"))
-        apk_size = int(best_apk.get("size") or 0)
+        apk_url = str((full_apk or best_apk).get("browser_download_url"))
+        apk_name = str((full_apk or best_apk).get("name"))
+        apk_size = int((full_apk or best_apk).get("size") or 0)
+        if webview_apk:
+            webview_apk_name = str(webview_apk.get("name"))
+            webview_apk_url = str(webview_apk.get("browser_download_url"))
+            webview_apk_size = int(webview_apk.get("size") or 0)
+        else:
+            webview_apk_name = f"ChromeOnSteroids-{tag_name}-github-webview.apk"
+            webview_apk_url = f"https://github.com/{REPO}/releases/download/{tag_name}/{webview_apk_name}"
+            webview_apk_size = 0
         source = "GitHub Releases"
     else:
         tag_name = f"v{gradle_ver}"
@@ -281,8 +304,8 @@ def main() -> int:
         else:
             raw_body = (
                 f"# Chrome on Steroids {tag_name}\n\n"
-                "Pure Kotlin + XML Views browser with Chrome-style tabs, groups, bookmarks, history, "
-                "privacy shield, Android 6.0+ support, and Steroids on Chrome free multi-provider AI routing."
+                "Dual-engine Android browser with Mozilla GeckoView and Android WebView, Chrome-style tabs, "
+                "privacy shield, Android 6.0+ support, and Steroids on Chrome AI routing."
             )
         body = strip_html_comments(raw_body)
         html_url = f"https://github.com/{REPO}/releases/tag/{tag_name}"
@@ -290,6 +313,9 @@ def main() -> int:
         apk_name = f"ChromeOnSteroids-{tag_name}-github.apk"
         apk_url = f"https://github.com/{REPO}/releases/download/{tag_name}/{apk_name}"
         apk_size = 0
+        webview_apk_name = f"ChromeOnSteroids-{tag_name}-github-webview.apk"
+        webview_apk_url = f"https://github.com/{REPO}/releases/download/{tag_name}/{webview_apk_name}"
+        webview_apk_size = 0
         source = "GitHub Pages"
 
     sums_text, sums_source_url = fetch_checksums_text(release, tag_name)
@@ -302,6 +328,7 @@ def main() -> int:
         print(f"OK: Mirrored SHA256SUMS.txt ({len(sums_map)} entries) to {OUT_DIR}")
 
     main_sha256 = sums_map.get(apk_name.lower(), "")
+    webview_sha256 = sums_map.get(webview_apk_name.lower(), "")
     main_sums_url = (
         sums_source_url
         or f"https://github.com/{REPO}/releases/download/{tag_name}/SHA256SUMS.txt"
@@ -327,6 +354,10 @@ def main() -> int:
         "apk_name": apk_name,
         "apk_size": apk_size,
         "sha256": main_sha256,
+        "webview_apk_url": webview_apk_url,
+        "webview_apk_name": webview_apk_name,
+        "webview_apk_size": webview_apk_size,
+        "webview_sha256": webview_sha256,
         "sha256sums_url": main_sums_url,
         "source": source,
     }
@@ -335,7 +366,7 @@ def main() -> int:
     legacy_text = f"{tag_name}- {summary_plain}\n\n{body}\n"
     (OUT_DIR / "description.txt").write_text(legacy_text, encoding="utf-8")
     (OUT_DIR / "description.html").write_text(legacy_text, encoding="utf-8")
-    print(f"OK: Generated update.json, description.txt, description.html for {tag_name} ({apk_name}) in {OUT_DIR}")
+    print(f"OK: Generated update.json, description.txt, description.html for {tag_name} ({apk_name}, {webview_apk_name}) in {OUT_DIR}")
     return 0
 
 

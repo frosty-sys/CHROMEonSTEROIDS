@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.14] - 2026-12-27 (`versionCode 18`)
+
+Enabled **native Firefox extensions & themes in GeckoView**, rebranded **`addons.mozilla.org`** in GeckoView mode (**Chrome on Steroids** logo, header text, and **"Add to Steroids"** install buttons), added a built-in **GeckoView AI agent DOM bridge** so the AI agent clicks/types/scrolls/reads natively, and redesigned the **Extensions quick sheet store menus** with centered experimental store modals.
+
+### Added
+- **Native GeckoView WebExtensions & Themes (`GeckoEngineImpl.kt`, `BrowserEngine.kt`)**: Full `PromptDelegate`, `AddonManagerDelegate`, `ActionDelegate` (native popup bottom sheets), and `TabDelegate` wiring, plus native listing, enable/disable, uninstall, and options launching in both the Extensions quick sheet and `ExtensionsActivity`.
+- **Built-in GeckoView Bridge Extension (`app/src/gecko/assets/extensions/cos_agent/`)**: Native messaging bridge connecting `cosAgent` for AI agent DOM actions (`extract_page_text`, `extract_elements`, `click_element`, `type_text`, `scroll_down`, `scroll_up`) and `addons.mozilla.org` rebranding & click interception.
+- **AMO `.xpi` Resolver (`ExtensionStore.resolveAmoXpiUrl`)**: Resolves both extensions and themes to signed `.xpi` URLs via AMO v5 API (with `latest.xpi` fallback) for native GeckoView installation.
+
+### Changed & Improved
+- `MainActivity.showExtensionsQuickSheet()` shows **`Store`** + **`More`** (experimental modal: Chrome, Edge, Opera) + **`Manage`** in GeckoView mode, and **`View Stores`** (all experimental modal: Firefox, Chrome, Edge, Opera) + **`Manage`** in WebView mode.
+- `MainActivity.openStoreInNewTab` now opens store tabs in GeckoView when GeckoView mode is active.
+- `MainActivity.renderActiveTab` updates `setTabActive` on GeckoView sessions for accurate active-tab resolution in extensions and the AI agent.
+- `SteroidsSheetDialog`, `VoiceAgentDialog`, `CometVoiceController`, and `MainActivity.executeAgentAction` now operate seamlessly on both GeckoView and WebView tabs.
+
+---
+
+## [0.13] - 2026-12-26 (`versionCode 17`)
+
+Upgraded the **in-app updater** with **edition-matched updates** and **SHA-256 verification for both APKs**, **cross-edition download buttons**, **toggleable startup update checks**, redesigned **M3 Expressive updater popups**, **updated AndroidX/Material dependencies**, and **Node 24 / v7 GitHub Actions**.
+
+### Added
+- **Edition-Aware Updater & Cross-Edition Switcher (`ChromeUpdater.kt`, `generate_update_feed.py`)**: Full builds update to `ChromeOnSteroids-v<ver>-github.apk` and WebView-only builds update to `ChromeOnSteroids-v<ver>-github-webview.apk`, with exact SHA-256 verification from `update.json` or `SHA256SUMS.txt` for both. Added **"Get full app (GeckoView + WebView)"** / **"Get WebView-only version"** buttons in **Settings → Updates & installer**.
+- **M3 Expressive Updater Popups (`dialog_updater_sheet.xml`, `ChromeUpdater.kt`)**: Replaced legacy `AlertDialog` popups (update available, downloading APK, ready to install, permission prompt, and failure) with modern rounded bottom sheets, badge pills, and animated `LinearProgressIndicator` cards.
+- **Startup Update Check (`MainActivity.kt`, `ChromePrefs.kt`, `SettingsActivity.kt`)**: Automatically checks for updates on launch (enabled by default, toggleable in **Settings → Updates & installer**) and remembers dismissed tags when tapping **Later**.
+
+### Changed & Improved
+- Updated `appcompat` (`1.7.1`), `material` (`1.13.0`), `constraintlayout` (`2.2.1`), `activity-ktx` (`1.11.0`), `lifecycle-runtime-ktx` (`2.9.4`), and `webkit` (`1.14.0`).
+- Migrated GitHub Actions workflows to `actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/setup-python@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, and `softprops/action-gh-release@v3`.
+
+---
+
 ## [0.12] - 2026-12-26 (`versionCode 16`)
 
 Added **dual-engine browsing** with **Mozilla GeckoView 150** as the default engine on Android 8.0+ and a **Settings toggle** back to Android WebView, preserved **Android 6.0–7.x** compatibility via automatic WebView fallback, introduced a dedicated **WebView-only release APK flavor**, and refined **toolbar customization** and **Live Voice** controls.

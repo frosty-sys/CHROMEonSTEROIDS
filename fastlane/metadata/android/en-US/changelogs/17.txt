@@ -1,0 +1,6 @@
+Chrome on Steroids v0.13 (build 17)
+- Edition-aware updater: GeckoView+WebView updates to GeckoView+WebView and WebView-only updates to WebView-only, with SHA-256 checks for both.
+- Added Get full app / Get WebView-only switcher buttons inside Settings → Updates & installer.
+- Automatic startup update checks with a toggle in Updater settings.
+- Redesigned updater, download progress, and update-available popups with M3 Expressive bottom sheets.
+- Updated AndroidX/Material dependencies and migrated GitHub Actions workflows to Node 24 / v7 latest.

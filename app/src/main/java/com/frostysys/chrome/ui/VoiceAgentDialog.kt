@@ -252,8 +252,7 @@ class VoiceAgentDialog(
                 if (isClosing) return@launch
                 tvStatus.text = if (step == 1) "Thinking…" else "Step $step…"
                 val activeTab = host.getActiveTabForAgent()
-                val wv = host.getActiveWebViewForAgent()
-                val elements = extractElementsSuspend(wv)
+                val elements = extractElementsSuspend()
                 val system = BrowserAgentHelper.buildAgentSystemPrompt(
                     host = host,
                     activeTab = activeTab,
@@ -299,9 +298,9 @@ class VoiceAgentDialog(
         }
     }
 
-    private suspend fun extractElementsSuspend(wv: android.webkit.WebView?): String {
+    private suspend fun extractElementsSuspend(): String {
         val def = CompletableDeferred<String>()
-        BrowserAgentHelper.extractInteractiveElements(wv) {
+        host.extractInteractiveElementsForAgent {
             if (!def.isCompleted) def.complete(it)
         }
         return def.await()

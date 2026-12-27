@@ -26,10 +26,12 @@ EXISTING_CHANGELOG_PATTERNS = (
     MARKER_START,
     MARKER_END,
     "**Full Changelog**:",
+    "Full Changelog:",
     "## What's Changed",
+    "## Changelog",
 )
 
-FULL_CHANGELOG_REGEX = re.compile(r"(?i)(\*\*full changelog\*\*:|full changelog)")
+FULL_CHANGELOG_REGEX = re.compile(r"(?i)(\*\*full changelog\*\*:|full changelog|github\.com/[^/\s]+/[^/\s]+/compare/v)")
 
 
 def has_changelog(body: str) -> bool:
@@ -144,12 +146,14 @@ def main() -> int:
     if args.snapshot:
         exists = release is not None
         is_draft = bool(release.get("draft", True)) if exists else True
+        existing_body = (release.get("body") or "") if exists else ""
+        has_body = bool(existing_body.strip())
         snapshot_data = {
             "exists": exists,
             "id": release.get("id") if exists else None,
             "tag_name": args.tag,
             "draft": is_draft,
-            "body": (release.get("body") or "") if exists else "",
+            "body": existing_body,
         }
         with open(args.snapshot, "w", encoding="utf-8") as fh:
             json.dump(snapshot_data, fh)
@@ -157,9 +161,10 @@ def main() -> int:
             with open(args.github_output, "a", encoding="utf-8") as out:
                 out.write(f"is_draft={'true' if is_draft else 'false'}\n")
                 out.write(f"release_exists={'true' if exists else 'false'}\n")
+                out.write(f"has_body={'true' if has_body else 'false'}\n")
         print(
             f"Snapshotted release {args.tag}: exists={exists}, draft={is_draft}, "
-            f"body_length={len(snapshot_data['body'])}"
+            f"has_body={has_body}, body_length={len(existing_body)}"
         )
         return 0
 

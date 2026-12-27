@@ -1,10 +1,30 @@
 package com.frostysys.chrome.engine
 
+import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
 import com.frostysys.BuildConfig
 import com.frostysys.chrome.data.ChromePrefs
+import org.json.JSONObject
+
+/**
+ * Metadata for a natively installed GeckoView WebExtension or theme.
+ */
+data class NativeGeckoExtension(
+    val id: String,
+    val name: String,
+    val version: String,
+    val description: String,
+    val enabled: Boolean,
+    val isTheme: Boolean,
+    val hasPopup: Boolean,
+    val hasOptions: Boolean,
+    val amoListingUrl: String,
+    val icon: Bitmap? = null,
+    val permissions: List<String> = emptyList()
+)
 
 /**
  * Callbacks emitted by a GeckoView tab session back to MainActivity.
@@ -43,6 +63,7 @@ interface GeckoTabController {
     fun stopLoading()
     fun goBack()
     fun goForward()
+    fun setActive(active: Boolean)
     fun setDesktopMode(enabled: Boolean)
     fun setJavascriptEnabled(enabled: Boolean)
     fun setTrackingProtection(enabled: Boolean)
@@ -72,6 +93,51 @@ interface GeckoEngineBridge {
         onResult: (ok: Boolean, message: String) -> Unit
     )
 
+    fun listExtensions(
+        context: Context,
+        onResult: (List<NativeGeckoExtension>) -> Unit
+    )
+
+    fun setExtensionEnabled(
+        context: Context,
+        extId: String,
+        enabled: Boolean,
+        onResult: (ok: Boolean, message: String) -> Unit
+    )
+
+    fun uninstallExtension(
+        context: Context,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    )
+
+    fun openExtensionPopup(
+        activity: Activity,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    )
+
+    fun openExtensionOptions(
+        activity: Activity,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    )
+
+    fun sendAgentCommand(
+        context: Context,
+        payload: JSONObject,
+        onResult: (ok: Boolean, result: String, label: String) -> Unit
+    )
+
+    fun notifyAmoInstallResult(ok: Boolean, message: String)
+
+    fun setHostHandlers(
+        onAmoInstallRequest: ((xpiOrDirectUrl: String, pageUrl: String, title: String) -> Unit)?,
+        onOpenNewTab: ((url: String) -> Unit)?
+    )
+
+    fun setCurrentActivity(activity: Activity?)
+
     fun shutdown()
 }
 
@@ -79,7 +145,7 @@ interface GeckoEngineBridge {
  * Coordinates engine availability and selection across both flavors and Android versions:
  * - `webview` flavor: Android WebView only (zero GeckoView dependency).
  * - `gecko` flavor on Android 6.0–7.x (API 23–25): automatic Android WebView fallback
- *   (GeckoView 144+ requires Android 8.0 / API 26; class loading is never attempted).
+ *   (GeckoView 150 requires Android 8.0 / API 26; class loading is never attempted).
  * - `gecko` flavor on Android 8.0+ (API 26+): defaults to GeckoView, user can toggle
  *   back to Android WebView anytime in Settings.
  */
@@ -98,6 +164,12 @@ object BrowserEngineManager {
 
     @Volatile
     private var lastLoadError: String? = null
+
+    @Volatile
+    private var pendingAmoHandler: ((String, String, String) -> Unit)? = null
+
+    @Volatile
+    private var pendingNewTabHandler: ((String) -> Unit)? = null
 
     fun hasGeckoFlavor(): Boolean = BuildConfig.HAS_GECKOVIEW
 
@@ -119,11 +191,25 @@ object BrowserEngineManager {
                 val clazz = Class.forName(GECKO_IMPL_CLASS)
                 val instance = clazz.getDeclaredConstructor().newInstance() as GeckoEngineBridge
                 cachedBridge = instance
+                instance.setHostHandlers(pendingAmoHandler, pendingNewTabHandler)
                 instance
             }.onFailure { err ->
                 lastLoadError = err.message ?: err.javaClass.simpleName
             }.getOrNull()
         }
+    }
+
+    fun setHostHandlers(
+        onAmoInstallRequest: ((xpiOrDirectUrl: String, pageUrl: String, title: String) -> Unit)?,
+        onOpenNewTab: ((url: String) -> Unit)?
+    ) {
+        pendingAmoHandler = onAmoInstallRequest
+        pendingNewTabHandler = onOpenNewTab
+        cachedBridge?.setHostHandlers(onAmoInstallRequest, onOpenNewTab)
+    }
+
+    fun setCurrentActivity(activity: Activity?) {
+        cachedBridge?.setCurrentActivity(activity)
     }
 
     /**
@@ -185,6 +271,112 @@ object BrowserEngineManager {
         }.onFailure { err ->
             onResult(false, err.message ?: "Failed to install extension")
         }
+    }
+
+    fun listGeckoExtensions(
+        context: Context,
+        onResult: (List<NativeGeckoExtension>) -> Unit
+    ) {
+        val bridge = getBridge()
+        if (bridge == null) {
+            onResult(emptyList())
+            return
+        }
+        runCatching {
+            bridge.listExtensions(context, onResult)
+        }.onFailure {
+            onResult(emptyList())
+        }
+    }
+
+    fun setGeckoExtensionEnabled(
+        context: Context,
+        extId: String,
+        enabled: Boolean,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val bridge = getBridge()
+        if (bridge == null) {
+            onResult(false, unavailableReason() ?: "GeckoView is unavailable.")
+            return
+        }
+        runCatching {
+            bridge.setExtensionEnabled(context, extId, enabled, onResult)
+        }.onFailure { err ->
+            onResult(false, err.message ?: "Failed to update extension")
+        }
+    }
+
+    fun uninstallGeckoExtension(
+        context: Context,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val bridge = getBridge()
+        if (bridge == null) {
+            onResult(false, unavailableReason() ?: "GeckoView is unavailable.")
+            return
+        }
+        runCatching {
+            bridge.uninstallExtension(context, extId, onResult)
+        }.onFailure { err ->
+            onResult(false, err.message ?: "Failed to remove extension")
+        }
+    }
+
+    fun openGeckoExtensionPopup(
+        activity: Activity,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val bridge = getBridge()
+        if (bridge == null) {
+            onResult(false, unavailableReason() ?: "GeckoView is unavailable.")
+            return
+        }
+        runCatching {
+            bridge.openExtensionPopup(activity, extId, onResult)
+        }.onFailure { err ->
+            onResult(false, err.message ?: "Failed to open extension popup")
+        }
+    }
+
+    fun openGeckoExtensionOptions(
+        activity: Activity,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val bridge = getBridge()
+        if (bridge == null) {
+            onResult(false, unavailableReason() ?: "GeckoView is unavailable.")
+            return
+        }
+        runCatching {
+            bridge.openExtensionOptions(activity, extId, onResult)
+        }.onFailure { err ->
+            onResult(false, err.message ?: "Failed to open extension options")
+        }
+    }
+
+    fun sendGeckoAgentCommand(
+        context: Context,
+        payload: JSONObject,
+        onResult: (ok: Boolean, result: String, label: String) -> Unit
+    ) {
+        val bridge = getBridge()
+        if (bridge == null) {
+            onResult(false, "", "")
+            return
+        }
+        runCatching {
+            bridge.sendAgentCommand(context, payload, onResult)
+        }.onFailure {
+            onResult(false, "", "")
+        }
+    }
+
+    fun notifyAmoInstallResult(ok: Boolean, message: String) {
+        runCatching { cachedBridge?.notifyAmoInstallResult(ok, message) }
     }
 
     fun shutdown() {

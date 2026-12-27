@@ -108,6 +108,7 @@ class SettingsActivity : AppCompatActivity() {
             SearchEntry("Default browser", "Set Chrome on Steroids as default browser", SCREEN_ROOT, "default browser role app", "Basics") { openDefaultBrowserChooser() },
             SearchEntry("Privacy and security", "Delete data, Ad blocker, HTTPS-First, Do Not Track, DNS", SCREEN_PRIVACY, "privacy security safe"),
             SearchEntry("Safety check", "Review browser protections and updates", SCREEN_SAFETY_CHECK, "safety check audit"),
+            SearchEntry("Check for updates on startup", "Notify automatically when a new version is available", SCREEN_UPDATES, "auto check updates startup notify updater geckoview webview", "Updates & installer"),
             SearchEntry("Notifications", "System app notification settings", SCREEN_ROOT, "notifications alerts push", "Advanced") { openAppNotifications() },
             // Privacy toggles
             SearchEntry("Delete browsing data", "History, cookies, cache, AI chats", SCREEN_PRIVACY, "delete clear history cookies cache wipe", "Privacy & security") {
@@ -1405,22 +1406,62 @@ class SettingsActivity : AppCompatActivity() {
     private fun renderUpdates() {
         tvTitle.text = "Updates & installer"
         val info = lastUpdateInfo
+        val currentEdition = com.frostysys.chrome.util.ChromeUpdater.currentEdition()
+        val altEdition = com.frostysys.chrome.util.ChromeUpdater.alternateEdition()
 
-        addSection("Installed & Feed")
-        addRow(0, 2, "Installed version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", R.drawable.ic_info)
-        addRow(1, 2, "Update status", if (isCheckingUpdate) "Checking GitHub Pages update.json…" else updateStatusText, R.drawable.ic_refresh, badge = if (info?.isUpdateAvailable == true) "UPDATE" else null)
+        addSection("Installed & Preferences")
+        addRow(0, 3, "Installed version", "Chrome on Steroids v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) • ${currentEdition.displayName}", R.drawable.ic_info)
+        addRow(1, 3, "Update status", if (isCheckingUpdate) "Checking GitHub Pages update.json…" else updateStatusText, R.drawable.ic_refresh, badge = if (info?.isUpdateAvailable == true) "UPDATE" else null)
+        addRow(
+            2, 3,
+            "Check for updates on startup",
+            "Automatically check and notify when Chrome on Steroids opens",
+            checked = ChromePrefs.isAutoCheckUpdatesEnabled(this),
+            onToggle = { enabled ->
+                ChromePrefs.setAutoCheckUpdatesEnabled(this, enabled)
+                if (enabled) ChromePrefs.setDismissedUpdateTag(this, "")
+            }
+        )
 
-        addSection("Actions")
-        val actionCount = if (info != null) 4 else 3
+        addSection("Actions & Editions")
+        val altActionTitle = if (altEdition == com.frostysys.chrome.util.AppEdition.WEBVIEW_ONLY) {
+            "Get WebView-only version"
+        } else {
+            "Get full app (GeckoView + WebView)"
+        }
+        val altActionSubtitle = if (altEdition == com.frostysys.chrome.util.AppEdition.WEBVIEW_ONLY) {
+            "Download lightweight APK without GeckoView (SHA-256 verified)"
+        } else {
+            "Download full dual-engine APK with GeckoView + WebView (SHA-256 verified)"
+        }
+        val actionCount = if (info != null) 5 else 4
         var idx = 0
-        addRow(idx++, actionCount, "Check for updates", "Query update.json with GitHub Releases API fallback", R.drawable.ic_refresh, showChevron = true) {
+        addRow(idx++, actionCount, "Check for updates", "Updates ${currentEdition.displayName} automatically via SHA-256", R.drawable.ic_refresh, showChevron = true) {
             if (!isCheckingUpdate) checkUpdatesNow()
         }
         if (info != null) {
-            val dlLabel = if (info.isUpdateAvailable) "Download & install v${info.version}" else "Re-download & install v${info.version}"
-            val shaLabel = if (info.sha256.isNotBlank()) "SHA-256 verified before install (${info.apkName})" else info.apkName
+            val dlLabel = if (info.isUpdateAvailable) "Download & install v${info.version} (${currentEdition.displayName})" else "Re-download & install v${info.version}"
+            val shaLabel = if (info.sha256.isNotBlank()) "SHA-256 verified before install (${info.apkName})" else "SHA-256 verified on download (${info.apkName})"
             addRow(idx++, actionCount, dlLabel, shaLabel, R.drawable.ic_download_done, badge = if (info.isUpdateAvailable) "NEW" else null, showChevron = true) {
                 ChromeUpdater.startUpdateDownloadDialog(this, lifecycleScope, info)
+            }
+        }
+        addRow(idx++, actionCount, altActionTitle, altActionSubtitle, R.drawable.ic_download, badge = if (altEdition == com.frostysys.chrome.util.AppEdition.WEBVIEW_ONLY) "LITE" else "FULL", showChevron = true) {
+            val cachedAlt = info?.forEdition(altEdition)
+            if (cachedAlt != null) {
+                ChromeUpdater.startUpdateDownloadDialog(this, lifecycleScope, cachedAlt, editionOverride = altEdition)
+            } else {
+                Toast.makeText(this, "Checking latest ${altEdition.displayName} APK…", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val res = ChromeUpdater.checkForUpdates(altEdition)
+                    res.onSuccess { fetched ->
+                        lastUpdateInfo = ChromeUpdater.checkForUpdates().getOrNull() ?: fetched
+                        val target = fetched.forEdition(altEdition) ?: fetched
+                        ChromeUpdater.startUpdateDownloadDialog(this@SettingsActivity, lifecycleScope, target, editionOverride = altEdition)
+                    }.onFailure { err ->
+                        Toast.makeText(this@SettingsActivity, "Could not fetch ${altEdition.displayName}: ${err.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
         addRow(

@@ -73,6 +73,7 @@ def update_file(rel_path: str, transform, check_only: bool = False) -> bool:
 
 def replace_common_artifacts(text: str, ver: str) -> str:
     text = re.sub(rf"ChromeOnSteroids-v{VER_NUM}-github\.apk", f"ChromeOnSteroids-v{ver}-github.apk", text)
+    text = re.sub(rf"ChromeOnSteroids-v{VER_NUM}-github-webview\.apk", f"ChromeOnSteroids-v{ver}-github-webview.apk", text)
     text = re.sub(rf"ChromeOnSteroids-v{VER_NUM}\.source-code\.zip", f"ChromeOnSteroids-v{ver}.source-code.zip", text)
     text = re.sub(rf"(releases/download/v){VER_NUM}(/)", rf"\g<1>{ver}\g<2>", text)
     text = re.sub(rf"(ChromeOnSteroids/){VER_NUM}", rf"\g<1>{ver}", text)

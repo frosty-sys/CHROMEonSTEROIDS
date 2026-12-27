@@ -261,6 +261,48 @@ object ExtensionStore {
         return null
     }
 
+    /**
+     * Resolves a Firefox Add-ons (AMO) extension or theme URL/slug to its direct signed `.xpi` download URL
+     * using the AMO v5 API (with `latest.xpi` fallback) for native GeckoView installation.
+     */
+    suspend fun resolveAmoXpiUrl(urlOrSlug: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val trimmed = urlOrSlug.trim()
+            if (trimmed.startsWith("http", ignoreCase = true) &&
+                trimmed.substringBefore('?').substringBefore('#').endsWith(".xpi", ignoreCase = true)
+            ) {
+                return@runCatching trimmed
+            }
+            val slug = extractFirefoxSlug(trimmed)
+                ?: trimmed.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/').trim()
+            if (slug.isBlank()) {
+                throw IllegalArgumentException("Could not find a valid Firefox Add-ons slug or URL.")
+            }
+            val encodedSlug = Uri.encode(slug)
+            val apiUrl = runCatching {
+                val apiReq = Request.Builder()
+                    .url("https://addons.mozilla.org/api/v5/addons/addon/$encodedSlug/")
+                    .header("User-Agent", DESKTOP_FIREFOX_UA)
+                    .header("Accept", "application/json")
+                    .build()
+                httpClient.newCall(apiReq).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@runCatching null
+                    val json = JSONObject(body)
+                    val cv = json.optJSONObject("current_version")
+                    cv?.optJSONObject("file")?.optString("url")?.takeIf { it.startsWith("http") }
+                        ?: cv?.optJSONArray("files")?.let { files ->
+                            (0 until files.length())
+                                .mapNotNull { i -> files.optJSONObject(i)?.optString("url")?.takeIf { it.startsWith("http") } }
+                                .firstOrNull()
+                        }
+                }
+            }.getOrNull()
+            apiUrl ?: "https://addons.mozilla.org/firefox/downloads/latest/$encodedSlug/latest.xpi"
+        }
+    }
+
     fun isChromeWebStoreDetailUrl(url: String): Boolean = CWS_DETAIL_REGEX.containsMatchIn(url)
 
     fun buildCrxDownloadUrl(

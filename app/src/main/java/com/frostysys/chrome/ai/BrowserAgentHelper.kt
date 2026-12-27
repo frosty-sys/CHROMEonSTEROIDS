@@ -1,7 +1,9 @@
 package com.frostysys.chrome.ai
 
+import android.content.Context
 import android.webkit.WebView
 import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.engine.BrowserEngineManager
 import com.frostysys.chrome.model.BrowserTab
 import com.frostysys.chrome.ui.MainActivity
 import org.json.JSONArray
@@ -235,6 +237,57 @@ object BrowserAgentHelper {
             })($jsTarget, $jsText, $submit);
         """.trimIndent()
         runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    fun extractPageTextGecko(context: Context, cb: (String) -> Unit) {
+        val payload = JSONObject().put("cmd", "extract_page_text")
+        BrowserEngineManager.sendGeckoAgentCommand(context, payload) { ok, result, _ ->
+            cb(if (ok) result else "")
+        }
+    }
+
+    fun extractInteractiveElementsGecko(context: Context, cb: (String) -> Unit) {
+        val payload = JSONObject().put("cmd", "extract_elements")
+        BrowserEngineManager.sendGeckoAgentCommand(context, payload) { ok, result, _ ->
+            cb(if (ok) result else "")
+        }
+    }
+
+    fun clickElementGecko(
+        context: Context,
+        idOrText: String,
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
+        if (idOrText.isBlank()) {
+            onResult?.invoke(false, "")
+            return
+        }
+        val payload = JSONObject()
+            .put("cmd", "click_element")
+            .put("target", idOrText.trim())
+        BrowserEngineManager.sendGeckoAgentCommand(context, payload) { ok, _, label ->
+            onResult?.invoke(ok, label)
+        }
+    }
+
+    fun typeIntoElementGecko(
+        context: Context,
+        idOrTarget: String,
+        textToType: String,
+        submit: Boolean = true
+    ) {
+        if (textToType.isBlank()) return
+        val payload = JSONObject()
+            .put("cmd", "type_text")
+            .put("target", idOrTarget.trim())
+            .put("text", textToType)
+            .put("submit", submit)
+        BrowserEngineManager.sendGeckoAgentCommand(context, payload) { _, _, _ -> }
+    }
+
+    fun scrollGecko(context: Context, down: Boolean) {
+        val payload = JSONObject().put("cmd", if (down) "scroll_down" else "scroll_up")
+        BrowserEngineManager.sendGeckoAgentCommand(context, payload) { _, _, _ -> }
     }
 
     fun buildAgentSystemPrompt(

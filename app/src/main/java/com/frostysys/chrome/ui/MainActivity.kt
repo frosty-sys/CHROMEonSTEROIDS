@@ -282,12 +282,41 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         handleIncomingIntent(intent)
         registerDownloadReceiver()
         activeEngineMode = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
+        com.frostysys.chrome.engine.BrowserEngineManager.setCurrentActivity(this)
+        com.frostysys.chrome.engine.BrowserEngineManager.setHostHandlers(
+            onAmoInstallRequest = { directUrl, pageUrl, title ->
+                handleGeckoAmoInstallRequest(directUrl, pageUrl, title)
+            },
+            onOpenNewTab = { url ->
+                runOnUiThread { createNewTab(url, false) }
+            }
+        )
         applyAppearancePreferences()
         renderActiveTab()
         renderNtp()
 
         if (!ChromePrefs.isSetupCompleted(this)) {
             setupWizardLauncher.launch(Intent(this, SetupWizardActivity::class.java))
+        } else {
+            maybeCheckForUpdatesOnLaunch()
+        }
+    }
+
+    private fun maybeCheckForUpdatesOnLaunch() {
+        if (!ChromePrefs.isAutoCheckUpdatesEnabled(this)) return
+        lifecycleScope.launch {
+            val res = com.frostysys.chrome.util.ChromeUpdater.checkForUpdates()
+            res.onSuccess { info ->
+                if (!info.isUpdateAvailable) return@onSuccess
+                if (ChromePrefs.getDismissedUpdateTag(this@MainActivity) == info.tagName) return@onSuccess
+                if (isFinishing || isDestroyed) return@onSuccess
+                com.frostysys.chrome.util.ChromeUpdater.showUpdateAvailableDialog(
+                    activity = this@MainActivity,
+                    scope = lifecycleScope,
+                    info = info,
+                    onLater = { ChromePrefs.setDismissedUpdateTag(this@MainActivity, info.tagName) }
+                )
+            }
         }
     }
 
@@ -299,6 +328,15 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     override fun onResume() {
         super.onResume()
         WebAutomationEngine.registerActiveBrowserHost(this)
+        com.frostysys.chrome.engine.BrowserEngineManager.setCurrentActivity(this)
+        com.frostysys.chrome.engine.BrowserEngineManager.setHostHandlers(
+            onAmoInstallRequest = { directUrl, pageUrl, title ->
+                handleGeckoAmoInstallRequest(directUrl, pageUrl, title)
+            },
+            onOpenNewTab = { url ->
+                runOnUiThread { createNewTab(url, false) }
+            }
+        )
         val currentEngine = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
         if (activeEngineMode.isNotEmpty() && activeEngineMode != currentEngine) {
             activeEngineMode = currentEngine
@@ -332,6 +370,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             runCatching { unregisterReceiver(downloadCompleteReceiver) }
             downloadReceiverRegistered = false
         }
+        com.frostysys.chrome.engine.BrowserEngineManager.setCurrentActivity(null)
         releaseAllBrowserViews()
         super.onDestroy()
     }
@@ -995,6 +1034,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         if (useGeckoEngine()) {
             val gt = getOrCreateGeckoTab(tab)
             if (gt != null) {
+                geckoTabs.forEach { (id, ctrl) -> ctrl.setActive(id == tab.id) }
                 if (gt.view.parent !== b.webViewHost) {
                     b.webViewHost.removeAllViews()
                     (gt.view.parent as? ViewGroup)?.removeView(gt.view)
@@ -1686,6 +1726,60 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
     }
 
+    /** Handles "Add to Steroids" / .xpi install clicks intercepted inside GeckoView AMO tabs. */
+    private fun handleGeckoAmoInstallRequest(directUrl: String, pageUrl: String, title: String) {
+        val target = directUrl.ifBlank { pageUrl }.trim()
+        if (target.isBlank()) {
+            com.frostysys.chrome.engine.BrowserEngineManager.notifyAmoInstallResult(false, "Missing add-on URL")
+            return
+        }
+        installNativeGeckoAmoAddon(target, title)
+    }
+
+    private fun installNativeGeckoAmoAddon(urlOrSlug: String, fallbackTitle: String = "") {
+        val label = fallbackTitle.substringBefore(" –").substringBefore(" -").trim()
+        Toast.makeText(
+            this,
+            if (label.isNotBlank()) "Installing $label natively…" else "Preparing native Firefox add-on…",
+            Toast.LENGTH_SHORT
+        ).show()
+        if (b.storeInstallBar.visibility == View.VISIBLE) {
+            b.btnStoreBarInstall.isEnabled = false
+            b.btnStoreBarInstall.text = "Installing…"
+            b.tvStoreBarSubtitle.text = "Resolving signed .xpi package…"
+        }
+        lifecycleScope.launch {
+            val resolved = com.frostysys.chrome.ext.ExtensionStore.resolveAmoXpiUrl(urlOrSlug)
+            resolved.onFailure { err ->
+                val msg = err.message ?: "Could not resolve .xpi URL"
+                com.frostysys.chrome.engine.BrowserEngineManager.notifyAmoInstallResult(false, msg)
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                if (b.storeInstallBar.visibility == View.VISIBLE) {
+                    b.btnStoreBarInstall.isEnabled = true
+                    b.btnStoreBarInstall.text = "Retry"
+                    b.tvStoreBarSubtitle.text = msg
+                }
+            }.onSuccess { xpiUrl ->
+                com.frostysys.chrome.engine.BrowserEngineManager.installGeckoExtension(
+                    this@MainActivity,
+                    xpiUrl
+                ) { ok, message ->
+                    com.frostysys.chrome.engine.BrowserEngineManager.notifyAmoInstallResult(ok, message)
+                    Toast.makeText(
+                        this@MainActivity,
+                        message,
+                        if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+                    ).show()
+                    if (b.storeInstallBar.visibility == View.VISIBLE) {
+                        b.btnStoreBarInstall.isEnabled = true
+                        b.btnStoreBarInstall.text = if (ok) "Added" else "Retry"
+                        b.tvStoreBarSubtitle.text = message
+                    }
+                }
+            }
+        }
+    }
+
     /** Shows a crisp native Android install bar on Chrome, Firefox, Edge, and Opera extension pages. */
     private fun syncStoreInstallBar(url: String) {
         val bar = b.storeInstallBar
@@ -1698,13 +1792,30 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             bar.visibility = View.GONE
             return
         }
+        val isGecko = useGeckoEngine()
+        val isAmo = info.source == "amo"
+        if (isGecko && isAmo) {
+            bar.visibility = View.VISIBLE
+            b.tvStoreBarTitle.text = "Add to Chrome on Steroids"
+            b.tvStoreBarSubtitle.text = "Native GeckoView • ${info.idOrSlug}"
+            b.btnStoreBarInstall.isEnabled = true
+            b.btnStoreBarInstall.text = "Add"
+            b.btnStoreBarInstall.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                android.graphics.Color.parseColor("#38BDF8")
+            )
+            b.btnStoreBarInstall.setOnClickListener {
+                installNativeGeckoAmoAddon(info.canonicalUrl, info.idOrSlug)
+            }
+            return
+        }
+
         val installed = com.frostysys.chrome.ext.ExtensionStore.findInstalledForStore(this, info)
         bar.visibility = View.VISIBLE
         b.tvStoreBarTitle.text = installed?.name ?: "Add to Chrome on Steroids"
-        b.tvStoreBarSubtitle.text = if (installed != null) {
-            "${info.storeLabel} • Installed v${installed.version}"
-        } else {
-            "${info.storeLabel} • ${info.idOrSlug}"
+        b.tvStoreBarSubtitle.text = when {
+            isGecko -> "${info.storeLabel} (experimental) • ${info.idOrSlug}"
+            installed != null -> "${info.storeLabel} • Installed v${installed.version}"
+            else -> "${info.storeLabel} (experimental) • ${info.idOrSlug}"
         }
         b.btnStoreBarInstall.isEnabled = true
         b.btnStoreBarInstall.text = if (installed != null) "Update" else "Add"
@@ -1717,6 +1828,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun installExtensionWithFeedback(urlOrId: String) {
+        if (useGeckoEngine() && (urlOrId.contains("addons.mozilla.org", true) || urlOrId.endsWith(".xpi", true))) {
+            installNativeGeckoAmoAddon(urlOrId)
+            return
+        }
         b.btnStoreBarInstall.isEnabled = false
         b.btnStoreBarInstall.text = "Installing…"
         Toast.makeText(this, "Downloading extension…", Toast.LENGTH_SHORT).show()
@@ -3006,6 +3121,38 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     fun getActiveWebViewForAgent(): WebView? = currentWebView()
 
+    fun extractPageTextForAgent(cb: (String) -> Unit) {
+        val gt = currentGeckoTab()
+        if (gt != null) {
+            com.frostysys.chrome.ai.BrowserAgentHelper.extractPageTextGecko(this, cb)
+            return
+        }
+        val wv = currentWebView()
+        if (wv == null) {
+            cb("")
+            return
+        }
+        val js = "(function(){try{var t=(document.body&&document.body.innerText)||'';return t.replace(/\\s+/g,' ').slice(0,5500);}catch(e){return '';}})();"
+        runCatching {
+            wv.evaluateJavascript(js) { raw ->
+                val text = runCatching {
+                    if (raw == null || raw == "null") ""
+                    else org.json.JSONTokener(raw).nextValue()?.toString().orEmpty()
+                }.getOrDefault("")
+                cb(text)
+            }
+        }.onFailure { cb("") }
+    }
+
+    fun extractInteractiveElementsForAgent(cb: (String) -> Unit) {
+        val gt = currentGeckoTab()
+        if (gt != null) {
+            com.frostysys.chrome.ai.BrowserAgentHelper.extractInteractiveElementsGecko(this, cb)
+            return
+        }
+        com.frostysys.chrome.ai.BrowserAgentHelper.extractInteractiveElements(currentWebView(), cb)
+    }
+
     private fun showAskSteroidsSheet() {
         SteroidsSheetDialog(
             hostActivity = this,
@@ -3050,10 +3197,21 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         tab.url = url
         tab.title = when {
             url.contains("chromewebstore", true) -> "Chrome Web Store"
-            url.contains("addons.mozilla.org", true) -> "Firefox Add-ons"
+            url.contains("addons.mozilla.org", true) -> "Chrome on Steroids Add-ons"
             url.contains("microsoftedge.microsoft.com", true) -> "Edge Add-ons"
             url.contains("addons.opera.com", true) -> "Opera Add-ons"
             else -> FaviconLoader.displayHost(url)
+        }
+        if (useGeckoEngine()) {
+            val gt = getOrCreateGeckoTab(tab)
+            if (gt != null) {
+                gt.setDesktopMode(true)
+                gt.loadUrl(url)
+                ChromeStore.saveTabs(this, tabs, activeTabId)
+                renderActiveTab()
+                updateTabCounts()
+                return
+            }
         }
         val wv = getOrCreateWebView(tab)
         applyWebViewPrefs(wv, tab, url)
@@ -3065,34 +3223,54 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     fun executeAgentAction(action: String, value: String, extra: String = "") {
+        val gt = currentGeckoTab()
         when (action) {
             "click_element" -> {
-                com.frostysys.chrome.ai.BrowserAgentHelper.clickElement(currentWebView(), value) { ok, label ->
-                    if (!ok) {
-                        Toast.makeText(this, "Couldn't find \"$value\" on this page", Toast.LENGTH_SHORT).show()
-                    } else if (label.isNotBlank()) {
-                        Toast.makeText(this, "Tapped: $label", Toast.LENGTH_SHORT).show()
+                if (gt != null) {
+                    com.frostysys.chrome.ai.BrowserAgentHelper.clickElementGecko(this, value) { ok, label ->
+                        if (!ok) {
+                            Toast.makeText(this, "Couldn't find \"$value\" on this page", Toast.LENGTH_SHORT).show()
+                        } else if (label.isNotBlank()) {
+                            Toast.makeText(this, "Tapped: $label", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    com.frostysys.chrome.ai.BrowserAgentHelper.clickElement(currentWebView(), value) { ok, label ->
+                        if (!ok) {
+                            Toast.makeText(this, "Couldn't find \"$value\" on this page", Toast.LENGTH_SHORT).show()
+                        } else if (label.isNotBlank()) {
+                            Toast.makeText(this, "Tapped: $label", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
             "type_text" -> {
-                com.frostysys.chrome.ai.BrowserAgentHelper.typeIntoElement(
-                    currentWebView(),
-                    value,
-                    extra.ifBlank { value },
-                    submit = true
-                )
+                if (gt != null) {
+                    com.frostysys.chrome.ai.BrowserAgentHelper.typeIntoElementGecko(
+                        this,
+                        value,
+                        extra.ifBlank { value },
+                        submit = true
+                    )
+                } else {
+                    com.frostysys.chrome.ai.BrowserAgentHelper.typeIntoElement(
+                        currentWebView(),
+                        value,
+                        extra.ifBlank { value },
+                        submit = true
+                    )
+                }
             }
             "open_url" -> if (value.isNotBlank()) loadInActiveTab(value)
             "search" -> if (value.isNotBlank()) loadInActiveTab(buildSearchUrl(value))
-            "go_back" -> currentWebView()?.takeIf { it.canGoBack() }?.goBack()
-            "go_forward" -> currentWebView()?.takeIf { it.canGoForward() }?.goForward()
-            "reload" -> currentWebView()?.reload()
+            "go_back" -> if (gt != null) { if (gt.canGoBack) gt.goBack() } else currentWebView()?.takeIf { it.canGoBack() }?.goBack()
+            "go_forward" -> if (gt != null) { if (gt.canGoForward) gt.goForward() } else currentWebView()?.takeIf { it.canGoForward() }?.goForward()
+            "reload" -> if (gt != null) gt.reload() else currentWebView()?.reload()
             "new_tab" -> createNewTab(BrowserTab.NEW_TAB_URL, false)
             "new_incognito_tab" -> createNewTab(BrowserTab.INCOGNITO_URL, true)
             "close_tab" -> activeTab()?.let { closeTab(it) }
-            "scroll_down" -> currentWebView()?.pageDown(false)
-            "scroll_up" -> currentWebView()?.pageUp(false)
+            "scroll_down" -> if (gt != null) com.frostysys.chrome.ai.BrowserAgentHelper.scrollGecko(this, down = true) else currentWebView()?.pageDown(false)
+            "scroll_up" -> if (gt != null) com.frostysys.chrome.ai.BrowserAgentHelper.scrollGecko(this, down = false) else currentWebView()?.pageUp(false)
             "fullscreen" -> toggleFullscreenMode()
             "view_source" -> openViewSourceForCurrentTab()
             "open_history" -> openUrlLauncher.launch(Intent(this, HistoryActivity::class.java))
@@ -3685,7 +3863,104 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
     }
 
+    private fun showStoresModal(includeFirefox: Boolean) {
+        val stores = buildList {
+            if (includeFirefox) {
+                add(Triple("Firefox Add-ons", "Experimental in WebView mode", Pair("#EA580C", com.frostysys.chrome.ext.ExtensionStore.AMO_HOME_URL)))
+            }
+            add(Triple("Chrome Web Store", "Experimental", Pair("#2563EB", com.frostysys.chrome.ext.ExtensionStore.CWS_HOME_URL)))
+            add(Triple("Edge Add-ons", "Experimental", Pair("#0284C7", com.frostysys.chrome.ext.ExtensionStore.EDGE_HOME_URL)))
+            add(Triple("Opera Add-ons", "Experimental", Pair("#DC2626", com.frostysys.chrome.ext.ExtensionStore.OPERA_HOME_URL)))
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val hp = UiAnimUtil.dp(this, 20)
+            setPadding(hp, UiAnimUtil.dp(this, 18), hp, UiAnimUtil.dp(this, 10))
+            setBackgroundResource(R.drawable.bg_steroids_sheet)
+        }
+        wrap.addView(TextView(this).apply {
+            text = if (includeFirefox) "Extension Stores (Experimental)" else "More Stores (Experimental)"
+            textSize = 18f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+        })
+        wrap.addView(TextView(this).apply {
+            text = if (includeFirefox) {
+                "Android WebView uses an experimental extension shim. Switch to GeckoView in Settings for native Firefox extensions and themes."
+            } else {
+                "These stores run via experimental compatibility mode. Use the Firefox Store for native GeckoView add-ons & themes."
+            }
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, UiAnimUtil.dp(this, 6), 0, UiAnimUtil.dp(this, 14))
+        })
+        val dialog = AlertDialog.Builder(this)
+            .setView(wrap)
+            .create()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        stores.forEach { (title, sub, meta) ->
+            val (hex, url) = meta
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_cosmic_card)
+                val p = UiAnimUtil.dp(this, 12)
+                setPadding(p, p, p, p)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
+                setOnClickListener {
+                    dialog.dismiss()
+                    openStoreInNewTab(url)
+                }
+            }
+            val dot = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(Color.parseColor(hex))
+                }
+                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 14), UiAnimUtil.dp(this, 14)).apply {
+                    marginEnd = UiAnimUtil.dp(this@MainActivity, 12)
+                }
+            }
+            val tc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            tc.addView(TextView(this).apply {
+                text = title
+                textSize = 14.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+            })
+            tc.addView(TextView(this).apply {
+                text = sub
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#FBBF24"))
+            })
+            card.addView(dot)
+            card.addView(tc)
+            wrap.addView(card)
+        }
+        wrap.addView(com.google.android.material.button.MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            text = "Close"
+            isAllCaps = false
+            setTextColor(Color.parseColor("#94A3B8"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                UiAnimUtil.dp(this@MainActivity, 44)
+            ).apply { gravity = Gravity.END }
+            setOnClickListener { dialog.dismiss() }
+        })
+        dialog.show()
+    }
+
     private fun showExtensionsQuickSheet() {
+        val isGecko = useGeckoEngine()
         val sheet = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
         val scroll = android.widget.ScrollView(this)
         val root = LinearLayout(this).apply {
@@ -3708,121 +3983,205 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             paint.isFakeBoldText = true
             setTextColor(Color.WHITE)
         })
-        val enabledList = com.frostysys.chrome.ext.ExtensionStore.list(this).filter { it.enabled }
-        root.addView(TextView(this).apply {
-            text = if (enabledList.isEmpty()) "No active extensions yet — open Chrome Web Store or Firefox Add-ons to add one." else "Tap an extension to open its popup on this page."
+        val subtitleTv = TextView(this).apply {
+            text = if (isGecko) "Loading native GeckoView add-ons…" else "Tap an extension to open its popup on this page."
             textSize = 12.5f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, UiAnimUtil.dp(this, 4), 0, UiAnimUtil.dp(this, 12))
-        })
+        }
+        root.addView(subtitleTv)
 
-        enabledList.forEach { ext ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_cosmic_card)
-                val p = UiAnimUtil.dp(this, 12)
-                setPadding(p, p, p, p)
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
-                setOnClickListener {
-                    sheet.dismiss()
-                    if (ext.popupPath.isNotBlank()) {
-                        ExtensionPopupDialog.show(this@MainActivity, ext, ext.popupPath, "", extensionHostBridge)
-                    } else if (ext.optionsPath.isNotBlank()) {
-                        ExtensionPopupDialog.show(this@MainActivity, ext, ext.optionsPath, "Options", extensionHostBridge)
-                    } else {
-                        Toast.makeText(this@MainActivity, "${ext.name} runs automatically on matching pages", Toast.LENGTH_SHORT).show()
+        val listHolder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(listHolder)
+
+        if (isGecko) {
+            com.frostysys.chrome.engine.BrowserEngineManager.listGeckoExtensions(this) { nativeList ->
+                val active = nativeList.filter { it.enabled }
+                subtitleTv.text = if (active.isEmpty()) {
+                    "No active add-ons yet — tap Store to install native Firefox extensions & themes."
+                } else {
+                    "Native GeckoView add-ons. Tap one to open its popup or options."
+                }
+                listHolder.removeAllViews()
+                active.forEach { ext ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setBackgroundResource(R.drawable.bg_cosmic_card)
+                        val p = UiAnimUtil.dp(this, 12)
+                        setPadding(p, p, p, p)
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
+                        setOnClickListener {
+                            sheet.dismiss()
+                            com.frostysys.chrome.engine.BrowserEngineManager.openGeckoExtensionPopup(
+                                this@MainActivity,
+                                ext.id
+                            ) { ok, msg ->
+                                if (!ok) Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    val iv = ImageView(this).apply {
+                        if (ext.icon != null) setImageBitmap(ext.icon) else setImageResource(R.drawable.ic_extension)
+                        layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 30), UiAnimUtil.dp(this, 30)).apply {
+                            marginEnd = UiAnimUtil.dp(this@MainActivity, 12)
+                        }
+                    }
+                    val tc = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    tc.addView(TextView(this).apply {
+                        text = ext.name
+                        textSize = 14.5f
+                        paint.isFakeBoldText = true
+                        setTextColor(Color.WHITE)
+                        maxLines = 1
+                    })
+                    val kindLabel = when {
+                        ext.isTheme -> "Theme · Active"
+                        ext.hasPopup -> "Open popup"
+                        ext.hasOptions -> "Open options"
+                        else -> "Active natively"
+                    }
+                    tc.addView(TextView(this).apply {
+                        text = "v${ext.version} · $kindLabel"
+                        textSize = 11.5f
+                        setTextColor(Color.parseColor("#94A3B8"))
+                    })
+                    row.addView(iv)
+                    row.addView(tc)
+                    listHolder.addView(row)
+                }
+            }
+        } else {
+            val enabledList = com.frostysys.chrome.ext.ExtensionStore.list(this).filter { it.enabled }
+            subtitleTv.text = if (enabledList.isEmpty()) {
+                "No active extensions yet — tap View Stores to browse experimental stores."
+            } else {
+                "Tap an extension to open its popup on this page."
+            }
+            enabledList.forEach { ext ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.bg_cosmic_card)
+                    val p = UiAnimUtil.dp(this, 12)
+                    setPadding(p, p, p, p)
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
+                    setOnClickListener {
+                        sheet.dismiss()
+                        if (ext.popupPath.isNotBlank()) {
+                            ExtensionPopupDialog.show(this@MainActivity, ext, ext.popupPath, "", extensionHostBridge)
+                        } else if (ext.optionsPath.isNotBlank()) {
+                            ExtensionPopupDialog.show(this@MainActivity, ext, ext.optionsPath, "Options", extensionHostBridge)
+                        } else {
+                            Toast.makeText(this@MainActivity, "${ext.name} runs automatically on matching pages", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
-            }
-            val iv = ImageView(this).apply {
-                val bmp = com.frostysys.chrome.ext.ExtensionStore.loadIconBitmap(this@MainActivity, ext)
-                if (bmp != null) setImageBitmap(bmp) else setImageResource(R.drawable.ic_extension)
-                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 30), UiAnimUtil.dp(this, 30)).apply {
-                    marginEnd = UiAnimUtil.dp(this@MainActivity, 12)
+                val iv = ImageView(this).apply {
+                    val bmp = com.frostysys.chrome.ext.ExtensionStore.loadIconBitmap(this@MainActivity, ext)
+                    if (bmp != null) setImageBitmap(bmp) else setImageResource(R.drawable.ic_extension)
+                    layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 30), UiAnimUtil.dp(this, 30)).apply {
+                        marginEnd = UiAnimUtil.dp(this@MainActivity, 12)
+                    }
                 }
+                val tc = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                tc.addView(TextView(this).apply {
+                    text = ext.name
+                    textSize = 14.5f
+                    paint.isFakeBoldText = true
+                    setTextColor(Color.WHITE)
+                    maxLines = 1
+                })
+                tc.addView(TextView(this).apply {
+                    text = "v${ext.version} · ${if (ext.popupPath.isNotBlank()) "Open popup" else "Active content script"}"
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                })
+                row.addView(iv)
+                row.addView(tc)
+                listHolder.addView(row)
             }
-            val tc = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            tc.addView(TextView(this).apply {
-                text = ext.name
-                textSize = 14.5f
-                paint.isFakeBoldText = true
-                setTextColor(Color.WHITE)
-                maxLines = 1
-            })
-            tc.addView(TextView(this).apply {
-                text = "v${ext.version} · ${if (ext.popupPath.isNotBlank()) "Open popup" else "Active content script"}"
-                textSize = 11.5f
-                setTextColor(Color.parseColor("#94A3B8"))
-            })
-            row.addView(iv)
-            row.addView(tc)
-            root.addView(row)
         }
 
-        val btnScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setPadding(0, UiAnimUtil.dp(this, 6), 0, 0)
-        }
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, UiAnimUtil.dp(this, 8), 0, 0)
         }
-        fun addStoreChip(label: String, bgHex: String, onClick: () -> Unit) {
+        fun addActionChip(label: String, bgHex: String, weight: Float = 0f, onClick: () -> Unit) {
             btnRow.addView(com.google.android.material.button.MaterialButton(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 12f
+                textSize = 12.5f
                 setTextColor(Color.WHITE)
                 insetTop = 0
                 insetBottom = 0
                 minimumWidth = 0
                 minWidth = 0
-                setPadding(UiAnimUtil.dp(this, 14), 0, UiAnimUtil.dp(this, 14), 0)
+                setPadding(UiAnimUtil.dp(this, 16), 0, UiAnimUtil.dp(this, 16), 0)
                 backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor(bgHex))
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    UiAnimUtil.dp(this, 44)
-                ).apply { marginEnd = UiAnimUtil.dp(this@MainActivity, 6) }
+                    if (weight > 0f) 0 else LinearLayout.LayoutParams.WRAP_CONTENT,
+                    UiAnimUtil.dp(this@MainActivity, 46),
+                    weight
+                ).apply { marginEnd = UiAnimUtil.dp(this@MainActivity, 8) }
                 setOnClickListener {
                     sheet.dismiss()
                     onClick()
                 }
             })
         }
-        addStoreChip("Chrome", "#2563EB") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.CWS_HOME_URL) }
-        addStoreChip("Firefox", "#EA580C") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.AMO_HOME_URL) }
-        addStoreChip("Edge", "#0284C7") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.EDGE_HOME_URL) }
-        addStoreChip("Opera", "#DC2626") { openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.OPERA_HOME_URL) }
+
+        if (isGecko) {
+            addActionChip("Store", "#EA580C", weight = 1f) {
+                openStoreInNewTab(com.frostysys.chrome.ext.ExtensionStore.AMO_HOME_URL)
+            }
+            addActionChip("More", "#334155", weight = 0f) {
+                showStoresModal(includeFirefox = false)
+            }
+        } else {
+            addActionChip("View Stores", "#2563EB", weight = 1f) {
+                showStoresModal(includeFirefox = true)
+            }
+        }
         btnRow.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Manage"
             isAllCaps = false
-            textSize = 12f
+            textSize = 12.5f
             setTextColor(Color.WHITE)
             insetTop = 0
             insetBottom = 0
             minimumWidth = 0
             minWidth = 0
-            setPadding(UiAnimUtil.dp(this, 14), 0, UiAnimUtil.dp(this, 14), 0)
+            setPadding(UiAnimUtil.dp(this, 16), 0, UiAnimUtil.dp(this, 16), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                UiAnimUtil.dp(this, 44)
+                UiAnimUtil.dp(this@MainActivity, 46)
             )
             setOnClickListener {
                 sheet.dismiss()
                 UiAnimUtil.startSlideActivity(this@MainActivity, Intent(this@MainActivity, ExtensionsActivity::class.java))
             }
         })
-        btnScroll.addView(btnRow)
-        root.addView(btnScroll)
+        root.addView(btnRow)
 
         scroll.addView(root)
         sheet.setContentView(scroll)

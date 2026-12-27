@@ -485,9 +485,9 @@ class SteroidsSheetDialog(
         }
 
         setSending(true)
-        if (tabForCtx != null && activeWebView != null && !tabForCtx.isNewTab) {
-            extractPageText(activeWebView) { pageText ->
-                BrowserAgentHelper.extractInteractiveElements(activeWebView) { elements ->
+        if (tabForCtx != null && !tabForCtx.isNewTab) {
+            hostActivity.extractPageTextForAgent { pageText ->
+                hostActivity.extractInteractiveElementsForAgent { elements ->
                     executeGeneration(prompt, tabForCtx, pageText, elements)
                 }
             }
@@ -567,8 +567,7 @@ class SteroidsSheetDialog(
 
                 delay(if (directive.action in listOf("open_url", "search", "reload", "go_back", "go_forward")) 2_100L else 950L)
                 currentTabCtx = hostActivity.getActiveTabForAgent()
-                val liveWv = hostActivity.getActiveWebViewForAgent()
-                currentElements = extractElementsSuspend(liveWv)
+                currentElements = extractElementsSuspend()
             }
             setSending(false)
             persistCurrentSession()
@@ -577,9 +576,9 @@ class SteroidsSheetDialog(
         }
     }
 
-    private suspend fun extractElementsSuspend(wv: WebView?): String {
+    private suspend fun extractElementsSuspend(): String {
         val def = kotlinx.coroutines.CompletableDeferred<String>()
-        BrowserAgentHelper.extractInteractiveElements(wv) {
+        hostActivity.extractInteractiveElementsForAgent {
             if (!def.isCompleted) def.complete(it)
         }
         return def.await()

@@ -3,6 +3,7 @@
     <string name="app_name">Chrome on Steroids</string>
     <string name="incognito_ai_chat">Incognito AI chat</string>
     <string name="app_name_short">Chrome</string>
+    <string name="cd_update_icon">Update status</string>
     <string name="search_or_type_url">Search Google or type URL</string>
     <string name="ai_mode">AI Mode</string>
     <string name="incognito">Incognito</string>

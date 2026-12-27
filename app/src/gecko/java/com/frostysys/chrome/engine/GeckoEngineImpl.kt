@@ -1,10 +1,24 @@
 package com.frostysys.chrome.engine
 
+import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import com.frostysys.BuildConfig
+import com.frostysys.R
+import com.frostysys.chrome.ui.UiAnimUtil
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -12,17 +26,52 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebResponse
+import java.lang.ref.WeakReference
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Real Mozilla GeckoView implementation, compiled exclusively in the `gecko` flavor
  * and only instantiated on Android 8.0+ (API 26+) via `BrowserEngineManager`.
+ *
+ * Includes:
+ * - Native Firefox WebExtension & theme installation, listing, enable/disable, uninstall, popups, options
+ * - Built-in `cos_agent` WebExtension bridging the AI agent + `addons.mozilla.org` rebranding & install flow
  */
 class GeckoEngineImpl : GeckoEngineBridge {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val extensionsById = ConcurrentHashMap<String, WebExtension>()
+    private val browserActionsById = ConcurrentHashMap<String, WebExtension.Action>()
+    private val pendingAgentCallbacks = ConcurrentHashMap<String, (Boolean, String, String) -> Unit>()
+
+    @Volatile
+    private var agentPort: WebExtension.Port? = null
+
+    @Volatile
+    private var agentExtReady = false
+
+    @Volatile
+    private var hostActivityRef: WeakReference<Activity>? = null
+
+    @Volatile
+    private var amoInstallHandler: ((String, String, String) -> Unit)? = null
+
+    @Volatile
+    private var openNewTabHandler: ((String) -> Unit)? = null
+
+    @Volatile
+    private var delegatesConfigured = false
 
     companion object {
+        private const val BUILTIN_AGENT_ID = "cos-agent@frostysys.local"
+        private const val BUILTIN_AGENT_URI = "resource://android/assets/extensions/cos_agent/"
+        private const val AGENT_PORT_NAME = "cosAgent"
+
         @Volatile
         private var runtimeInstance: GeckoRuntime? = null
 
@@ -45,6 +94,307 @@ class GeckoEngineImpl : GeckoEngineBridge {
         }
     }
 
+    private fun ensureRuntimeReady(context: Context): GeckoRuntime {
+        val runtime = getOrCreateRuntime(context)
+        if (!delegatesConfigured) {
+            synchronized(this) {
+                if (!delegatesConfigured) {
+                    delegatesConfigured = true
+                    configureWebExtensions(runtime)
+                }
+            }
+        }
+        return runtime
+    }
+
+    private fun configureWebExtensions(runtime: GeckoRuntime) {
+        val controller = runtime.webExtensionController
+
+        controller.promptDelegate = object : WebExtensionController.PromptDelegate {
+            override fun onInstallPromptRequest(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>
+            ): GeckoResult<WebExtension.PermissionPromptResponse> {
+                val act = hostActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+                val name = extension.metaData.name ?: extension.id
+                val allPerms = (permissions.toList() + origins.toList()).distinct()
+                val isTheme = isThemeExtension(extension)
+                if (act == null || (isTheme && allPerms.isEmpty())) {
+                    return GeckoResult.fromValue(
+                        WebExtension.PermissionPromptResponse(true, true, false)
+                    )
+                }
+                val result = GeckoResult<WebExtension.PermissionPromptResponse>()
+                mainHandler.post {
+                    val permText = if (allPerms.isEmpty()) {
+                        "No special permissions required."
+                    } else {
+                        allPerms.take(10).joinToString("\n") { "• $it" }
+                    }
+                    AlertDialog.Builder(act)
+                        .setTitle(if (isTheme) "Apply $name?" else "Add $name?")
+                        .setMessage("Install natively in GeckoView.\n\nPermissions:\n$permText")
+                        .setPositiveButton("Add") { _, _ ->
+                            result.complete(WebExtension.PermissionPromptResponse(true, true, false))
+                        }
+                        .setNegativeButton("Cancel") { _, _ ->
+                            result.complete(WebExtension.PermissionPromptResponse(false, false, false))
+                        }
+                        .setOnCancelListener {
+                            result.complete(WebExtension.PermissionPromptResponse(false, false, false))
+                        }
+                        .show()
+                }
+                return result
+            }
+
+            override fun onUpdatePrompt(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>
+            ): GeckoResult<AllowOrDeny> {
+                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+
+            override fun onOptionalPrompt(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>
+            ): GeckoResult<AllowOrDeny> {
+                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+        }
+
+        controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
+            override fun onInstalled(extension: WebExtension) {
+                if (extension.isBuiltIn || extension.id == BUILTIN_AGENT_ID) return
+                registerExtensionDelegates(extension)
+            }
+
+            override fun onReady(extension: WebExtension) {
+                if (extension.isBuiltIn || extension.id == BUILTIN_AGENT_ID) return
+                registerExtensionDelegates(extension)
+            }
+
+            override fun onUninstalled(extension: WebExtension) {
+                extensionsById.remove(extension.id)
+                browserActionsById.remove(extension.id)
+            }
+        })
+
+        // Register built-in Chrome on Steroids agent + AMO rebranding extension
+        controller.ensureBuiltIn(BUILTIN_AGENT_URI, BUILTIN_AGENT_ID).accept(
+            { ext ->
+                if (ext != null) {
+                    agentExtReady = true
+                    ext.setMessageDelegate(agentMessageDelegate, AGENT_PORT_NAME)
+                }
+            },
+            { _ ->
+                // Best-effort retry via installBuiltIn if ensureBuiltIn failed
+                controller.installBuiltIn(BUILTIN_AGENT_URI).accept(
+                    { ext ->
+                        if (ext != null) {
+                            agentExtReady = true
+                            ext.setMessageDelegate(agentMessageDelegate, AGENT_PORT_NAME)
+                        }
+                    },
+                    { _ -> agentExtReady = false }
+                )
+            }
+        )
+
+        // Attach delegates to any previously installed user extensions on startup
+        controller.list().accept(
+            { list ->
+                list?.forEach { ext ->
+                    if (!ext.isBuiltIn && ext.id != BUILTIN_AGENT_ID) {
+                        registerExtensionDelegates(ext)
+                    }
+                }
+            },
+            { _ -> }
+        )
+    }
+
+    private val agentMessageDelegate = object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            agentPort = port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    val json = when (message) {
+                        is JSONObject -> message
+                        is String -> runCatching { JSONObject(message) }.getOrNull()
+                        else -> runCatching { JSONObject(message.toString()) }.getOrNull()
+                    } ?: return
+
+                    when (json.optString("type")) {
+                        "response" -> {
+                            val reqId = json.optString("reqId")
+                            val cb = pendingAgentCallbacks.remove(reqId) ?: return
+                            val ok = json.optBoolean("ok", false)
+                            val result = json.optString("result", "")
+                            val label = json.optString("label", "")
+                            mainHandler.post { cb(ok, result, label) }
+                        }
+                        "amo_install" -> {
+                            val directUrl = json.optString("url", "")
+                            val pageUrl = json.optString("pageUrl", "")
+                            val title = json.optString("title", "")
+                            mainHandler.post {
+                                amoInstallHandler?.invoke(directUrl, pageUrl, title)
+                            }
+                        }
+                    }
+                }
+
+                override fun onDisconnect(port: WebExtension.Port) {
+                    if (agentPort === port) {
+                        agentPort = null
+                    }
+                }
+            })
+        }
+    }
+
+    private fun registerExtensionDelegates(ext: WebExtension) {
+        extensionsById[ext.id] = ext
+        ext.setActionDelegate(object : WebExtension.ActionDelegate {
+            override fun onBrowserAction(
+                extension: WebExtension,
+                session: GeckoSession?,
+                action: WebExtension.Action
+            ) {
+                browserActionsById[extension.id] = action
+            }
+
+            override fun onPageAction(
+                extension: WebExtension,
+                session: GeckoSession?,
+                action: WebExtension.Action
+            ) {
+                if (!browserActionsById.containsKey(extension.id)) {
+                    browserActionsById[extension.id] = action
+                }
+            }
+
+            override fun onTogglePopup(
+                extension: WebExtension,
+                action: WebExtension.Action
+            ): GeckoResult<GeckoSession>? = showPopupSessionDialog(extension, action)
+
+            override fun onOpenPopup(
+                extension: WebExtension,
+                action: WebExtension.Action
+            ): GeckoResult<GeckoSession>? = showPopupSessionDialog(extension, action)
+        })
+
+        ext.tabDelegate = object : WebExtension.TabDelegate {
+            override fun onNewTab(
+                source: WebExtension,
+                createDetails: WebExtension.CreateTabDetails
+            ): GeckoResult<GeckoSession>? {
+                val url = createDetails.url.orEmpty()
+                if (url.isNotBlank()) {
+                    mainHandler.post { openNewTabHandler?.invoke(url) }
+                }
+                return null
+            }
+
+            override fun onOpenOptionsPage(source: WebExtension) {
+                val optUrl = source.metaData.optionsPageUrl.orEmpty()
+                if (optUrl.isNotBlank()) {
+                    mainHandler.post { openNewTabHandler?.invoke(optUrl) }
+                }
+            }
+        }
+    }
+
+    private fun showPopupSessionDialog(
+        extension: WebExtension,
+        action: WebExtension.Action
+    ): GeckoResult<GeckoSession>? {
+        val act = hostActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed } ?: return null
+        val runtime = runtimeInstance ?: return null
+        val popupResult = GeckoResult<GeckoSession>()
+        mainHandler.post {
+            val popupSession = GeckoSession()
+            popupSession.open(runtime)
+
+            val sheet = BottomSheetDialog(act, R.style.Theme_ChromeOnSteroids_BottomSheet)
+            val root = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_steroids_sheet)
+                val hp = UiAnimUtil.dp(act, 14)
+                setPadding(hp, UiAnimUtil.dp(act, 10), hp, UiAnimUtil.dp(act, 16))
+            }
+            root.addView(View(act).apply {
+                setBackgroundResource(R.drawable.bg_pill_white)
+                alpha = 0.3f
+                layoutParams = LinearLayout.LayoutParams(
+                    UiAnimUtil.dp(act, 36),
+                    UiAnimUtil.dp(act, 4)
+                ).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = UiAnimUtil.dp(act, 8)
+                }
+            })
+            root.addView(TextView(act).apply {
+                text = action.title?.takeIf { it.isNotBlank() } ?: (extension.metaData.name ?: extension.id)
+                textSize = 16f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+                setPadding(UiAnimUtil.dp(act, 4), 0, UiAnimUtil.dp(act, 4), UiAnimUtil.dp(act, 8))
+            })
+
+            val frame = FrameLayout(act).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    UiAnimUtil.dp(act, 440)
+                )
+            }
+            val geckoView = GeckoView(act).apply {
+                setSession(popupSession)
+            }
+            frame.addView(
+                geckoView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            root.addView(frame)
+
+            sheet.setContentView(root)
+            sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            sheet.behavior.skipCollapsed = true
+            sheet.setOnDismissListener {
+                runCatching { geckoView.releaseSession() }
+                runCatching { popupSession.close() }
+            }
+            popupSession.contentDelegate = object : GeckoSession.ContentDelegate {
+                override fun onCloseRequest(session: GeckoSession) {
+                    mainHandler.post { if (sheet.isShowing) sheet.dismiss() }
+                }
+            }
+            sheet.show()
+            popupResult.complete(popupSession)
+        }
+        return popupResult
+    }
+
+    private fun isThemeExtension(ext: WebExtension): Boolean {
+        val md = ext.metaData
+        val url = md.amoListingUrl.orEmpty().lowercase()
+        val hasAction = browserActionsById.containsKey(ext.id)
+        val noPerms = md.requiredPermissions.isEmpty() && md.requiredOrigins.isEmpty()
+        return url.contains("theme") || (noPerms && !hasAction && md.optionsPageUrl.isNullOrBlank())
+    }
+
     override fun versionLabel(): String = BuildConfig.GECKOVIEW_VERSION
 
     override fun createTab(
@@ -55,7 +405,7 @@ class GeckoEngineImpl : GeckoEngineBridge {
         trackingProtection: Boolean,
         callbacks: GeckoTabCallbacks
     ): GeckoTabController {
-        val runtime = getOrCreateRuntime(context)
+        val runtime = ensureRuntimeReady(context)
         return GeckoTabControllerImpl(
             context = context,
             runtime = runtime,
@@ -73,26 +423,285 @@ class GeckoEngineImpl : GeckoEngineBridge {
         uri: String,
         onResult: (ok: Boolean, message: String) -> Unit
     ) {
-        val runtime = runCatching { getOrCreateRuntime(context) }.getOrElse { err ->
+        val runtime = runCatching { ensureRuntimeReady(context) }.getOrElse { err ->
             mainHandler.post { onResult(false, err.message ?: "GeckoRuntime init failed") }
             return
         }
         runtime.webExtensionController.install(uri).accept(
             { ext ->
+                if (ext != null) {
+                    registerExtensionDelegates(ext)
+                    runtime.webExtensionController.enable(ext, WebExtensionController.EnableSource.USER)
+                }
                 mainHandler.post {
-                    val name = ext?.metaData?.name ?: "WebExtension"
-                    onResult(true, "Installed $name in GeckoView")
+                    val name = ext?.metaData?.name ?: "Add-on"
+                    onResult(true, "Installed $name natively in GeckoView")
                 }
             },
             { err ->
-                mainHandler.post {
-                    onResult(false, err?.message ?: "Extension install rejected by GeckoView")
+                val msg = when (err) {
+                    is WebExtension.InstallException -> formatInstallError(err)
+                    else -> err?.message ?: "Extension install rejected by GeckoView"
                 }
+                mainHandler.post { onResult(false, msg) }
             }
         )
     }
 
+    private fun formatInstallError(err: WebExtension.InstallException): String = when (err.code) {
+        WebExtension.InstallException.ErrorCodes.ERROR_USER_CANCELED -> "Installation cancelled."
+        WebExtension.InstallException.ErrorCodes.ERROR_NETWORK_FAILURE -> "Network error while downloading add-on."
+        WebExtension.InstallException.ErrorCodes.ERROR_CORRUPT_FILE -> "Add-on package is corrupted."
+        WebExtension.InstallException.ErrorCodes.ERROR_SIGNEDSTATE_REQUIRED -> "Mozilla-signed .xpi required for GeckoView."
+        WebExtension.InstallException.ErrorCodes.ERROR_INCOMPATIBLE -> "This add-on is incompatible with this GeckoView version."
+        WebExtension.InstallException.ErrorCodes.ERROR_BLOCKLISTED -> "This add-on is blocklisted by Mozilla."
+        else -> err.message ?: "Install failed (code ${err.code})"
+    }
+
+    override fun listExtensions(
+        context: Context,
+        onResult: (List<NativeGeckoExtension>) -> Unit
+    ) {
+        val runtime = runCatching { ensureRuntimeReady(context) }.getOrElse {
+            mainHandler.post { onResult(emptyList()) }
+            return
+        }
+        runtime.webExtensionController.list().accept(
+            { list ->
+                val userExts = list.orEmpty().filter { !it.isBuiltIn && it.id != BUILTIN_AGENT_ID }
+                if (userExts.isEmpty()) {
+                    mainHandler.post { onResult(emptyList()) }
+                    return@accept
+                }
+                userExts.forEach { registerExtensionDelegates(it) }
+                val remaining = AtomicInteger(userExts.size)
+                val out = ConcurrentHashMap<String, NativeGeckoExtension>()
+                val finishOne = {
+                    if (remaining.decrementAndGet() == 0) {
+                        val sorted = userExts.mapNotNull { out[it.id] }
+                        mainHandler.post { onResult(sorted) }
+                    }
+                }
+                userExts.forEach { ext ->
+                    val md = ext.metaData
+                    val buildItem: (Bitmap?) -> NativeGeckoExtension = { bmp ->
+                        NativeGeckoExtension(
+                            id = ext.id,
+                            name = md.name?.takeIf { it.isNotBlank() } ?: ext.id,
+                            version = md.version?.takeIf { it.isNotBlank() } ?: "1.0",
+                            description = md.description.orEmpty(),
+                            enabled = md.enabled,
+                            isTheme = isThemeExtension(ext),
+                            hasPopup = browserActionsById.containsKey(ext.id),
+                            hasOptions = !md.optionsPageUrl.isNullOrBlank(),
+                            amoListingUrl = md.amoListingUrl.orEmpty(),
+                            icon = bmp,
+                            permissions = (md.requiredPermissions.toList() + md.requiredOrigins.toList()).distinct()
+                        )
+                    }
+                    val iconImg = md.icon
+                    if (iconImg != null) {
+                        iconImg.getBitmap(96).accept(
+                            { bmp ->
+                                out[ext.id] = buildItem(bmp)
+                                finishOne()
+                            },
+                            { _ ->
+                                out[ext.id] = buildItem(null)
+                                finishOne()
+                            }
+                        )
+                    } else {
+                        out[ext.id] = buildItem(null)
+                        finishOne()
+                    }
+                }
+            },
+            { _ -> mainHandler.post { onResult(emptyList()) } }
+        )
+    }
+
+    override fun setExtensionEnabled(
+        context: Context,
+        extId: String,
+        enabled: Boolean,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val runtime = runCatching { ensureRuntimeReady(context) }.getOrElse { err ->
+            mainHandler.post { onResult(false, err.message ?: "GeckoRuntime unavailable") }
+            return
+        }
+        val controller = runtime.webExtensionController
+        val runAction: (WebExtension) -> Unit = { ext ->
+            val res = if (enabled) {
+                controller.enable(ext, WebExtensionController.EnableSource.USER)
+            } else {
+                controller.disable(ext, WebExtensionController.EnableSource.USER)
+            }
+            res.accept(
+                { updated ->
+                    if (updated != null) registerExtensionDelegates(updated)
+                    mainHandler.post { onResult(true, if (enabled) "Enabled" else "Disabled") }
+                },
+                { err ->
+                    mainHandler.post { onResult(false, err?.message ?: "Failed to update state") }
+                }
+            )
+        }
+        val cached = extensionsById[extId]
+        if (cached != null) {
+            runAction(cached)
+        } else {
+            controller.list().accept(
+                { list ->
+                    val found = list?.firstOrNull { it.id == extId }
+                    if (found != null) runAction(found)
+                    else mainHandler.post { onResult(false, "Extension not found") }
+                },
+                { err -> mainHandler.post { onResult(false, err?.message ?: "Lookup failed") } }
+            )
+        }
+    }
+
+    override fun uninstallExtension(
+        context: Context,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        val runtime = runCatching { ensureRuntimeReady(context) }.getOrElse { err ->
+            mainHandler.post { onResult(false, err.message ?: "GeckoRuntime unavailable") }
+            return
+        }
+        val controller = runtime.webExtensionController
+        val runUninstall: (WebExtension) -> Unit = { ext ->
+            controller.uninstall(ext).accept(
+                {
+                    extensionsById.remove(extId)
+                    browserActionsById.remove(extId)
+                    mainHandler.post { onResult(true, "Removed") }
+                },
+                { err ->
+                    mainHandler.post { onResult(false, err?.message ?: "Uninstall failed") }
+                }
+            )
+        }
+        val cached = extensionsById[extId]
+        if (cached != null) {
+            runUninstall(cached)
+        } else {
+            controller.list().accept(
+                { list ->
+                    val found = list?.firstOrNull { it.id == extId }
+                    if (found != null) runUninstall(found)
+                    else mainHandler.post { onResult(false, "Extension not found") }
+                },
+                { err -> mainHandler.post { onResult(false, err?.message ?: "Lookup failed") } }
+            )
+        }
+    }
+
+    override fun openExtensionPopup(
+        activity: Activity,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        setCurrentActivity(activity)
+        val action = browserActionsById[extId]
+        if (action != null) {
+            mainHandler.post {
+                runCatching {
+                    action.click()
+                    onResult(true, "Opened popup")
+                }.onFailure { err ->
+                    onResult(false, err.message ?: "Could not open popup")
+                }
+            }
+            return
+        }
+        val ext = extensionsById[extId]
+        val optUrl = ext?.metaData?.optionsPageUrl.orEmpty()
+        if (optUrl.isNotBlank()) {
+            mainHandler.post {
+                openNewTabHandler?.invoke(optUrl)
+                onResult(true, "Opened options page")
+            }
+        } else {
+            mainHandler.post {
+                onResult(false, "This add-on runs automatically without a popup.")
+            }
+        }
+    }
+
+    override fun openExtensionOptions(
+        activity: Activity,
+        extId: String,
+        onResult: (ok: Boolean, message: String) -> Unit
+    ) {
+        setCurrentActivity(activity)
+        val optUrl = extensionsById[extId]?.metaData?.optionsPageUrl.orEmpty()
+        if (optUrl.isNotBlank()) {
+            mainHandler.post {
+                openNewTabHandler?.invoke(optUrl)
+                onResult(true, "Opened options page")
+            }
+        } else {
+            mainHandler.post { onResult(false, "No options page available.") }
+        }
+    }
+
+    override fun sendAgentCommand(
+        context: Context,
+        payload: JSONObject,
+        onResult: (ok: Boolean, result: String, label: String) -> Unit
+    ) {
+        runCatching { ensureRuntimeReady(context) }
+        val port = agentPort
+        if (port == null) {
+            mainHandler.post { onResult(false, "", "") }
+            return
+        }
+        val reqId = UUID.randomUUID().toString()
+        payload.put("reqId", reqId)
+        pendingAgentCallbacks[reqId] = onResult
+        // Timeout safety so AI agent loops never hang if a page has no content script (e.g. about:blank)
+        mainHandler.postDelayed({
+            val timedOut = pendingAgentCallbacks.remove(reqId) ?: return@postDelayed
+            timedOut(false, "", "")
+        }, 4_000L)
+        runCatching {
+            port.postMessage(payload)
+        }.onFailure {
+            pendingAgentCallbacks.remove(reqId)
+            mainHandler.post { onResult(false, "", "") }
+        }
+    }
+
+    override fun notifyAmoInstallResult(ok: Boolean, message: String) {
+        val port = agentPort ?: return
+        val msg = JSONObject().apply {
+            put("cmd", "amo_install_result")
+            put("ok", ok)
+            put("message", message)
+        }
+        runCatching { port.postMessage(msg) }
+    }
+
+    override fun setHostHandlers(
+        onAmoInstallRequest: ((xpiOrDirectUrl: String, pageUrl: String, title: String) -> Unit)?,
+        onOpenNewTab: ((url: String) -> Unit)?
+    ) {
+        amoInstallHandler = onAmoInstallRequest
+        openNewTabHandler = onOpenNewTab
+    }
+
+    override fun setCurrentActivity(activity: Activity?) {
+        hostActivityRef = if (activity != null) WeakReference(activity) else null
+    }
+
     override fun shutdown() {
+        pendingAgentCallbacks.clear()
+        agentPort = null
+        delegatesConfigured = false
         runCatching {
             runtimeInstance?.shutdown()
             runtimeInstance = null
@@ -102,7 +711,7 @@ class GeckoEngineImpl : GeckoEngineBridge {
 
 private class GeckoTabControllerImpl(
     context: Context,
-    runtime: GeckoRuntime,
+    private val runtime: GeckoRuntime,
     incognito: Boolean,
     desktopMode: Boolean,
     jsEnabled: Boolean,
@@ -219,6 +828,7 @@ private class GeckoTabControllerImpl(
 
         session.open(runtime)
         geckoView.setSession(session)
+        runtime.webExtensionController.setTabActive(session, true)
     }
 
     override fun loadUrl(url: String) {
@@ -240,6 +850,10 @@ private class GeckoTabControllerImpl(
 
     override fun goForward() {
         if (canGoForward) session.goForward()
+    }
+
+    override fun setActive(active: Boolean) {
+        runCatching { runtime.webExtensionController.setTabActive(session, active) }
     }
 
     override fun setDesktopMode(enabled: Boolean) {
@@ -287,6 +901,7 @@ private class GeckoTabControllerImpl(
     }
 
     override fun destroy() {
+        runCatching { runtime.webExtensionController.setTabActive(session, false) }
         runCatching { geckoView.releaseSession() }
         runCatching { session.close() }
     }

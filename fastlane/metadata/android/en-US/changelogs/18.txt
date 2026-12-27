@@ -1,0 +1,5 @@
+v0.14
+- Native Firefox extensions & themes in GeckoView with permission prompts, native popup sheets, and full enable/disable/uninstall management
+- Rebranded addons.mozilla.org in GeckoView mode (Chrome on Steroids logo, "Chrome on Steroids" header text, and "Add to Steroids" install buttons)
+- AI agent now works natively inside GeckoView tabs (read page text, click elements, type text, scroll, and navigate)
+- Updated Extensions sheet: Store + More (experimental modal) in GeckoView mode, View Stores (all experimental) in WebView mode

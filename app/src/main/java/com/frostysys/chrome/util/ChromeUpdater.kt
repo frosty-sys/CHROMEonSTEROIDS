@@ -4,33 +4,55 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
+import android.widget.Space
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.frostysys.BuildConfig
-import com.frostysys.chrome.ui.UiAnimUtil
+import com.frostysys.R
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import android.content.pm.PackageManager
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+enum class AppEdition(val id: String, val displayName: String, val badgeLabel: String) {
+    GECKO_FULL("gecko", "GeckoView + WebView", "GECKO + WEBVIEW"),
+    WEBVIEW_ONLY("webview", "WebView-only", "WEBVIEW ONLY")
+}
+
+data class UpdateEditionAsset(
+    val edition: AppEdition,
+    val apkName: String,
+    val apkUrl: String,
+    val apkSize: Long,
+    val sha256: String
+)
 
 data class ChromeUpdateInfo(
     val version: String,
@@ -46,15 +68,35 @@ data class ChromeUpdateInfo(
     val releaseUrl: String,
     val publishedAt: String,
     val source: String,
-    val isUpdateAvailable: Boolean
-)
+    val isUpdateAvailable: Boolean,
+    val fullAsset: UpdateEditionAsset? = null,
+    val webviewAsset: UpdateEditionAsset? = null
+) {
+    fun assetFor(edition: AppEdition): UpdateEditionAsset? = when (edition) {
+        AppEdition.GECKO_FULL -> fullAsset
+        AppEdition.WEBVIEW_ONLY -> webviewAsset
+    }
+
+    fun forEdition(edition: AppEdition): ChromeUpdateInfo? {
+        val asset = assetFor(edition) ?: return null
+        return copy(
+            apkName = asset.apkName,
+            apkUrl = asset.apkUrl,
+            apkSize = asset.apkSize,
+            sha256 = asset.sha256
+        )
+    }
+}
 
 /**
- * In-app updater & APK installer for Chrome on Steroids.
- * - Checks GitHub Pages update.json first, falling back to GitHub Releases API.
- * - Downloads ChromeOnSteroids-v<ver>-github.apk over HTTPS with live progress.
- * - Verifies SHA-256 against update.json or SHA256SUMS.txt before invoking Package Installer.
- * - Handles Android 6.0+ FileProvider URIs and Android 8.0+ unknown-source permission cleanly.
+ * Dual-edition in-app updater & APK installer for Chrome on Steroids.
+ * - Matches the installed edition automatically:
+ *     - GeckoView + WebView updates to `ChromeOnSteroids-v<ver>-github.apk`
+ *     - WebView-only updates to `ChromeOnSteroids-v<ver>-github-webview.apk`
+ * - Allows switching editions in-app ("Get full app" / "Get WebView-only version").
+ * - Enforces HTTPS pinned release hosts, exact SHA-256 verification for both APKs,
+ *   and signing-certificate matching before launching the package installer.
+ * - Uses modern Material 3 Expressive bottom sheets for all updater popups.
  */
 object ChromeUpdater {
     private val USER_AGENT = "ChromeOnSteroids/${BuildConfig.VERSION_NAME}"
@@ -77,6 +119,12 @@ object ChromeUpdater {
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    fun currentEdition(): AppEdition =
+        if (BuildConfig.HAS_GECKOVIEW) AppEdition.GECKO_FULL else AppEdition.WEBVIEW_ONLY
+
+    fun alternateEdition(): AppEdition =
+        if (BuildConfig.HAS_GECKOVIEW) AppEdition.WEBVIEW_ONLY else AppEdition.GECKO_FULL
 
     private fun isAllowedReleaseUrl(url: String): Boolean {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
@@ -119,11 +167,11 @@ object ChromeUpdater {
         return installedDigests.isNotEmpty() && archiveDigests.isNotEmpty() && installedDigests.intersect(archiveDigests).isNotEmpty()
     }
 
-    suspend fun checkForUpdates(): Result<ChromeUpdateInfo> = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdates(edition: AppEdition = currentEdition()): Result<ChromeUpdateInfo> = withContext(Dispatchers.IO) {
         runCatching {
-            val fromFeed = runCatching { fetchFromUpdateFeed() }.getOrNull()
+            val fromFeed = runCatching { fetchFromUpdateFeed(edition) }.getOrNull()
             if (fromFeed != null) return@runCatching fromFeed
-            fetchFromGitHubApi()
+            fetchFromGitHubApi(edition)
         }
     }
 
@@ -135,7 +183,32 @@ object ChromeUpdater {
             !lower.contains("f-droid")
     }
 
-    private fun fetchFromUpdateFeed(): ChromeUpdateInfo {
+    private fun fetchSha256Map(sumsUrl: String): Map<String, String> {
+        if (!sumsUrl.startsWith("https://")) return emptyMap()
+        val req = Request.Builder().url(sumsUrl).header("User-Agent", USER_AGENT).build()
+        return runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyMap()
+                val txt = resp.body?.string().orEmpty()
+                val map = mutableMapOf<String, String>()
+                for (rawLine in txt.lineSequence()) {
+                    val parts = rawLine.trim().split(Regex("\\s+"))
+                    if (parts.size < 2) continue
+                    val digest = parts[0].lowercase(Locale.ROOT)
+                    if (!digest.matches(SHA256_REGEX)) continue
+                    val fname = parts.last()
+                        .trimStart('*')
+                        .substringAfterLast('/')
+                        .substringAfterLast('\\')
+                        .lowercase(Locale.ROOT)
+                    if (fname.isNotBlank()) map[fname] = digest
+                }
+                map
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun fetchFromUpdateFeed(targetEdition: AppEdition): ChromeUpdateInfo {
         val req = Request.Builder()
             .url(UPDATE_FEED_URL)
             .header("User-Agent", USER_AGENT)
@@ -149,61 +222,100 @@ object ChromeUpdater {
             val tag = json.optString("tag_name").ifBlank { "v${json.optString("version")}" }.trim()
             val ver = json.optString("version").ifBlank { tag.removePrefix("v").removePrefix("V") }.trim()
             val verCode = json.optInt("version_code", 0)
-            val apkName = json.optString("apk_name").ifBlank { "ChromeOnSteroids-v$ver-github.apk" }
-            if (!isValidCosApkName(apkName)) {
-                error("Ignoring non-Chrome on Steroids update feed entry ($apkName).")
+            val shaUrl = ensureHttps(
+                json.optString("sha256sums_url").ifBlank {
+                    "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
+                }
+            )
+            var sumsCache: Map<String, String>? = null
+            fun resolveSha(name: String, inlineSha: String): String {
+                val clean = inlineSha.trim().lowercase(Locale.ROOT)
+                if (clean.matches(SHA256_REGEX)) return clean
+                if (sumsCache == null) sumsCache = fetchSha256Map(shaUrl)
+                return sumsCache?.get(name.lowercase(Locale.ROOT)).orEmpty()
             }
-            val apkUrl = json.optString("apk_url").ifBlank {
-                "https://github.com/$REPO/releases/download/$tag/$apkName"
+
+            val fullName = json.optString("apk_name").ifBlank { "ChromeOnSteroids-v$ver-github.apk" }
+            if (!isValidCosApkName(fullName)) {
+                error("Ignoring non-Chrome on Steroids update feed entry ($fullName).")
             }
-            if (!isAllowedReleaseUrl(ensureHttps(apkUrl))) {
-                error("Ignoring untrusted APK download host.")
+            val fullUrl = ensureHttps(
+                json.optString("apk_url").ifBlank {
+                    "https://github.com/$REPO/releases/download/$tag/$fullName"
+                }
+            )
+            if (!isAllowedReleaseUrl(fullUrl) || !fullUrl.lowercase(Locale.ROOT).contains("chromeonsteroids")) {
+                error("Ignoring untrusted APK download URL.")
             }
-            if (!apkUrl.lowercase(Locale.ROOT).contains("chromeonsteroids")) {
-                error("Ignoring non-Chrome on Steroids APK URL.")
+            val fullAsset = UpdateEditionAsset(
+                edition = AppEdition.GECKO_FULL,
+                apkName = fullName,
+                apkUrl = fullUrl,
+                apkSize = json.optLong("apk_size", 0L),
+                sha256 = resolveSha(fullName, json.optString("sha256"))
+            )
+
+            val wvName = json.optString("webview_apk_name").ifBlank { "ChromeOnSteroids-v$ver-github-webview.apk" }
+            val wvUrl = ensureHttps(
+                json.optString("webview_apk_url").ifBlank {
+                    "https://github.com/$REPO/releases/download/$tag/$wvName"
+                }
+            )
+            val webviewAsset = if (isValidCosApkName(wvName) && isAllowedReleaseUrl(wvUrl)) {
+                UpdateEditionAsset(
+                    edition = AppEdition.WEBVIEW_ONLY,
+                    apkName = wvName,
+                    apkUrl = wvUrl,
+                    apkSize = json.optLong("webview_apk_size", 0L),
+                    sha256 = resolveSha(wvName, json.optString("webview_sha256"))
+                )
+            } else {
+                null
             }
-            val shaUrl = json.optString("sha256sums_url").ifBlank {
-                "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
-            }
-            var sha = json.optString("sha256").trim().lowercase(Locale.ROOT)
-            if (sha.isBlank()) {
-                sha = runCatching { fetchExpectedSha256(shaUrl, apkName) }.getOrDefault("")
-            }
+
+            val selected = if (targetEdition == AppEdition.WEBVIEW_ONLY && webviewAsset != null) webviewAsset else fullAsset
             val releaseUrl = json.optString("html_url").ifBlank { "$RELEASES_PAGE_URL/tag/$tag" }
             val summary = json.optString("first_sentence")
                 .ifBlank { json.optString("summary") }
                 .ifBlank { json.optString("body").take(360) }
                 .trim()
+
             return ChromeUpdateInfo(
                 version = ver,
                 tagName = tag,
                 versionCode = verCode,
                 title = json.optString("name").ifBlank { "Chrome on Steroids $tag" },
                 summary = summary.ifBlank { "Latest release of Chrome on Steroids." },
-                apkName = apkName,
-                apkUrl = ensureHttps(apkUrl),
-                apkSize = json.optLong("apk_size", 0L),
-                sha256 = sha,
-                sha256SumsUrl = ensureHttps(shaUrl),
+                apkName = selected.apkName,
+                apkUrl = selected.apkUrl,
+                apkSize = selected.apkSize,
+                sha256 = selected.sha256,
+                sha256SumsUrl = shaUrl,
                 releaseUrl = ensureHttps(releaseUrl),
                 publishedAt = json.optString("published_at"),
                 source = "GitHub Pages update.json",
-                isUpdateAvailable = isNewer(ver, verCode)
+                isUpdateAvailable = isNewer(ver, verCode),
+                fullAsset = fullAsset,
+                webviewAsset = webviewAsset
             )
         }
     }
 
-    private fun parseReleaseObject(json: JSONObject): ChromeUpdateInfo? {
+    private fun parseReleaseObject(json: JSONObject, targetEdition: AppEdition): ChromeUpdateInfo? {
         if (json.optBoolean("draft", false)) return null
         val tag = json.optString("tag_name").trim()
         if (tag.isBlank()) return null
         val ver = tag.removePrefix("v").removePrefix("V")
         val assets = json.optJSONArray("assets") ?: return null
 
-        var bestName = ""
-        var bestUrl = ""
-        var bestSize = 0L
-        var bestScore = -1
+        var fullName = ""
+        var fullUrl = ""
+        var fullSize = 0L
+        var fullScore = -1
+        var wvName = ""
+        var wvUrl = ""
+        var wvSize = 0L
+        var wvScore = -1
         var sumsUrl = "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
 
         for (i in 0 until assets.length()) {
@@ -214,24 +326,46 @@ object ChromeUpdater {
             if (lower == "sha256sums.txt" && url.startsWith("https://")) {
                 sumsUrl = url
             }
-            if (url.isBlank() || !isValidCosApkName(name)) continue
-            val score = when {
-                lower.startsWith("chromeonsteroids-v") && lower.contains("github") -> 5
-                lower.contains("chromeonsteroids") && lower.contains("github") -> 4
-                lower.contains("chromeonsteroids") -> 3
-                else -> -1
-            }
-            if (score > bestScore) {
-                bestScore = score
-                bestName = name
-                bestUrl = url
-                bestSize = a.optLong("size", 0L)
+            if (url.isBlank() || !isValidCosApkName(name) || !isAllowedReleaseUrl(ensureHttps(url))) continue
+            if (lower.contains("webview")) {
+                val score = if (lower.startsWith("chromeonsteroids-v") && lower.contains("github")) 5 else 3
+                if (score > wvScore) {
+                    wvScore = score
+                    wvName = name
+                    wvUrl = ensureHttps(url)
+                    wvSize = a.optLong("size", 0L)
+                }
+            } else {
+                val score = when {
+                    lower.startsWith("chromeonsteroids-v") && lower.contains("github") -> 5
+                    lower.contains("chromeonsteroids") && lower.contains("github") -> 4
+                    lower.contains("chromeonsteroids") -> 3
+                    else -> -1
+                }
+                if (score > fullScore) {
+                    fullScore = score
+                    fullName = name
+                    fullUrl = ensureHttps(url)
+                    fullSize = a.optLong("size", 0L)
+                }
             }
         }
 
-        if (bestName.isBlank() || bestUrl.isBlank()) return null
+        if (fullName.isBlank() && wvName.isBlank()) return null
 
-        val sha = runCatching { fetchExpectedSha256(sumsUrl, bestName) }.getOrDefault("")
+        val shaMap = fetchSha256Map(sumsUrl)
+        val fullAsset = if (fullName.isNotBlank()) {
+            UpdateEditionAsset(AppEdition.GECKO_FULL, fullName, fullUrl, fullSize, shaMap[fullName.lowercase(Locale.ROOT)].orEmpty())
+        } else null
+        val webviewAsset = if (wvName.isNotBlank()) {
+            UpdateEditionAsset(AppEdition.WEBVIEW_ONLY, wvName, wvUrl, wvSize, shaMap[wvName.lowercase(Locale.ROOT)].orEmpty())
+        } else null
+
+        val selected = when (targetEdition) {
+            AppEdition.WEBVIEW_ONLY -> webviewAsset ?: fullAsset
+            AppEdition.GECKO_FULL -> fullAsset ?: webviewAsset
+        } ?: return null
+
         val rawNotes = json.optString("body").replace("\r\n", "\n").trim()
         val cleanSummary = rawNotes
             .lineSequence()
@@ -246,19 +380,21 @@ object ChromeUpdater {
             versionCode = 0,
             title = json.optString("name").ifBlank { "Chrome on Steroids $tag" },
             summary = cleanSummary.ifBlank { "New GitHub release available." },
-            apkName = bestName,
-            apkUrl = ensureHttps(bestUrl),
-            apkSize = bestSize,
-            sha256 = sha,
+            apkName = selected.apkName,
+            apkUrl = selected.apkUrl,
+            apkSize = selected.apkSize,
+            sha256 = selected.sha256,
             sha256SumsUrl = ensureHttps(sumsUrl),
             releaseUrl = ensureHttps(json.optString("html_url").ifBlank { "$RELEASES_PAGE_URL/tag/$tag" }),
             publishedAt = json.optString("published_at"),
             source = "GitHub Releases API",
-            isUpdateAvailable = isNewer(ver, 0)
+            isUpdateAvailable = isNewer(ver, 0),
+            fullAsset = fullAsset,
+            webviewAsset = webviewAsset
         )
     }
 
-    private fun fetchFromGitHubApi(): ChromeUpdateInfo {
+    private fun fetchFromGitHubApi(targetEdition: AppEdition): ChromeUpdateInfo {
         val latestReq = Request.Builder()
             .url(GITHUB_LATEST_API_URL)
             .header("Accept", "application/vnd.github+json")
@@ -268,12 +404,11 @@ object ChromeUpdater {
             if (resp.isSuccessful) {
                 val body = resp.body?.string().orEmpty()
                 if (body.isNotBlank()) {
-                    parseReleaseObject(JSONObject(body))?.let { return it }
+                    parseReleaseObject(JSONObject(body), targetEdition)?.let { return it }
                 }
             }
         }
 
-        // Latest release may be a legacy non-Chrome on Steroids release; scan recent releases.
         val listReq = Request.Builder()
             .url("https://api.github.com/repos/$REPO/releases?per_page=15")
             .header("Accept", "application/vnd.github+json")
@@ -282,22 +417,26 @@ object ChromeUpdater {
         client.newCall(listReq).execute().use { resp ->
             if (!resp.isSuccessful) error("GitHub Releases API returned HTTP ${resp.code}")
             val body = resp.body?.string().orEmpty()
-            val arr = org.json.JSONArray(body)
+            val arr = JSONArray(body)
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
-                parseReleaseObject(obj)?.let { return it }
+                parseReleaseObject(obj, targetEdition)?.let { return it }
             }
         }
 
-        // No Chrome on Steroids APK published on GitHub yet; report up to date safely.
+        val defaultApk = if (targetEdition == AppEdition.WEBVIEW_ONLY) {
+            "ChromeOnSteroids-v${BuildConfig.VERSION_NAME}-github-webview.apk"
+        } else {
+            "ChromeOnSteroids-v${BuildConfig.VERSION_NAME}-github.apk"
+        }
         return ChromeUpdateInfo(
             version = BuildConfig.VERSION_NAME,
             tagName = "v${BuildConfig.VERSION_NAME}",
             versionCode = BuildConfig.VERSION_CODE,
             title = "Chrome on Steroids v${BuildConfig.VERSION_NAME}",
-            summary = "No newer Chrome on Steroids APK is published on GitHub Releases yet. Legacy releases are ignored for your safety.",
-            apkName = "ChromeOnSteroids-v${BuildConfig.VERSION_NAME}-github.apk",
-            apkUrl = "$RELEASES_PAGE_URL",
+            summary = "No newer Chrome on Steroids APK is published on GitHub Releases yet.",
+            apkName = defaultApk,
+            apkUrl = RELEASES_PAGE_URL,
             apkSize = 0L,
             sha256 = "",
             sha256SumsUrl = "",
@@ -306,25 +445,6 @@ object ChromeUpdater {
             source = "Local version (no matching release yet)",
             isUpdateAvailable = false
         )
-    }
-
-    private fun fetchExpectedSha256(sumsUrl: String, apkName: String): String {
-        if (!sumsUrl.startsWith("https://")) return ""
-        val req = Request.Builder().url(sumsUrl).header("User-Agent", USER_AGENT).build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return ""
-            val txt = resp.body?.string().orEmpty()
-            val target = apkName.lowercase(Locale.ROOT)
-            for (rawLine in txt.lineSequence()) {
-                val parts = rawLine.trim().split(Regex("\\s+"))
-                if (parts.size < 2) continue
-                val digest = parts[0].lowercase(Locale.ROOT)
-                if (!digest.matches(Regex("^[0-9a-f]{64}$"))) continue
-                val fname = parts.last().trimStart('*').substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
-                if (fname == target) return digest
-            }
-            return ""
-        }
     }
 
     fun isNewer(remoteVersion: String, remoteCode: Int): Boolean {
@@ -355,11 +475,16 @@ object ChromeUpdater {
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             require(isAllowedReleaseUrl(info.apkUrl)) { "Refusing untrusted or non-HTTPS APK download host." }
-            require(info.sha256.lowercase(Locale.ROOT).matches(SHA256_REGEX)) {
+            val expectedSha = if (info.sha256.lowercase(Locale.ROOT).matches(SHA256_REGEX)) {
+                info.sha256.lowercase(Locale.ROOT)
+            } else {
+                onProgress(0L, info.apkSize, "Fetching SHA-256 checksums…")
+                fetchSha256Map(info.sha256SumsUrl)[info.apkName.lowercase(Locale.ROOT)].orEmpty()
+            }
+            require(expectedSha.matches(SHA256_REGEX)) {
                 "Update verification failed: missing or invalid SHA-256 checksum for ${info.apkName}."
             }
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            // Keep cache tidy by removing older APKs
             dir.listFiles()?.forEach { old -> if (old.isFile && old.name != info.apkName) old.delete() }
             val safeName = info.apkName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "ChromeOnSteroids-update.apk" }
             val outFile = File(dir, safeName)
@@ -399,9 +524,9 @@ object ChromeUpdater {
 
                 val actualSha = md.digest().joinToString("") { "%02x".format(it) }
                 onProgress(copied, total, "Verifying SHA-256 checksum…")
-                if (!actualSha.equals(info.sha256, ignoreCase = true)) {
+                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
                     tmpFile.delete()
-                    error("SHA-256 checksum mismatch!\nExpected: ${info.sha256.take(16)}…\nActual: ${actualSha.take(16)}…")
+                    error("SHA-256 checksum mismatch!\nExpected: ${expectedSha.take(16)}…\nActual: ${actualSha.take(16)}…")
                 }
                 onProgress(copied, total, "Verifying app signing certificate…")
                 if (!verifyArchiveMatchesAppSignature(context, tmpFile)) {
@@ -443,12 +568,19 @@ object ChromeUpdater {
             return false
         }
         if (!canInstallApks(activity)) {
-            AlertDialog.Builder(activity)
-                .setTitle("Allow APK installs")
-                .setMessage("Android requires permission to install updates downloaded by Chrome on Steroids. Enable \"Install unknown apps\" and tap Install again.")
-                .setPositiveButton("Open Settings") { _, _ -> openInstallPermissionSettings(activity) }
-                .setNegativeButton("Cancel", null)
-                .show()
+            showExpressiveSheet(
+                activity = activity,
+                iconRes = R.drawable.ic_lock,
+                accentBg = false,
+                badge = "PERMISSION REQUIRED",
+                title = "Allow APK installs",
+                message = "Android needs permission for Chrome on Steroids to install downloaded updates. Enable \"Install unknown apps\", then tap Install again.",
+                metaPrimary = "Same signing certificate verified",
+                metaSecondary = "SHA-256 integrity check passed before install.",
+                primaryLabel = "Open Settings",
+                onPrimary = { openInstallPermissionSettings(activity) },
+                secondaryLabel = "Not now"
+            )
             return false
         }
         return runCatching {
@@ -472,91 +604,282 @@ object ChromeUpdater {
         }
     }
 
+    // ── M3 Expressive Updater Bottom Sheets ───────────────────────────────────────────────────
+
+    private fun newSheet(activity: Activity, cancelable: Boolean = true): Pair<BottomSheetDialog, View> {
+        val sheet = BottomSheetDialog(activity, R.style.Theme_ChromeOnSteroids_BottomSheet)
+        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_updater_sheet, null)
+        sheet.setContentView(view)
+        sheet.setCancelable(cancelable)
+        sheet.setCanceledOnTouchOutside(cancelable)
+        return sheet to view
+    }
+
+    private fun styleIconAndBadge(
+        activity: Activity,
+        view: View,
+        iconRes: Int,
+        badge: String,
+        useGreen: Boolean = false,
+        useError: Boolean = false
+    ) {
+        val iconContainer = view.findViewById<FrameLayout>(R.id.updaterIconContainer)
+        val icon = view.findViewById<ImageView>(R.id.updaterIcon)
+        val badgeView = view.findViewById<TextView>(R.id.updaterBadge)
+
+        val bgColor = ContextCompat.getColor(
+            activity,
+            when {
+                useGreen -> R.color.chrome_green_bg
+                useError -> R.color.chrome_surface_variant
+                else -> R.color.chrome_accent_container
+            }
+        )
+        val fgColor = ContextCompat.getColor(
+            activity,
+            when {
+                useGreen -> R.color.chrome_green
+                useError -> R.color.chrome_red
+                else -> R.color.chrome_on_accent_container
+            }
+        )
+        iconContainer.backgroundTintList = ColorStateList.valueOf(bgColor)
+        icon.setImageResource(iconRes)
+        icon.imageTintList = ColorStateList.valueOf(fgColor)
+        badgeView.text = badge
+        badgeView.backgroundTintList = ColorStateList.valueOf(bgColor)
+        badgeView.setTextColor(fgColor)
+    }
+
+    private fun showExpressiveSheet(
+        activity: Activity,
+        iconRes: Int,
+        accentBg: Boolean = true,
+        useGreen: Boolean = false,
+        useError: Boolean = false,
+        badge: String,
+        title: String,
+        message: String,
+        metaPrimary: String? = null,
+        metaSecondary: String? = null,
+        primaryLabel: String,
+        onPrimary: () -> Unit,
+        secondaryLabel: String? = "Close",
+        onSecondary: (() -> Unit)? = null,
+        tertiaryLabel: String? = null,
+        onTertiary: (() -> Unit)? = null
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val (sheet, view) = newSheet(activity, cancelable = true)
+        styleIconAndBadge(activity, view, iconRes, badge, useGreen = useGreen, useError = useError)
+
+        view.findViewById<TextView>(R.id.updaterTitle).text = title
+        view.findViewById<TextView>(R.id.updaterMessage).text = message
+
+        val metaCard = view.findViewById<LinearLayout>(R.id.updaterMetaCard)
+        if (!metaPrimary.isNullOrBlank()) {
+            metaCard.visibility = View.VISIBLE
+            view.findViewById<TextView>(R.id.updaterMetaPrimary).text = metaPrimary
+            val tvSec = view.findViewById<TextView>(R.id.updaterMetaSecondary)
+            if (!metaSecondary.isNullOrBlank()) {
+                tvSec.visibility = View.VISIBLE
+                tvSec.text = metaSecondary
+            } else {
+                tvSec.visibility = View.GONE
+            }
+        } else {
+            metaCard.visibility = View.GONE
+        }
+
+        val btnPrimary = view.findViewById<MaterialButton>(R.id.updaterBtnPrimary)
+        btnPrimary.text = primaryLabel
+        btnPrimary.setOnClickListener {
+            sheet.dismiss()
+            onPrimary()
+        }
+
+        val secRow = view.findViewById<LinearLayout>(R.id.updaterSecondaryRow)
+        val btnSec = view.findViewById<MaterialButton>(R.id.updaterBtnSecondary)
+        val gap = view.findViewById<Space>(R.id.updaterSecondaryGap)
+        val btnTer = view.findViewById<MaterialButton>(R.id.updaterBtnTertiary)
+
+        if (secondaryLabel.isNullOrBlank() && tertiaryLabel.isNullOrBlank()) {
+            secRow.visibility = View.GONE
+        } else {
+            secRow.visibility = View.VISIBLE
+            if (!secondaryLabel.isNullOrBlank()) {
+                btnSec.visibility = View.VISIBLE
+                btnSec.text = secondaryLabel
+                btnSec.setOnClickListener {
+                    sheet.dismiss()
+                    onSecondary?.invoke()
+                }
+            } else {
+                btnSec.visibility = View.GONE
+            }
+            if (!tertiaryLabel.isNullOrBlank()) {
+                gap.visibility = if (btnSec.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+                btnTer.visibility = View.VISIBLE
+                btnTer.text = tertiaryLabel
+                btnTer.setOnClickListener {
+                    sheet.dismiss()
+                    onTertiary?.invoke()
+                }
+            } else {
+                gap.visibility = View.GONE
+                btnTer.visibility = View.GONE
+            }
+        }
+        runCatching { sheet.show() }
+    }
+
+    fun showUpdateAvailableDialog(
+        activity: Activity,
+        scope: CoroutineScope,
+        info: ChromeUpdateInfo,
+        onLater: (() -> Unit)? = null
+    ) {
+        val edition = currentEdition()
+        val sizeStr = if (info.apkSize > 0L) {
+            String.format(Locale.US, "%.1f MB", info.apkSize / 1_048_576.0)
+        } else {
+            "Size checked on download"
+        }
+        val shaNote = if (info.sha256.matches(SHA256_REGEX)) {
+            "SHA-256 checksum ready (${info.sha256.take(12)}…)"
+        } else {
+            "SHA-256 fetched & verified before install"
+        }
+        val altEdition = alternateEdition()
+        val altLabel = if (altEdition == AppEdition.WEBVIEW_ONLY) "Get WebView" else "Get Full App"
+        val altInfo = info.forEdition(altEdition)
+
+        showExpressiveSheet(
+            activity = activity,
+            iconRes = R.drawable.ic_download_done,
+            badge = "NEW • v${info.version}",
+            title = "Update available",
+            message = info.summary.ifBlank { "Chrome on Steroids v${info.version} is ready to download." },
+            metaPrimary = "${edition.displayName} • $sizeStr",
+            metaSecondary = "${info.apkName}\n$shaNote",
+            primaryLabel = "Update to v${info.version}",
+            onPrimary = { startUpdateDownloadDialog(activity, scope, info) },
+            secondaryLabel = "Later",
+            onSecondary = onLater,
+            tertiaryLabel = if (altInfo != null) altLabel else "Releases",
+            onTertiary = {
+                if (altInfo != null) {
+                    startUpdateDownloadDialog(activity, scope, altInfo, editionOverride = altEdition)
+                } else {
+                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))) }
+                }
+            }
+        )
+    }
+
     fun startUpdateDownloadDialog(
         activity: Activity,
         scope: CoroutineScope,
-        info: ChromeUpdateInfo
+        info: ChromeUpdateInfo,
+        editionOverride: AppEdition? = null
     ) {
-        val pad = UiAnimUtil.dp(activity, 20)
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, UiAnimUtil.dp(activity, 12), pad, UiAnimUtil.dp(activity, 8))
-        }
-        val tvStatus = TextView(activity).apply {
-            text = "Preparing download…"
-            textSize = 14f
-        }
-        val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            max = 100
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = UiAnimUtil.dp(activity, 12)
-                bottomMargin = UiAnimUtil.dp(activity, 6)
-            }
-        }
-        val tvDetail = TextView(activity).apply {
-            text = info.apkName
-            textSize = 12f
-        }
-        container.addView(tvStatus)
-        container.addView(progressBar)
-        container.addView(tvDetail)
+        if (activity.isFinishing || activity.isDestroyed) return
+        val targetEdition = editionOverride ?: currentEdition()
+        val (sheet, view) = newSheet(activity, cancelable = false)
+        styleIconAndBadge(activity, view, R.drawable.ic_download, targetEdition.badgeLabel)
+
+        view.findViewById<TextView>(R.id.updaterTitle).text = "Downloading v${info.version}"
+        view.findViewById<TextView>(R.id.updaterMessage).text =
+            "Fetching the signed ${targetEdition.displayName} APK and verifying SHA-256 + certificate integrity."
+        view.findViewById<LinearLayout>(R.id.updaterMetaCard).visibility = View.GONE
+
+        val progressCard = view.findViewById<LinearLayout>(R.id.updaterProgressCard)
+        val tvStatus = view.findViewById<TextView>(R.id.updaterProgressStatus)
+        val tvPct = view.findViewById<TextView>(R.id.updaterProgressPct)
+        val progressBar = view.findViewById<LinearProgressIndicator>(R.id.updaterProgressBar)
+        val tvDetail = view.findViewById<TextView>(R.id.updaterProgressDetail)
+        progressCard.visibility = View.VISIBLE
+        tvStatus.text = "Preparing download…"
+        tvPct.text = "…"
+        tvDetail.text = info.apkName
+        progressBar.isIndeterminate = true
+
+        val btnPrimary = view.findViewById<MaterialButton>(R.id.updaterBtnPrimary)
+        btnPrimary.text = "Verifying & downloading…"
+        btnPrimary.isEnabled = false
+        btnPrimary.alpha = 0.7f
 
         var job: Job? = null
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("Updating to v${info.version}")
-            .setView(container)
-            .setCancelable(false)
-            .setNegativeButton("Cancel") { _, _ -> job?.cancel() }
-            .create()
+        val btnSecondary = view.findViewById<MaterialButton>(R.id.updaterBtnSecondary)
+        btnSecondary.text = "Cancel"
+        btnSecondary.setOnClickListener {
+            job?.cancel()
+            sheet.dismiss()
+        }
 
-        dialog.show()
+        runCatching { sheet.show() }
 
         job = scope.launch {
             val result = downloadAndVerifyApk(activity, info) { done, total, status ->
                 activity.runOnUiThread {
                     tvStatus.text = status
                     if (total > 0L) {
-                        progressBar.isIndeterminate = false
                         val pct = ((done * 100L) / total).toInt().coerceIn(0, 100)
-                        progressBar.progress = pct
+                        if (progressBar.isIndeterminate) progressBar.isIndeterminate = false
+                        progressBar.setProgressCompat(pct, true)
+                        tvPct.text = "$pct%"
                         tvDetail.text = String.format(
                             Locale.US,
-                            "%d%% • %.2f MB / %.2f MB",
-                            pct,
+                            "%s • %.2f MB / %.2f MB",
+                            info.apkName,
                             done / 1_048_576.0,
                             total / 1_048_576.0
                         )
                     } else {
-                        progressBar.isIndeterminate = true
-                        tvDetail.text = String.format(Locale.US, "%.2f MB downloaded", done / 1_048_576.0)
+                        if (!progressBar.isIndeterminate) progressBar.isIndeterminate = true
+                        tvPct.text = "…"
+                        tvDetail.text = String.format(Locale.US, "%s • %.2f MB downloaded", info.apkName, done / 1_048_576.0)
                     }
                 }
             }
-            if (dialog.isShowing) dialog.dismiss()
+            if (sheet.isShowing) runCatching { sheet.dismiss() }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+
             result.onSuccess { apkFile ->
-                val checkNote = if (info.sha256.isNotBlank()) "\n\nSHA-256 verified successfully." else "\n\n(No published checksum found for this build.)"
-                AlertDialog.Builder(activity)
-                    .setTitle("Update ready to install")
-                    .setMessage("Downloaded ${info.apkName} (${String.format(Locale.US, "%.2f MB", apkFile.length() / 1_048_576.0)}).$checkNote")
-                    .setPositiveButton("Install Now") { _, _ -> launchInstaller(activity, apkFile) }
-                    .setNegativeButton("Later", null)
-                    .show()
+                showExpressiveSheet(
+                    activity = activity,
+                    iconRes = R.drawable.ic_check_circle,
+                    useGreen = true,
+                    badge = "SHA-256 VERIFIED",
+                    title = "Ready to install",
+                    message = "The ${targetEdition.displayName} package passed both SHA-256 checksum and signing certificate verification.",
+                    metaPrimary = "${info.apkName} • ${String.format(Locale.US, "%.2f MB", apkFile.length() / 1_048_576.0)}",
+                    metaSecondary = if (info.sha256.isNotBlank()) "SHA-256: ${info.sha256.take(20)}…" else "Checksum matched SHA256SUMS.txt",
+                    primaryLabel = "Install now",
+                    onPrimary = { launchInstaller(activity, apkFile) },
+                    secondaryLabel = "Later"
+                )
             }.onFailure { err ->
                 if (err is CancellationException) return@onFailure
-                AlertDialog.Builder(activity)
-                    .setTitle("Update failed")
-                    .setMessage(err.message ?: "Could not download the update APK.")
-                    .setPositiveButton("Open GitHub") { _, _ ->
+                showExpressiveSheet(
+                    activity = activity,
+                    iconRes = R.drawable.ic_info,
+                    useError = true,
+                    badge = "UPDATE FAILED",
+                    title = "Couldn't complete update",
+                    message = err.message ?: "Could not download or verify the update APK.",
+                    metaPrimary = info.apkName,
+                    metaSecondary = "Check your connection or download directly from GitHub Releases.",
+                    primaryLabel = "Try again",
+                    onPrimary = { startUpdateDownloadDialog(activity, scope, info, editionOverride = targetEdition) },
+                    secondaryLabel = "Open GitHub",
+                    onSecondary = {
                         runCatching {
                             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl)))
                         }
-                    }
-                    .setNegativeButton("Close", null)
-                    .show()
+                    },
+                    tertiaryLabel = "Close"
+                )
             }
         }
     }

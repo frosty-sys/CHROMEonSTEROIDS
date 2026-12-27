@@ -7,9 +7,19 @@ on:
   release:
     types: [ published ]
   workflow_dispatch:
+    inputs:
+      target_tag:
+        description: "Optional release tag to check/fill missing assets (blank = newest release)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: "build-release-${{ github.ref }}"
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -17,7 +27,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -40,19 +50,34 @@ jobs:
           if [ -z "$VERSION_CODE" ]; then
             VERSION_CODE="1"
           fi
-          echo "Detected Chrome on Steroids version: v${VERSION_NAME} (versionCode=${VERSION_CODE})"
+          echo "Detected Chrome on Steroids Gradle version: v${VERSION_NAME} (versionCode=${VERSION_CODE})"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Validate Fastlane Metadata & Release Notes
+      - name: Validate Fastlane Metadata & Exact Release Notes
         id: fastlane
         env:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.target_tag }}
         run: |
           FASTLANE_DIR="fastlane/metadata/android/en-US"
           CHANGELOG_FILE="${FASTLANE_DIR}/changelogs/${VERSION_CODE}.txt"
-          NOTES_FILE="app/releases/RELEASE_NOTES_v${VERSION_NAME}.md"
+
+          # Resolve exact version tag for release notes lookup (never fall back to older releases or CHANGELOG.md)
+          TARGET_VER="$VERSION_NAME"
+          if [ -n "$INPUT_TAG" ]; then
+            TARGET_VER="${INPUT_TAG#v}"
+          elif [ "$EVENT_NAME" = "release" ] && [ -n "$RELEASE_EVENT_TAG" ]; then
+            TARGET_VER="${RELEASE_EVENT_TAG#v}"
+          elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            TARGET_VER="${REF_NAME#v}"
+          fi
+
+          NOTES_FILE="app/releases/RELEASE_NOTES_v${TARGET_VER}.md"
 
           echo "Checking Fastlane metadata under ${FASTLANE_DIR}..."
           for req in title.txt short_description.txt full_description.txt; do
@@ -72,12 +97,10 @@ jobs:
 
           if [ -s "$NOTES_FILE" ]; then
             echo "notes_file=${NOTES_FILE}" >> "$GITHUB_OUTPUT"
-            echo "OK: Release notes found: ${NOTES_FILE}"
-          elif [ -s "CHANGELOG.md" ]; then
-            echo "notes_file=CHANGELOG.md" >> "$GITHUB_OUTPUT"
-            echo "INFO: Falling back to CHANGELOG.md for release body."
+            echo "OK: Exact release notes found: ${NOTES_FILE}"
           else
             echo "notes_file=" >> "$GITHUB_OUTPUT"
+            echo "INFO: No exact release notes file at ${NOTES_FILE}. Existing GitHub release notes will be preserved (never replaced with older notes or CHANGELOG.md)."
           fi
 
       - name: Package Source Code Archive
@@ -92,13 +115,13 @@ jobs:
           ls -lh "$ARCHIVE_PATH"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Ensure Android SDK Platform & Build Tools
         run: |
@@ -204,7 +227,7 @@ jobs:
           ls -lh release-apks/
 
       - name: Upload Signed GitHub APKs, Source Archive & Checksums
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github
           path: |
@@ -214,53 +237,170 @@ jobs:
             release-apks/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: Create or Update GitHub Release on Tag Push
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github.apk
-            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-webview.apk
-            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}.source-code.zip
-            release-apks/SHA256SUMS.txt
-          body_path: ${{ steps.fastlane.outputs.notes_file }}
-          draft: false
-          generate_release_notes: true
-
-      - name: Attach Release Assets to Published Release if Missing
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+      - name: Sync Missing Assets to Release (Preserve Notes & Avoid Duplicate Changelogs)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          NOTES_FILE: ${{ steps.fastlane.outputs.notes_file }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.target_tag }}
         run: |
           set -euo pipefail
-          TAG_NAME="${GITHUB_REF_NAME}"
-          if [ "$GITHUB_EVENT_NAME" != "release" ]; then
-            TAG_NAME=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' || true)
+
+          # 1. Determine the target release tag for this run
+          TAG_NAME=""
+          IS_TAG_PUSH="false"
+          if [ -n "$INPUT_TAG" ]; then
+            TAG_NAME="$INPUT_TAG"
+          elif [ "$EVENT_NAME" = "release" ] && [ -n "$RELEASE_EVENT_TAG" ]; then
+            TAG_NAME="$RELEASE_EVENT_TAG"
+          elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            TAG_NAME="$REF_NAME"
+            IS_TAG_PUSH="true"
+          else
+            # On push to main or manual dispatch, always inspect the newest published release
+            # (falling back to the newest release including drafts if none are published yet).
+            TAG_NAME=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+            if [ -z "$TAG_NAME" ]; then
+              TAG_NAME=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+            fi
           fi
+
           if [ -z "$TAG_NAME" ]; then
-            echo "No published GitHub release found to attach assets."
+            echo "INFO: No GitHub release found to check or attach assets."
             exit 0
           fi
 
           RELEASE_VER="${TAG_NAME#v}"
+          echo "Target release: ${TAG_NAME} (release version=${RELEASE_VER}, Gradle version=${VERSION_NAME})"
+
+          # Refuse to upload mismatched APKs onto a different release version
           if [ "$RELEASE_VER" != "$VERSION_NAME" ]; then
-            echo "SKIP: Release ${TAG_NAME} (v${RELEASE_VER}) does not match built Gradle version v${VERSION_NAME}. Refusing to upload mismatched APK."
+            echo "SKIP: Release ${TAG_NAME} (v${RELEASE_VER}) does not match built Gradle version v${VERSION_NAME}."
+            echo "      Refusing to overwrite notes or attach mismatched APK/zip files."
             exit 0
           fi
-          echo "Checking release ${TAG_NAME} (ver=${RELEASE_VER}) for missing assets..."
-          EXISTING=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' || true)
 
-          TARGET_GECKO_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
-          TARGET_WEBVIEW_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-webview.apk"
-          TARGET_ZIP="release-apks/ChromeOnSteroids-v${VERSION_NAME}.source-code.zip"
+          # 2. Snapshot current release state (exists, draft flag, existing body) before touching anything
+          SNAPSHOT_PATH="/tmp/release-snapshot.json"
+          python3 .github/scripts/append_release_changelog.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$TAG_NAME" \
+            --snapshot "$SNAPSHOT_PATH"
 
-          for FILE in "$TARGET_GECKO_APK" "$TARGET_WEBVIEW_APK" "$TARGET_ZIP" "release-apks/SHA256SUMS.txt"; do
-            BASENAME=$(basename "$FILE")
-            if ! echo "$EXISTING" | grep -qx "$BASENAME"; then
-              echo "Uploading ${BASENAME} to release ${TAG_NAME}..."
-              gh release upload "$TAG_NAME" "$FILE" --clobber
-            else
-              echo "${BASENAME} already attached to ${TAG_NAME}."
+          RELEASE_EXISTS=$(python3 -c 'import json; print("true" if json.load(open("/tmp/release-snapshot.json")).get("exists") else "false")')
+
+          GECKO_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          WEBVIEW_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-webview.apk"
+          SOURCE_ZIP="release-apks/ChromeOnSteroids-v${VERSION_NAME}.source-code.zip"
+          LOCAL_SUMS="release-apks/SHA256SUMS.txt"
+
+          # 3. Create the release ONLY on tag push when it does not exist yet
+          if [ "$RELEASE_EXISTS" != "true" ]; then
+            if [ "$IS_TAG_PUSH" != "true" ]; then
+              echo "INFO: Release ${TAG_NAME} does not exist yet (event=${EVENT_NAME}); not auto-creating."
+              exit 0
             fi
-          done
+            echo "Creating new GitHub release ${TAG_NAME}..."
+            CREATE_ARGS=(
+              "$TAG_NAME"
+              "$GECKO_APK"
+              "$WEBVIEW_APK"
+              "$SOURCE_ZIP"
+              "$LOCAL_SUMS"
+              --title "Chrome on Steroids ${TAG_NAME}"
+            )
+            if [ -n "$NOTES_FILE" ] && [ -s "$NOTES_FILE" ]; then
+              echo "Using exact release notes file: ${NOTES_FILE}"
+              CREATE_ARGS+=(--notes-file "$NOTES_FILE")
+            else
+              echo "No exact release notes file found for ${TAG_NAME}; starting with empty notes body."
+              CREATE_ARGS+=(--notes "")
+            fi
+            gh release create "${CREATE_ARGS[@]}"
+          else
+            # 4. Release already exists: NEVER overwrite its body or draft status.
+            # Check every expected asset and upload any missing APK, zip, or SHA256SUMS.txt.
+            echo "Checking existing release ${TAG_NAME} for missing assets..."
+            EXISTING_ASSETS=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' 2>/dev/null || true)
+            UPLOADED_NEW_ARTIFACT="false"
+
+            for FILE in "$GECKO_APK" "$WEBVIEW_APK" "$SOURCE_ZIP"; do
+              BASENAME=$(basename "$FILE")
+              if [ ! -s "$FILE" ]; then
+                echo "WARN: Local artifact missing: ${FILE}"
+                continue
+              fi
+              if ! echo "$EXISTING_ASSETS" | grep -qxF "$BASENAME"; then
+                echo "Uploading missing asset: ${BASENAME} -> ${TAG_NAME}"
+                gh release upload "$TAG_NAME" "$FILE"
+                UPLOADED_NEW_ARTIFACT="true"
+              else
+                echo "OK: ${BASENAME} already attached to ${TAG_NAME}."
+              fi
+            done
+
+            # Handle SHA256SUMS.txt: upload if missing, or merge missing entries if new assets were added
+            if ! echo "$EXISTING_ASSETS" | grep -qxF "SHA256SUMS.txt"; then
+              echo "Uploading missing SHA256SUMS.txt -> ${TAG_NAME}"
+              gh release upload "$TAG_NAME" "$LOCAL_SUMS"
+            else
+              TMP_SUMS_DIR=$(mktemp -d)
+              if gh release download "$TAG_NAME" --pattern "SHA256SUMS.txt" --dir "$TMP_SUMS_DIR" 2>/dev/null && [ -s "${TMP_SUMS_DIR}/SHA256SUMS.txt" ]; then
+                mv "${TMP_SUMS_DIR}/SHA256SUMS.txt" "${TMP_SUMS_DIR}/existing-SHA256SUMS.txt"
+                MERGED_SUMS="${TMP_SUMS_DIR}/SHA256SUMS.txt"
+                NEEDS_SUMS_UPDATE=$(python3 - "${TMP_SUMS_DIR}/existing-SHA256SUMS.txt" "$LOCAL_SUMS" "$MERGED_SUMS" <<'PY'
+          import sys
+          from pathlib import Path
+
+          existing_path, local_path, out_path = map(Path, sys.argv[1:4])
+          existing_lines = [l.strip() for l in existing_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+          local_lines = [l.strip() for l in local_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+
+          def filename_of(line: str) -> str:
+              parts = line.split()
+              return parts[-1].lstrip("*").rsplit("/", 1)[-1].lower() if len(parts) >= 2 else ""
+
+          seen = {filename_of(l) for l in existing_lines if filename_of(l)}
+          merged = list(existing_lines)
+          added = False
+          for line in local_lines:
+              fn = filename_of(line)
+              if fn and fn not in seen:
+                  merged.append(line)
+                  seen.add(fn)
+                  added = True
+
+          out_path.write_text("\n".join(merged) + "\n", encoding="utf-8")
+          print("true" if added else "false")
+          PY
+                )
+                if [ "$NEEDS_SUMS_UPDATE" = "true" ] || [ "$UPLOADED_NEW_ARTIFACT" = "true" ]; then
+                  if [ "$NEEDS_SUMS_UPDATE" = "true" ]; then
+                    echo "Updating SHA256SUMS.txt on ${TAG_NAME} with checksum entries for newly attached files (preserving existing hashes)..."
+                    gh release upload "$TAG_NAME" "$MERGED_SUMS" --clobber
+                    rm -rf "$TMP_SUMS_DIR"
+                  else
+                    echo "OK: SHA256SUMS.txt already covers all attached assets on ${TAG_NAME}."
+                    rm -rf "$TMP_SUMS_DIR"
+                  fi
+                else
+                  echo "OK: SHA256SUMS.txt already attached and complete on ${TAG_NAME}."
+                  rm -rf "$TMP_SUMS_DIR"
+                fi
+              else
+                rm -rf "$TMP_SUMS_DIR"
+                echo "OK: SHA256SUMS.txt already attached to ${TAG_NAME}."
+              fi
+            fi
+          fi
+
+          # 5. Verify existing release notes/draft status were preserved, and append a generated changelog
+          # ONLY if the release does not already contain a changelog block or Full Changelog link.
+          python3 .github/scripts/append_release_changelog.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$TAG_NAME" \
+            --verify-snapshot "$SNAPSHOT_PATH"

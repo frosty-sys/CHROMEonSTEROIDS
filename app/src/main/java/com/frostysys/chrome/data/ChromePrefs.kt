@@ -345,4 +345,11 @@ object ChromePrefs {
     // Pull down at top of page to reload
     fun isPullToRefreshEnabled(ctx: Context): Boolean = p(ctx).getBoolean("pull_to_refresh_enabled", true)
     fun setPullToRefreshEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("pull_to_refresh_enabled", enabled).apply()
+
+    // In-app Updater
+    fun isAutoCheckUpdatesEnabled(ctx: Context): Boolean = p(ctx).getBoolean("auto_check_updates_on_launch", true)
+    fun setAutoCheckUpdatesEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("auto_check_updates_on_launch", enabled).apply()
+
+    fun getDismissedUpdateTag(ctx: Context): String = p(ctx).getString("dismissed_update_tag", "") ?: ""
+    fun setDismissedUpdateTag(ctx: Context, tag: String) = p(ctx).edit().putString("dismissed_update_tag", tag.trim()).apply()
 }
