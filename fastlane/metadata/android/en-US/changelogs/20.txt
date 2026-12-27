@@ -1,0 +1,5 @@
+Chrome on Steroids v0.16 (build 20):
+- Removed white background over the default-browser card logo and aligned all Settings cards, Search sites, All sites, and Backup & restore layouts.
+- Added eager CookieManager flushing on page load, pause, stop, and before updates so Google logins and site cookies survive updates.
+- Upgraded .data Backup & Restore to v2 with real WebView/GeckoView SQLite cookie export/restore, full RFC attributes, and WebView localStorage snapshots.
+- Added a distinct indigo live user speech bubble, fixed the "Hide speech box while speaking" toggle (now OFF by default, never hides AI replies), and enabled instant TTS talk-back with pending reply queueing.

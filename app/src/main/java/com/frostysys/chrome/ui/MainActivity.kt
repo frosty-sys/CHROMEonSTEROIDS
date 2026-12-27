@@ -263,6 +263,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             waveBar = b.cometWaveBar,
             btnStop = b.btnCometStop,
             stopSquare = b.cometStopSquare,
+            overlayStack = b.cometOverlayStack,
+            userSpeechCard = b.cometUserSpeechCard,
+            tvUserSpeech = b.tvCometUserSpeech,
             responseCard = b.cometResponseCard,
             cardGlowBg = b.cometCardGlowBg,
             tvTranscript = b.tvCometTranscript,
@@ -371,7 +374,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         captureActiveThumbnail()
         ChromeStore.saveTabs(this, tabs, activeTabId)
         ChromeStore.saveTabGroups(this, tabGroups)
+        runCatching { CookieManager.getInstance().flush() }
         super.onPause()
+    }
+
+    override fun onStop() {
+        runCatching { CookieManager.getInstance().flush() }
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -1501,6 +1510,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         }
                         if (!tab.isIncognito) {
                             ChromeStore.addHistory(this@MainActivity, tab.title, url)
+                            runCatching { CookieManager.getInstance().flush() }
                         }
                         val userDesktop = tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this@MainActivity)
                         if (com.frostysys.chrome.util.DesktopModeHelper.shouldUseCwsMobileReflow(url, userDesktop)) {

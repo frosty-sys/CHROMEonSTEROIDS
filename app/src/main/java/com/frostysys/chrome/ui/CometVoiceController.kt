@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -14,7 +15,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -41,12 +41,11 @@ import java.util.UUID
 
 /**
  * 1:1 Comet-style inline Live Voice Agent controller:
- *  - Expands a compact dot-matrix waveform pill right INSIDE the center of bottomToolbar so
- *    all 4 toolbar icons stay 100% visible and simply glide slightly outward to make room.
- *  - Keeps the screen totally unobstructed while idle/listening: the compact translucent glass
- *    reply card ONLY appears when the AI is replying (or when the user taps the pill to type).
- *  - Matches Comet's exact warm peach/amber (listening/thinking) <-> deep cyan/teal (speaking)
- *    gradients, left circular headphones mute toggle, and right circular mic restart button.
+ *  - Shows what the user is speaking live in a distinct indigo speech bubble (`userSpeechCard`)
+ *    unless "Hide speech box while speaking" is turned ON in Settings (OFF by default).
+ *  - Shows AI replies independently in the warm amber <-> deep cyan-teal glass card (`responseCard`),
+ *    controlled ONLY by "Hide AI text display entirely".
+ *  - Speaks AI replies immediately via TTS (queues pending reply if TTS engine is still initializing).
  */
 class CometVoiceController(
     private val host: MainActivity,
@@ -54,6 +53,9 @@ class CometVoiceController(
     private val waveBar: CometWaveBarView,
     private val btnStop: View,
     private val stopSquare: View,
+    private val overlayStack: View,
+    private val userSpeechCard: View,
+    private val tvUserSpeech: TextView,
     private val responseCard: View,
     private val cardGlowBg: View,
     private val tvTranscript: TextView,
@@ -71,11 +73,15 @@ class CometVoiceController(
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    @Volatile
     private var ttsReady = false
+    @Volatile
+    private var pendingTtsText: String? = null
     private var isMuted = false
     private var isTypingMode = false
     private var isListening = false
     private var isCardShown = false
+    private var isUserSpeechShown = false
 
     private var agentLoopJob: Job? = null
     private var streamTextJob: Job? = null
@@ -89,7 +95,7 @@ class CometVoiceController(
     private val voiceMessages = mutableListOf<AiChatMessage>()
     private val agentMemory = mutableListOf<String>()
 
-    // Comet 1:1 Warm Peach/Amber (listening) <-> Deep Cyan/Teal (speaking) palette
+    // Comet 1:1 Warm Peach/Amber (listening) <-> Deep Cyan/Teal (speaking) palette for AI reply card
     private val cardWarmTop = Color.parseColor("#CC6A4F22")
     private val cardWarmBot = Color.parseColor("#D91E1914")
     private val cardTealTop = Color.parseColor("#CC1D4652")
@@ -110,6 +116,15 @@ class CometVoiceController(
     private var curStopFill = stopWarmFill
 
     init {
+        // Distinct indigo/violet glass pill for the user's own speech transcript
+        userSpeechCard.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor("#E6312257"), Color.parseColor("#E61E2749"))
+        ).apply {
+            cornerRadius = UiAnimUtil.dp(host, 20).toFloat()
+            setStroke(UiAnimUtil.dp(host, 1), Color.parseColor("#66A78BFA"))
+        }
+
         applyThemeDrawables(curCardTop, curCardBot, curPillBg, curPillStroke, curStopFill)
 
         // Small square button stops and closes Live Voice Mode
@@ -121,6 +136,7 @@ class CometVoiceController(
                 if (isTypingMode) toggleTypingMode(false)
                 agentLoopJob?.cancel()
                 autoHideCardJob?.cancel()
+                pendingTtsText = null
                 tts?.stop()
                 startListening()
             }
@@ -128,14 +144,13 @@ class CometVoiceController(
         centerPill.setOnClickListener { activateVoice() }
 
         // Press & hold on the voice pill reveals the typing bar WITHOUT auto-opening keyboard
-        val openTypingNoKeyboard: () -> Boolean = {
+        centerPill.setOnLongClickListener {
             if (!isOpen) false
             else {
                 showTypingRowWithoutKeyboard()
                 true
             }
         }
-        centerPill.setOnLongClickListener { openTypingNoKeyboard() }
 
         // Tapping the reply card reveals the typing bar without auto-opening the keyboard
         responseCard.setOnClickListener {
@@ -153,17 +168,18 @@ class CometVoiceController(
             isMuted = !isMuted
             btnMute.setImageResource(if (isMuted) R.drawable.ic_headphones_off else R.drawable.ic_headphones)
             btnMute.alpha = if (isMuted) 0.55f else 1f
-            if (isMuted) tts?.stop()
+            if (isMuted) {
+                pendingTtsText = null
+                tts?.stop()
+            }
         }
 
         btnMic.setOnClickListener {
             if (isTypingMode) toggleTypingMode(false)
             agentLoopJob?.cancel()
             autoHideCardJob?.cancel()
+            pendingTtsText = null
             tts?.stop()
-            if (ChromePrefs.isHideVoiceCardWhenSpeaking(host) || ChromePrefs.isHideVoiceTextEntirely(host)) {
-                hideCard()
-            }
             startListening()
         }
 
@@ -176,6 +192,9 @@ class CometVoiceController(
                 true
             } else false
         }
+
+        // Pre-warm TTS early so first voice reply talks back immediately with zero lag
+        initTtsIfNeeded()
     }
 
     fun open() {
@@ -192,13 +211,16 @@ class CometVoiceController(
         typingRow.visibility = View.GONE
         tvTranscript.visibility = View.VISIBLE
         tvTranscript.text = ""
+        tvUserSpeech.text = ""
         etTypeInput.setText("")
         btnMute.setImageResource(if (isMuted) R.drawable.ic_headphones_off else R.drawable.ic_headphones)
 
-        // Ensure reply card stays completely hidden on open — only the compact toolbar pill appears!
         isCardShown = false
         responseCard.visibility = View.GONE
         responseCard.alpha = 0f
+        isUserSpeechShown = false
+        userSpeechCard.visibility = View.GONE
+        userSpeechCard.alpha = 0f
 
         initTtsIfNeeded()
         updateCardBottomMargin()
@@ -213,6 +235,7 @@ class CometVoiceController(
         isOpen = false
         isListening = false
         isTypingMode = false
+        pendingTtsText = null
         agentLoopJob?.cancel()
         streamTextJob?.cancel()
         autoHideCardJob?.cancel()
@@ -220,12 +243,14 @@ class CometVoiceController(
         stopListening()
         runCatching { tts?.stop() }
         waveBar.setMode(CometWaveBarView.Mode.IDLE)
+        hideUserSpeech()
         hideCard()
         animatePillWidth(open = false)
     }
 
     fun destroy() {
         isOpen = false
+        pendingTtsText = null
         agentLoopJob?.cancel()
         streamTextJob?.cancel()
         autoHideCardJob?.cancel()
@@ -239,41 +264,91 @@ class CometVoiceController(
             tts?.shutdown()
         }
         tts = null
+        ttsReady = false
     }
 
     fun updateCardBottomMargin() {
-        val lp = responseCard.layoutParams as? FrameLayout.LayoutParams ?: return
+        val lp = overlayStack.layoutParams as? FrameLayout.LayoutParams ?: return
         val desired = UiAnimUtil.dp(host, bottomOffsetDp())
         if (lp.bottomMargin != desired) {
             lp.bottomMargin = desired
-            responseCard.layoutParams = lp
+            overlayStack.layoutParams = lp
         }
     }
 
     private fun initTtsIfNeeded() {
         if (tts != null) return
-        tts = TextToSpeech(host) { status ->
+        tts = TextToSpeech(host.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.getDefault()
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onError(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        if (utteranceId == "cos_comet_reply_final" && isOpen && !isTypingMode) {
-                            host.lifecycleScope.launch {
-                                delay(300L)
-                                if (!isOpen || isTypingMode) return@launch
-                                if (ChromePrefs.isHideVoiceCardWhenSpeaking(host) || ChromePrefs.isHideVoiceTextEntirely(host)) {
-                                    hideCard()
-                                }
-                                if (ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
-                                    startListening()
-                                }
+                runCatching {
+                    tts?.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    val res = tts?.setLanguage(Locale.getDefault())
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.setLanguage(Locale.US)
+                    }
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onError(utteranceId: String?) {
+                            if (utteranceId == "cos_comet_reply_final") {
+                                onReplySpeechFinished()
                             }
                         }
-                    }
-                })
+                        override fun onDone(utteranceId: String?) {
+                            if (utteranceId == "cos_comet_reply_final") {
+                                onReplySpeechFinished()
+                            }
+                        }
+                    })
+                }
                 ttsReady = true
+                val queued = pendingTtsText
+                pendingTtsText = null
+                if (!queued.isNullOrBlank() && isOpen && !isMuted && !isTypingMode) {
+                    host.runOnUiThread { speakReplyNow(queued) }
+                }
+            }
+        }
+    }
+
+    private fun onReplySpeechFinished() {
+        if (!isOpen || isTypingMode) return
+        host.lifecycleScope.launch {
+            delay(260L)
+            if (!isOpen || isTypingMode) return@launch
+            if (ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
+                startListening()
+            }
+        }
+    }
+
+    private fun speakReplyNow(text: String) {
+        if (isMuted || isTypingMode || text.isBlank()) {
+            scheduleFallbackAutoListen()
+            return
+        }
+        if (!ttsReady || tts == null) {
+            pendingTtsText = text
+            initTtsIfNeeded()
+            return
+        }
+        val result = runCatching {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cos_comet_reply_final")
+        }.getOrNull()
+        if (result != TextToSpeech.SUCCESS) {
+            scheduleFallbackAutoListen()
+        }
+    }
+
+    private fun scheduleFallbackAutoListen() {
+        if (isOpen && !isTypingMode && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
+            host.lifecycleScope.launch {
+                delay(1_100L)
+                if (isOpen && !isTypingMode && !isListening) startListening()
             }
         }
     }
@@ -281,7 +356,6 @@ class CometVoiceController(
     private fun animatePillWidth(open: Boolean) {
         pillWidthAnimator?.cancel()
         val parentWidth = (centerPill.parent as? View)?.width ?: host.resources.displayMetrics.widthPixels
-        // Target a compact Comet pill leaving >= 48dp touch width for every one of the 4 toolbar icons
         val screenDp = (parentWidth / host.resources.displayMetrics.density).toInt()
         val maxSafePillDp = (screenDp - 4 * 48 - 12).coerceIn(104, 144)
         val targetWidth = if (open) UiAnimUtil.dp(host, maxSafePillDp) else 0
@@ -310,7 +384,44 @@ class CometVoiceController(
         }
     }
 
-    // Card visibility helper moved below with forceShow support
+    private fun showUserSpeech(text: String) {
+        // Respect the "Hide speech box while speaking" toggle (OFF by default)
+        if (ChromePrefs.isHideVoiceCardWhenSpeaking(host)) {
+            hideUserSpeech()
+            return
+        }
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        updateCardBottomMargin()
+        tvUserSpeech.text = clean
+        if (isUserSpeechShown && userSpeechCard.visibility == View.VISIBLE) return
+        isUserSpeechShown = true
+        userSpeechCard.visibility = View.VISIBLE
+        userSpeechCard.animate().cancel()
+        userSpeechCard.alpha = 0f
+        userSpeechCard.translationY = UiAnimUtil.dp(host, 8).toFloat()
+        userSpeechCard.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(160L)
+            .setInterpolator(smoothOut)
+            .start()
+    }
+
+    private fun hideUserSpeech() {
+        if (!isUserSpeechShown && userSpeechCard.visibility != View.VISIBLE) return
+        isUserSpeechShown = false
+        userSpeechCard.animate().cancel()
+        userSpeechCard.animate()
+            .alpha(0f)
+            .translationY(UiAnimUtil.dp(host, 6).toFloat())
+            .setDuration(150L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                if (!isUserSpeechShown) userSpeechCard.visibility = View.GONE
+            }
+            .start()
+    }
 
     private fun hideCard() {
         autoHideCardJob?.cancel()
@@ -328,20 +439,14 @@ class CometVoiceController(
             .start()
     }
 
-    private fun scheduleCardAutoHide(delayMs: Long) {
-        autoHideCardJob?.cancel()
-        autoHideCardJob = host.lifecycleScope.launch {
-            delay(delayMs)
-            if (isOpen && !isTypingMode) hideCard()
-        }
-    }
-
     private fun showTypingRowWithoutKeyboard() {
         isTypingMode = true
         autoHideCardJob?.cancel()
         stopListening()
+        pendingTtsText = null
         tts?.stop()
         hideKeyboard()
+        hideUserSpeech()
         waveBar.setMode(CometWaveBarView.Mode.IDLE)
         animateColorsTo(warm = true)
         showCard(forceShow = true)
@@ -358,7 +463,7 @@ class CometVoiceController(
             hideKeyboard()
             typingRow.visibility = View.GONE
             tvTranscript.visibility = View.VISIBLE
-            if (ChromePrefs.isHideVoiceTextEntirely(host) || ChromePrefs.isHideVoiceCardWhenSpeaking(host)) {
+            if (ChromePrefs.isHideVoiceTextEntirely(host)) {
                 hideCard()
             }
             startListening()
@@ -366,6 +471,7 @@ class CometVoiceController(
     }
 
     private fun showCard(forceShow: Boolean = false) {
+        // ONLY "Hide AI text display entirely" controls the AI response card
         if (!forceShow && ChromePrefs.isHideVoiceTextEntirely(host)) return
         autoHideCardJob?.cancel()
         updateCardBottomMargin()
@@ -397,12 +503,14 @@ class CometVoiceController(
         typingRow.visibility = View.GONE
         tvTranscript.visibility = View.VISIBLE
         streamTextJob?.cancel()
+        showUserSpeech(text)
         handleCommand(text)
     }
 
     private fun startListening() {
         if (!isOpen || isTypingMode) return
         streamTextJob?.cancel()
+        pendingTtsText = null
         tts?.stop()
         waveBar.setMode(CometWaveBarView.Mode.LISTENING)
         animateColorsTo(warm = true)
@@ -443,7 +551,6 @@ class CometVoiceController(
                     isListening = false
                     if (!isOpen || isTypingMode) return
                     waveBar.setMode(CometWaveBarView.Mode.IDLE)
-                    // Keep screen uncluttered — only show brief hint if user actually needs feedback
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                         showCard()
                         tvTranscript.text = "Microphone permission required"
@@ -451,7 +558,14 @@ class CometVoiceController(
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
-                    // Do not pop up the reply card during listening — keep page completely clear!
+                    if (!isOpen || isTypingMode) return
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        .orEmpty()
+                    if (partial.isNotBlank()) {
+                        showUserSpeech(partial)
+                    }
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -462,6 +576,7 @@ class CometVoiceController(
                         waveBar.setMode(CometWaveBarView.Mode.IDLE)
                         return
                     }
+                    showUserSpeech(spoken)
                     handleCommand(spoken)
                 }
 
@@ -543,7 +658,7 @@ class CometVoiceController(
                 if (lastReply.isNotBlank()) {
                     animateColorsTo(warm = false)
                     waveBar.setMode(CometWaveBarView.Mode.SPEAKING)
-                    if (!ChromePrefs.isHideVoiceTextEntirely(host) && !ChromePrefs.isHideVoiceCardWhenSpeaking(host)) {
+                    if (!ChromePrefs.isHideVoiceTextEntirely(host)) {
                         showCard()
                         streamWordsIntoTranscript(lastReply, fast = true)
                     } else {
@@ -579,9 +694,11 @@ class CometVoiceController(
         val cleanReply = speakText.replace("**", "").trim()
         waveBar.setMode(CometWaveBarView.Mode.SPEAKING)
         animateColorsTo(warm = false)
+
+        // Start talking back (TTS) RIGHT AWAY before UI streaming or disk writes!
         if (cleanReply.isNotBlank()) {
-            val shouldHide = ChromePrefs.isHideVoiceTextEntirely(host) || ChromePrefs.isHideVoiceCardWhenSpeaking(host)
-            if (shouldHide) {
+            speakReplyNow(cleanReply)
+            if (ChromePrefs.isHideVoiceTextEntirely(host)) {
                 hideCard()
             } else {
                 tvTranscript.visibility = View.VISIBLE
@@ -589,6 +706,12 @@ class CometVoiceController(
                 showCard()
                 streamWordsIntoTranscript(cleanReply, fast = false)
             }
+        } else {
+            scheduleFallbackAutoListen()
+        }
+
+        if (executeFirst && !BrowserAgentHelper.isTerminalAction(action)) {
+            onExecuteAction(action, value, extra)
         }
 
         val isIncognitoTab = host.getActiveTabForAgent()?.isIncognito == true
@@ -612,24 +735,6 @@ class CometVoiceController(
                 )
             )
         }
-
-        if (executeFirst && !BrowserAgentHelper.isTerminalAction(action)) {
-            onExecuteAction(action, value, extra)
-        }
-
-        if (!isMuted && ttsReady && !isTypingMode && cleanReply.isNotBlank()) {
-            tts?.speak(cleanReply, TextToSpeech.QUEUE_FLUSH, null, "cos_comet_reply_final")
-        } else {
-            if (ChromePrefs.isHideVoiceCardWhenSpeaking(host) || ChromePrefs.isHideVoiceTextEntirely(host)) {
-                scheduleCardAutoHide(2_200L)
-            }
-            if (isOpen && !isTypingMode && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
-                host.lifecycleScope.launch {
-                    delay(1_200L)
-                    if (isOpen && !isTypingMode && !isListening) startListening()
-                }
-            }
-        }
     }
 
     private fun streamWordsIntoTranscript(fullText: String, fast: Boolean) {
@@ -641,7 +746,7 @@ class CometVoiceController(
         }
         streamTextJob = host.lifecycleScope.launch {
             val sb = StringBuilder()
-            val delayMs = if (fast) 18L else (if (words.size > 30) 26L else 40L)
+            val delayMs = if (fast) 18L else (if (words.size > 30) 26L else 38L)
             for (i in words.indices) {
                 if (!isOpen) return@launch
                 if (i > 0) sb.append(' ')

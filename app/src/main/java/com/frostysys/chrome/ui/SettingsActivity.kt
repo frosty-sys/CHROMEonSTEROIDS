@@ -205,8 +205,8 @@ class SettingsActivity : AppCompatActivity() {
             SearchEntry("Share current tab by default", "Attach active page text when opening Steroids", SCREEN_STEROIDS_PERMISSIONS, "share current tab context attach", "AI Permissions"),
             SearchEntry("Save voice assistant history", "Keep voice commands & replies in AI chat history", SCREEN_STEROIDS_PERMISSIONS, "save voice history chat", "AI Permissions"),
             SearchEntry("Auto-listen after speaking", "Automatically re-open mic after TTS reply finishes", SCREEN_STEROIDS_PERMISSIONS, "auto listen mic hands free continuous tts voice", "AI Permissions"),
-            SearchEntry("Hide AI card when speaking", "Show only the voice bar while the assistant is speaking", SCREEN_STEROIDS_PERMISSIONS, "hide card speaking voice overlay bar minimal", "AI Permissions"),
-            SearchEntry("Hide AI text display entirely", "Keep voice replies audio-only without showing text cards", SCREEN_STEROIDS_PERMISSIONS, "hide text voice only audio no card transcript", "AI Permissions"),
+            SearchEntry("Hide speech box while speaking", "Hide your live speech box while talking (AI replies still show)", SCREEN_STEROIDS_PERMISSIONS, "hide speech box speaking transcript user voice overlay", "AI Permissions"),
+            SearchEntry("Hide AI text display entirely", "Keep voice replies audio-only without showing text cards", SCREEN_STEROIDS_PERMISSIONS, "hide text voice only audio no card transcript ai", "AI Permissions"),
             SearchEntry("Microphone permission", "Allow voice prompts inside Steroids", SCREEN_STEROIDS_PERMISSIONS, "mic microphone audio voice", "AI Permissions"),
             SearchEntry("Precise location", "Allow location context for local queries", SCREEN_STEROIDS_PERMISSIONS, "location gps local", "AI Permissions"),
             SearchEntry("AI providers & API keys", "Kilo, OVHcloud, Pollinations, AI Horde, Sandbase, Gemini, Custom", SCREEN_STEROIDS_PROVIDERS, "providers api keys kilo ovh pollinations horde sandbase gemini openai byok"),
@@ -1183,8 +1183,8 @@ class SettingsActivity : AppCompatActivity() {
         addRow(0, 7, "Share current tab by default", "Attach active page text when opening Steroids", checked = ChromePrefs.isSteroidsShareTabDefault(this), onToggle = { ChromePrefs.setSteroidsShareTabDefault(this, it) })
         addRow(1, 7, "Save voice assistant history", "Keep voice commands & replies in AI chat history", checked = ChromePrefs.isSaveVoiceHistoryEnabled(this), onToggle = { ChromePrefs.setSaveVoiceHistoryEnabled(this, it) })
         addRow(2, 7, "Auto-listen after speaking", "Re-open mic automatically after the Voice Agent replies", checked = ChromePrefs.isAutoListenAfterSpeakEnabled(this), onToggle = { ChromePrefs.setAutoListenAfterSpeakEnabled(this, it) })
-        addRow(3, 7, "Hide AI card when speaking", "Show only the voice waveform pill while speaking", checked = ChromePrefs.isHideVoiceCardWhenSpeaking(this), onToggle = { ChromePrefs.setHideVoiceCardWhenSpeaking(this, it) })
-        addRow(4, 7, "Hide AI text display entirely", "Keep responses voice-only without showing text cards", checked = ChromePrefs.isHideVoiceTextEntirely(this), onToggle = { ChromePrefs.setHideVoiceTextEntirely(this, it) })
+        addRow(3, 7, "Hide speech box while speaking", "Hide your live speech box while talking (AI replies still show)", checked = ChromePrefs.isHideVoiceCardWhenSpeaking(this), onToggle = { ChromePrefs.setHideVoiceCardWhenSpeaking(this, it) })
+        addRow(4, 7, "Hide AI text display entirely", "Keep AI replies voice-only without showing the AI response card", checked = ChromePrefs.isHideVoiceTextEntirely(this), onToggle = { ChromePrefs.setHideVoiceTextEntirely(this, it) })
         addRow(5, 7, "Microphone", "Allow voice prompts inside Steroids", checked = ChromePrefs.isSteroidsMicEnabled(this), onToggle = { ChromePrefs.setSteroidsMicEnabled(this, it) })
         addRow(6, 7, "Precise location", "Allow location context for local queries", checked = ChromePrefs.isSteroidsLocationEnabled(this), onToggle = { ChromePrefs.setSteroidsLocationEnabled(this, it) })
     }
@@ -1563,26 +1563,57 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun renderAllSites() {
         tvTitle.text = "All sites"
+        val searchPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_omnibox_pill)
+            val hp = UiAnimUtil.dp(this@SettingsActivity, 14)
+            setPadding(hp, 0, UiAnimUtil.dp(this@SettingsActivity, 4), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiAnimUtil.dp(this@SettingsActivity, 48)
+            ).apply {
+                topMargin = UiAnimUtil.dp(this@SettingsActivity, 4)
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 12)
+            }
+        }
+        val searchIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_search)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_icon_tint))
+            contentDescription = getString(R.string.cd_search)
+            layoutParams = LinearLayout.LayoutParams(
+                UiAnimUtil.dp(this@SettingsActivity, 20),
+                UiAnimUtil.dp(this@SettingsActivity, 20)
+            )
+        }
         val searchInput = EditText(this).apply {
             hint = "Search sites"
             setSingleLine(true)
-            setBackgroundResource(R.drawable.bg_settings_item_single)
+            background = null
+            textSize = 15.5f
             setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
-            setHintTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
-            val hp = UiAnimUtil.dp(this@SettingsActivity, 16)
-            val vp = UiAnimUtil.dp(this@SettingsActivity, 12)
-            setPadding(hp, vp, hp, vp)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = UiAnimUtil.dp(this@SettingsActivity, 16)
-                marginEnd = UiAnimUtil.dp(this@SettingsActivity, 16)
-                topMargin = UiAnimUtil.dp(this@SettingsActivity, 8)
-                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 8)
+            setHintTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_hint))
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = UiAnimUtil.dp(this@SettingsActivity, 12)
             }
         }
-        content.addView(searchInput)
+        val btnClear = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close)
+            background = null
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_icon_tint))
+            contentDescription = getString(R.string.cd_close)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                UiAnimUtil.dp(this@SettingsActivity, 48),
+                UiAnimUtil.dp(this@SettingsActivity, 48)
+            )
+            setOnClickListener { searchInput.setText("") }
+        }
+        searchPill.addView(searchIcon)
+        searchPill.addView(searchInput)
+        searchPill.addView(btnClear)
+        content.addView(searchPill)
 
         addRow(0, 1, "Delete browsing data…", "Clear history, cookies, and cached files", R.drawable.ic_delete, showChevron = true) {
             UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
@@ -1601,7 +1632,9 @@ class SettingsActivity : AppCompatActivity() {
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                renderAllSitesListOnly(listContainer, s?.toString().orEmpty())
+                val txt = s?.toString().orEmpty()
+                btnClear.visibility = if (txt.isNotEmpty()) View.VISIBLE else View.GONE
+                renderAllSitesListOnly(listContainer, txt)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -1610,7 +1643,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun renderAllSitesListOnly(container: LinearLayout, rawFilter: String) {
         container.removeAllViews()
         val filter = rawFilter.trim().lowercase(Locale.US)
-        val hosts = BackupRestoreManager.collectKnownSiteOrigins(this)
+        val dbCookieCounts = BackupRestoreManager.countCookiesByHost(this)
+        val hosts = (BackupRestoreManager.collectKnownSiteOrigins(this) + dbCookieCounts.keys)
             .filter { filter.isEmpty() || it.lowercase(Locale.US).contains(filter) }
             .sorted()
 
@@ -1631,7 +1665,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val cm = runCatching { CookieManager.getInstance() }.getOrNull()
-        val badgePalette = listOf("#8AB4F8", "#81C995", "#FDD663", "#F28B82", "#C58AF9")
+        val badgeBg = ContextCompat.getColor(this, R.color.chrome_surface_variant)
+        val badgeFg = ContextCompat.getColor(this, R.color.chrome_text_primary)
 
         hosts.forEachIndexed { idx, host ->
             val row = LinearLayout(this).apply {
@@ -1640,13 +1675,11 @@ class SettingsActivity : AppCompatActivity() {
                 setBackgroundResource(bgForPos(idx, hosts.size))
                 val hp = UiAnimUtil.dp(this@SettingsActivity, 16)
                 val vp = UiAnimUtil.dp(this@SettingsActivity, 12)
-                setPadding(hp, vp, UiAnimUtil.dp(this@SettingsActivity, 8), vp)
+                setPadding(hp, vp, UiAnimUtil.dp(this@SettingsActivity, 6), vp)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    marginStart = UiAnimUtil.dp(this@SettingsActivity, 16)
-                    marginEnd = UiAnimUtil.dp(this@SettingsActivity, 16)
                     bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 2)
                 }
                 isClickable = true
@@ -1657,16 +1690,15 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
 
-            val badgeColor = Color.parseColor(badgePalette[idx % badgePalette.size])
             val initial = TextView(this).apply {
                 text = host.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
                 textSize = 15f
                 paint.isFakeBoldText = true
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor("#202124"))
+                setTextColor(badgeFg)
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(badgeColor)
+                    setColor(badgeBg)
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     UiAnimUtil.dp(this@SettingsActivity, 36),
@@ -1679,12 +1711,13 @@ class SettingsActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val cookieStr = runCatching { cm?.getCookie("https://$host") }.getOrNull().orEmpty()
-            val cookieCount = if (cookieStr.isBlank()) 0 else cookieStr.split(";").count { it.trim().isNotEmpty() }
+            val cmCookieCount = if (cookieStr.isBlank()) 0 else cookieStr.split(";").count { it.trim().isNotEmpty() }
+            val cookieCount = maxOf(cmCookieCount, dbCookieCounts[host] ?: 0)
             val forcedWv = ChromePrefs.isSiteForcedWebView(this, host)
             val permCount = ChromePrefs.getAllSitePermissionOverridesForHost(this, host).size
             val summaryParts = buildList {
-                if (cookieCount > 0) add("$cookieCount cookie(s)")
-                if (permCount > 0) add("$permCount permission(s)")
+                if (cookieCount > 0) add("$cookieCount ${if (cookieCount == 1) "cookie" else "cookies"}")
+                if (permCount > 0) add("$permCount ${if (permCount == 1) "permission" else "permissions"}")
                 if (forcedWv) add("WebView override")
                 if (isEmpty()) add("Default permissions")
             }
@@ -1838,20 +1871,20 @@ class SettingsActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = UiAnimUtil.dp(this@SettingsActivity, 16)
-                marginEnd = UiAnimUtil.dp(this@SettingsActivity, 16)
                 bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 12)
             }
         }
 
         val cbBookmarks = CheckBox(this).apply { text = "Bookmarks"; isChecked = pendingBackupOptions.includeBookmarks }
-        val cbSiteData = CheckBox(this).apply { text = "Site data & cookies"; isChecked = pendingBackupOptions.includeSiteDataAndCookies }
+        val cbSiteData = CheckBox(this).apply { text = "Site data, logins & cookies (SQLite + localStorage)"; isChecked = pendingBackupOptions.includeSiteDataAndCookies }
         val cbHistory = CheckBox(this).apply { text = "Browsing history"; isChecked = pendingBackupOptions.includeHistory }
         val cbFavorites = CheckBox(this).apply { text = "Favorites & shortcuts"; isChecked = pendingBackupOptions.includeFavorites }
         val cbPerSite = CheckBox(this).apply { text = "Per-site configs (permissions, zoom, WebView overrides)"; isChecked = pendingBackupOptions.includePerSiteConfigs }
         val cbGeneral = CheckBox(this).apply { text = "General settings"; isChecked = pendingBackupOptions.includeGeneralSettings }
+        val accentTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.chrome_accent))
         listOf(cbBookmarks, cbSiteData, cbHistory, cbFavorites, cbPerSite, cbGeneral).forEach { cb ->
             cb.setTextColor(ContextCompat.getColor(this, R.color.chrome_text_primary))
+            cb.buttonTintList = accentTint
             optionsWrap.addView(cb)
         }
         content.addView(optionsWrap)
@@ -1876,7 +1909,7 @@ class SettingsActivity : AppCompatActivity() {
         addRow(
             0, 1,
             "Works on both editions",
-            "Backups exported from GeckoView+WebView import cleanly into WebView-only (and vice versa). Sites saved for GeckoView continue to run safely on WebView in the WebView-only app while preserving your preferences.",
+            "Exports real cookies (including root-domain auth cookies) and WebView localStorage cleanly between GeckoView+WebView and WebView-only editions. Per-site WebView rules are preserved safely.",
             R.drawable.ic_info
         )
     }
@@ -1908,9 +1941,14 @@ class SettingsActivity : AppCompatActivity() {
             isEnabled = inspection.bookmarksCount > 0
         }
         val cbCookies = CheckBox(this).apply {
-            text = "Site data & cookies (${inspection.cookiesHostsCount} sites)"
-            isChecked = inspection.cookiesHostsCount > 0
-            isEnabled = inspection.cookiesHostsCount > 0
+            val detail = buildList {
+                if (inspection.cookieEntriesCount > 0) add("${inspection.cookieEntriesCount} cookies")
+                add("${inspection.cookiesHostsCount} sites")
+                if (inspection.localStorageFilesCount > 0) add("${inspection.localStorageFilesCount} storage files")
+            }.joinToString(" • ")
+            text = "Site data, logins & cookies ($detail)"
+            isChecked = inspection.cookiesHostsCount > 0 || inspection.localStorageFilesCount > 0
+            isEnabled = inspection.cookiesHostsCount > 0 || inspection.localStorageFilesCount > 0
         }
         val cbHistory = CheckBox(this).apply {
             text = "History (${inspection.historyCount})"

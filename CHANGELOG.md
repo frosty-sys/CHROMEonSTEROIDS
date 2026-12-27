@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.16] - 2026-12-27 (`versionCode 20`)
+
+Fixed the **default-browser card logo & alignment**, polished **All sites & Search sites**, prevented **Google login and cookie loss across app updates**, upgraded **`.data` Backup & Restore to v2** with real SQLite cookies and WebView `localStorage`, fixed the **live speech box toggle** (now **OFF by default** with a distinct indigo user speech bubble), and made the **AI Voice Agent talk back (TTS) immediately**.
+
+### Fixed & Improved
+- **Settings UI Polish (`item_default_browser_card.xml`, `activity_settings.xml`, `SettingsActivity.kt`)**: Replaced the white-background launcher mipmap on the default-browser card with the transparent `logo_chrome_steroids_vector`, matched card colors to Settings, removed double horizontal margins on the default-browser card, **Search sites**, **All sites**, and **Backup & restore**, rebuilt **Search sites** as an omnibox-style pill with icon and clear button, and used neutral badges with real SQLite cookie counts.
+- **Persistent Logins Across Updates (`ChromeApp.kt`, `MainActivity.kt`, `ChromeUpdater.kt`)**: Enabled cookie acceptance at startup and flushed `CookieManager` eagerly on page load, `onPause`, `onStop`, and right before launching APK updates.
+- **Real Site Data Backup & Restore v2 (`BackupRestoreManager.kt`, `SettingsActivity.kt`)**: Reads and writes real cookies from WebView Chromium SQLite (`Cookies`), GeckoView SQLite (`cookies.sqlite`), and `CookieManager` fallback with full RFC attributes (`Domain`, `Path`, `Secure`, `HttpOnly`, `SameSite`, `Expires`, `Max-Age`), plus WebView `Local Storage/leveldb` files with path-traversal protection.
+- **Voice Speech Bubble, Toggle Fix & Instant TTS (`activity_main.xml`, `CometVoiceController.kt`, `VoiceAgentDialog.kt`, `ChromePrefs.kt`)**: Added a distinct indigo/violet user speech bubble showing live speech transcripts, migrated `"Hide speech box while speaking"` to default **OFF** and fixed it so it never hides the AI response card, and pre-warmed TTS with `AudioAttributes`, `Locale.US` fallback, pending reply queueing, and immediate speaking before disk writes.
+
+---
+
 ## [0.15] - 2026-12-27 (`versionCode 19`)
 
 Added a **1:1 Chrome-style default browser prompt card** in Settings, **per-site Android WebView switching** from the Site Info popup, **full Chrome-style Site Settings & All Sites** with real Android runtime permission granting, **working Firefox theme tinting** in GeckoView, a **separate WebView-only package ID** (`com.frostysys.chromeonsteroids2`), **cross-edition `.data` backup & restore**, **compressed per-ABI GeckoView APKs (~60–70 MB)** with **automatic ABI-aware updates**, and a **cleaned-up Chrome Dino game** with automatic night mode.

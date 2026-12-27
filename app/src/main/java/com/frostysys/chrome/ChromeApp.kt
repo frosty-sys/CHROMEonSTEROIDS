@@ -15,5 +15,6 @@ class ChromeApp : Application() {
         if (ChromePrefs.isLocalAiServerEnabled(this)) {
             runCatching { LocalOpenAiServer.start(this) }
         }
+        runCatching { android.webkit.CookieManager.getInstance().setAcceptCookie(true) }
     }
 }

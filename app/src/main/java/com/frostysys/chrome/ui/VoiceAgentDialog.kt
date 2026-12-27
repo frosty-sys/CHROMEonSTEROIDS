@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
@@ -44,7 +45,8 @@ class VoiceAgentDialog(
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var ttsReady = false
+    @Volatile private var pendingTtsText: String? = null
     private var isMuted = false
     private var isClosing = false
     private var waveAnimator: ValueAnimator? = null
@@ -97,23 +99,41 @@ class VoiceAgentDialog(
             startListening()
         }
 
-        tts = TextToSpeech(host) { status ->
+        tts = TextToSpeech(host.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.getDefault()
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onError(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        if (utteranceId == "cos_voice_reply_final" && !isClosing && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
-                            host.runOnUiThread {
-                                waveContainer.postDelayed({
-                                    if (!isClosing && isShowing) startListening()
-                                }, 300L)
+                runCatching {
+                    tts?.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    val res = tts?.setLanguage(Locale.getDefault())
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.setLanguage(Locale.US)
+                    }
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onError(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            if (utteranceId == "cos_voice_reply_final" && !isClosing && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
+                                host.runOnUiThread {
+                                    waveContainer.postDelayed({
+                                        if (!isClosing && isShowing) startListening()
+                                    }, 300L)
+                                }
                             }
                         }
-                    }
-                })
+                    })
+                }
                 ttsReady = true
+                val queued = pendingTtsText
+                pendingTtsText = null
+                if (!queued.isNullOrBlank() && !isClosing && !isMuted) {
+                    host.runOnUiThread {
+                        tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply_final")
+                    }
+                }
             }
         }
 
@@ -320,6 +340,19 @@ class VoiceAgentDialog(
         tvSubStatus.visibility = View.GONE
         tvTranscript.text = cleanReply
 
+        if (!isMuted && cleanReply.isNotBlank()) {
+            if (ttsReady && tts != null) {
+                tts?.speak(cleanReply, TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply_final")
+            } else {
+                pendingTtsText = cleanReply
+            }
+        } else if (!isClosing && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
+            host.lifecycleScope.launch {
+                delay(1_200L)
+                if (!isClosing && isShowing) startListening()
+            }
+        }
+
         val isIncognitoTab = host.getActiveTabForAgent()?.isIncognito == true
         if (!isIncognitoTab && ChromePrefs.isSaveVoiceHistoryEnabled(host)) {
             voiceMessages.add(AiChatMessage(isUser = true, text = userText))
@@ -344,15 +377,6 @@ class VoiceAgentDialog(
 
         if (executeFirst && !BrowserAgentHelper.isTerminalAction(action)) {
             onExecuteAction(action, value, extra)
-        }
-
-        if (!isMuted && ttsReady) {
-            tts?.speak(cleanReply, TextToSpeech.QUEUE_FLUSH, null, "cos_voice_reply_final")
-        } else if (!isClosing && ChromePrefs.isAutoListenAfterSpeakEnabled(host)) {
-            host.lifecycleScope.launch {
-                delay(1_200L)
-                if (!isClosing && isShowing) startListening()
-            }
         }
     }
 

@@ -99,7 +99,7 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:paddingHorizontal="16dp"
-        android:paddingBottom="32dp">
+        android:paddingBottom="48dp">
 
         <LinearLayout
             android:id="@+id/settingsContent"

@@ -276,8 +276,8 @@ object ChromePrefs {
     fun isAutoListenAfterSpeakEnabled(ctx: Context): Boolean = p(ctx).getBoolean("voice_auto_listen_after_speak", true)
     fun setAutoListenAfterSpeakEnabled(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_auto_listen_after_speak", enabled).apply()
 
-    fun isHideVoiceCardWhenSpeaking(ctx: Context): Boolean = p(ctx).getBoolean("voice_hide_card_when_speaking", false)
-    fun setHideVoiceCardWhenSpeaking(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_hide_card_when_speaking", enabled).apply()
+    fun isHideVoiceCardWhenSpeaking(ctx: Context): Boolean = p(ctx).getBoolean("voice_hide_user_speech_while_speaking", false)
+    fun setHideVoiceCardWhenSpeaking(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_hide_user_speech_while_speaking", enabled).apply()
 
     fun isHideVoiceTextEntirely(ctx: Context): Boolean = p(ctx).getBoolean("voice_hide_text_entirely", false)
     fun setHideVoiceTextEntirely(ctx: Context, enabled: Boolean) = p(ctx).edit().putBoolean("voice_hide_text_entirely", enabled).apply()
@@ -637,7 +637,7 @@ object ChromePrefs {
             "show_zoom_in_menu", "force_enable_zoom", "simplified_view",
             "offer_translate", "ask_download_location", "preferred_languages",
             "extensions_enabled", "pull_to_refresh_enabled", "auto_check_updates_on_launch",
-            "voice_auto_listen_after_speak", "voice_hide_card_when_speaking", "voice_hide_text_entirely"
+            "voice_auto_listen_after_speak", "voice_hide_user_speech_while_speaking", "voice_hide_text_entirely"
         )
         val all = p(ctx).all
         val out = org.json.JSONObject()

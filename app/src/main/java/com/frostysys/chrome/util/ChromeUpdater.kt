@@ -647,6 +647,7 @@ object ChromeUpdater {
             )
             return false
         }
+        runCatching { android.webkit.CookieManager.getInstance().flush() }
         return runCatching {
             val uri: Uri = FileProvider.getUriForFile(
                 activity,
