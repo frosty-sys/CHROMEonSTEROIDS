@@ -39,7 +39,16 @@ import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.ChromeUpdateInfo
 import com.frostysys.chrome.util.ChromeUpdater
 import com.frostysys.chrome.util.LogoHelper
+import android.content.pm.PackageManager
+import android.webkit.CookieManager
+import android.widget.CheckBox
+import com.frostysys.chrome.util.BackupInspection
+import com.frostysys.chrome.util.BackupOptions
+import com.frostysys.chrome.util.BackupRestoreManager
+import com.frostysys.chrome.util.SitePermissionCatalog
+import com.frostysys.chrome.util.SitePermissionEntry
 import com.frostysys.chrome.util.ToolbarActionCatalog
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -65,6 +74,9 @@ class SettingsActivity : AppCompatActivity() {
         const val SCREEN_STEROIDS_PROVIDERS = "steroids_providers"
         const val SCREEN_ACCESSIBILITY = "accessibility"
         const val SCREEN_SITE_SETTINGS = "site_settings"
+        const val SCREEN_ALL_SITES = "all_sites"
+        const val SCREEN_SITE_DETAIL = "site_detail"
+        const val SCREEN_BACKUP_RESTORE = "backup_restore"
         const val SCREEN_LANGUAGES = "languages"
         const val SCREEN_DOWNLOADS = "downloads"
         const val SCREEN_UPDATES = "updates"
@@ -72,12 +84,42 @@ class SettingsActivity : AppCompatActivity() {
         const val SCREEN_LOGO = "logo_picker"
     }
 
+    private var selectedSiteHost: String = ""
+    private var pendingSitePermCallback: ((Boolean) -> Unit)? = null
+    private var pendingBackupOptions = BackupOptions()
+
     private val customLogoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             val ok = LogoHelper.saveCustomLogoFromUri(this, uri)
             Toast.makeText(this, if (ok) "Custom logo saved!" else "Could not load selected image", Toast.LENGTH_SHORT).show()
             if (currentScreen() == SCREEN_LOGO || currentScreen() == SCREEN_APPEARANCE) renderCurrent()
         }
+    }
+
+    private val sitePermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val granted = results.values.all { it }
+        pendingSitePermCallback?.invoke(granted)
+        pendingSitePermCallback = null
+    }
+
+    private val backupExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        BackupRestoreManager.exportToUri(this, uri, pendingBackupOptions)
+            .onSuccess { count ->
+                Toast.makeText(this, "Backup saved ($count items exported)", Toast.LENGTH_LONG).show()
+            }
+            .onFailure { err ->
+                Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private val backupImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        BackupRestoreManager.inspectBackup(this, uri)
+            .onSuccess { inspection -> showBackupImportDialog(inspection) }
+            .onFailure { err ->
+                Toast.makeText(this, err.message ?: "Could not read backup file", Toast.LENGTH_LONG).show()
+            }
     }
 
     private data class SearchEntry(
@@ -177,11 +219,13 @@ class SettingsActivity : AppCompatActivity() {
             SearchEntry("Force enable zoom", "Override website zoom restrictions", SCREEN_ACCESSIBILITY, "force zoom pinch", "Accessibility"),
             SearchEntry("Simplified view for web pages", "Reader-friendly formatting option", SCREEN_ACCESSIBILITY, "simplified reader mode view", "Accessibility"),
             // Site settings
-            SearchEntry("Site settings", "JavaScript, pop-ups, desktop site, dark websites", SCREEN_SITE_SETTINGS, "site settings permissions"),
+            SearchEntry("Site settings", "All sites, 17 permissions, content settings, auto-remove", SCREEN_SITE_SETTINGS, "site settings permissions all sites"),
+            SearchEntry("All sites", "Browse stored cookies, site data, and per-site permissions", SCREEN_ALL_SITES, "all sites cookies storage delete reset", "Site settings"),
             SearchEntry("JavaScript", "Allow or block JavaScript execution", SCREEN_SITE_SETTINGS, "javascript js script", "Site settings"),
             SearchEntry("Block pop-ups and redirects", "Prevent unwanted pop-up tabs", SCREEN_SITE_SETTINGS, "popups pop-ups redirects block", "Site settings"),
             SearchEntry("Desktop site by default", "Request full desktop version of sites", SCREEN_SITE_SETTINGS, "desktop site user agent pc", "Site settings"),
             SearchEntry("Dark theme for websites", "Apply dark styling when supported", SCREEN_SITE_SETTINGS, "dark theme websites force dark", "Site settings"),
+            SearchEntry("Backup & restore", "Export or import .data backups across editions", SCREEN_BACKUP_RESTORE, "backup restore export import data bookmarks cookies history"),
             // Languages & Downloads
             SearchEntry("Languages", "Preferred browsing languages", SCREEN_LANGUAGES, "languages locale"),
             SearchEntry("Offer to send pages in other languages", "Google Translate wrapper", SCREEN_LANGUAGES, "translate translation language", "Languages"),
@@ -240,6 +284,13 @@ class SettingsActivity : AppCompatActivity() {
         renderCurrent()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (currentScreen() == SCREEN_ROOT && etSearch.text.isNullOrBlank()) {
+            renderCurrent()
+        }
+    }
+
     private fun currentScreen(): String = backStack.lastOrNull() ?: SCREEN_ROOT
 
     private fun pushScreen(screen: String) {
@@ -283,6 +334,9 @@ class SettingsActivity : AppCompatActivity() {
             SCREEN_STEROIDS_PROVIDERS -> renderSteroidsProviders()
             SCREEN_ACCESSIBILITY -> renderAccessibility()
             SCREEN_SITE_SETTINGS -> renderSiteSettings()
+            SCREEN_ALL_SITES -> renderAllSites()
+            SCREEN_SITE_DETAIL -> renderSiteDetail(selectedSiteHost)
+            SCREEN_BACKUP_RESTORE -> renderBackupRestore()
             SCREEN_LANGUAGES -> renderLanguages()
             SCREEN_DOWNLOADS -> renderDownloadsSettings()
             SCREEN_UPDATES -> renderUpdates()
@@ -395,25 +449,38 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
 
+        if (!isDefaultBrowser() && !ChromePrefs.isDefaultBrowserCardDismissed(this)) {
+            val card = inflater.inflate(R.layout.item_default_browser_card, content, false)
+            card.findViewById<ImageButton>(R.id.btnDismissDefaultBrowser).setOnClickListener {
+                ChromePrefs.setDefaultBrowserCardDismissed(this, true)
+                renderCurrent()
+            }
+            card.findViewById<MaterialButton>(R.id.btnOpenDefaultBrowserSettings).setOnClickListener {
+                openDefaultBrowserChooser()
+            }
+            content.addView(card)
+        }
+
         addSection("Basics")
         addRow(0, 6, "Search engine", ChromePrefs.getSearchEngine(this).displayName, R.drawable.ic_search, showChevron = true) { pushScreen(SCREEN_SEARCH_ENGINE) }
         addRow(1, 6, "Browser engine", com.frostysys.chrome.engine.BrowserEngineManager.activeEngineLabel(this), R.drawable.ic_globe, showChevron = true) { pushScreen(SCREEN_BROWSER_ENGINE) }
         addRow(2, 6, "Privacy and security", "Ad blocker, HTTPS-First, browsing data", R.drawable.ic_lock, showChevron = true) { pushScreen(SCREEN_PRIVACY) }
         addRow(3, 6, "Safety check", "Your browser looks good", R.drawable.ic_check_circle, showChevron = true) { pushScreen(SCREEN_SAFETY_CHECK) }
-        addRow(4, 6, "Default browser", "Set Chrome on Steroids as default", R.drawable.ic_globe, showChevron = true) { openDefaultBrowserChooser() }
+        addRow(4, 6, "Default browser", if (isDefaultBrowser()) "Chrome on Steroids is your default" else "Set Chrome on Steroids as default", R.drawable.ic_globe, showChevron = true) { openDefaultBrowserChooser() }
         addRow(5, 6, "Autofill and passwords", "Password options & breach alerts", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_AUTOFILL) }
 
         addSection("Advanced")
-        addRow(0, 10, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
-        addRow(1, 10, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
-        addRow(2, 10, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
-        addRow(3, 10, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
-        addRow(4, 10, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
-        addRow(5, 10, "Site settings", "JavaScript, cookies, pop-ups, desktop site", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
-        addRow(6, 10, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
-        addRow(7, 10, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
-        addRow(8, 10, "Updates & installer", "Check for new APK builds & verify SHA-256", R.drawable.ic_download_done, badge = if (lastUpdateInfo?.isUpdateAvailable == true) "NEW" else null, showChevron = true) { pushScreen(SCREEN_UPDATES) }
-        addRow(9, 10, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
+        addRow(0, 11, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
+        addRow(1, 11, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
+        addRow(2, 11, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
+        addRow(3, 11, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
+        addRow(4, 11, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
+        addRow(5, 11, "Site settings", "All sites, permissions, cookies, pop-ups", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
+        addRow(6, 11, "Backup & restore", "Export or import .data backups across editions", R.drawable.ic_folder, showChevron = true) { pushScreen(SCREEN_BACKUP_RESTORE) }
+        addRow(7, 11, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
+        addRow(8, 11, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
+        addRow(9, 11, "Updates & installer", "Check for new APK builds & verify SHA-256", R.drawable.ic_download_done, badge = if (lastUpdateInfo?.isUpdateAvailable == true) "NEW" else null, showChevron = true) { pushScreen(SCREEN_UPDATES) }
+        addRow(10, 11, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
     }
 
     // ── BASICS SUB-PAGES ──────────────────────────────────────────────────────────────────────
@@ -1359,13 +1426,539 @@ class SettingsActivity : AppCompatActivity() {
         addRow(2, 3, "Simplified view for web pages", "Reader-friendly formatting option", checked = ChromePrefs.isSimplifiedViewEnabled(this), onToggle = { ChromePrefs.setSimplifiedViewEnabled(this, it) })
     }
 
+    private fun ensureSiteAndroidPermissions(permKey: String, onDone: (Boolean) -> Unit) {
+        val missing = SitePermissionCatalog.missingAndroidPermissions(this, permKey)
+        if (missing.isEmpty()) {
+            onDone(true)
+            return
+        }
+        pendingSitePermCallback = onDone
+        sitePermLauncher.launch(missing.toTypedArray())
+    }
+
     private fun renderSiteSettings() {
         tvTitle.text = "Site settings"
-        addSection("Site permissions & rendering")
-        addRow(0, 4, "JavaScript", "Allowed (recommended)", checked = ChromePrefs.isJsEnabled(this), onToggle = { ChromePrefs.setJsEnabled(this, it) })
-        addRow(1, 4, "Block pop-ups and redirects", "Prevent unwanted pop-up tabs", checked = ChromePrefs.isBlockPopupsEnabled(this), onToggle = { ChromePrefs.setBlockPopupsEnabled(this, it) })
-        addRow(2, 4, "Desktop site by default", "Request full desktop version of sites", checked = ChromePrefs.isDesktopSiteDefault(this), onToggle = { ChromePrefs.setDesktopSiteDefault(this, it) })
-        addRow(3, 4, "Dark theme for websites", "Apply dark styling when supported", checked = ChromePrefs.isDarkWebsitesEnabled(this), onToggle = { ChromePrefs.setDarkWebsitesEnabled(this, it) })
+        val knownCount = BackupRestoreManager.collectKnownSiteOrigins(this).size
+        addRow(
+            0, 1,
+            "All sites",
+            if (knownCount == 0) "No site data recorded yet" else "$knownCount site(s) stored",
+            R.drawable.ic_recent_tabs,
+            showChevron = true
+        ) { pushScreen(SCREEN_ALL_SITES) }
+
+        addSection("Permissions")
+        val perms = SitePermissionCatalog.PERMISSIONS
+        perms.forEachIndexed { idx, entry ->
+            if (entry.isToggleOnly) {
+                val enabled = ChromePrefs.isContentSettingEnabled(this, entry.key, entry.defaultToggleOn)
+                addRow(
+                    idx, perms.size,
+                    entry.title,
+                    if (enabled) entry.descriptionAllowed else entry.descriptionBlocked,
+                    entry.iconRes,
+                    checked = enabled,
+                    onToggle = { next ->
+                        ChromePrefs.setContentSettingEnabled(this, entry.key, next)
+                    }
+                )
+            } else {
+                val mode = ChromePrefs.getGlobalSitePermissionMode(this, entry.key)
+                addRow(
+                    idx, perms.size,
+                    entry.title,
+                    SitePermissionCatalog.modeLabel(mode),
+                    entry.iconRes,
+                    showChevron = true
+                ) { showPermissionModeDialog(entry) }
+            }
+        }
+
+        addSection("Content")
+        val contentItems = SitePermissionCatalog.CONTENT_SETTINGS
+        val totalContent = contentItems.size + 3
+        contentItems.forEachIndexed { idx, entry ->
+            val enabled = ChromePrefs.isContentSettingEnabled(this, entry.key, entry.defaultToggleOn)
+            addRow(
+                idx, totalContent,
+                entry.title,
+                entry.subtitle,
+                entry.iconRes,
+                checked = enabled,
+                onToggle = { next ->
+                    ChromePrefs.setContentSettingEnabled(this, entry.key, next)
+                }
+            )
+        }
+        addRow(
+            contentItems.size, totalContent,
+            "Dark theme for websites",
+            "Apply dark styling when supported",
+            R.drawable.ic_edit,
+            checked = ChromePrefs.isDarkWebsitesEnabled(this),
+            onToggle = { ChromePrefs.setDarkWebsitesEnabled(this, it) }
+        )
+        val zoomCount = ChromePrefs.getAllSiteZooms(this).size
+        addRow(
+            contentItems.size + 1, totalContent,
+            "Saved zoom for sites",
+            if (zoomCount == 0) "Using default (${ChromePrefs.getDefaultZoomPercent(this)}%)" else "$zoomCount custom site zoom(s)",
+            R.drawable.ic_find_in_page,
+            showChevron = true
+        ) { pushScreen(SCREEN_ACCESSIBILITY) }
+        addRow(
+            contentItems.size + 2, totalContent,
+            "Data stored",
+            "Manage cookies and storage per site",
+            R.drawable.ic_folder,
+            showChevron = true
+        ) { pushScreen(SCREEN_ALL_SITES) }
+
+        addSection("Permissions cleanup")
+        addRow(
+            0, 1,
+            "Automatically remove permissions",
+            "Remove permissions from unused sites to protect privacy",
+            R.drawable.ic_delete,
+            checked = ChromePrefs.isAutoRemovePermissionsEnabled(this),
+            onToggle = { ChromePrefs.setAutoRemovePermissionsEnabled(this, it) }
+        )
+    }
+
+    private fun showPermissionModeDialog(entry: SitePermissionEntry) {
+        val options = if (entry.supportsAsk) {
+            arrayOf("Ask first", "Allowed", "Blocked")
+        } else {
+            arrayOf("Allowed", "Blocked")
+        }
+        val values = if (entry.supportsAsk) {
+            arrayOf(SitePermissionCatalog.MODE_ASK, SitePermissionCatalog.MODE_ALLOW, SitePermissionCatalog.MODE_BLOCK)
+        } else {
+            arrayOf(SitePermissionCatalog.MODE_ALLOW, SitePermissionCatalog.MODE_BLOCK)
+        }
+        val current = ChromePrefs.getGlobalSitePermissionMode(this, entry.key)
+        val checkedIdx = values.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(entry.title)
+            .setSingleChoiceItems(options, checkedIdx) { dlg, which ->
+                val chosen = values[which]
+                if (chosen == SitePermissionCatalog.MODE_ALLOW) {
+                    ensureSiteAndroidPermissions(entry.key) { granted ->
+                        if (granted) {
+                            ChromePrefs.setGlobalSitePermissionMode(this, entry.key, chosen)
+                        } else {
+                            Toast.makeText(this, "Android permission required to allow ${entry.title}", Toast.LENGTH_SHORT).show()
+                        }
+                        renderCurrent()
+                    }
+                } else {
+                    ChromePrefs.setGlobalSitePermissionMode(this, entry.key, chosen)
+                    renderCurrent()
+                }
+                dlg.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun renderAllSites() {
+        tvTitle.text = "All sites"
+        val searchInput = EditText(this).apply {
+            hint = "Search sites"
+            setSingleLine(true)
+            setBackgroundResource(R.drawable.bg_settings_item_single)
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
+            setHintTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+            val hp = UiAnimUtil.dp(this@SettingsActivity, 16)
+            val vp = UiAnimUtil.dp(this@SettingsActivity, 12)
+            setPadding(hp, vp, hp, vp)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = UiAnimUtil.dp(this@SettingsActivity, 16)
+                marginEnd = UiAnimUtil.dp(this@SettingsActivity, 16)
+                topMargin = UiAnimUtil.dp(this@SettingsActivity, 8)
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 8)
+            }
+        }
+        content.addView(searchInput)
+
+        addRow(0, 1, "Delete browsing data…", "Clear history, cookies, and cached files", R.drawable.ic_delete, showChevron = true) {
+            UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
+        }
+
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        content.addView(listContainer)
+        renderAllSitesListOnly(listContainer, "")
+
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderAllSitesListOnly(listContainer, s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun renderAllSitesListOnly(container: LinearLayout, rawFilter: String) {
+        container.removeAllViews()
+        val filter = rawFilter.trim().lowercase(Locale.US)
+        val hosts = BackupRestoreManager.collectKnownSiteOrigins(this)
+            .filter { filter.isEmpty() || it.lowercase(Locale.US).contains(filter) }
+            .sorted()
+
+        val hdr = inflater.inflate(R.layout.item_settings_section, container, false) as TextView
+        hdr.text = "Stored sites (${hosts.size})"
+        container.addView(hdr)
+
+        if (hosts.isEmpty()) {
+            val emptyRow = inflater.inflate(R.layout.item_settings_row, container, false)
+            emptyRow.setBackgroundResource(R.drawable.bg_settings_item_single)
+            emptyRow.findViewById<TextView>(R.id.tvSettingTitle).text = "No sites match"
+            emptyRow.findViewById<TextView>(R.id.tvSettingSummary).apply {
+                text = "Visited websites and custom site rules appear here."
+                visibility = View.VISIBLE
+            }
+            container.addView(emptyRow)
+            return
+        }
+
+        val cm = runCatching { CookieManager.getInstance() }.getOrNull()
+        val badgePalette = listOf("#8AB4F8", "#81C995", "#FDD663", "#F28B82", "#C58AF9")
+
+        hosts.forEachIndexed { idx, host ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(bgForPos(idx, hosts.size))
+                val hp = UiAnimUtil.dp(this@SettingsActivity, 16)
+                val vp = UiAnimUtil.dp(this@SettingsActivity, 12)
+                setPadding(hp, vp, UiAnimUtil.dp(this@SettingsActivity, 8), vp)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = UiAnimUtil.dp(this@SettingsActivity, 16)
+                    marginEnd = UiAnimUtil.dp(this@SettingsActivity, 16)
+                    bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 2)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectedSiteHost = host
+                    pushScreen(SCREEN_SITE_DETAIL)
+                }
+            }
+
+            val badgeColor = Color.parseColor(badgePalette[idx % badgePalette.size])
+            val initial = TextView(this).apply {
+                text = host.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                textSize = 15f
+                paint.isFakeBoldText = true
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#202124"))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(badgeColor)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    UiAnimUtil.dp(this@SettingsActivity, 36),
+                    UiAnimUtil.dp(this@SettingsActivity, 36)
+                ).apply { marginEnd = UiAnimUtil.dp(this@SettingsActivity, 14) }
+            }
+
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val cookieStr = runCatching { cm?.getCookie("https://$host") }.getOrNull().orEmpty()
+            val cookieCount = if (cookieStr.isBlank()) 0 else cookieStr.split(";").count { it.trim().isNotEmpty() }
+            val forcedWv = ChromePrefs.isSiteForcedWebView(this, host)
+            val permCount = ChromePrefs.getAllSitePermissionOverridesForHost(this, host).size
+            val summaryParts = buildList {
+                if (cookieCount > 0) add("$cookieCount cookie(s)")
+                if (permCount > 0) add("$permCount permission(s)")
+                if (forcedWv) add("WebView override")
+                if (isEmpty()) add("Default permissions")
+            }
+
+            textCol.addView(TextView(this).apply {
+                text = host
+                textSize = 15f
+                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
+            })
+            textCol.addView(TextView(this).apply {
+                text = summaryParts.joinToString(" • ")
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+            })
+
+            val btnDelete = ImageButton(this).apply {
+                setImageResource(R.drawable.ic_delete)
+                background = null
+                imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_icon_tint))
+                contentDescription = "Delete site data for $host"
+                layoutParams = LinearLayout.LayoutParams(
+                    UiAnimUtil.dp(this@SettingsActivity, 48),
+                    UiAnimUtil.dp(this@SettingsActivity, 48)
+                )
+                setOnClickListener {
+                    showDeleteSiteConfirmDialog(host) {
+                        renderAllSitesListOnly(container, rawFilter)
+                    }
+                }
+            }
+
+            row.addView(initial)
+            row.addView(textCol)
+            row.addView(btnDelete)
+            container.addView(row)
+        }
+    }
+
+    private fun showDeleteSiteConfirmDialog(host: String, onDeleted: () -> Unit) {
+        val dlgView = inflater.inflate(R.layout.dialog_delete_site_confirm, null)
+        dlgView.findViewById<TextView>(R.id.tvDeleteSiteDesc).text =
+            "This will delete all cookies and site data and reset permissions for $host."
+        val dlg = AlertDialog.Builder(this)
+            .setView(dlgView)
+            .create()
+        dlgView.findViewById<View>(R.id.btnCancelDeleteSite).setOnClickListener { dlg.dismiss() }
+        dlgView.findViewById<View>(R.id.btnConfirmDeleteSite).setOnClickListener {
+            clearCookiesForHost(host)
+            ChromePrefs.clearAllPerSiteDataForHost(this, host)
+            Toast.makeText(this, "Deleted data and reset permissions for $host", Toast.LENGTH_SHORT).show()
+            dlg.dismiss()
+            onDeleted()
+        }
+        dlg.show()
+    }
+
+    private fun clearCookiesForHost(host: String) {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            val url = "https://$host"
+            val existing = cm.getCookie(url).orEmpty()
+            existing.split(";").forEach { raw ->
+                val name = raw.substringBefore("=").trim()
+                if (name.isNotEmpty()) {
+                    cm.setCookie(url, "$name=; Max-Age=0; path=/")
+                }
+            }
+            cm.flush()
+        }
+    }
+
+    private fun renderSiteDetail(host: String) {
+        val cleanHost = host.ifBlank { "Site" }
+        tvTitle.text = cleanHost
+        val origin = "https://$cleanHost"
+
+        if (BuildConfig.HAS_GECKOVIEW) {
+            addSection("Rendering engine")
+            addRow(
+                0, 1,
+                "Use Android WebView for this site",
+                "Override GeckoView and load $cleanHost using Android System WebView",
+                R.drawable.ic_tune,
+                checked = ChromePrefs.isSiteForcedWebView(this, cleanHost),
+                onToggle = { forceWv -> ChromePrefs.setSiteForcedWebView(this, cleanHost, forceWv) }
+            )
+        }
+
+        addSection("Permissions for $cleanHost")
+        val perms = SitePermissionCatalog.PERMISSIONS
+        perms.forEachIndexed { idx, entry ->
+            val saved = ChromePrefs.getSitePermission(this, origin, entry.key)
+            val effective = saved ?: (ChromePrefs.getGlobalSitePermissionMode(this, entry.key) == SitePermissionCatalog.MODE_ALLOW)
+            addRow(
+                idx, perms.size,
+                entry.title,
+                when (saved) {
+                    true -> "Allowed for this site"
+                    false -> "Blocked for this site"
+                    null -> "Default (${SitePermissionCatalog.modeLabel(ChromePrefs.getGlobalSitePermissionMode(this, entry.key))})"
+                },
+                entry.iconRes,
+                checked = effective,
+                onToggle = { allow ->
+                    if (allow) {
+                        ensureSiteAndroidPermissions(entry.key) { granted ->
+                            ChromePrefs.setSitePermission(this, origin, entry.key, granted)
+                            if (!granted) {
+                                Toast.makeText(this, "Android permission required for ${entry.title}", Toast.LENGTH_SHORT).show()
+                            }
+                            renderCurrent()
+                        }
+                    } else {
+                        ChromePrefs.setSitePermission(this, origin, entry.key, false)
+                        renderCurrent()
+                    }
+                }
+            )
+        }
+
+        addSection("Data & actions")
+        val savedZoom = ChromePrefs.getSiteZoomPercent(this, cleanHost)
+        addRow(
+            0, 2,
+            "Saved zoom",
+            if (savedZoom != null) "$savedZoom%" else "Using default (${ChromePrefs.getDefaultZoomPercent(this)}%)",
+            R.drawable.ic_find_in_page
+        )
+        addRow(
+            1, 2,
+            "Delete and reset",
+            "Clear cookies, site data, and reset all permissions for $cleanHost",
+            R.drawable.ic_delete
+        ) {
+            showDeleteSiteConfirmDialog(cleanHost) {
+                navigateBack()
+            }
+        }
+    }
+
+    private fun renderBackupRestore() {
+        tvTitle.text = "Backup & restore"
+        addSection("Choose what to include in .data backup")
+
+        val optionsWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_settings_item_single)
+            val p = UiAnimUtil.dp(this@SettingsActivity, 16)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = UiAnimUtil.dp(this@SettingsActivity, 16)
+                marginEnd = UiAnimUtil.dp(this@SettingsActivity, 16)
+                bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 12)
+            }
+        }
+
+        val cbBookmarks = CheckBox(this).apply { text = "Bookmarks"; isChecked = pendingBackupOptions.includeBookmarks }
+        val cbSiteData = CheckBox(this).apply { text = "Site data & cookies"; isChecked = pendingBackupOptions.includeSiteDataAndCookies }
+        val cbHistory = CheckBox(this).apply { text = "Browsing history"; isChecked = pendingBackupOptions.includeHistory }
+        val cbFavorites = CheckBox(this).apply { text = "Favorites & shortcuts"; isChecked = pendingBackupOptions.includeFavorites }
+        val cbPerSite = CheckBox(this).apply { text = "Per-site configs (permissions, zoom, WebView overrides)"; isChecked = pendingBackupOptions.includePerSiteConfigs }
+        val cbGeneral = CheckBox(this).apply { text = "General settings"; isChecked = pendingBackupOptions.includeGeneralSettings }
+        listOf(cbBookmarks, cbSiteData, cbHistory, cbFavorites, cbPerSite, cbGeneral).forEach { cb ->
+            cb.setTextColor(ContextCompat.getColor(this, R.color.chrome_text_primary))
+            optionsWrap.addView(cb)
+        }
+        content.addView(optionsWrap)
+
+        addSection("Actions")
+        addRow(0, 2, "Export backup (.data)", "Save selected data to a portable .data file", R.drawable.ic_download, showChevron = true) {
+            pendingBackupOptions = BackupOptions(
+                includeBookmarks = cbBookmarks.isChecked,
+                includeSiteDataAndCookies = cbSiteData.isChecked,
+                includeHistory = cbHistory.isChecked,
+                includeFavorites = cbFavorites.isChecked,
+                includePerSiteConfigs = cbPerSite.isChecked,
+                includeGeneralSettings = cbGeneral.isChecked
+            )
+            backupExportLauncher.launch(BackupRestoreManager.suggestedFileName())
+        }
+        addRow(1, 2, "Restore from .data file", "Import from GeckoView+WebView or WebView-only backup", R.drawable.ic_folder, showChevron = true) {
+            backupImportLauncher.launch(arrayOf("*/*"))
+        }
+
+        addSection("Cross-edition compatibility")
+        addRow(
+            0, 1,
+            "Works on both editions",
+            "Backups exported from GeckoView+WebView import cleanly into WebView-only (and vice versa). Sites saved for GeckoView continue to run safely on WebView in the WebView-only app while preserving your preferences.",
+            R.drawable.ic_info
+        )
+    }
+
+    private fun showBackupImportDialog(inspection: BackupInspection) {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val hp = UiAnimUtil.dp(this@SettingsActivity, 24)
+            val vp = UiAnimUtil.dp(this@SettingsActivity, 12)
+            setPadding(hp, vp, hp, vp)
+        }
+        wrap.addView(TextView(this).apply {
+            text = "Backup from v${inspection.sourceVersion} (${inspection.sourceEdition})"
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+        })
+        if (!BuildConfig.HAS_GECKOVIEW && inspection.forcedWebViewHostsCount > 0) {
+            wrap.addView(TextView(this).apply {
+                text = "Note: This WebView-only edition will safely keep all sites on Android WebView while preserving saved per-site engine overrides."
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_accent))
+                setPadding(0, UiAnimUtil.dp(this@SettingsActivity, 6), 0, UiAnimUtil.dp(this@SettingsActivity, 6))
+            })
+        }
+
+        val cbBookmarks = CheckBox(this).apply {
+            text = "Bookmarks (${inspection.bookmarksCount})"
+            isChecked = inspection.bookmarksCount > 0
+            isEnabled = inspection.bookmarksCount > 0
+        }
+        val cbCookies = CheckBox(this).apply {
+            text = "Site data & cookies (${inspection.cookiesHostsCount} sites)"
+            isChecked = inspection.cookiesHostsCount > 0
+            isEnabled = inspection.cookiesHostsCount > 0
+        }
+        val cbHistory = CheckBox(this).apply {
+            text = "History (${inspection.historyCount})"
+            isChecked = inspection.historyCount > 0
+            isEnabled = inspection.historyCount > 0
+        }
+        val cbFavorites = CheckBox(this).apply {
+            text = "Favorites & shortcuts (${inspection.favoritesCount})"
+            isChecked = inspection.favoritesCount > 0
+            isEnabled = inspection.favoritesCount > 0
+        }
+        val cbPerSite = CheckBox(this).apply {
+            text = "Per-site configs"
+            isChecked = inspection.hasPerSiteConfigs
+            isEnabled = inspection.hasPerSiteConfigs
+        }
+        val cbGeneral = CheckBox(this).apply {
+            text = "General settings"
+            isChecked = inspection.hasGeneralSettings
+            isEnabled = inspection.hasGeneralSettings
+        }
+        listOf(cbBookmarks, cbCookies, cbHistory, cbFavorites, cbPerSite, cbGeneral).forEach { wrap.addView(it) }
+
+        AlertDialog.Builder(this)
+            .setTitle("Restore backup (.data)")
+            .setView(wrap)
+            .setPositiveButton("Restore") { _, _ ->
+                val opts = BackupOptions(
+                    includeBookmarks = cbBookmarks.isChecked && cbBookmarks.isEnabled,
+                    includeSiteDataAndCookies = cbCookies.isChecked && cbCookies.isEnabled,
+                    includeHistory = cbHistory.isChecked && cbHistory.isEnabled,
+                    includeFavorites = cbFavorites.isChecked && cbFavorites.isEnabled,
+                    includePerSiteConfigs = cbPerSite.isChecked && cbPerSite.isEnabled,
+                    includeGeneralSettings = cbGeneral.isChecked && cbGeneral.isEnabled
+                )
+                val summary = BackupRestoreManager.importFromJson(this, inspection.rawJson, opts)
+                val total = summary.bookmarksImported + summary.cookieHostsImported +
+                    summary.historyImported + summary.favoritesImported +
+                    summary.perSiteConfigsImported + summary.generalSettingsImported
+                Toast.makeText(
+                    this,
+                    "Restored $total item(s) (${summary.bookmarksImported} bookmarks, ${summary.cookieHostsImported} cookie sites, ${summary.historyImported} history)",
+                    Toast.LENGTH_LONG
+                ).show()
+                renderCurrent()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun renderLanguages() {
@@ -1523,6 +2116,21 @@ class SettingsActivity : AppCompatActivity() {
         }
         addRow(3, 5, "Operating system", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ${Build.MODEL}")
         addRow(4, 5, "Legal & Open Source", "Built with Kotlin, AndroidX, Material Components, GeckoView & WebView • GPL-3.0")
+    }
+
+    private fun isDefaultBrowser(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val rm = getSystemService(RoleManager::class.java)
+                rm != null && rm.isRoleAvailable(RoleManager.ROLE_BROWSER) && rm.isRoleHeld(RoleManager.ROLE_BROWSER)
+            } else {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com"))
+                val ri = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                ri?.activityInfo?.packageName == packageName
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun openDefaultBrowserChooser() {

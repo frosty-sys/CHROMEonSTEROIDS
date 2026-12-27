@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.View
 import com.frostysys.BuildConfig
 import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.util.FirefoxThemePalette
 import org.json.JSONObject
 
 /**
@@ -44,6 +45,12 @@ interface GeckoTabCallbacks {
         contentLength: Long
     ) {}
     fun onNewTabRequested(url: String) {}
+    fun onRequestAndroidPermissions(permissions: List<String>, callback: (Boolean) -> Unit) {
+        callback(false)
+    }
+    fun onPromptSitePermission(origin: String, permissionKey: String, callback: (Boolean) -> Unit) {
+        callback(false)
+    }
 }
 
 /**
@@ -138,6 +145,8 @@ interface GeckoEngineBridge {
 
     fun setCurrentActivity(activity: Activity?)
 
+    fun setThemeChangedListener(listener: ((FirefoxThemePalette?) -> Unit)?)
+
     fun shutdown()
 }
 
@@ -171,6 +180,9 @@ object BrowserEngineManager {
     @Volatile
     private var pendingNewTabHandler: ((String) -> Unit)? = null
 
+    @Volatile
+    private var pendingThemeListener: ((FirefoxThemePalette?) -> Unit)? = null
+
     fun hasGeckoFlavor(): Boolean = BuildConfig.HAS_GECKOVIEW
 
     fun isDeviceSdkSupportedForGecko(): Boolean = Build.VERSION.SDK_INT >= MIN_GECKO_API
@@ -192,6 +204,7 @@ object BrowserEngineManager {
                 val instance = clazz.getDeclaredConstructor().newInstance() as GeckoEngineBridge
                 cachedBridge = instance
                 instance.setHostHandlers(pendingAmoHandler, pendingNewTabHandler)
+                instance.setThemeChangedListener(pendingThemeListener)
                 instance
             }.onFailure { err ->
                 lastLoadError = err.message ?: err.javaClass.simpleName
@@ -206,6 +219,11 @@ object BrowserEngineManager {
         pendingAmoHandler = onAmoInstallRequest
         pendingNewTabHandler = onOpenNewTab
         cachedBridge?.setHostHandlers(onAmoInstallRequest, onOpenNewTab)
+    }
+
+    fun setThemeChangedListener(listener: ((FirefoxThemePalette?) -> Unit)?) {
+        pendingThemeListener = listener
+        cachedBridge?.setThemeChangedListener(listener)
     }
 
     fun setCurrentActivity(activity: Activity?) {

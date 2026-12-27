@@ -10,8 +10,8 @@ android {
     applicationId = "com.frostysys.chromeonsteroids"
     minSdk = 23
     targetSdk = 36
-    versionCode = 18
-    versionName = "0.14"
+    versionCode = 19
+    versionName = "0.15"
 
     vectorDrawables.useSupportLibrary = true
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,6 +36,7 @@ android {
     }
     create("webview") {
       dimension = "engine"
+      applicationId = "com.frostysys.chromeonsteroids2"
       buildConfigField("boolean", "HAS_GECKOVIEW", "false")
       buildConfigField("String", "GECKOVIEW_VERSION", "\"\"")
     }
@@ -91,7 +92,23 @@ android {
     includeInBundle = true
   }
 
+  val enableGeckoAbiSplits =
+    project.findProperty("enableGeckoAbiSplits")?.toString()?.toBoolean() == true
+  if (enableGeckoAbiSplits) {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a", "x86_64")
+        isUniversalApk = true
+      }
+    }
+  }
+
   packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
     resources {
       excludes += listOf(
         "META-INF/DEPENDENCIES",

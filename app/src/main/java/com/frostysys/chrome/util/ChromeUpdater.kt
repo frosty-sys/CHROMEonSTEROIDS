@@ -51,7 +51,8 @@ data class UpdateEditionAsset(
     val apkName: String,
     val apkUrl: String,
     val apkSize: Long,
-    val sha256: String
+    val sha256: String,
+    val abi: String = ""
 )
 
 data class ChromeUpdateInfo(
@@ -70,10 +71,16 @@ data class ChromeUpdateInfo(
     val source: String,
     val isUpdateAvailable: Boolean,
     val fullAsset: UpdateEditionAsset? = null,
-    val webviewAsset: UpdateEditionAsset? = null
+    val webviewAsset: UpdateEditionAsset? = null,
+    val abiAssets: Map<String, UpdateEditionAsset> = emptyMap()
 ) {
+    fun bestFullAssetForDevice(): UpdateEditionAsset? {
+        if (abiAssets.isEmpty()) return fullAsset
+        return ChromeUpdater.detectBestAbiAsset(abiAssets) ?: fullAsset
+    }
+
     fun assetFor(edition: AppEdition): UpdateEditionAsset? = when (edition) {
-        AppEdition.GECKO_FULL -> fullAsset
+        AppEdition.GECKO_FULL -> bestFullAssetForDevice()
         AppEdition.WEBVIEW_ONLY -> webviewAsset
     }
 
@@ -110,7 +117,30 @@ object ChromeUpdater {
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com"
     )
+    private val KNOWN_EDITION_PACKAGES = setOf(
+        "com.frostysys.chromeonsteroids",
+        "com.frostysys.chromeonsteroids2"
+    )
+    private val SUPPORTED_SPLIT_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
     private val SHA256_REGEX = Regex("^[0-9a-f]{64}$")
+
+    fun detectBestAbiAsset(abiAssets: Map<String, UpdateEditionAsset>): UpdateEditionAsset? {
+        if (abiAssets.isEmpty()) return null
+        val deviceAbis = Build.SUPPORTED_ABIS ?: emptyArray()
+        for (rawAbi in deviceAbis) {
+            val normalized = rawAbi.trim().lowercase(Locale.ROOT)
+            abiAssets[normalized]?.let { return it }
+        }
+        return null
+    }
+
+    private fun extractAbiFromApkName(lowerName: String): String? {
+        if (lowerName.contains("webview")) return null
+        for (abi in SUPPORTED_SPLIT_ABIS) {
+            if (lowerName.contains("-$abi.apk") || lowerName.contains("_$abi.apk")) return abi
+        }
+        return null
+    }
 
     private val client = OkHttpClient.Builder()
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
@@ -161,7 +191,8 @@ object ChromeUpdater {
         }
         val installedInfo = runCatching { pm.getPackageInfo(context.packageName, flags) }.getOrNull() ?: return false
         val archiveInfo = runCatching { pm.getPackageArchiveInfo(apkFile.absolutePath, flags) }.getOrNull() ?: return false
-        if (archiveInfo.packageName != context.packageName) return false
+        val archivePkg = archiveInfo.packageName.orEmpty()
+        if (archivePkg != context.packageName && archivePkg !in KNOWN_EDITION_PACKAGES) return false
         val installedDigests = getPackageSigningDigests(pm, installedInfo)
         val archiveDigests = getPackageSigningDigests(pm, archiveInfo)
         return installedDigests.isNotEmpty() && archiveDigests.isNotEmpty() && installedDigests.intersect(archiveDigests).isNotEmpty()
@@ -273,7 +304,28 @@ object ChromeUpdater {
                 null
             }
 
-            val selected = if (targetEdition == AppEdition.WEBVIEW_ONLY && webviewAsset != null) webviewAsset else fullAsset
+            val abiAssets = mutableMapOf<String, UpdateEditionAsset>()
+            json.optJSONObject("abi_apks")?.let { abiObj ->
+                abiObj.keys().forEach { abiKey ->
+                    val entry = abiObj.optJSONObject(abiKey) ?: return@forEach
+                    val normAbi = abiKey.trim().lowercase(Locale.ROOT)
+                    val aName = entry.optString("apk_name").trim()
+                    val aUrl = ensureHttps(entry.optString("apk_url").trim())
+                    if (aName.isNotBlank() && isValidCosApkName(aName) && isAllowedReleaseUrl(aUrl)) {
+                        abiAssets[normAbi] = UpdateEditionAsset(
+                            edition = AppEdition.GECKO_FULL,
+                            apkName = aName,
+                            apkUrl = aUrl,
+                            apkSize = entry.optLong("apk_size", 0L),
+                            sha256 = resolveSha(aName, entry.optString("sha256")),
+                            abi = normAbi
+                        )
+                    }
+                }
+            }
+
+            val bestFull = detectBestAbiAsset(abiAssets) ?: fullAsset
+            val selected = if (targetEdition == AppEdition.WEBVIEW_ONLY && webviewAsset != null) webviewAsset else bestFull
             val releaseUrl = json.optString("html_url").ifBlank { "$RELEASES_PAGE_URL/tag/$tag" }
             val summary = json.optString("first_sentence")
                 .ifBlank { json.optString("summary") }
@@ -296,7 +348,8 @@ object ChromeUpdater {
                 source = "GitHub Pages update.json",
                 isUpdateAvailable = isNewer(ver, verCode),
                 fullAsset = fullAsset,
-                webviewAsset = webviewAsset
+                webviewAsset = webviewAsset,
+                abiAssets = abiAssets
             )
         }
     }
@@ -318,6 +371,7 @@ object ChromeUpdater {
         var wvScore = -1
         var sumsUrl = "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.txt"
 
+        val abiRawMap = mutableMapOf<String, Triple<String, String, Long>>()
         for (i in 0 until assets.length()) {
             val a = assets.optJSONObject(i) ?: continue
             val name = a.optString("name").trim()
@@ -336,34 +390,43 @@ object ChromeUpdater {
                     wvSize = a.optLong("size", 0L)
                 }
             } else {
-                val score = when {
-                    lower.startsWith("chromeonsteroids-v") && lower.contains("github") -> 5
-                    lower.contains("chromeonsteroids") && lower.contains("github") -> 4
-                    lower.contains("chromeonsteroids") -> 3
-                    else -> -1
-                }
-                if (score > fullScore) {
-                    fullScore = score
-                    fullName = name
-                    fullUrl = ensureHttps(url)
-                    fullSize = a.optLong("size", 0L)
+                val abi = extractAbiFromApkName(lower)
+                if (abi != null) {
+                    abiRawMap[abi] = Triple(name, ensureHttps(url), a.optLong("size", 0L))
+                } else {
+                    val score = when {
+                        lower.startsWith("chromeonsteroids-v") && lower.contains("github") -> 5
+                        lower.contains("chromeonsteroids") && lower.contains("github") -> 4
+                        lower.contains("chromeonsteroids") -> 3
+                        else -> -1
+                    }
+                    if (score > fullScore) {
+                        fullScore = score
+                        fullName = name
+                        fullUrl = ensureHttps(url)
+                        fullSize = a.optLong("size", 0L)
+                    }
                 }
             }
         }
 
-        if (fullName.isBlank() && wvName.isBlank()) return null
+        if (fullName.isBlank() && wvName.isBlank() && abiRawMap.isEmpty()) return null
 
         val shaMap = fetchSha256Map(sumsUrl)
         val fullAsset = if (fullName.isNotBlank()) {
             UpdateEditionAsset(AppEdition.GECKO_FULL, fullName, fullUrl, fullSize, shaMap[fullName.lowercase(Locale.ROOT)].orEmpty())
         } else null
+        val abiAssets = abiRawMap.mapValues { (abi, triple) ->
+            UpdateEditionAsset(AppEdition.GECKO_FULL, triple.first, triple.second, triple.third, shaMap[triple.first.lowercase(Locale.ROOT)].orEmpty(), abi = abi)
+        }
         val webviewAsset = if (wvName.isNotBlank()) {
             UpdateEditionAsset(AppEdition.WEBVIEW_ONLY, wvName, wvUrl, wvSize, shaMap[wvName.lowercase(Locale.ROOT)].orEmpty())
         } else null
 
+        val bestFull = detectBestAbiAsset(abiAssets) ?: fullAsset ?: abiAssets.values.firstOrNull()
         val selected = when (targetEdition) {
-            AppEdition.WEBVIEW_ONLY -> webviewAsset ?: fullAsset
-            AppEdition.GECKO_FULL -> fullAsset ?: webviewAsset
+            AppEdition.WEBVIEW_ONLY -> webviewAsset ?: bestFull
+            AppEdition.GECKO_FULL -> bestFull ?: webviewAsset
         } ?: return null
 
         val rawNotes = json.optString("body").replace("\r\n", "\n").trim()
@@ -390,7 +453,8 @@ object ChromeUpdater {
             source = "GitHub Releases API",
             isUpdateAvailable = isNewer(ver, 0),
             fullAsset = fullAsset,
-            webviewAsset = webviewAsset
+            webviewAsset = webviewAsset,
+            abiAssets = abiAssets
         )
     }
 

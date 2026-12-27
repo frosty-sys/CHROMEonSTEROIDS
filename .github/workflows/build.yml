@@ -153,12 +153,13 @@ jobs:
           path.write_text(text, encoding="utf-8")
           PY
 
-      - name: Build Unsigned GeckoView & WebView-only GitHub Release APKs
+      - name: Build Unsigned GeckoView (Universal + ABI Splits) & WebView-only APKs
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleGithubGeckoRelease :app:assembleGithubWebviewRelease --build-cache --stacktrace
+          ./gradlew :app:assembleGithubGeckoRelease -PenableGeckoAbiSplits=true --build-cache --stacktrace
+          ./gradlew :app:assembleGithubWebviewRelease --build-cache --stacktrace
 
-      - name: Decode Keystore, Zipalign, Sign, Hash, and Verify Both APKs
+      - name: Decode Keystore, Zipalign, Sign, Hash, and Verify All APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
@@ -178,19 +179,15 @@ jobs:
           ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
           APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
 
-          sign_variant() {
-            local FLAVOR_DIR="$1"
+          sign_apk_file() {
+            local RAW_APK="$1"
             local OUT_NAME="$2"
-            local RAW_APK=""
-            if [ -d "$FLAVOR_DIR" ]; then
-              RAW_APK=$(find "$FLAVOR_DIR" -maxdepth 2 -name "*.apk" | head -n 1 || true)
-            fi
-            if [ -z "$RAW_APK" ]; then
-              echo "ERROR: Could not find built APK under ${FLAVOR_DIR}"
+            if [ -z "$RAW_APK" ] || [ ! -s "$RAW_APK" ]; then
+              echo "ERROR: Could not find built APK for ${OUT_NAME}"
               find app/build/outputs/apk -maxdepth 4 2>/dev/null || true
               exit 1
             fi
-            echo "Using built APK (${OUT_NAME}): ${RAW_APK}"
+            echo "Signing APK (${OUT_NAME}): ${RAW_APK}"
             local ALIGNED_APK="release-apks/aligned-${OUT_NAME}"
             local SIGNED_APK="release-apks/${OUT_NAME}"
             "$ZIPALIGN" -f -p 4 "$RAW_APK" "$ALIGNED_APK"
@@ -208,17 +205,36 @@ jobs:
             rm -f "$ALIGNED_APK"
           }
 
-          GECKO_APK_NAME="ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          GECKO_DIR="app/build/outputs/apk/githubGecko/release"
+          WEBVIEW_DIR="app/build/outputs/apk/githubWebview/release"
+
+          GECKO_UNIV_NAME="ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          GECKO_ARM64_NAME="ChromeOnSteroids-v${VERSION_NAME}-github-arm64-v8a.apk"
+          GECKO_ARM32_NAME="ChromeOnSteroids-v${VERSION_NAME}-github-armeabi-v7a.apk"
+          GECKO_X64_NAME="ChromeOnSteroids-v${VERSION_NAME}-github-x86_64.apk"
           WEBVIEW_APK_NAME="ChromeOnSteroids-v${VERSION_NAME}-github-webview.apk"
-          sign_variant "app/build/outputs/apk/githubGecko/release" "$GECKO_APK_NAME"
-          sign_variant "app/build/outputs/apk/githubWebview/release" "$WEBVIEW_APK_NAME"
+
+          GECKO_UNIV_RAW=$(find "$GECKO_DIR" -maxdepth 2 -name "*universal*.apk" | head -n 1 || true)
+          GECKO_ARM64_RAW=$(find "$GECKO_DIR" -maxdepth 2 -name "*arm64-v8a*.apk" | head -n 1 || true)
+          GECKO_ARM32_RAW=$(find "$GECKO_DIR" -maxdepth 2 -name "*armeabi-v7a*.apk" | head -n 1 || true)
+          GECKO_X64_RAW=$(find "$GECKO_DIR" -maxdepth 2 -name "*x86_64*.apk" | head -n 1 || true)
+          WEBVIEW_RAW=$(find "$WEBVIEW_DIR" -maxdepth 2 -name "*.apk" | head -n 1 || true)
+
+          sign_apk_file "$GECKO_UNIV_RAW" "$GECKO_UNIV_NAME"
+          sign_apk_file "$GECKO_ARM64_RAW" "$GECKO_ARM64_NAME"
+          sign_apk_file "$GECKO_ARM32_RAW" "$GECKO_ARM32_NAME"
+          sign_apk_file "$GECKO_X64_RAW" "$GECKO_X64_NAME"
+          sign_apk_file "$WEBVIEW_RAW" "$WEBVIEW_APK_NAME"
 
           rm -f release-keystore.jks
 
           (
             cd release-apks
             sha256sum \
-              "$GECKO_APK_NAME" \
+              "$GECKO_UNIV_NAME" \
+              "$GECKO_ARM64_NAME" \
+              "$GECKO_ARM32_NAME" \
+              "$GECKO_X64_NAME" \
               "$WEBVIEW_APK_NAME" \
               "ChromeOnSteroids-v${VERSION_NAME}.source-code.zip" \
               > SHA256SUMS.txt
@@ -232,6 +248,9 @@ jobs:
           name: ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github
           path: |
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github.apk
+            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-arm64-v8a.apk
+            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-armeabi-v7a.apk
+            release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-x86_64.apk
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}-github-webview.apk
             release-apks/ChromeOnSteroids-v${{ steps.version.outputs.version_name }}.source-code.zip
             release-apks/SHA256SUMS.txt
@@ -294,6 +313,9 @@ jobs:
           RELEASE_EXISTS=$(python3 -c 'import json; print("true" if json.load(open("/tmp/release-snapshot.json")).get("exists") else "false")')
 
           GECKO_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github.apk"
+          GECKO_ARM64_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-arm64-v8a.apk"
+          GECKO_ARM32_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-armeabi-v7a.apk"
+          GECKO_X64_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-x86_64.apk"
           WEBVIEW_APK="release-apks/ChromeOnSteroids-v${VERSION_NAME}-github-webview.apk"
           SOURCE_ZIP="release-apks/ChromeOnSteroids-v${VERSION_NAME}.source-code.zip"
           LOCAL_SUMS="release-apks/SHA256SUMS.txt"
@@ -308,6 +330,9 @@ jobs:
             CREATE_ARGS=(
               "$TAG_NAME"
               "$GECKO_APK"
+              "$GECKO_ARM64_APK"
+              "$GECKO_ARM32_APK"
+              "$GECKO_X64_APK"
               "$WEBVIEW_APK"
               "$SOURCE_ZIP"
               "$LOCAL_SUMS"
@@ -328,7 +353,7 @@ jobs:
             EXISTING_ASSETS=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' 2>/dev/null || true)
             UPLOADED_NEW_ARTIFACT="false"
 
-            for FILE in "$GECKO_APK" "$WEBVIEW_APK" "$SOURCE_ZIP"; do
+            for FILE in "$GECKO_APK" "$GECKO_ARM64_APK" "$GECKO_ARM32_APK" "$GECKO_X64_APK" "$WEBVIEW_APK" "$SOURCE_ZIP"; do
               BASENAME=$(basename "$FILE")
               if [ ! -s "$FILE" ]; then
                 echo "WARN: Local artifact missing: ${FILE}"

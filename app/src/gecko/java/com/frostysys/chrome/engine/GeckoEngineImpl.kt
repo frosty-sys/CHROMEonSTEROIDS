@@ -15,7 +15,11 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.frostysys.BuildConfig
 import com.frostysys.R
+import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.ui.UiAnimUtil
+import com.frostysys.chrome.util.FirefoxThemeHelper
+import com.frostysys.chrome.util.FirefoxThemePalette
+import com.frostysys.chrome.util.SitePermissionCatalog
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import org.json.JSONObject
@@ -29,7 +33,10 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebResponse
+import java.io.File
 import java.lang.ref.WeakReference
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,6 +72,12 @@ class GeckoEngineImpl : GeckoEngineBridge {
     private var openNewTabHandler: ((String) -> Unit)? = null
 
     @Volatile
+    private var themeChangedListener: ((FirefoxThemePalette?) -> Unit)? = null
+
+    @Volatile
+    private var appContextRef: Context? = null
+
+    @Volatile
     private var delegatesConfigured = false
 
     companion object {
@@ -83,6 +96,9 @@ class GeckoEngineImpl : GeckoEngineBridge {
                 val settings = GeckoRuntimeSettings.Builder()
                     .javaScriptEnabled(true)
                     .automaticFontSizeAdjustment(true)
+                    .extensionsWebAPIEnabled(true)
+                    .extensionsProcessEnabled(true)
+                    .preferredColorScheme(resolvePreferredColorScheme(appCtx))
                     .remoteDebuggingEnabled(false)
                     .consoleOutput(false)
                     .aboutConfigEnabled(false)
@@ -92,10 +108,20 @@ class GeckoEngineImpl : GeckoEngineBridge {
                 return runtime
             }
         }
+
+        private fun resolvePreferredColorScheme(context: Context): Int = when (ChromePrefs.getThemeMode(context)) {
+            ChromePrefs.THEME_DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            ChromePrefs.THEME_LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        }
     }
 
     private fun ensureRuntimeReady(context: Context): GeckoRuntime {
+        appContextRef = context.applicationContext
         val runtime = getOrCreateRuntime(context)
+        runCatching {
+            runtime.settings.preferredColorScheme = resolvePreferredColorScheme(context)
+        }
         if (!delegatesConfigured) {
             synchronized(this) {
                 if (!delegatesConfigured) {
@@ -173,16 +199,33 @@ class GeckoEngineImpl : GeckoEngineBridge {
             override fun onInstalled(extension: WebExtension) {
                 if (extension.isBuiltIn || extension.id == BUILTIN_AGENT_ID) return
                 registerExtensionDelegates(extension)
+                if (isThemeExtension(extension) && extension.metaData.enabled) {
+                    appContextRef?.let { ctx -> applyThemeAsync(ctx, extension, null) }
+                }
             }
 
             override fun onReady(extension: WebExtension) {
                 if (extension.isBuiltIn || extension.id == BUILTIN_AGENT_ID) return
                 registerExtensionDelegates(extension)
+                if (isThemeExtension(extension) && extension.metaData.enabled) {
+                    appContextRef?.let { ctx ->
+                        if (FirefoxThemeHelper.getActivePalette(ctx)?.extensionId != extension.id) {
+                            applyThemeAsync(ctx, extension, null)
+                        }
+                    }
+                }
             }
 
             override fun onUninstalled(extension: WebExtension) {
                 extensionsById.remove(extension.id)
                 browserActionsById.remove(extension.id)
+                appContextRef?.let { ctx ->
+                    val current = FirefoxThemeHelper.getActivePalette(ctx)
+                    if (current?.extensionId == extension.id) {
+                        FirefoxThemeHelper.clearActiveTheme(ctx, extension.id)
+                        mainHandler.post { themeChangedListener?.invoke(null) }
+                    }
+                }
             }
         })
 
@@ -432,6 +475,9 @@ class GeckoEngineImpl : GeckoEngineBridge {
                 if (ext != null) {
                     registerExtensionDelegates(ext)
                     runtime.webExtensionController.enable(ext, WebExtensionController.EnableSource.USER)
+                    if (isThemeExtension(ext)) {
+                        applyThemeAsync(context.applicationContext, ext, uri)
+                    }
                 }
                 mainHandler.post {
                     val name = ext?.metaData?.name ?: "Add-on"
@@ -540,7 +586,23 @@ class GeckoEngineImpl : GeckoEngineBridge {
             }
             res.accept(
                 { updated ->
-                    if (updated != null) registerExtensionDelegates(updated)
+                    if (updated != null) {
+                        registerExtensionDelegates(updated)
+                        if (isThemeExtension(updated)) {
+                            if (enabled) {
+                                applyThemeAsync(context.applicationContext, updated, null)
+                            } else {
+                                FirefoxThemeHelper.clearActiveTheme(context.applicationContext, updated.id)
+                                mainHandler.post { themeChangedListener?.invoke(null) }
+                            }
+                        }
+                    } else if (!enabled) {
+                        val current = FirefoxThemeHelper.getActivePalette(context.applicationContext)
+                        if (current?.extensionId == extId) {
+                            FirefoxThemeHelper.clearActiveTheme(context.applicationContext, extId)
+                            mainHandler.post { themeChangedListener?.invoke(null) }
+                        }
+                    }
                     mainHandler.post { onResult(true, if (enabled) "Enabled" else "Disabled") }
                 },
                 { err ->
@@ -578,6 +640,11 @@ class GeckoEngineImpl : GeckoEngineBridge {
                 {
                     extensionsById.remove(extId)
                     browserActionsById.remove(extId)
+                    val current = FirefoxThemeHelper.getActivePalette(context.applicationContext)
+                    if (current?.extensionId == extId) {
+                        FirefoxThemeHelper.clearActiveTheme(context.applicationContext, extId)
+                        mainHandler.post { themeChangedListener?.invoke(null) }
+                    }
                     mainHandler.post { onResult(true, "Removed") }
                 },
                 { err ->
@@ -698,6 +765,76 @@ class GeckoEngineImpl : GeckoEngineBridge {
         hostActivityRef = if (activity != null) WeakReference(activity) else null
     }
 
+    override fun setThemeChangedListener(listener: ((FirefoxThemePalette?) -> Unit)?) {
+        themeChangedListener = listener
+    }
+
+    private fun applyThemeAsync(context: Context, ext: WebExtension, sourceUri: String?) {
+        val extId = ext.id
+        val extName = ext.metaData.name?.takeIf { it.isNotBlank() } ?: extId
+        val amoUrl = ext.metaData.amoListingUrl.orEmpty()
+        Thread {
+            var palette: FirefoxThemePalette? = null
+            if (!sourceUri.isNullOrBlank()) {
+                val tmp = File.createTempFile("cos_xpi_", ".xpi", context.cacheDir)
+                try {
+                    val downloaded = when {
+                        sourceUri.startsWith("https://") || sourceUri.startsWith("http://") -> {
+                            val conn = (URL(sourceUri).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 10000
+                                readTimeout = 12000
+                                instanceFollowRedirects = true
+                            }
+                            if (conn.responseCode in 200..299) {
+                                conn.inputStream.use { input ->
+                                    tmp.outputStream().use { out -> input.copyTo(out) }
+                                }
+                                conn.disconnect()
+                                true
+                            } else {
+                                conn.disconnect()
+                                false
+                            }
+                        }
+                        sourceUri.startsWith("file://") -> {
+                            val f = File(android.net.Uri.parse(sourceUri).path.orEmpty())
+                            if (f.exists()) {
+                                f.copyTo(tmp, overwrite = true)
+                                true
+                            } else false
+                        }
+                        sourceUri.startsWith("content://") -> {
+                            context.contentResolver.openInputStream(android.net.Uri.parse(sourceUri))?.use { input ->
+                                tmp.outputStream().use { out -> input.copyTo(out) }
+                                true
+                            } ?: false
+                        }
+                        else -> false
+                    }
+                    if (downloaded) {
+                        palette = FirefoxThemeHelper.extractAndSaveThemeFromXpi(context, tmp, extId, extName)
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    tmp.delete()
+                }
+            }
+            if (palette == null) {
+                palette = FirefoxThemeHelper.extractThemeFromAmoListing(context, extId, extName)
+            }
+            if (palette == null && amoUrl.contains("/addon/")) {
+                val slug = amoUrl.substringAfter("/addon/").substringBefore("/").substringBefore("?").trim()
+                if (slug.isNotEmpty() && slug != extId) {
+                    palette = FirefoxThemeHelper.extractThemeFromAmoListing(context, slug, extName)
+                }
+            }
+            if (palette != null) {
+                val finalPalette = palette
+                mainHandler.post { themeChangedListener?.invoke(finalPalette) }
+            }
+        }.start()
+    }
+
     override fun shutdown() {
         pendingAgentCallbacks.clear()
         agentPort = null
@@ -710,7 +847,7 @@ class GeckoEngineImpl : GeckoEngineBridge {
 }
 
 private class GeckoTabControllerImpl(
-    context: Context,
+    private val context: Context,
     private val runtime: GeckoRuntime,
     incognito: Boolean,
     desktopMode: Boolean,
@@ -822,6 +959,158 @@ private class GeckoTabControllerImpl(
                     ?: response.headers["content-length"])?.toLongOrNull() ?: 0L
                 mainHandler.post {
                     callbacks.onExternalDownload(uri, disp, mime, len)
+                }
+            }
+        }
+
+        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<out String>?,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) {
+                val list = permissions?.toList().orEmpty()
+                if (list.isEmpty()) {
+                    callback.grant()
+                    return
+                }
+                mainHandler.post {
+                    callbacks.onRequestAndroidPermissions(list) { granted ->
+                        if (granted) callback.grant() else callback.reject()
+                    }
+                }
+            }
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                perm: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int> {
+                val origin = perm.uri.ifBlank { currentUrl }
+                val key = when (perm.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "location"
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "notifications"
+                    GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> "on_device_site_data"
+                    GeckoSession.PermissionDelegate.PERMISSION_XR -> "vr"
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE -> "media_autoplay"
+                    GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> "protected_content"
+                    else -> null
+                } ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+
+                if (key == "protected_content") {
+                    val allowed = ChromePrefs.isContentSettingEnabled(context, key, true)
+                    return GeckoResult.fromValue(
+                        if (allowed) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                        else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                    )
+                }
+
+                val explicit = ChromePrefs.getSitePermission(context, origin, key)
+                if (explicit != null) {
+                    return GeckoResult.fromValue(
+                        if (explicit) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                        else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                    )
+                }
+
+                val globalMode = ChromePrefs.getGlobalSitePermissionMode(context, key)
+                if (globalMode == SitePermissionCatalog.MODE_ALLOW) {
+                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                }
+                if (globalMode == SitePermissionCatalog.MODE_BLOCK) {
+                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                }
+
+                val result = GeckoResult<Int>()
+                mainHandler.post {
+                    callbacks.onPromptSitePermission(origin, key) { granted ->
+                        result.complete(
+                            if (granted) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                            else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                        )
+                    }
+                }
+                return result
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                val origin = uri.ifBlank { currentUrl }
+                val wantsVideo = !video.isNullOrEmpty()
+                val wantsAudio = !audio.isNullOrEmpty()
+
+                val decide = { allowVideo: Boolean, allowAudio: Boolean ->
+                    val chosenVideo = if (allowVideo) video?.firstOrNull() else null
+                    val chosenAudio = if (allowAudio) audio?.firstOrNull() else null
+                    if (chosenVideo == null && chosenAudio == null) {
+                        callback.reject()
+                    } else {
+                        callback.grant(chosenVideo, chosenAudio)
+                    }
+                }
+
+                val videoAllowed = if (!wantsVideo) false else {
+                    ChromePrefs.getSitePermission(context, origin, "camera")
+                        ?: when (ChromePrefs.getGlobalSitePermissionMode(context, "camera")) {
+                            SitePermissionCatalog.MODE_ALLOW -> true
+                            SitePermissionCatalog.MODE_BLOCK -> false
+                            else -> null
+                        }
+                }
+                val audioAllowed = if (!wantsAudio) false else {
+                    ChromePrefs.getSitePermission(context, origin, "microphone")
+                        ?: when (ChromePrefs.getGlobalSitePermissionMode(context, "microphone")) {
+                            SitePermissionCatalog.MODE_ALLOW -> true
+                            SitePermissionCatalog.MODE_BLOCK -> false
+                            else -> null
+                        }
+                }
+
+                if ((!wantsVideo || videoAllowed != null) && (!wantsAudio || audioAllowed != null)) {
+                    val vOk = wantsVideo && videoAllowed == true
+                    val aOk = wantsAudio && audioAllowed == true
+                    val neededAndroid = buildList {
+                        if (vOk) addAll(SitePermissionCatalog.androidPermissionsFor("camera"))
+                        if (aOk) addAll(SitePermissionCatalog.androidPermissionsFor("microphone"))
+                    }.distinct()
+                    if (neededAndroid.isEmpty()) {
+                        decide(vOk, aOk)
+                    } else {
+                        mainHandler.post {
+                            callbacks.onRequestAndroidPermissions(neededAndroid) { granted ->
+                                if (granted) decide(vOk, aOk) else callback.reject()
+                            }
+                        }
+                    }
+                    return
+                }
+
+                val promptKey = if (wantsVideo && videoAllowed == null) "camera" else "microphone"
+                mainHandler.post {
+                    callbacks.onPromptSitePermission(origin, promptKey) { granted ->
+                        if (!granted) {
+                            callback.reject()
+                            return@onPromptSitePermission
+                        }
+                        val vOk = wantsVideo && (videoAllowed != false)
+                        val aOk = wantsAudio && (audioAllowed != false)
+                        val neededAndroid = buildList {
+                            if (vOk) addAll(SitePermissionCatalog.androidPermissionsFor("camera"))
+                            if (aOk) addAll(SitePermissionCatalog.androidPermissionsFor("microphone"))
+                        }.distinct()
+                        if (neededAndroid.isEmpty()) {
+                            decide(vOk, aOk)
+                        } else {
+                            callbacks.onRequestAndroidPermissions(neededAndroid) { ok ->
+                                if (ok) decide(vOk, aOk) else callback.reject()
+                            }
+                        }
+                    }
                 }
             }
         }

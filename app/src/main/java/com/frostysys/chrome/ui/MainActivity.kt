@@ -144,6 +144,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private val innerCanScrollUp = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private var activeTabId: String? = null
     private var activeEngineMode: String = ""
+    private var firefoxThemeApplied: Boolean = false
+    private var origTopBarBg: android.graphics.drawable.Drawable? = null
+    private var origBottomBarBg: android.graphics.drawable.Drawable? = null
+    private var origOmniboxBg: android.graphics.drawable.Drawable? = null
+    private var origNtpBg: android.graphics.drawable.Drawable? = null
+    private var origStatusBarColor: Int? = null
+    private var origNavBarColor: Int? = null
     private var switcherMode = SWITCHER_NORMAL
     private var activePopup: PopupWindow? = null
     private var pendingVoiceCallback: ((String) -> Unit)? = null
@@ -291,6 +298,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 runOnUiThread { createNewTab(url, false) }
             }
         )
+        com.frostysys.chrome.engine.BrowserEngineManager.setThemeChangedListener {
+            runOnUiThread { applyFirefoxThemeIfActive() }
+        }
         applyAppearancePreferences()
         renderActiveTab()
         renderNtp()
@@ -337,6 +347,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 runOnUiThread { createNewTab(url, false) }
             }
         )
+        com.frostysys.chrome.engine.BrowserEngineManager.setThemeChangedListener {
+            runOnUiThread { applyFirefoxThemeIfActive() }
+        }
         val currentEngine = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
         if (activeEngineMode.isNotEmpty() && activeEngineMode != currentEngine) {
             activeEngineMode = currentEngine
@@ -539,6 +552,25 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private fun currentGeckoTab(): com.frostysys.chrome.engine.GeckoTabController? = activeTabId?.let { geckoTabs[it] }
     private fun isGeckoTabActive(tabId: String?): Boolean = tabId != null && geckoTabs.containsKey(tabId)
     private fun useGeckoEngine(): Boolean = com.frostysys.chrome.engine.BrowserEngineManager.isUsingGecko(this)
+    private fun useGeckoForUrl(url: String): Boolean =
+        useGeckoEngine() && (isDinoUrl(url) || !ChromePrefs.isSiteForcedWebView(this, url))
+    private fun useGeckoForTab(tab: BrowserTab): Boolean = useGeckoForUrl(tab.url)
+
+    private fun switchTabEngineAndReload(tab: BrowserTab, forceWebView: Boolean) {
+        ChromePrefs.setSiteForcedWebView(this, tab.url, forceWebView)
+        geckoTabs.remove(tab.id)?.let { gt ->
+            runCatching { (gt.view.parent as? ViewGroup)?.removeView(gt.view) }
+            runCatching { gt.destroy() }
+        }
+        webViews.remove(tab.id)?.let { wv ->
+            runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
+            runCatching { wv.destroy() }
+        }
+        b.webViewHost.removeAllViews()
+        renderActiveTab()
+        val label = if (forceWebView) "Android WebView" else "GeckoView"
+        Toast.makeText(this, "Switched ${FaviconLoader.displayHost(tab.url)} to $label", Toast.LENGTH_SHORT).show()
+    }
 
     private fun setupAdapters() {
         tabGridAdapter = TabGridAdapter(
@@ -684,7 +716,91 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
         updateNtpBrandWordmark()
         updateTabCounts()
+        applyFirefoxThemeIfActive()
         if (::cometVoiceController.isInitialized) cometVoiceController.updateCardBottomMargin()
+    }
+
+    private fun applyFirefoxThemeIfActive() {
+        val palette = com.frostysys.chrome.util.FirefoxThemeHelper.getActivePalette(this)
+        if (!useGeckoEngine() || palette == null) {
+            if (firefoxThemeApplied) {
+                origTopBarBg?.let { b.topWebToolbar.background = it }
+                origBottomBarBg?.let { b.bottomToolbar.background = it }
+                origOmniboxBg?.let { b.webOmniboxPill.background = it }
+                origNtpBg?.let { b.ntpScrollView.background = it }
+                val defaultIcon = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.chrome_icon_tint))
+                val defaultText = ContextCompat.getColor(this, R.color.chrome_text_primary)
+                b.tvWebUrl.setTextColor(defaultText)
+                b.tvWebTabCount.setTextColor(defaultText)
+                b.tvBottomTabCount.setTextColor(defaultText)
+                listOf(
+                    b.ivWebHomeIcon, b.ivWebShortcutIcon, b.ivWebTabsCustomIcon,
+                    b.ivBottomHomeIcon, b.ivBottomSteroidsIcon, b.ivBottomNewTabIcon,
+                    b.ivBottomTabsCustomIcon, b.btnWebMore, b.ivSiteStatus
+                ).forEach { it.imageTintList = defaultIcon }
+                origStatusBarColor?.let { window.statusBarColor = it }
+                origNavBarColor?.let { window.navigationBarColor = it }
+                firefoxThemeApplied = false
+            }
+            return
+        }
+
+        if (!firefoxThemeApplied) {
+            origTopBarBg = b.topWebToolbar.background
+            origBottomBarBg = b.bottomToolbar.background
+            origOmniboxBg = b.webOmniboxPill.background
+            origNtpBg = b.ntpScrollView.background
+            origStatusBarColor = window.statusBarColor
+            origNavBarColor = window.navigationBarColor
+            firefoxThemeApplied = true
+        }
+
+        val frameBg = palette.toolbarColor ?: palette.frameColor
+        val iconTintColor = palette.iconsColor
+            ?: palette.toolbarTextColor
+            ?: frameBg?.let { com.frostysys.chrome.util.FirefoxThemeHelper.contrastTextFor(it) }
+            ?: ContextCompat.getColor(this, R.color.chrome_icon_tint)
+        val iconCsl = ColorStateList.valueOf(iconTintColor)
+
+        frameBg?.let { bg ->
+            b.topWebToolbar.setBackgroundColor(bg)
+            b.bottomToolbar.setBackgroundColor(bg)
+            window.statusBarColor = palette.frameColor ?: bg
+            window.navigationBarColor = bg
+            val darkBar = com.frostysys.chrome.util.FirefoxThemeHelper.isColorDark(bg)
+            val insetsCtrl = androidx.core.view.WindowCompat.getInsetsController(window, b.rootContainer)
+            insetsCtrl.isAppearanceLightStatusBars = !darkBar
+            insetsCtrl.isAppearanceLightNavigationBars = !darkBar
+        }
+
+        val fieldBg = palette.toolbarFieldColor
+        if (fieldBg != null) {
+            val pillDrawable = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = UiAnimUtil.dp(this@MainActivity, 24).toFloat()
+                setColor(fieldBg)
+            }
+            b.webOmniboxPill.background = pillDrawable
+            val fieldText = palette.toolbarFieldTextColor
+                ?: com.frostysys.chrome.util.FirefoxThemeHelper.contrastTextFor(fieldBg)
+            b.tvWebUrl.setTextColor(fieldText)
+            b.ivSiteStatus.imageTintList = ColorStateList.valueOf(fieldText)
+        } else {
+            b.tvWebUrl.setTextColor(iconTintColor)
+            b.ivSiteStatus.imageTintList = iconCsl
+        }
+
+        b.tvWebTabCount.setTextColor(iconTintColor)
+        b.tvBottomTabCount.setTextColor(iconTintColor)
+        listOf(
+            b.ivWebHomeIcon, b.ivWebShortcutIcon, b.ivWebTabsCustomIcon,
+            b.ivBottomHomeIcon, b.ivBottomSteroidsIcon, b.ivBottomNewTabIcon,
+            b.ivBottomTabsCustomIcon, b.btnWebMore
+        ).forEach { it.imageTintList = iconCsl }
+
+        palette.ntpBackgroundColor?.let { ntpBg ->
+            b.ntpScrollView.setBackgroundColor(ntpBg)
+        }
     }
 
     private fun applyTopBarSlot(
@@ -967,7 +1083,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             if (useGeckoEngine()) {
                 val gt = getOrCreateGeckoTab(tab)
                 if (gt != null) {
-                    gt.loadUrl("resource://android/assets/dino/dino.html")
+                    gt.loadUrl(buildGeckoDinoAssetUrl())
                 } else {
                     getOrCreateWebView(tab).loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
                 }
@@ -988,9 +1104,24 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         if (ChromePrefs.isAdBlockEnabled(this)) {
             AdBlocker.maybeInjectYouTubeDot(target)?.let { target = it }
         }
+        if (target.startsWith("http", true)) {
+            ChromePrefs.recordKnownSiteHost(this, target)
+        }
         tab.url = target
         tab.lastActiveAtMs = System.currentTimeMillis()
-        if (useGeckoEngine()) {
+        val wantGecko = useGeckoForUrl(target)
+        if (!wantGecko && geckoTabs.containsKey(tab.id)) {
+            geckoTabs.remove(tab.id)?.let { gt ->
+                runCatching { (gt.view.parent as? ViewGroup)?.removeView(gt.view) }
+                runCatching { gt.destroy() }
+            }
+        } else if (wantGecko && webViews.containsKey(tab.id)) {
+            webViews.remove(tab.id)?.let { wv ->
+                runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
+                runCatching { wv.destroy() }
+            }
+        }
+        if (wantGecko) {
             val gt = getOrCreateGeckoTab(tab)
             if (gt != null) {
                 gt.loadUrl(target)
@@ -1031,7 +1162,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         b.tvWebUrl.text = if (isDinoUrl(tab.url)) "steroids://dino" else FaviconLoader.displayHost(tab.url)
         b.ivSiteStatus.setImageResource(if (isDinoUrl(tab.url)) R.drawable.ic_info else if (FaviconLoader.isSecureUrl(tab.url)) R.drawable.ic_lock else R.drawable.ic_info)
 
-        if (useGeckoEngine()) {
+        if (useGeckoForTab(tab)) {
             val gt = getOrCreateGeckoTab(tab)
             if (gt != null) {
                 geckoTabs.forEach { (id, ctrl) -> ctrl.setActive(id == tab.id) }
@@ -1045,7 +1176,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 gt.setTrackingProtection(ChromePrefs.isAdBlockEnabled(this))
                 renderFloatingTriggerButtons(tab.url)
                 if (gt.currentUrl.isBlank()) {
-                    gt.loadUrl(if (isDinoUrl(tab.url)) "resource://android/assets/dino/dino.html" else tab.url)
+                    gt.loadUrl(if (isDinoUrl(tab.url)) buildGeckoDinoAssetUrl() else tab.url)
                 }
                 return
             }
@@ -1138,6 +1269,37 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
                 override fun onNewTabRequested(url: String) {
                     createNewTab(url, tab.isIncognito)
+                }
+
+                override fun onRequestAndroidPermissions(permissions: List<String>, callback: (Boolean) -> Unit) {
+                    ensureRuntimePermissions(permissions) { granted -> callback(granted) }
+                }
+
+                override fun onPromptSitePermission(origin: String, permissionKey: String, callback: (Boolean) -> Unit) {
+                    val hostLabel = FaviconLoader.displayHost(origin)
+                    val entry = com.frostysys.chrome.util.SitePermissionCatalog.byKey(permissionKey)
+                    val titleLabel = entry?.title ?: permissionKey.replaceFirstChar { it.uppercase() }
+                    val androidPerms = com.frostysys.chrome.util.SitePermissionCatalog.androidPermissionsFor(permissionKey)
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("$titleLabel request")
+                        .setMessage("$hostLabel wants to use $titleLabel.")
+                        .setPositiveButton("Allow") { _, _ ->
+                            if (androidPerms.isNotEmpty()) {
+                                ensureRuntimePermissions(androidPerms) { granted ->
+                                    ChromePrefs.setSitePermission(this@MainActivity, origin, permissionKey, granted)
+                                    callback(granted)
+                                }
+                            } else {
+                                ChromePrefs.setSitePermission(this@MainActivity, origin, permissionKey, true)
+                                callback(true)
+                            }
+                        }
+                        .setNegativeButton("Block") { _, _ ->
+                            ChromePrefs.setSitePermission(this@MainActivity, origin, permissionKey, false)
+                            callback(false)
+                        }
+                        .setOnCancelListener { callback(false) }
+                        .show()
                 }
             }
         ) ?: return null
@@ -1399,11 +1561,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     val safeOrigin = origin ?: run { callback?.invoke(origin, false, false); return }
                     val hostLabel = FaviconLoader.displayHost(safeOrigin)
                     val saved = ChromePrefs.getSitePermission(this@MainActivity, safeOrigin, "location")
-                    if (saved == false) {
+                    val globalMode = ChromePrefs.getGlobalSitePermissionMode(this@MainActivity, "location")
+                    if (saved == false || (saved == null && globalMode == com.frostysys.chrome.util.SitePermissionCatalog.MODE_BLOCK)) {
                         callback?.invoke(safeOrigin, false, false)
                         return
                     }
-                    if (saved == true) {
+                    if (saved == true || globalMode == com.frostysys.chrome.util.SitePermissionCatalog.MODE_ALLOW) {
                         ensureRuntimePermission(Manifest.permission.ACCESS_FINE_LOCATION) { granted ->
                             callback?.invoke(safeOrigin, granted, true)
                         }
@@ -1441,13 +1604,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         return
                     }
 
-                    val camSaved = if (needsCam) ChromePrefs.getSitePermission(this@MainActivity, origin, "camera") else true
-                    val micSaved = if (needsMic) ChromePrefs.getSitePermission(this@MainActivity, origin, "mic") else true
-                    if (camSaved == false || micSaved == false) {
+                    val camExplicit = if (needsCam) ChromePrefs.getSitePermission(this@MainActivity, origin, "camera") else true
+                    val micExplicit = if (needsMic) {
+                        ChromePrefs.getSitePermission(this@MainActivity, origin, "microphone")
+                            ?: ChromePrefs.getSitePermission(this@MainActivity, origin, "mic")
+                    } else true
+                    val camGlobal = ChromePrefs.getGlobalSitePermissionMode(this@MainActivity, "camera")
+                    val micGlobal = ChromePrefs.getGlobalSitePermissionMode(this@MainActivity, "microphone")
+                    val camEffective = camExplicit ?: when (camGlobal) {
+                        com.frostysys.chrome.util.SitePermissionCatalog.MODE_ALLOW -> true
+                        com.frostysys.chrome.util.SitePermissionCatalog.MODE_BLOCK -> false
+                        else -> null
+                    }
+                    val micEffective = micExplicit ?: when (micGlobal) {
+                        com.frostysys.chrome.util.SitePermissionCatalog.MODE_ALLOW -> true
+                        com.frostysys.chrome.util.SitePermissionCatalog.MODE_BLOCK -> false
+                        else -> null
+                    }
+                    if (camEffective == false || micEffective == false) {
                         req.deny()
                         return
                     }
-                    if (camSaved == true && micSaved == true) {
+                    if (camEffective == true && micEffective == true) {
                         ensureRuntimePermissions(neededAndroidPerms) { ok ->
                             if (ok) req.grant(req.resources) else req.deny()
                         }
@@ -1462,13 +1640,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                             .setPositiveButton("Allow") { _, _ ->
                                 ensureRuntimePermissions(neededAndroidPerms) { ok ->
                                     if (needsCam) ChromePrefs.setSitePermission(this@MainActivity, origin, "camera", ok)
-                                    if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "mic", ok)
+                                    if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "microphone", ok)
                                     if (ok) req.grant(req.resources) else req.deny()
                                 }
                             }
                             .setNegativeButton("Block") { _, _ ->
                                 if (needsCam) ChromePrefs.setSitePermission(this@MainActivity, origin, "camera", false)
-                                if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "mic", false)
+                                if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "microphone", false)
                                 req.deny()
                             }
                             .setOnCancelListener { req.deny() }
@@ -3684,22 +3862,111 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             "No TLS certificate (unencrypted connection)."
         }
 
+        val rowWebView = v.findViewById<View>(R.id.rowSiteUseWebView)
+        val swWebView = v.findViewById<MaterialSwitch>(R.id.swSiteUseWebView)
+        val tvEngineSub = v.findViewById<TextView>(R.id.tvSiteEngineSubtitle)
+        if (useGeckoEngine() && !isDinoUrl(tab.url)) {
+            rowWebView.visibility = View.VISIBLE
+            val isForcedWv = ChromePrefs.isSiteForcedWebView(this, tab.url)
+            swWebView.isChecked = isForcedWv
+            tvEngineSub.text = if (isForcedWv) {
+                "Currently using Android WebView for this site"
+            } else {
+                "Currently using GeckoView for this site"
+            }
+            swWebView.setOnCheckedChangeListener { _, checked ->
+                dialog.dismiss()
+                switchTabEngineAndReload(tab, checked)
+            }
+        } else {
+            rowWebView.visibility = View.GONE
+        }
+
         val swCam = v.findViewById<MaterialSwitch>(R.id.swSiteCamera)
         val swMic = v.findViewById<MaterialSwitch>(R.id.swSiteMic)
         val swLoc = v.findViewById<MaterialSwitch>(R.id.swSiteLocation)
-        swCam.isChecked = ChromePrefs.getSitePermission(this, origin, "camera") == true
-        swMic.isChecked = ChromePrefs.getSitePermission(this, origin, "mic") == true
-        swLoc.isChecked = ChromePrefs.getSitePermission(this, origin, "location") == true
 
-        swCam.setOnCheckedChangeListener { _, ok -> ChromePrefs.setSitePermission(this, origin, "camera", ok) }
-        swMic.setOnCheckedChangeListener { _, ok -> ChromePrefs.setSitePermission(this, origin, "mic", ok) }
-        swLoc.setOnCheckedChangeListener { _, ok -> ChromePrefs.setSitePermission(this, origin, "location", ok) }
+        fun bindPermissionSwitch(sw: MaterialSwitch, permKey: String, legacyKey: String? = null) {
+            val saved = ChromePrefs.getSitePermission(this, origin, permKey)
+                ?: legacyKey?.let { ChromePrefs.getSitePermission(this, origin, it) }
+            sw.isChecked = saved == true
+            sw.setOnCheckedChangeListener { _, isChecked ->
+                if (!isChecked) {
+                    ChromePrefs.setSitePermission(this, origin, permKey, false)
+                    return@setOnCheckedChangeListener
+                }
+                val missing = com.frostysys.chrome.util.SitePermissionCatalog.missingAndroidPermissions(this, permKey)
+                if (missing.isEmpty()) {
+                    ChromePrefs.setSitePermission(this, origin, permKey, true)
+                } else {
+                    ensureRuntimePermissions(missing) { granted ->
+                        if (granted) {
+                            ChromePrefs.setSitePermission(this, origin, permKey, true)
+                        } else {
+                            sw.isChecked = false
+                            ChromePrefs.setSitePermission(this, origin, permKey, false)
+                            Toast.makeText(this, "Android permission required to enable $permKey", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        bindPermissionSwitch(swCam, "camera")
+        bindPermissionSwitch(swMic, "microphone", legacyKey = "mic")
+        bindPermissionSwitch(swLoc, "location")
+
+        val btnMore = v.findViewById<View>(R.id.btnMoreSitePerms)
+        val ivChevron = v.findViewById<ImageView>(R.id.ivMoreSitePermsChevron)
+        val moreContainer = v.findViewById<LinearLayout>(R.id.containerMoreSitePerms)
+        val secondarySwitches = mutableListOf<MaterialSwitch>()
+        var morePopulated = false
+
+        btnMore.setOnClickListener {
+            val expanding = moreContainer.visibility != View.VISIBLE
+            if (expanding && !morePopulated) {
+                morePopulated = true
+                val textPrimary = ContextCompat.getColor(this, R.color.chrome_text_primary)
+                val iconTint = ContextCompat.getColor(this, R.color.chrome_icon_tint)
+                com.frostysys.chrome.util.SitePermissionCatalog.SECONDARY_PERMISSIONS.forEach { entry ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = UiAnimUtil.dp(this@MainActivity, 48)
+                    }
+                    val icon = ImageView(this).apply {
+                        setImageResource(entry.iconRes)
+                        imageTintList = ColorStateList.valueOf(iconTint)
+                        layoutParams = LinearLayout.LayoutParams(
+                            UiAnimUtil.dp(this@MainActivity, 20),
+                            UiAnimUtil.dp(this@MainActivity, 20)
+                        ).apply { marginEnd = UiAnimUtil.dp(this@MainActivity, 12) }
+                    }
+                    val label = TextView(this).apply {
+                        text = entry.title
+                        textSize = 14f
+                        setTextColor(textPrimary)
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    val sw = MaterialSwitch(this)
+                    bindPermissionSwitch(sw, entry.key)
+                    secondarySwitches.add(sw)
+                    row.addView(icon)
+                    row.addView(label)
+                    row.addView(sw)
+                    moreContainer.addView(row)
+                }
+            }
+            moreContainer.visibility = if (expanding) View.VISIBLE else View.GONE
+            ivChevron.animate().rotation(if (expanding) 90f else 0f).setDuration(150L).start()
+        }
 
         v.findViewById<View>(R.id.btnResetSitePerms).setOnClickListener {
             ChromePrefs.clearSitePermissions(this, origin)
             swCam.isChecked = false
             swMic.isChecked = false
             swLoc.isChecked = false
+            secondarySwitches.forEach { it.isChecked = false }
             Toast.makeText(this, "Site permissions reset for $host", Toast.LENGTH_SHORT).show()
         }
 
@@ -3796,14 +4063,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             low.startsWith("steroids://dino/") || low.startsWith("chrome://dino/")
     }
 
+    private fun isNightModeActive(): Boolean {
+        return when (ChromePrefs.getThemeMode(this)) {
+            ChromePrefs.THEME_DARK -> true
+            ChromePrefs.THEME_LIGHT -> false
+            else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    private fun buildGeckoDinoAssetUrl(): String {
+        val isNight = isNightModeActive()
+        val theme = if (isNight) "dark" else "light"
+        return "resource://android/assets/dino/dino.html?theme=$theme&night=${if (isNight) "1" else "0"}"
+    }
+
     private fun buildDinoAssetUrl(offline: Boolean, failedUrl: String, errName: String): String {
-        val isNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val isNight = isNightModeActive()
         val theme = if (isNight) "dark" else "light"
         val hi = ChromePrefs.getDinoHighScore(this)
         val encUrl = URLEncoder.encode(failedUrl, "UTF-8")
         val encErr = URLEncoder.encode(errName.ifBlank { "ERR_INTERNET_DISCONNECTED" }, "UTF-8")
-        return "file:///android_asset/dino/dino.html?offline=${if (offline) "1" else "0"}&url=$encUrl&err=$encErr&theme=$theme&hi=$hi"
+        return "file:///android_asset/dino/dino.html?offline=${if (offline) "1" else "0"}&url=$encUrl&err=$encErr&theme=$theme&night=${if (isNight) "1" else "0"}&hi=$hi"
     }
 
     private fun isNetworkAvailable(): Boolean {

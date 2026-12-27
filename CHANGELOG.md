@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.15] - 2026-12-27 (`versionCode 19`)
+
+Added a **1:1 Chrome-style default browser prompt card** in Settings, **per-site Android WebView switching** from the Site Info popup, **full Chrome-style Site Settings & All Sites** with real Android runtime permission granting, **working Firefox theme tinting** in GeckoView, a **separate WebView-only package ID** (`com.frostysys.chromeonsteroids2`), **cross-edition `.data` backup & restore**, **compressed per-ABI GeckoView APKs (~60–70 MB)** with **automatic ABI-aware updates**, and a **cleaned-up Chrome Dino game** with automatic night mode.
+
+### Added
+- **Default Browser Card (`item_default_browser_card.xml`, `SettingsActivity.kt`)**: Dismissible Chrome-style banner at the top of Settings when Chrome on Steroids is not the default browser, with the Chrome on Steroids logo and **Open settings** button.
+- **Full Site Settings, All Sites & Real Permission Grants (`SitePermissionCatalog.kt`, `SettingsActivity.kt`, `dialog_site_info.xml`, `GeckoEngineImpl.kt`)**: 17 site permissions, 13 content toggles, Dark theme for websites, Saved zoom for sites, Data stored, Automatically remove permissions, **All sites** search & **Delete and reset?** dialog, expandable **More permissions** in Site Info, and real Android runtime permission requests on both GeckoView and WebView.
+- **Per-Site WebView Override (`ChromePrefs.kt`, `MainActivity.kt`)**: Toggle **"Use Android WebView for this site"** directly inside Site Info to switch and reload that site's tab between GeckoView and Android WebView.
+- **Cross-Edition Backup & Restore (`BackupRestoreManager.kt`, `SettingsActivity.kt`)**: Export and import user-selectable `.data` archives covering bookmarks, site data & cookies, history, favorites/shortcuts, per-site configs (safely ignored when unsupported in WebView-only), and general settings.
+- **Separate WebView-Only Package ID (`app/build.gradle.kts`, `ChromeUpdater.kt`)**: `webview` flavor now builds as `com.frostysys.chromeonsteroids2` so both editions can be installed side by side, with strict same-signer verification across both package IDs in the updater.
+- **Compressed Per-ABI GeckoView Splits & ABI-Aware Updater (`app/build.gradle.kts`, `ChromeUpdater.kt`, `generate_update_feed.py`, `bump_version.py`, `build.yml`)**: Enabled `useLegacyPackaging = true` and opt-in `-PenableGeckoAbiSplits=true` to produce `arm64-v8a`, `armeabi-v7a`, and `x86_64` APKs alongside the universal APK; the in-app updater automatically selects the smallest compatible ABI APK for the device.
+
+### Fixed & Improved
+- **Firefox Themes in GeckoView (`FirefoxThemeHelper.kt`, `GeckoEngineImpl.kt`, `MainActivity.kt`)**: Extracts `theme.colors` from `.xpi` packages (with AMO API v5 fallback) and dynamically tints toolbars, omnibox pill, status/navigation bars, icons, text, and NTP background; cleanly restores original chrome styling on disable/uninstall.
+- **Chrome Dino Game (`app/src/main/assets/dino/dino.html`)**: Removed third-party branding, social widgets, external scripts, and the Chrome UA gate, and added automatic night mode matching system/app dark theme on both GeckoView and WebView.
+
+---
+
 ## [0.14] - 2026-12-27 (`versionCode 18`)
 
 Enabled **native Firefox extensions & themes in GeckoView**, rebranded **`addons.mozilla.org`** in GeckoView mode (**Chrome on Steroids** logo, header text, and **"Add to Steroids"** install buttons), added a built-in **GeckoView AI agent DOM bridge** so the AI agent clicks/types/scrolls/reads natively, and redesigned the **Extensions quick sheet store menus** with centered experimental store modals.

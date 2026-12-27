@@ -136,12 +136,25 @@ def read_gradle_version(
     return (vn.group(1) if vn else default_ver, int(vc.group(1)) if vc else default_code)
 
 
-def pick_edition_apks(assets: list[dict]) -> tuple[dict | None, dict | None]:
-    """Pick both the full (GeckoView + WebView) APK and WebView-only APK assets."""
+SUPPORTED_SPLIT_ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+
+def extract_abi_from_apk_name(lower_name: str) -> str | None:
+    if "webview" in lower_name:
+        return None
+    for abi in SUPPORTED_SPLIT_ABIS:
+        if f"-{abi}.apk" in lower_name or f"_{abi}.apk" in lower_name:
+            return abi
+    return None
+
+
+def pick_edition_apks(assets: list[dict]) -> tuple[dict | None, dict | None, dict[str, dict]]:
+    """Pick universal GeckoView APK, WebView-only APK, and per-ABI GeckoView split APKs."""
     full_apk = None
     full_score = -1
     webview_apk = None
     webview_score = -1
+    abi_apks: dict[str, dict] = {}
     for a in assets:
         name = str(a.get("name", "")).strip()
         url = str(a.get("browser_download_url", "")).strip()
@@ -158,22 +171,26 @@ def pick_edition_apks(assets: list[dict]) -> tuple[dict | None, dict | None]:
                 webview_score = score
                 webview_apk = a
         else:
-            if lower.startswith("chromeonsteroids-v") and ("-github.apk" in lower or "_github.apk" in lower):
-                score = 5
-            elif "chromeonsteroids" in lower and ("-github.apk" in lower or "_github.apk" in lower):
-                score = 4
+            abi = extract_abi_from_apk_name(lower)
+            if abi:
+                abi_apks[abi] = a
             else:
-                score = 3
-            if score > full_score:
-                full_score = score
-                full_apk = a
-    return (full_apk, webview_apk)
+                if lower.startswith("chromeonsteroids-v") and ("-github.apk" in lower or "_github.apk" in lower):
+                    score = 5
+                elif "chromeonsteroids" in lower and ("-github.apk" in lower or "_github.apk" in lower):
+                    score = 4
+                else:
+                    score = 3
+                if score > full_score:
+                    full_score = score
+                    full_apk = a
+    return (full_apk, webview_apk, abi_apks)
 
 
 def pick_best_apk(assets: list[dict]) -> dict | None:
     """Pick the best Chrome on Steroids APK asset (strictly ignore legacy/unrelated APKs)."""
-    full_apk, webview_apk = pick_edition_apks(assets)
-    return full_apk or webview_apk
+    full_apk, webview_apk, abi_apks = pick_edition_apks(assets)
+    return full_apk or next(iter(abi_apks.values()), None) or webview_apk
 
 
 def _github_get_json(url: str) -> object | None:
@@ -264,8 +281,8 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     gradle_ver, gradle_code = read_gradle_version()
     release = fetch_latest_release()
-    full_apk, webview_apk = pick_edition_apks(release.get("assets") or []) if release else (None, None)
-    best_apk = full_apk or webview_apk
+    full_apk, webview_apk, abi_apks = pick_edition_apks(release.get("assets") or []) if release else (None, None, {})
+    best_apk = full_apk or next(iter(abi_apks.values()), None) or webview_apk
     if release and not best_apk:
         print(
             f"WARN: Latest GitHub release {release.get('tag_name')} has no ChromeOnSteroids APK asset; "
@@ -340,6 +357,28 @@ def main() -> int:
     if ver_norm != gradle_ver:
         m_vc = re.search(r"versionCode\s*=\s*(\d+)", raw_body)
         feed_version_code = int(m_vc.group(1)) if m_vc else 0
+    abi_apks_payload: dict[str, dict] = {}
+    if abi_apks:
+        for abi, asset in sorted(abi_apks.items()):
+            a_name = str(asset.get("name") or "").strip()
+            a_url = str(asset.get("browser_download_url") or "").strip()
+            if a_name and a_url:
+                abi_apks_payload[abi] = {
+                    "apk_name": a_name,
+                    "apk_url": a_url,
+                    "apk_size": int(asset.get("size") or 0),
+                    "sha256": sums_map.get(a_name.lower(), ""),
+                }
+    else:
+        for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+            a_name = f"ChromeOnSteroids-{tag_name}-github-{abi}.apk"
+            abi_apks_payload[abi] = {
+                "apk_name": a_name,
+                "apk_url": f"https://github.com/{REPO}/releases/download/{tag_name}/{a_name}",
+                "apk_size": 0,
+                "sha256": sums_map.get(a_name.lower(), ""),
+            }
+
     payload = {
         "tag_name": tag_name,
         "version": ver_norm,
@@ -354,6 +393,7 @@ def main() -> int:
         "apk_name": apk_name,
         "apk_size": apk_size,
         "sha256": main_sha256,
+        "abi_apks": abi_apks_payload,
         "webview_apk_url": webview_apk_url,
         "webview_apk_name": webview_apk_name,
         "webview_apk_size": webview_apk_size,

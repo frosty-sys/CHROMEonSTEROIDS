@@ -1,0 +1,5 @@
+- Compressed per-ABI GeckoView APKs (arm64-v8a, armeabi-v7a, x86_64) + universal APK with automatic ABI-aware updater.
+- Separate package name (com.frostysys.chromeonsteroids2) for the WebView-only edition.
+- Full Chrome-style Site Settings (All sites, 17 permissions, 13 content toggles, real Android runtime permission granting).
+- Per-site WebView toggle and expandable More permissions in Site Info.
+- Cross-edition .data Backup & Restore, Firefox theme tinting, 1:1 default-browser Settings card, and clean dark-mode Dino game.
