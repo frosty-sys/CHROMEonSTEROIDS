@@ -1198,7 +1198,7 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- COMET 1:1 FLOATING VOICE STACK (user speech bubble in distinct indigo + AI reply card in amber/teal) -->
+    <!-- COMET 1:1 FLOATING VOICE STACK (matching frosted Comet cards: bluish user speech + warm yellowish/amber AI reply) -->
     <LinearLayout
         android:id="@+id/cometOverlayStack"
         android:layout_width="match_parent"
@@ -1211,38 +1211,45 @@
         android:elevation="16dp"
         android:orientation="vertical">
 
-        <!-- Distinct-colored live user speech bubble (shown while speaking unless hidden in Settings) -->
+        <!-- User speech card: exact same Comet frosted glass layout as AI reply card, colored bluish -->
         <LinearLayout
             android:id="@+id/cometUserSpeechCard"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginStart="40dp"
             android:layout_marginBottom="8dp"
-            android:gravity="center_vertical"
-            android:maxWidth="320dp"
+            android:background="@drawable/bg_comet_glass_card"
+            android:gravity="bottom"
+            android:minHeight="56dp"
             android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="9dp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="10dp"
             android:visibility="gone">
 
             <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="8dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_circle_surface"
+                android:backgroundTint="#2E000000"
                 android:contentDescription="@null"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_mic"
-                app:tint="#FFC4B5FD" />
+                app:tint="#E6FFFFFF" />
 
             <TextView
                 android:id="@+id/tvCometUserSpeech"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:lineSpacingExtra="2dp"
-                android:maxLines="3"
-                android:textColor="#FFF5F3FF"
-                android:textSize="14sp" />
+                android:maxLines="4"
+                android:minHeight="24dp"
+                android:textColor="#F2FFFFFF"
+                android:textSize="14.5sp" />
         </LinearLayout>
 
         <!-- AI Response Card (independent from the user speech box toggle) -->

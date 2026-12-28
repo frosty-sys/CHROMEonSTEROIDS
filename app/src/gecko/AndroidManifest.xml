@@ -6,5 +6,5 @@
         minSdk = 23 so Android 6.0 and 7.x devices can install and run on Android WebView.
         BrowserEngineManager strictly guards all GeckoView class loading behind SDK_INT >= 26.
     -->
-    <uses-sdk tools:overrideLibrary="org.mozilla.geckoview,org.mozilla.geckoview.thirdparty" />
+    <uses-sdk tools:overrideLibrary="org.mozilla.geckoview,org.mozilla.geckoview.thirdparty,com.google.android.gms.fido" />
 </manifest>

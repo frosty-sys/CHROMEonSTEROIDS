@@ -7,9 +7,12 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -230,26 +233,7 @@ class GeckoEngineImpl : GeckoEngineBridge {
         })
 
         // Register built-in Chrome on Steroids agent + AMO rebranding extension
-        controller.ensureBuiltIn(BUILTIN_AGENT_URI, BUILTIN_AGENT_ID).accept(
-            { ext ->
-                if (ext != null) {
-                    agentExtReady = true
-                    ext.setMessageDelegate(agentMessageDelegate, AGENT_PORT_NAME)
-                }
-            },
-            { _ ->
-                // Best-effort retry via installBuiltIn if ensureBuiltIn failed
-                controller.installBuiltIn(BUILTIN_AGENT_URI).accept(
-                    { ext ->
-                        if (ext != null) {
-                            agentExtReady = true
-                            ext.setMessageDelegate(agentMessageDelegate, AGENT_PORT_NAME)
-                        }
-                    },
-                    { _ -> agentExtReady = false }
-                )
-            }
-        )
+        ensureBuiltInAgent(runtime)
 
         // Attach delegates to any previously installed user extensions on startup
         controller.list().accept(
@@ -261,6 +245,41 @@ class GeckoEngineImpl : GeckoEngineBridge {
                 }
             },
             { _ -> }
+        )
+    }
+
+    @Volatile
+    private var ensuringAgentExt = false
+
+    private fun ensureBuiltInAgent(runtime: GeckoRuntime) {
+        if (agentExtReady && agentPort != null) return
+        if (ensuringAgentExt) return
+        ensuringAgentExt = true
+        val controller = runtime.webExtensionController
+        controller.ensureBuiltIn(BUILTIN_AGENT_URI, BUILTIN_AGENT_ID).accept(
+            { ext ->
+                ensuringAgentExt = false
+                if (ext != null) {
+                    agentExtReady = true
+                    ext.setMessageDelegate(agentMessageDelegate, AGENT_PORT_NAME)
+                }
+            },
+            { _ ->
+                // Best-effort retry via installBuiltIn if ensureBuiltIn failed
+                controller.installBuiltIn(BUILTIN_AGENT_URI).accept(
+                    { ext ->
+                        ensuringAgentExt = false
+                        if (ext != null) {
+                            agentExtReady = true
+                            ext.setMessageDelegate(agentMessageDelegate, AGENT_PORT_NAME)
+                        }
+                    },
+                    { _ ->
+                        ensuringAgentExt = false
+                        agentExtReady = false
+                    }
+                )
+            }
         )
     }
 
@@ -373,34 +392,94 @@ class GeckoEngineImpl : GeckoEngineBridge {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_steroids_sheet)
                 val hp = UiAnimUtil.dp(act, 14)
-                setPadding(hp, UiAnimUtil.dp(act, 10), hp, UiAnimUtil.dp(act, 16))
+                setPadding(hp, UiAnimUtil.dp(act, 8), hp, UiAnimUtil.dp(act, 14))
             }
-            root.addView(View(act).apply {
-                setBackgroundResource(R.drawable.bg_pill_white)
-                alpha = 0.3f
+
+            // Dedicated drag handle area so only dragging the handle dismisses the sheet
+            val handleArea = FrameLayout(act).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    UiAnimUtil.dp(act, 36),
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    UiAnimUtil.dp(act, 24)
+                )
+            }
+            handleArea.addView(View(act).apply {
+                setBackgroundResource(R.drawable.bg_pill_white)
+                alpha = 0.35f
+                layoutParams = FrameLayout.LayoutParams(
+                    UiAnimUtil.dp(act, 40),
                     UiAnimUtil.dp(act, 4)
                 ).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = UiAnimUtil.dp(act, 8)
+                    gravity = Gravity.CENTER
                 }
             })
-            root.addView(TextView(act).apply {
+            var handleDownY = 0f
+            handleArea.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        handleDownY = event.rawY
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (event.rawY - handleDownY > UiAnimUtil.dp(act, 64)) {
+                            sheet.dismiss()
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
+            root.addView(handleArea)
+
+            val headerRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = UiAnimUtil.dp(act, 6)
+                }
+            }
+            headerRow.addView(TextView(act).apply {
                 text = action.title?.takeIf { it.isNotBlank() } ?: (extension.metaData.name ?: extension.id)
                 textSize = 16f
                 paint.isFakeBoldText = true
                 setTextColor(Color.WHITE)
-                setPadding(UiAnimUtil.dp(act, 4), 0, UiAnimUtil.dp(act, 4), UiAnimUtil.dp(act, 8))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = UiAnimUtil.dp(act, 4)
+                }
             })
+            headerRow.addView(ImageButton(act).apply {
+                setImageResource(R.drawable.ic_close)
+                setColorFilter(Color.WHITE)
+                background = null
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                contentDescription = "Close extension popup"
+                val pad = UiAnimUtil.dp(act, 12)
+                setPadding(pad, pad, pad, pad)
+                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(act, 48), UiAnimUtil.dp(act, 48))
+                setOnClickListener { sheet.dismiss() }
+            })
+            root.addView(headerRow)
+
+            val popupHeight = (act.resources.displayMetrics.heightPixels * 0.72f)
+                .toInt()
+                .coerceIn(UiAnimUtil.dp(act, 380), UiAnimUtil.dp(act, 620))
 
             val frame = FrameLayout(act).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    UiAnimUtil.dp(act, 440)
+                    popupHeight
                 )
             }
             val geckoView = GeckoView(act).apply {
+                isNestedScrollingEnabled = false
+                setOnTouchListener { v, _ ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    false
+                }
                 setSession(popupSession)
             }
             frame.addView(
@@ -413,6 +492,8 @@ class GeckoEngineImpl : GeckoEngineBridge {
             root.addView(frame)
 
             sheet.setContentView(root)
+            sheet.behavior.isDraggable = false
+            sheet.behavior.isHideable = true
             sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
             sheet.behavior.skipCollapsed = true
             sheet.setOnDismissListener {
@@ -721,10 +802,31 @@ class GeckoEngineImpl : GeckoEngineBridge {
         payload: JSONObject,
         onResult: (ok: Boolean, result: String, label: String) -> Unit
     ) {
-        runCatching { ensureRuntimeReady(context) }
+        val runtime = runCatching { ensureRuntimeReady(context) }.getOrNull()
+        if (runtime != null && agentPort == null) {
+            ensureBuiltInAgent(runtime)
+        }
+        sendAgentCommandWithRetry(runtime, payload, attemptsLeft = 8, onResult = onResult)
+    }
+
+    private fun sendAgentCommandWithRetry(
+        runtime: GeckoRuntime?,
+        payload: JSONObject,
+        attemptsLeft: Int,
+        onResult: (ok: Boolean, result: String, label: String) -> Unit
+    ) {
         val port = agentPort
         if (port == null) {
-            mainHandler.post { onResult(false, "", "") }
+            if (attemptsLeft <= 0) {
+                mainHandler.post { onResult(false, "", "") }
+                return
+            }
+            if (runtime != null && !agentExtReady) {
+                ensureBuiltInAgent(runtime)
+            }
+            mainHandler.postDelayed({
+                sendAgentCommandWithRetry(runtime, payload, attemptsLeft - 1, onResult)
+            }, 200L)
             return
         }
         val reqId = UUID.randomUUID().toString()
@@ -739,7 +841,17 @@ class GeckoEngineImpl : GeckoEngineBridge {
             port.postMessage(payload)
         }.onFailure {
             pendingAgentCallbacks.remove(reqId)
-            mainHandler.post { onResult(false, "", "") }
+            if (agentPort === port) {
+                agentPort = null
+            }
+            if (attemptsLeft > 0) {
+                if (runtime != null) ensureBuiltInAgent(runtime)
+                mainHandler.postDelayed({
+                    sendAgentCommandWithRetry(runtime, payload, attemptsLeft - 1, onResult)
+                }, 200L)
+            } else {
+                mainHandler.post { onResult(false, "", "") }
+            }
         }
     }
 

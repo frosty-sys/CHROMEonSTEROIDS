@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.17] - 2026-12-27 (`versionCode 21`)
+
+Restored **Home as the default top-left toolbar button**, fixed **AI Agent clicking in GeckoView mode**, fixed **GeckoView extension popups closing on scroll up**, restyled the **live voice user speech box** to match the full-width **Comet frosted glass card** in **bluish** (paired with the warm **yellowish/amber** AI reply card), and bumped **GeckoView to stable 162 (`162.0.20261214154921`)**.
+
+### Fixed & Improved
+- **Top-Left Toolbar Default (`ChromePrefs.kt`, `MainActivity.kt`)**: Restored the default top-left toolbar button action from `downloads` back to `home` (remains fully customizable in Settings).
+- **GeckoView 162 Upgrade (`gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/gecko/AndroidManifest.xml`)**: Updated GeckoView from `150.0.20260511200624` to stable `162.0.20261214154921`, bumped `compileSdk` to `37` (keeping `minSdk = 23` and `targetSdk = 36`), added `com.google.android.gms.fido` to the gecko `tools:overrideLibrary` list, and enabled `-Xskip-metadata-version-check` for transitive `kotlin-stdlib:2.4.21`.
+- **AI Agent Clicking in GeckoView (`cos_agent/manifest.json`, `background.js`, `content_agent.js`, `GeckoEngineImpl.kt`)**: Added `geckoViewAddons` and `activeTab` permissions (`v1.1.0`), `document_end` injection with on-demand `tabs.executeScript` fallback, open Shadow DOM traversal, closest clickable ancestor resolution, full pointer/mouse click sequence with coordinates, anchor navigation fallback, and automatic bridge reconnection/retry queueing when `agentPort` is temporarily null.
+- **Extension Popup Scrolling (`GeckoEngineImpl.kt`)**: Disabled `BottomSheetDialog` dragging over the popup `GeckoView`, disabled nested scrolling with touch-intercept suppression, added a header close (`X`) button and handle-only drag-to-dismiss, and sized popups dynamically to 72% of screen height.
+- **Comet Live Voice Cards (`activity_main.xml`, `CometVoiceController.kt`)**: Replaced the purple floating user speech bubble with a full-width Comet frosted glass card matching the exact geometry and typography of the AI reply card, colored bluish for user speech while keeping the AI reply card warm yellowish/amber.
+
+---
+
 ## [0.16] - 2026-12-27 (`versionCode 20`)
 
 Fixed the **default-browser card logo & alignment**, polished **All sites & Search sites**, prevented **Google login and cookie loss across app updates**, upgraded **`.data` Backup & Restore to v2** with real SQLite cookies and WebView `localStorage`, fixed the **live speech box toggle** (now **OFF by default** with a distinct indigo user speech bubble), and made the **AI Voice Agent talk back (TTS) immediately**.

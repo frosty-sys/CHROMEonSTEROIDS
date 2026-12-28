@@ -41,9 +41,9 @@ import java.util.UUID
 
 /**
  * 1:1 Comet-style inline Live Voice Agent controller:
- *  - Shows what the user is speaking live in a distinct indigo speech bubble (`userSpeechCard`)
+ *  - Shows what the user is speaking live in a bluish full-width Comet frosted glass card (`userSpeechCard`)
  *    unless "Hide speech box while speaking" is turned ON in Settings (OFF by default).
- *  - Shows AI replies independently in the warm amber <-> deep cyan-teal glass card (`responseCard`),
+ *  - Shows AI replies independently in the matching warm yellowish/amber Comet glass card (`responseCard`),
  *    controlled ONLY by "Hide AI text display entirely".
  *  - Speaks AI replies immediately via TTS (queues pending reply if TTS engine is still initializing).
  */
@@ -95,11 +95,11 @@ class CometVoiceController(
     private val voiceMessages = mutableListOf<AiChatMessage>()
     private val agentMemory = mutableListOf<String>()
 
-    // Comet 1:1 Warm Peach/Amber (listening) <-> Deep Cyan/Teal (speaking) palette for AI reply card
-    private val cardWarmTop = Color.parseColor("#CC6A4F22")
-    private val cardWarmBot = Color.parseColor("#D91E1914")
-    private val cardTealTop = Color.parseColor("#CC1D4652")
-    private val cardTealBot = Color.parseColor("#D90F1A1E")
+    // Comet 1:1 Warm Yellowish/Amber palette for AI reply card, Bluish frosted glass for user speech card
+    private val aiCardTop = Color.parseColor("#CC7A5B25")
+    private val aiCardBot = Color.parseColor("#D91E1912")
+    private val userCardTop = Color.parseColor("#CC1C4B66")
+    private val userCardBot = Color.parseColor("#D90E1D2B")
 
     private val pillWarmBg = Color.parseColor("#FF2D1E14")
     private val pillWarmStroke = Color.parseColor("#59E59866")
@@ -109,23 +109,30 @@ class CometVoiceController(
     private val pillTealStroke = Color.parseColor("#5956B4C8")
     private val stopTealFill = Color.parseColor("#FF5BC0DE")
 
-    private var curCardTop = cardWarmTop
-    private var curCardBot = cardWarmBot
     private var curPillBg = pillWarmBg
     private var curPillStroke = pillWarmStroke
     private var curStopFill = stopWarmFill
 
     init {
-        // Distinct indigo/violet glass pill for the user's own speech transcript
+        // Bluish Comet frosted glass card matching the exact geometry of the AI reply card
         userSpeechCard.background = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.parseColor("#E6312257"), Color.parseColor("#E61E2749"))
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(userCardTop, userCardBot)
         ).apply {
-            cornerRadius = UiAnimUtil.dp(host, 20).toFloat()
-            setStroke(UiAnimUtil.dp(host, 1), Color.parseColor("#66A78BFA"))
+            cornerRadius = UiAnimUtil.dp(host, 22).toFloat()
+            setStroke(UiAnimUtil.dp(host, 1), Color.parseColor("#2EFFFFFF"))
         }
 
-        applyThemeDrawables(curCardTop, curCardBot, curPillBg, curPillStroke, curStopFill)
+        // Warm yellowish/amber Comet frosted glass card for AI replies
+        cardGlowBg.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(aiCardTop, aiCardBot)
+        ).apply {
+            cornerRadius = UiAnimUtil.dp(host, 22).toFloat()
+            setStroke(UiAnimUtil.dp(host, 1), Color.parseColor("#2EFFFFFF"))
+        }
+
+        applyPillDrawables(curPillBg, curPillStroke, curStopFill)
 
         // Small square button stops and closes Live Voice Mode
         btnStop.setOnClickListener { close() }
@@ -759,14 +766,10 @@ class CometVoiceController(
 
     private fun animateColorsTo(warm: Boolean) {
         colorAnimator?.cancel()
-        val sCT = curCardTop
-        val sCB = curCardBot
         val sPB = curPillBg
         val sPS = curPillStroke
         val sSF = curStopFill
 
-        val tCT = if (warm) cardWarmTop else cardTealTop
-        val tCB = if (warm) cardWarmBot else cardTealBot
         val tPB = if (warm) pillWarmBg else pillTealBg
         val tPS = if (warm) pillWarmStroke else pillTealStroke
         val tSF = if (warm) stopWarmFill else stopTealFill
@@ -776,32 +779,20 @@ class CometVoiceController(
             interpolator = smoothOut
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
-                curCardTop = argb.evaluate(f, sCT, tCT) as Int
-                curCardBot = argb.evaluate(f, sCB, tCB) as Int
                 curPillBg = argb.evaluate(f, sPB, tPB) as Int
                 curPillStroke = argb.evaluate(f, sPS, tPS) as Int
                 curStopFill = argb.evaluate(f, sSF, tSF) as Int
-                applyThemeDrawables(curCardTop, curCardBot, curPillBg, curPillStroke, curStopFill)
+                applyPillDrawables(curPillBg, curPillStroke, curStopFill)
             }
             start()
         }
     }
 
-    private fun applyThemeDrawables(
-        cardTop: Int,
-        cardBot: Int,
+    private fun applyPillDrawables(
         pillBg: Int,
         pillStroke: Int,
         stopFill: Int
     ) {
-        cardGlowBg.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(cardTop, cardBot)
-        ).apply {
-            cornerRadius = UiAnimUtil.dp(host, 22).toFloat()
-            setStroke(UiAnimUtil.dp(host, 1), Color.parseColor("#2EFFFFFF"))
-        }
-
         centerPill.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = UiAnimUtil.dp(host, 18).toFloat()

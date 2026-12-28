@@ -674,7 +674,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             col.addView(b.topWebToolbar, 0)
         }
 
-        // Apply all customizable top-bar slots (Left default: Downloads, Share default: Share, Tabs default: Hidden)
+        // Apply all customizable top-bar slots (Left default: Home, Share default: Share, Tabs default: Hidden)
         applyTopBarSlot(
             container = b.btnWebHome,
             iconView = b.ivWebHomeIcon,

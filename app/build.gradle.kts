@@ -4,14 +4,14 @@ plugins {
 
 android {
   namespace = "com.frostysys"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) }
 
   defaultConfig {
     applicationId = "com.frostysys.chromeonsteroids"
     minSdk = 23
     targetSdk = 36
-    versionCode = 20
-    versionName = "0.16"
+    versionCode = 21
+    versionName = "0.17"
 
     vectorDrawables.useSupportLibrary = true
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -32,7 +32,7 @@ android {
       isDefault = true
       dimension = "engine"
       buildConfigField("boolean", "HAS_GECKOVIEW", "true")
-      buildConfigField("String", "GECKOVIEW_VERSION", "\"150.0.20260511200624\"")
+      buildConfigField("String", "GECKOVIEW_VERSION", "\"162.0.20261214154921\"")
     }
     create("webview") {
       dimension = "engine"
@@ -118,6 +118,12 @@ android {
         "META-INF/*.kotlin_module"
       )
     }
+  }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+  compilerOptions {
+    freeCompilerArgs.add("-Xskip-metadata-version-check")
   }
 }
 

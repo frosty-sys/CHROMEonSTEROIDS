@@ -1,0 +1,6 @@
+Chrome on Steroids v0.17:
+- Restored Home as the default top-left toolbar button.
+- Upgraded GeckoView to stable 162 (162.0.20261214154921).
+- Fixed AI Agent clicking in GeckoView mode (geckoViewAddons permission, Shadow DOM traversal, pointer/click dispatch, on-demand script injection, and port reconnect retries).
+- Fixed GeckoView extension popups closing when scrolling up, with a dedicated close button and handle-only drag.
+- Restyled live voice user speech box to match the full-width Comet frosted glass card in blue, paired with the warm yellowish/amber AI reply card.

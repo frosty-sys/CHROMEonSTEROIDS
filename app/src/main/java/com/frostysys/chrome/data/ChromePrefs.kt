@@ -75,9 +75,9 @@ object ChromePrefs {
     fun getHomepageUrl(ctx: Context): String = p(ctx).getString("homepage_url", "chrome://newtab") ?: "chrome://newtab"
     fun setHomepageUrl(ctx: Context, url: String) = p(ctx).edit().putString("homepage_url", url.trim().ifBlank { "chrome://newtab" }).apply()
 
-    // Top Bar & Bottom Bar Custom Slots (no Home button by default — Downloads instead)
+    // Top Bar & Bottom Bar Custom Slots (top-left defaults to Home; bottom slot 1 defaults to Downloads)
     fun getTopBarHomeSlot(ctx: Context): String =
-        p(ctx).getString("top_bar_home_slot", "downloads") ?: "downloads"
+        p(ctx).getString("top_bar_home_slot", "home") ?: "home"
     fun setTopBarHomeSlot(ctx: Context, actionId: String) {
         p(ctx).edit().putString("top_bar_home_slot", actionId).apply()
     }

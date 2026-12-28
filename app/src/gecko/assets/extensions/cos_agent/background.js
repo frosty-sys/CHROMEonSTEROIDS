@@ -11,7 +11,7 @@
       port.onMessage.addListener(handleHostMessage);
       port.onDisconnect.addListener(function () {
         port = null;
-        setTimeout(ensurePort, 600);
+        setTimeout(ensurePort, 400);
       });
     } catch (e) {
       port = null;
@@ -61,6 +61,24 @@
     return null;
   }
 
+  async function sendToTabWithInjectFallback(tabId, msg) {
+    try {
+      return await browser.tabs.sendMessage(tabId, msg);
+    } catch (firstErr) {
+      // Inject content_agent.js on demand if the tab was opened before the extension initialized
+      try {
+        await browser.tabs.executeScript(tabId, {
+          file: "content_agent.js",
+          runAt: "document_end",
+          allFrames: false
+        });
+        return await browser.tabs.sendMessage(tabId, msg);
+      } catch (injectErr) {
+        throw firstErr;
+      }
+    }
+  }
+
   async function handleHostMessage(msg) {
     if (!msg || typeof msg !== "object") return;
     const reqId = msg.reqId || "";
@@ -88,7 +106,7 @@
     }
 
     try {
-      const resp = await browser.tabs.sendMessage(tab.id, msg);
+      const resp = await sendToTabWithInjectFallback(tab.id, msg);
       postToHost({
         type: "response",
         reqId: reqId,
