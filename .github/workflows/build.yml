@@ -451,6 +451,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: wrapper
 
       - name: Extract Version Name from Android Gradle
         id: version
@@ -468,7 +470,7 @@ jobs:
       - name: Build Full Variant (JCEF + WebView2) EXE & Portable ZIP
         shell: pwsh
         run: |
-          ./gradlew.bat :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=full --build-cache --stacktrace
+          gradle :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=full --build-cache --stacktrace
           New-Item -ItemType Directory -Force -Path "release-windows" | Out-Null
           $ver = "${{ steps.version.outputs.version_name }}"
           $exe = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/exe" -Filter "*.exe" -Recurse | Select-Object -First 1
@@ -481,7 +483,7 @@ jobs:
       - name: Build WebView2-only Variant EXE & Portable ZIP
         shell: pwsh
         run: |
-          ./gradlew.bat :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=webview --build-cache --stacktrace
+          gradle :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=webview --build-cache --stacktrace
           $ver = "${{ steps.version.outputs.version_name }}"
           $exe = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/exe" -Filter "*.exe" -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $exe) { throw "Missing webview2-only variant .exe output" }
