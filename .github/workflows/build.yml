@@ -452,12 +452,35 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: wrapper
+          gradle-version: "9.3.1"
+
+      - name: Ensure WiX Toolset for Windows EXE Packaging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            $wixBin = Get-ChildItem -Path "C:\Program Files (x86)" -Filter "candle.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($wixBin) {
+              $wixBin.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              Write-Host "Added existing WiX to PATH: $($wixBin.Directory.FullName)"
+            } else {
+              Write-Host "Installing WiX Toolset via Chocolatey..."
+              choco install wixtoolset --no-progress -y
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $wixBin2 = Get-ChildItem -Path "C:\Program Files (x86)" -Filter "candle.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($wixBin2) {
+                $wixBin2.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+              }
+            }
+          } else {
+            Write-Host "WiX Toolset already available on PATH."
+          }
 
       - name: Extract Version Name from Android Gradle
         id: version
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $content = Get-Content -Path "app/build.gradle.kts" -Raw
           if ($content -match 'versionName\s*=\s*"([^"]+)"') {
             $ver = $matches[1]
@@ -470,7 +493,10 @@ jobs:
       - name: Build Full Variant (JCEF + WebView2) EXE & Portable ZIP
         shell: pwsh
         run: |
-          gradle :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=full --build-cache --stacktrace
+          $ErrorActionPreference = "Stop"
+          Remove-Item -Recurse -Force "desktopApp/build/compose/binaries" -ErrorAction SilentlyContinue
+          gradle :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=full --build-cache --no-configuration-cache --stacktrace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force -Path "release-windows" | Out-Null
           $ver = "${{ steps.version.outputs.version_name }}"
           $exe = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/exe" -Filter "*.exe" -Recurse | Select-Object -First 1
@@ -483,12 +509,15 @@ jobs:
       - name: Build WebView2-only Variant EXE & Portable ZIP
         shell: pwsh
         run: |
-          gradle :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=webview --build-cache --stacktrace
+          $ErrorActionPreference = "Stop"
+          Remove-Item -Recurse -Force "desktopApp/build/compose/binaries" -ErrorAction SilentlyContinue
+          gradle :desktopApp:packageExe :desktopApp:createDistributable -PenableDesktopKmp=true -PwindowsVariant=webview --build-cache --no-configuration-cache --stacktrace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $ver = "${{ steps.version.outputs.version_name }}"
-          $exe = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/exe" -Filter "*.exe" -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $exe = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/exe" -Filter "*.exe" -Recurse | Select-Object -First 1
           if (-not $exe) { throw "Missing webview2-only variant .exe output" }
           Copy-Item $exe.FullName "release-windows/ChromeOnSteroids-v$ver-windows-webview2-setup.exe" -Force
-          $distDir = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/app" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $distDir = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/app" -Directory | Select-Object -First 1
           if (-not $distDir) { throw "Missing webview2-only distributable folder" }
           Compress-Archive -Path "$($distDir.FullName)\*" -DestinationPath "release-windows/ChromeOnSteroids-v$ver-windows-webview2-portable.zip" -Force
 

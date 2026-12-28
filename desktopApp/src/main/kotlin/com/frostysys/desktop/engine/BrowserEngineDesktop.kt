@@ -128,7 +128,7 @@ class WebView2EngineAdapter(
     private val userDataDir: File = WindowsIntegration.getUserDataFolder()
 
     // CoreWebView2 settings contract mirrored for native Windows host bridge
-    val coreWebView2Settings = mutableMapOf(
+    val coreWebView2Settings: MutableMap<String, Any> = mutableMapOf(
         "UserDataFolder" to userDataDir.absolutePath,
         "AreBrowserExtensionsEnabled" to true,
         "AreDevToolsEnabled" to true,

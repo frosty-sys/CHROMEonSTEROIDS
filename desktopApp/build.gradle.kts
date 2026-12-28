@@ -1,7 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
-  kotlin("jvm") version "2.2.10"
+  kotlin("jvm")
   id("org.jetbrains.compose") version "1.8.2"
   id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
@@ -22,6 +22,11 @@ val upgradeUuidStr = if (hasJcef) {
 val generatedSrcDir = layout.buildDirectory.dir("generated/source/cosBuildInfo/kotlin")
 
 val generateBuildInfo = tasks.register("generateCosBuildInfo") {
+  inputs.property("versionName", appDisplayVersion)
+  inputs.property("versionCode", appVersionCode)
+  inputs.property("variantId", variantId)
+  inputs.property("hasJcef", hasJcef)
+  inputs.property("displayName", packageNameStr)
   outputs.dir(generatedSrcDir)
   doLast {
     val pkgDir = generatedSrcDir.get().asFile.resolve("com/frostysys/desktop")
