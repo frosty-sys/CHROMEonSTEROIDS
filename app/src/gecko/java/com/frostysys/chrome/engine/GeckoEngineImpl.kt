@@ -1229,6 +1229,36 @@ private class GeckoTabControllerImpl(
 
         session.open(runtime)
         geckoView.setSession(session)
+        session.promptDelegate = object : GeckoSession.PromptDelegate {
+            override fun onFilePrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.FilePrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                val mimeTypes = prompt.mimeTypes?.toList().orEmpty().filter { it.isNotBlank() }
+                val allowMultiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
+                mainHandler.post {
+                    callbacks.onFileChooserRequested(mimeTypes, allowMultiple) { uris ->
+                        if (uris.isNullOrEmpty()) {
+                            result.complete(prompt.dismiss())
+                        } else {
+                            try {
+                                val resp = if (allowMultiple && uris.size > 1) {
+                                    prompt.confirm(context, uris)
+                                } else {
+                                    prompt.confirm(context, uris.first())
+                                }
+                                result.complete(resp)
+                            } catch (_: Throwable) {
+                                result.complete(prompt.dismiss())
+                            }
+                        }
+                    }
+                }
+                return result
+            }
+        }
+
         runtime.webExtensionController.setTabActive(session, true)
     }
 

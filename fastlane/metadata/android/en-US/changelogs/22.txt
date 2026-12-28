@@ -1,0 +1,6 @@
+v0.18:
+- Fixed file and image uploads on Android in both WebView and GeckoView.
+- Added Kotlin Multiplatform shared module and Windows Desktop (Compose Multiplatform) builds: JCEF+WebView2 and WebView2-only (.exe & portable .zip).
+- Added Android long-press context menu, Print, Search this tab with Google Lens, On startup, and Performance (Memory Saver) settings.
+- Added Windows Chrome-style UI: draggable/tear-off tabs, Ask Steroids side panel, Search Tabs, pinned extensions, Install app shortcuts, Inspect, and silent variant-strict background updates.
+- Website Download APK now auto-detects device ABI with a circular ⋮ button for all Android and Windows builds.

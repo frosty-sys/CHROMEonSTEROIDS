@@ -51,6 +51,13 @@ interface GeckoTabCallbacks {
     fun onPromptSitePermission(origin: String, permissionKey: String, callback: (Boolean) -> Unit) {
         callback(false)
     }
+    fun onFileChooserRequested(
+        mimeTypes: List<String>,
+        allowMultiple: Boolean,
+        callback: (Array<android.net.Uri>?) -> Unit
+    ) {
+        callback(null)
+    }
 }
 
 /**

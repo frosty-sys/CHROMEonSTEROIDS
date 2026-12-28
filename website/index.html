@@ -21,7 +21,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=0.17" />
+  <link rel="stylesheet" href="styles.css?v=0.18" />
 </head>
 <body>
   <!-- Sticky Translucent Top Bar (Mobile: Logo + Theme Icon + Hamburger ONLY) -->
@@ -57,7 +57,7 @@
           <span id="theme-label" class="theme-label">Auto</span>
         </button>
 
-        <a id="nav-download-btn" class="btn btn-primary btn-sm nav-cta" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.17/ChromeOnSteroids-v0.17-github.apk" rel="noopener noreferrer">
+        <a id="nav-download-btn" class="btn btn-primary btn-sm nav-cta" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.18/ChromeOnSteroids-v0.18-github.apk" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
@@ -85,7 +85,7 @@
     <a href="#faq">FAQ</a>
     <a href="help/index.html">Help Center (49 Guides)</a>
     <a href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-    <a id="drawer-download-btn" class="btn btn-primary drawer-cta" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.17/ChromeOnSteroids-v0.17-github.apk" rel="noopener noreferrer">Download Latest APK</a>
+    <a id="drawer-download-btn" class="btn btn-primary drawer-cta" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.18/ChromeOnSteroids-v0.18-github.apk" rel="noopener noreferrer">Download Latest APK</a>
   </nav>
 
   <main id="top">
@@ -95,7 +95,7 @@
       <div class="container">
         <div class="badge-pill">
           <span class="badge-dot" aria-hidden="true"></span>
-          <span id="hero-version-pill">Chrome on Steroids v0.17 • Open Source</span>
+          <span id="hero-version-pill">Chrome on Steroids v0.18 • Open Source</span>
         </div>
 
         <h1 class="hero-title">
@@ -104,12 +104,12 @@
         </h1>
 
         <p class="hero-copy">
-          A crisp, zero-Compose Android browser built purely in Kotlin &amp; XML Views with 1:1 Chrome-style tabs, groups, bookmarks, privacy shield, and keyless Steroids on Chrome AI routing.
+          A crisp, open-source Kotlin Multiplatform browser for Android 6.0+ &amp; Windows Desktop with Chrome-faithful tabs, extensions, privacy shield, and keyless Steroids on Chrome AI routing.
         </p>
 
         <div class="hero-ctas">
-          <div class="download-pair">
-            <a id="hero-download-btn" class="btn btn-primary btn-download-compact" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.17/ChromeOnSteroids-v0.17-github.apk" rel="noopener noreferrer">
+          <div class="download-pair" data-dl-menu-root>
+            <a id="hero-download-btn" class="btn btn-primary btn-download-compact" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.18/ChromeOnSteroids-v0.18-github.apk" rel="noopener noreferrer">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
@@ -117,13 +117,20 @@
               </svg>
               <span id="hero-download-label">Download APK</span>
             </a>
+            <button type="button" class="btn-dl-more" id="hero-dl-more-btn" aria-label="More downloads (Android ABIs &amp; Windows)" aria-haspopup="menu" aria-expanded="false" data-dl-more-toggle title="More builds">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="2"></circle>
+                <circle cx="12" cy="12" r="2"></circle>
+                <circle cx="12" cy="19" r="2"></circle>
+              </svg>
+            </button>
           </div>
           <a class="btn btn-ghost btn-download-compact" href="https://github.com/frosty-sys/CHROMEonSTEROIDS" target="_blank" rel="noopener noreferrer">
             <span>View on GitHub</span>
           </a>
         </div>
 
-        <p class="hero-meta" id="hero-meta">Android 6.0+ (API 23) • GPL-3.0 • Pure Kotlin + XML • Interactive 1:1 previews below</p>
+        <p class="hero-meta" id="hero-meta">Android 6.0+ &amp; Windows Desktop (KMP) • GPL-3.0 • Interactive 1:1 previews below</p>
 
         <!-- Interactive 1:1 Chrome on Steroids New Tab Page & Omnibox -->
         <div class="showcase-frame">
@@ -497,13 +504,20 @@
         <article class="release-card">
           <div class="release-top">
             <div class="release-title-group">
-              <div class="badge-pill" id="release-tag-pill">v0.17</div>
-              <h3 id="release-title">Chrome on Steroids v0.17 — AI Copy Backoff, Scroll-Safe Reload, Extensions, Dino &amp; PDF/DOCX</h3>
+              <div class="badge-pill" id="release-tag-pill">v0.18</div>
+              <h3 id="release-title">Chrome on Steroids v0.18 — Kotlin Multiplatform (Android + Windows Desktop)</h3>
               <div class="release-meta" id="release-meta">Checking latest GitHub Pages update feed…</div>
             </div>
             <div class="release-actions">
-              <div class="download-pair">
-                <a id="release-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.17/ChromeOnSteroids-v0.17-github.apk" rel="noopener noreferrer">Download APK</a>
+              <div class="download-pair" data-dl-menu-root>
+                <a id="release-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.18/ChromeOnSteroids-v0.18-github.apk" rel="noopener noreferrer">Download APK</a>
+                <button type="button" class="btn-dl-more sm" id="release-dl-more-btn" aria-label="More downloads (Android ABIs &amp; Windows)" aria-haspopup="menu" aria-expanded="false" data-dl-more-toggle title="More builds">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="5" r="2"></circle>
+                    <circle cx="12" cy="12" r="2"></circle>
+                    <circle cx="12" cy="19" r="2"></circle>
+                  </svg>
+                </button>
               </div>
               <a id="release-page-btn" class="btn btn-ghost btn-sm" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases" target="_blank" rel="noopener noreferrer">All Releases</a>
             </div>
@@ -511,10 +525,10 @@
 
           <div class="release-body" id="release-body">
             <ul>
-              <li><strong>Progressive AI Copy Retry Backoff (<code>.stra</code> Bridge)</strong>: When a web AI reply takes time to copy, the bridge retries after <strong>1s, 2s, 3s, 4s, and 5s</strong> (then every 5s) instead of returning a broken fallback.</li>
-              <li><strong>Scroll-Safe Pull-to-Refresh + Settings Toggle</strong>: Reloading only triggers when the page and any nested scrollable container can no longer scroll up; disable it anytime in <strong>Settings → Appearance → Pull down to reload</strong>.</li>
-              <li><strong>Desktop Chrome Extensions &amp; Web Store</strong>: Install CRX2/CRX3/ZIP packages or add from the Chrome Web Store with MV2/MV3 support, <code>chrome.*</code> shim, popup/options UI, toolbar slot, and Help Center guide.</li>
-              <li><strong>Chrome Dino Game &amp; PDF/DOCX Viewer/Editor</strong>: Play Dino offline or at <code>steroids://dino</code> with persistent high score, and open or edit <code>.pdf</code> / <code>.docx</code> files in-app with mobile mode or as the system viewer.</li>
+              <li><strong>Kotlin Multiplatform + Windows Desktop</strong>: New Compose Multiplatform Windows builds in two variants — <strong>JCEF + WebView2</strong> (switchable engine) and lightweight <strong>WebView2-only</strong> — as both <code>.exe</code> installer and portable <code>.zip</code>.</li>
+              <li><strong>Android File &amp; Image Upload Fix</strong>: Wired <code>WebChromeClient.onShowFileChooser</code> and GeckoView <code>PromptDelegate.onFilePrompt</code> so file and photo pickers open reliably on every site.</li>
+              <li><strong>Desktop Chrome Parity</strong>: Merged draggable/tear-off tab strip, <code>Ask Steroids</code> split panel, Search Tabs (<code>Ctrl+Shift+A</code>), pinned extension icons, Tools &amp; Actions menu, right-click Inspect/Context Menu, 2-step Install App shortcuts, and Chrome-style silent background updates (strictly matching variants).</li>
+              <li><strong>Android Parity Additions</strong>: Long-press image/link/page context menu, Print, Search this tab with Google Lens, On startup, and Performance (Memory Saver) settings — all 100% local-first with zero profiles.</li>
             </ul>
           </div>
         </article>
@@ -555,7 +569,7 @@
               <svg class="faq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </summary>
             <div class="faq-answer">
-              Download <code>ChromeOnSteroids-v0.17-github.apk</code> using any Download APK button on this page. Every release also attaches <code>ChromeOnSteroids-v0.17.source-code.zip</code> and <code>SHA256SUMS.txt</code> so you can verify checksums before installing.
+              The primary <strong>Download APK</strong> button automatically picks the best ABI for your device (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>, or Universal fallback). Tap the circular <strong>⋮</strong> button right next to it to pick any Android APK, Windows <code>JCEF + WebView2</code> / <code>WebView2-only</code> installer or portable zip, source archive, or <code>SHA256SUMS.txt</code>.
             </div>
           </details>
 
@@ -589,9 +603,9 @@
   <div id="floating-cta" class="floating-cta" aria-hidden="true">
     <div class="floating-cta-brand">
       <img src="assets/chrome-steroids-logo.svg" alt="" width="28" height="28" />
-      <span id="floating-version-text">Chrome on Steroids v0.17</span>
+      <span id="floating-version-text">Chrome on Steroids v0.18</span>
     </div>
-    <a id="floating-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.17/ChromeOnSteroids-v0.17-github.apk" rel="noopener noreferrer">Download APK</a>
+    <a id="floating-download-btn" class="btn btn-primary btn-sm" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.18/ChromeOnSteroids-v0.18-github.apk" rel="noopener noreferrer">Download APK</a>
   </div>
 
   <!-- Footer -->
@@ -609,7 +623,7 @@
         <div class="footer-col">
           <h5>Downloads</h5>
           <ul>
-            <li><a id="footer-dl-link" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.17/ChromeOnSteroids-v0.17-github.apk" rel="noopener noreferrer">Latest APK Download</a></li>
+            <li><a id="footer-dl-link" href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/download/v0.18/ChromeOnSteroids-v0.18-github.apk" rel="noopener noreferrer">Latest APK Download</a></li>
             <li><a href="https://github.com/frosty-sys/CHROMEonSTEROIDS/releases" target="_blank" rel="noopener noreferrer">Release History</a></li>
             <li><a href="update.json">Update Feed (JSON)</a></li>
             <li><a href="help/updates-and-checksums.html">SHA-256 Verification</a></li>
@@ -640,11 +654,11 @@
 
       <div class="footer-bottom">
         <span>Licensed under GPL-3.0 • Open-source Android 6.0+ browser</span>
-        <span id="footer-version-label">v0.17</span>
+        <span id="footer-version-label">v0.18</span>
       </div>
     </div>
   </footer>
 
-  <script src="app.js?v=0.17" defer></script>
+  <script src="app.js?v=0.18" defer></script>
 </body>
 </html>

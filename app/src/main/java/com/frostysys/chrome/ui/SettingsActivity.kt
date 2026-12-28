@@ -82,6 +82,8 @@ class SettingsActivity : AppCompatActivity() {
         const val SCREEN_UPDATES = "updates"
         const val SCREEN_ABOUT = "about"
         const val SCREEN_LOGO = "logo_picker"
+        const val SCREEN_STARTUP = "on_startup"
+        const val SCREEN_PERFORMANCE = "performance"
     }
 
     private var selectedSiteHost: String = ""
@@ -181,7 +183,7 @@ class SettingsActivity : AppCompatActivity() {
             SearchEntry("Show search engine logo", "Display Google or engine logo on home screen", SCREEN_APPEARANCE, "search engine logo ntp home", "Appearance"),
             SearchEntry("Address bar position", "Top or Bottom placement", SCREEN_ADDRESS_BAR, "address bar top bottom url omnibox", "Appearance"),
             SearchEntry("Show tabs button on top bar", "Toggle top-bar tab counter visibility", SCREEN_APPEARANCE, "tabs button top bar hide show", "Appearance"),
-            SearchEntry("Top bar left button slot", "Customize left top-bar button (default: Downloads)", SCREEN_APPEARANCE, "top bar left home downloads button slot customize live voice", "Appearance"),
+            SearchEntry("Top bar left button slot", "Customize left top-bar button (default: Home)", SCREEN_APPEARANCE, "top bar left home downloads button slot customize live voice", "Appearance"),
             SearchEntry("Top bar Tabs button slot", "Assign any menu action, Live Voice Mode, or Hidden", SCREEN_APPEARANCE, "top bar tabs slot customize replace live voice", "Appearance"),
             SearchEntry("Top bar Share button slot", "Replace Share button with any action or Live Voice Mode", SCREEN_ADDRESS_SHORTCUT, "share button slot shortcut replace top bar live voice", "Appearance"),
             SearchEntry("Bottom toolbar", "Customize all 4 bottom buttons (default: Downloads, Steroids, New tab, Tabs)", SCREEN_APPEARANCE, "bottom toolbar navigation bar", "Appearance"),
@@ -231,7 +233,9 @@ class SettingsActivity : AppCompatActivity() {
             SearchEntry("Offer to send pages in other languages", "Google Translate wrapper", SCREEN_LANGUAGES, "translate translation language", "Languages"),
             SearchEntry("Downloads", "Download location and prompts", SCREEN_DOWNLOADS, "downloads files"),
             SearchEntry("Ask where to save files", "Prompt before downloading files", SCREEN_DOWNLOADS, "ask download location save prompt", "Downloads"),
-            // Updates & About
+            // Updates, Startup, Performance & About
+            SearchEntry("On startup", "New tab page, continue where you left off, or specific pages", SCREEN_STARTUP, "startup pages launch restore tabs open", "Advanced"),
+            SearchEntry("Performance", "Memory Saver and preload pages", SCREEN_PERFORMANCE, "performance memory saver preload speed", "Advanced"),
             SearchEntry("Updates & installer", "Check GitHub Releases, verify SHA-256, install APK", SCREEN_UPDATES, "updates installer apk github sha256"),
             SearchEntry("Check for updates", "Query update.json and GitHub Releases API", SCREEN_UPDATES, "check updates latest version", "Updates"),
             SearchEntry("About Chrome", "Version v${BuildConfig.VERSION_NAME}, build ${BuildConfig.VERSION_CODE}, GPL-3.0", SCREEN_ABOUT, "about version build device info license")
@@ -342,6 +346,8 @@ class SettingsActivity : AppCompatActivity() {
             SCREEN_UPDATES -> renderUpdates()
             SCREEN_ABOUT -> renderAbout()
             SCREEN_LOGO -> renderLogoPicker()
+            SCREEN_STARTUP -> renderStartup()
+            SCREEN_PERFORMANCE -> renderPerformance()
         }
     }
 
@@ -470,17 +476,87 @@ class SettingsActivity : AppCompatActivity() {
         addRow(5, 6, "Autofill and passwords", "Password options & breach alerts", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_AUTOFILL) }
 
         addSection("Advanced")
-        addRow(0, 11, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
-        addRow(1, 11, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
-        addRow(2, 11, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
-        addRow(3, 11, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
-        addRow(4, 11, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
-        addRow(5, 11, "Site settings", "All sites, permissions, cookies, pop-ups", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
-        addRow(6, 11, "Backup & restore", "Export or import .data backups across editions", R.drawable.ic_folder, showChevron = true) { pushScreen(SCREEN_BACKUP_RESTORE) }
-        addRow(7, 11, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
-        addRow(8, 11, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
-        addRow(9, 11, "Updates & installer", "Check for new APK builds & verify SHA-256", R.drawable.ic_download_done, badge = if (lastUpdateInfo?.isUpdateAvailable == true) "NEW" else null, showChevron = true) { pushScreen(SCREEN_UPDATES) }
-        addRow(10, 11, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
+        addRow(0, 13, "On startup", when (ChromePrefs.getStartupMode(this)) {
+            ChromePrefs.STARTUP_NTP -> "Open the new tab page"
+            ChromePrefs.STARTUP_SPECIFIC -> "Open specific pages (${ChromePrefs.getStartupUrls(this).size})"
+            else -> "Continue where you left off"
+        }, R.drawable.ic_refresh, showChevron = true) { pushScreen(SCREEN_STARTUP) }
+        addRow(1, 13, "Performance", if (ChromePrefs.isMemorySaverEnabled(this)) "Memory Saver on" else "Standard memory", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_PERFORMANCE) }
+        addRow(2, 13, "Tabs and tab groups", "Auto-archive after ${ChromePrefs.getInactiveTabDays(this)} days", R.drawable.ic_tab_groups, showChevron = true) { pushScreen(SCREEN_TABS) }
+        addRow(3, 13, "Notifications", "System app notification settings", R.drawable.ic_info, showChevron = true) { openAppNotifications() }
+        addRow(4, 13, "Appearance", "Theme, address bar, toolbar, homepage", R.drawable.ic_edit, showChevron = true) { pushScreen(SCREEN_APPEARANCE) }
+        addRow(5, 13, "Steroids in Chrome", SteroidsAiRouter.getActiveRoutingSummary(this), R.drawable.ic_steroids, badge = "AI", showChevron = true) { pushScreen(SCREEN_STEROIDS) }
+        addRow(6, 13, "Accessibility", "Default zoom ${ChromePrefs.getDefaultZoomPercent(this)}%", R.drawable.ic_tune, showChevron = true) { pushScreen(SCREEN_ACCESSIBILITY) }
+        addRow(7, 13, "Site settings", "All sites, permissions, cookies, pop-ups", R.drawable.ic_settings, showChevron = true) { pushScreen(SCREEN_SITE_SETTINGS) }
+        addRow(8, 13, "Backup & restore", "Export or import .data backups across editions", R.drawable.ic_folder, showChevron = true) { pushScreen(SCREEN_BACKUP_RESTORE) }
+        addRow(9, 13, "Languages", ChromePrefs.getPreferredLanguages(this).firstOrNull(), R.drawable.ic_translate, showChevron = true) { pushScreen(SCREEN_LANGUAGES) }
+        addRow(10, 13, "Downloads", "Manage downloaded files", R.drawable.ic_download, showChevron = true) { pushScreen(SCREEN_DOWNLOADS) }
+        addRow(11, 13, "Updates & installer", "Check for new APK builds & verify SHA-256", R.drawable.ic_download_done, badge = if (lastUpdateInfo?.isUpdateAvailable == true) "NEW" else null, showChevron = true) { pushScreen(SCREEN_UPDATES) }
+        addRow(12, 13, "About Chrome", "Chrome on Steroids v${BuildConfig.VERSION_NAME}", R.drawable.ic_info, showChevron = true) { pushScreen(SCREEN_ABOUT) }
+    }
+
+    private fun renderStartup() {
+        tvTitle.text = "On startup"
+        val mode = ChromePrefs.getStartupMode(this)
+        addSection("When Chrome on Steroids opens")
+        addRow(0, 3, "Open the new tab page", "Start fresh with the New Tab page", R.drawable.ic_plus_box, radioChecked = mode == ChromePrefs.STARTUP_NTP) {
+            ChromePrefs.setStartupMode(this, ChromePrefs.STARTUP_NTP)
+            renderCurrent()
+        }
+        addRow(1, 3, "Continue where you left off", "Restore previously open tabs", R.drawable.ic_history, radioChecked = mode == ChromePrefs.STARTUP_CONTINUE) {
+            ChromePrefs.setStartupMode(this, ChromePrefs.STARTUP_CONTINUE)
+            renderCurrent()
+        }
+        val urls = ChromePrefs.getStartupUrls(this)
+        addRow(2, 3, "Open a specific page or set of pages", if (urls.isEmpty()) "No pages configured yet" else urls.joinToString(", "), R.drawable.ic_globe, radioChecked = mode == ChromePrefs.STARTUP_SPECIFIC) {
+            ChromePrefs.setStartupMode(this, ChromePrefs.STARTUP_SPECIFIC)
+            renderCurrent()
+        }
+        addSection("Startup pages")
+        addRow(0, 1, "Edit startup URLs", "One URL per line (${urls.size} saved)", R.drawable.ic_edit, showChevron = true) {
+            val input = EditText(this).apply {
+                hint = "https://example.com"
+                minLines = 3
+                setText(urls.joinToString("\n"))
+                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
+                setHintTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+                val p = UiAnimUtil.dp(this@SettingsActivity, 16)
+                setPadding(p, p, p, p)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Startup pages")
+                .setView(input)
+                .setPositiveButton("Save") { _, _ ->
+                    val list = input.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    ChromePrefs.setStartupUrls(this, list)
+                    if (list.isNotEmpty()) ChromePrefs.setStartupMode(this, ChromePrefs.STARTUP_SPECIFIC)
+                    renderCurrent()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    private fun renderPerformance() {
+        tvTitle.text = "Performance"
+        addSection("Memory")
+        addRow(
+            0, 1,
+            "Memory Saver",
+            "Hibernate inactive tabs to free up RAM while keeping them in your tab strip",
+            R.drawable.ic_tune,
+            checked = ChromePrefs.isMemorySaverEnabled(this),
+            onToggle = { ChromePrefs.setMemorySaverEnabled(this, it) }
+        )
+        addSection("Speed")
+        addRow(
+            0, 1,
+            "Preload pages",
+            "Preload likely next pages for faster browsing",
+            R.drawable.ic_refresh,
+            checked = ChromePrefs.isPreloadPagesEnabled(this),
+            onToggle = { ChromePrefs.setPreloadPagesEnabled(this, it) }
+        )
     }
 
     // ── BASICS SUB-PAGES ──────────────────────────────────────────────────────────────────────

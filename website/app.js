@@ -4,8 +4,10 @@
   var REPO = "frosty-sys/CHROMEonSTEROIDS";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var FEED_URL = "./update.json";
-  var DEFAULT_TAG = "v0.17";
+  var DEFAULT_TAG = "v0.18";
   var THEME_KEY = "cos_site_theme";
+  var currentReleaseTag = DEFAULT_TAG;
+  var currentReleaseAssets = [];
 
   var ENGINES = {
     google: {
@@ -632,14 +634,128 @@
     return (cosGithub || githubApk || apks[0] || {}).browser_download_url || "";
   }
 
+  function detectDeviceAbi() {
+    var ua = (navigator.userAgent || "").toLowerCase();
+    if (/aarch64|arm64/.test(ua)) return "arm64-v8a";
+    if (/armv7|armeabi|arm;/.test(ua)) return "armeabi-v7a";
+    if (/x86_64|amd64|win64|x64/.test(ua)) return "x86_64";
+    return "";
+  }
+
+  function detectBestAndroidApkUrl(tag, assets) {
+    var t = normalizeTag(tag);
+    var abi = detectDeviceAbi();
+    var isAndroid = /android/i.test(navigator.userAgent || "");
+    if (Array.isArray(assets) && assets.length) {
+      if (isAndroid && abi) {
+        var abiHit = assets.find(function (a) {
+          return String(a.name || "").toLowerCase().indexOf("-" + abi + ".apk") >= 0;
+        });
+        if (abiHit && abiHit.browser_download_url) return { url: abiHit.browser_download_url, label: "Download APK (" + abi + ")" };
+      }
+      var univ = pickPreferredApk(assets);
+      if (univ) return { url: univ, label: "Download APK" };
+    }
+    if (isAndroid && abi) {
+      return {
+        url: "https://github.com/" + REPO + "/releases/download/" + t + "/ChromeOnSteroids-" + t + "-github-" + abi + ".apk",
+        label: "Download APK (" + abi + ")"
+      };
+    }
+    return { url: buildDirectApkUrl(t), label: "Download APK" };
+  }
+
+  function buildAllDownloadEntries(tag, assets) {
+    var t = normalizeTag(tag);
+    var base = "https://github.com/" + REPO + "/releases/download/" + t + "/";
+    function findUrl(pattern, fallbackName) {
+      if (Array.isArray(assets)) {
+        var hit = assets.find(function (a) { return pattern.test(String(a.name || "")); });
+        if (hit && hit.browser_download_url) return safeUrl(hit.browser_download_url);
+      }
+      return safeUrl(base + fallbackName);
+    }
+    var detectedAbi = detectDeviceAbi();
+    return [
+      { group: "Android (GeckoView + WebView)", items: [
+        { label: "ARM64-v8a", sub: "Most modern phones (~65 MB)", badge: detectedAbi === "arm64-v8a" ? "Recommended" : "APK", url: findUrl(/-github-arm64-v8a\.apk$/i, "ChromeOnSteroids-" + t + "-github-arm64-v8a.apk") },
+        { label: "ARMv7 (armeabi-v7a)", sub: "Older 32-bit Android devices", badge: detectedAbi === "armeabi-v7a" ? "Recommended" : "APK", url: findUrl(/-github-armeabi-v7a\.apk$/i, "ChromeOnSteroids-" + t + "-github-armeabi-v7a.apk") },
+        { label: "x86_64", sub: "Emulators & Chromebooks", badge: detectedAbi === "x86_64" ? "Recommended" : "APK", url: findUrl(/-github-x86_64\.apk$/i, "ChromeOnSteroids-" + t + "-github-x86_64.apk") },
+        { label: "Universal", sub: "All ABIs combined (largest)", badge: "APK", url: findUrl(/-github\.apk$/i, "ChromeOnSteroids-" + t + "-github.apk") }
+      ]},
+      { group: "Android (WebView-only)", items: [
+        { label: "WebView-only", sub: "Lightweight, no GeckoView", badge: "APK", url: findUrl(/-github-webview\.apk$/i, "ChromeOnSteroids-" + t + "-github-webview.apk") }
+      ]},
+      { group: "Windows Desktop (KMP)", items: [
+        { label: "JCEF + WebView2 Setup", sub: "Switchable Chromium engine installer", badge: "EXE", url: findUrl(/windows.*jcef-webview2.*\.exe$/i, "ChromeOnSteroids-" + t + "-windows-jcef-webview2-setup.exe") },
+        { label: "JCEF + WebView2 Portable", sub: "Zipped bundle with runtime", badge: "ZIP", url: findUrl(/windows.*jcef-webview2.*\.zip$/i, "ChromeOnSteroids-" + t + "-windows-jcef-webview2-portable.zip") },
+        { label: "WebView2-only Setup", sub: "Uses system Evergreen WebView2", badge: "EXE", url: findUrl(/windows.*webview2(?!.*jcef).*\.exe$/i, "ChromeOnSteroids-" + t + "-windows-webview2-setup.exe") },
+        { label: "WebView2-only Portable", sub: "Lightweight portable zip", badge: "ZIP", url: findUrl(/windows.*webview2(?!.*jcef).*\.zip$/i, "ChromeOnSteroids-" + t + "-windows-webview2-portable.zip") }
+      ]},
+      { group: "Source & Checksums", items: [
+        { label: "Source Code Archive", sub: "Complete repository snapshot", badge: "ZIP", url: findUrl(/\.source-code\.zip$/i, "ChromeOnSteroids-" + t + ".source-code.zip") },
+        { label: "SHA256SUMS.txt", sub: "Verify download integrity", badge: "TXT", url: findUrl(/^SHA256SUMS\.txt$/i, "SHA256SUMS.txt") }
+      ]}
+    ];
+  }
+
+  function closeAllDlMenus() {
+    document.querySelectorAll(".dl-more-menu").forEach(function (m) { m.remove(); });
+    document.querySelectorAll("[data-dl-more-toggle]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+  }
+
+  function initDownloadMenus() {
+    document.querySelectorAll("[data-dl-more-toggle]").forEach(function (btn) {
+      btn.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var root = btn.closest("[data-dl-menu-root]");
+        if (!root) return;
+        var existing = root.querySelector(".dl-more-menu");
+        closeAllDlMenus();
+        if (existing) return;
+
+        var menu = document.createElement("div");
+        menu.className = "dl-more-menu";
+        menu.setAttribute("role", "menu");
+        var groups = buildAllDownloadEntries(currentReleaseTag, currentReleaseAssets);
+        menu.innerHTML = groups.map(function (g) {
+          var rows = g.items.map(function (item) {
+            return (
+              '<a class="dl-more-item" role="menuitem" href="' + escapeHtml(item.url) + '" rel="noopener noreferrer">' +
+                '<span><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.sub) + '</small></span>' +
+                '<em class="dl-more-badge">' + escapeHtml(item.badge) + '</em>' +
+              '</a>'
+            );
+          }).join("");
+          return '<div class="dl-more-group-title">' + escapeHtml(g.group) + '</div>' + rows;
+        }).join("");
+        root.appendChild(menu);
+        btn.setAttribute("aria-expanded", "true");
+      });
+    });
+
+    document.addEventListener("click", function (ev) {
+      if (!ev.target.closest("[data-dl-menu-root]")) closeAllDlMenus();
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") closeAllDlMenus();
+    });
+  }
+
   function applyReleaseData(data) {
     var tag = normalizeTag(data.tag || data.versionName || DEFAULT_TAG);
+    currentReleaseTag = tag;
+    if (Array.isArray(data.assets)) currentReleaseAssets = data.assets;
     var title = data.title || ("Chrome on Steroids " + tag);
+    var autoPicked = detectBestAndroidApkUrl(tag, currentReleaseAssets);
     var candidateDl = data.apkUrl || data.downloadUrl || "";
     var isValidApk = /\.apk(?:\?|$)/i.test(candidateDl);
-    var dl = safeUrl(isValidApk ? candidateDl : buildDirectApkUrl(tag));
+    var dl = safeUrl(autoPicked.url || (isValidApk ? candidateDl : buildDirectApkUrl(tag)));
     var page = safeUrl(data.releaseUrl || ("https://github.com/" + REPO + "/releases/tag/" + tag));
     var notes = data.notes || data.body || "";
+    var heroLabel = byId("hero-download-label");
+    if (heroLabel) heroLabel.textContent = autoPicked.label;
 
     var heroPill = byId("hero-version-pill");
     var relTag = byId("release-tag-pill");
@@ -711,6 +827,7 @@
               title: rel.name || ("Chrome on Steroids " + relTag),
               notes: rel.body || "",
               apkUrl: matchedApk,
+              assets: rel.assets || [],
               releaseUrl: rel.html_url || ("https://github.com/" + REPO + "/releases/tag/" + relTag),
               publishedAt: rel.published_at || "",
               sourceLabel: "Synced via GitHub Releases API"
@@ -733,6 +850,7 @@
     initPrivacyDemo();
     initZoomDemo();
     initFloatingCta();
+    initDownloadMenus();
     loadLatestRelease();
   });
 })();

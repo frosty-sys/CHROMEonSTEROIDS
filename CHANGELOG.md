@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.18] - 2026-12-28 (`versionCode 22`)
+
+Added **Kotlin Multiplatform (`:shared` + `:desktopApp` Compose Multiplatform)** for **Windows Desktop** in two variants (**JCEF + WebView2** and **WebView2-only**, both `.exe` and portable `.zip`), fixed **Android file & image uploads** in both WebView and GeckoView, delivered **Chrome Desktop UI/UX parity** (merged draggable/tear-off tab strip, Search Tabs `Ctrl+Shift+A`, `Ask Steroids` side panel, omnibox `Install app` 2-step Windows shortcut installer, pinned extension icons + `Load unpacked`, Tools & Actions menu, right-click Context Menu / `Inspect`, Chrome-style Settings without profiles, and silent variant-strict background updates), added **Android parity** (long-press context menu, Print, Search this tab with Google Lens, On startup, and Performance/Memory Saver settings), updated the **website** with ABI auto-detection and a circular `⋮` all-builds menu on the same row, and added a **`build-windows`** job to `.github/workflows/build.yml`.
+
+### Added & Fixed
+- **Android File & Image Uploads (`BrowserEngine.kt`, `GeckoEngineImpl.kt`, `MainActivity.kt`)**: Wired `WebChromeClient.onShowFileChooser` and GeckoView `PromptDelegate.onFilePrompt` to a shared `ActivityResultLauncher` with MIME filtering and multi-select support.
+- **Android Parity (`ChromePrefs.kt`, `popup_chrome_menu.xml`, `ic_print.xml`, `MainActivity.kt`, `SettingsActivity.kt`)**: Added long-press image/link/page context menu, Print (`PrintManager`), Search this tab with Google Lens, On startup mode & URL list, Performance (Memory Saver & Preload pages), pinned extension prefs, and restored Home as default top-left slot hint.
+- **Shared KMP Module (`:shared`)**: Added `SteroidsConfig`, `LocalSettings`, `SearchEngines` / `BrowserShortcuts`, and strict variant-matching `UpdateMatcher` + SHA-256 parser.
+- **Windows Desktop Compose Multiplatform (`:desktopApp`)**: Implemented `DesktopEngineAdapter` (`WebView2EngineAdapter` + reflection-safe `JcefEngineAdapter`), `WindowsIntegration` (persistent `%LOCALAPPDATA%\ChromeOnSteroids\UserData`, WebView2 Evergreen check/bootstrap, native dialogs, Start Menu & Desktop `.lnk` web app installer, startup registry toggle, proxy launcher), `DesktopUpdater` (variant-strict silent background updates + SHA-256 + apply-on-exit staging), `DesktopBrowserWindow`, `DesktopSettingsScreen`, and `Main.kt` (`--app=<url>` & multi-window tear-off tabs).
+- **Website & CI (`website/`, `.github/workflows/build.yml`)**: Auto-detect device ABI on primary Download APK button with circular `⋮` overflow menu on the same row listing every Android & Windows build; added `build-windows` (`windows-latest`) job building, zipping, hashing, and syncing both Windows variants to GitHub Releases while preserving notes.
+
+---
+
 ## [0.17] - 2026-12-27 (`versionCode 21`)
 
 Restored **Home as the default top-left toolbar button**, fixed **AI Agent clicking in GeckoView mode**, fixed **GeckoView extension popups closing on scroll up**, restyled the **live voice user speech box** to match the full-width **Comet frosted glass card** in **bluish** (paired with the warm **yellowish/amber** AI reply card), and bumped **GeckoView to stable 162 (`162.0.20261214154921`)**.

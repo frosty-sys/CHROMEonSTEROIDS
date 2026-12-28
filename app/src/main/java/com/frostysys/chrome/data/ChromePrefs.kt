@@ -622,6 +622,45 @@ object ChromePrefs {
         return count
     }
 
+    // v0.18 Shared local-first settings (synced with Kotlin Multiplatform desktop model)
+    const val STARTUP_NTP = "ntp"
+    const val STARTUP_CONTINUE = "continue"
+    const val STARTUP_SPECIFIC = "specific"
+
+    fun getStartupMode(ctx: Context): String =
+        p(ctx).getString("startup_mode", STARTUP_CONTINUE) ?: STARTUP_CONTINUE
+    fun setStartupMode(ctx: Context, mode: String) =
+        p(ctx).edit().putString("startup_mode", mode).apply()
+
+    fun getStartupUrls(ctx: Context): List<String> =
+        p(ctx).getString("startup_urls", "")
+            .orEmpty()
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    fun setStartupUrls(ctx: Context, urls: List<String>) =
+        p(ctx).edit().putString("startup_urls", urls.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")).apply()
+
+    fun isMemorySaverEnabled(ctx: Context): Boolean =
+        p(ctx).getBoolean("memory_saver_enabled", false)
+    fun setMemorySaverEnabled(ctx: Context, enabled: Boolean) =
+        p(ctx).edit().putBoolean("memory_saver_enabled", enabled).apply()
+
+    fun isBackgroundAutoUpdateEnabled(ctx: Context): Boolean =
+        p(ctx).getBoolean("background_auto_update_enabled", true)
+    fun setBackgroundAutoUpdateEnabled(ctx: Context, enabled: Boolean) =
+        p(ctx).edit().putBoolean("background_auto_update_enabled", enabled).apply()
+
+    fun getPinnedExtensionIds(ctx: Context): Set<String> =
+        p(ctx).getStringSet("pinned_extension_ids", emptySet())?.toSet().orEmpty()
+    fun isExtensionPinned(ctx: Context, extId: String): Boolean =
+        getPinnedExtensionIds(ctx).contains(extId)
+    fun setExtensionPinned(ctx: Context, extId: String, pinned: Boolean) {
+        val next = getPinnedExtensionIds(ctx).toMutableSet()
+        if (pinned) next.add(extId) else next.remove(extId)
+        p(ctx).edit().putStringSet("pinned_extension_ids", next).apply()
+    }
+
     fun exportGeneralSettingsJson(ctx: Context): org.json.JSONObject {
         val keys = listOf(
             "search_engine", "browser_engine", "theme_mode", "address_bar_pos",
@@ -637,7 +676,8 @@ object ChromePrefs {
             "show_zoom_in_menu", "force_enable_zoom", "simplified_view",
             "offer_translate", "ask_download_location", "preferred_languages",
             "extensions_enabled", "pull_to_refresh_enabled", "auto_check_updates_on_launch",
-            "voice_auto_listen_after_speak", "voice_hide_user_speech_while_speaking", "voice_hide_text_entirely"
+            "voice_auto_listen_after_speak", "voice_hide_user_speech_while_speaking", "voice_hide_text_entirely",
+            "startup_mode", "startup_urls", "memory_saver_enabled", "background_auto_update_enabled"
         )
         val all = p(ctx).all
         val out = org.json.JSONObject()

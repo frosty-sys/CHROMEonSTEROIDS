@@ -202,6 +202,20 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/menuPrint"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_print" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="Print…" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menuSearchLens"
+                style="@style/Widget.ChromeMenuRow">
+                <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_search" />
+                <TextView style="@style/Widget.ChromeMenuText" android:text="Search this tab with Google Lens" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/menuViewSource"
                 style="@style/Widget.ChromeMenuRow">
                 <ImageView style="@style/Widget.ChromeMenuIcon" android:src="@drawable/ic_code" />

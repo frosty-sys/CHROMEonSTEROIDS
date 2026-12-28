@@ -38,6 +38,7 @@ import android.webkit.JsResult
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -155,6 +156,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private var activePopup: PopupWindow? = null
     private var pendingVoiceCallback: ((String) -> Unit)? = null
     private var pendingRuntimePermCallback: ((Boolean) -> Unit)? = null
+    private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingGeckoFileCallback: ((Array<Uri>?) -> Unit)? = null
     private var lastVolumeKeyDownTimeMs: Long = 0L
     private var lastVolumeKeyCode: Int = 0
     private var downloadReceiverRegistered = false
@@ -207,6 +210,56 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         pendingVoiceCallback = null
         if (!spoken.isNullOrBlank()) {
             if (cb != null) cb(spoken) else navigateQueryOrUrl(spoken)
+        }
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uris: Array<Uri>? = if (res.resultCode == Activity.RESULT_OK && res.data != null) {
+            val data = res.data!!
+            val clip = data.clipData
+            when {
+                clip != null && clip.itemCount > 0 -> {
+                    Array(clip.itemCount) { i -> clip.getItemAt(i).uri }.filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
+                }
+                data.data != null -> arrayOf(data.data!!)
+                else -> WebChromeClient.FileChooserParams.parseResult(res.resultCode, data)
+            }
+        } else {
+            null
+        }
+        pendingFilePathCallback?.let { cb ->
+            pendingFilePathCallback = null
+            runCatching { cb.onReceiveValue(uris) }
+        }
+        pendingGeckoFileCallback?.let { cb ->
+            pendingGeckoFileCallback = null
+            runCatching { cb(uris) }
+        }
+    }
+
+    private fun launchSystemFileChooser(
+        intent: Intent,
+        webCallback: ValueCallback<Array<Uri>>? = null,
+        geckoCallback: ((Array<Uri>?) -> Unit)? = null
+    ): Boolean {
+        pendingFilePathCallback?.let { runCatching { it.onReceiveValue(null) } }
+        pendingGeckoFileCallback?.let { runCatching { it(null) } }
+        pendingFilePathCallback = webCallback
+        pendingGeckoFileCallback = geckoCallback
+        return runCatching {
+            fileChooserLauncher.launch(Intent.createChooser(intent, "Choose file"))
+            true
+        }.getOrElse {
+            pendingFilePathCallback?.let { cb ->
+                pendingFilePathCallback = null
+                runCatching { cb.onReceiveValue(null) }
+            }
+            pendingGeckoFileCallback?.let { cb ->
+                pendingGeckoFileCallback = null
+                runCatching { cb(null) }
+            }
+            Toast.makeText(this, "No file or image picker app available", Toast.LENGTH_SHORT).show()
+            false
         }
     }
 
@@ -543,16 +596,40 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun loadState() {
         tabs.clear()
-        tabs.addAll(ChromeStore.loadTabs(this))
         tabGroups.clear()
         tabGroups.addAll(ChromeStore.loadTabGroups(this))
-        if (tabs.isEmpty()) {
-            val first = BrowserTab(url = BrowserTab.NEW_TAB_URL, title = "New tab")
-            tabs.add(first)
-            activeTabId = first.id
-        } else {
-            val savedActive = ChromeStore.getActiveTabId(this)
-            activeTabId = tabs.firstOrNull { it.id == savedActive }?.id ?: tabs.first().id
+        val startupMode = ChromePrefs.getStartupMode(this)
+        val startupUrls = ChromePrefs.getStartupUrls(this)
+        when (startupMode) {
+            ChromePrefs.STARTUP_NTP -> {
+                val first = BrowserTab(url = BrowserTab.NEW_TAB_URL, title = "New tab")
+                tabs.add(first)
+                activeTabId = first.id
+            }
+            ChromePrefs.STARTUP_SPECIFIC -> {
+                if (startupUrls.isNotEmpty()) {
+                    startupUrls.forEach { raw ->
+                        val normalized = if (raw.contains("://")) raw else "https://$raw"
+                        tabs.add(BrowserTab(url = normalized, title = FaviconLoader.displayHost(normalized)))
+                    }
+                    activeTabId = tabs.first().id
+                } else {
+                    val first = BrowserTab(url = BrowserTab.NEW_TAB_URL, title = "New tab")
+                    tabs.add(first)
+                    activeTabId = first.id
+                }
+            }
+            else -> {
+                tabs.addAll(ChromeStore.loadTabs(this))
+                if (tabs.isEmpty()) {
+                    val first = BrowserTab(url = BrowserTab.NEW_TAB_URL, title = "New tab")
+                    tabs.add(first)
+                    activeTabId = first.id
+                } else {
+                    val savedActive = ChromeStore.getActiveTabId(this)
+                    activeTabId = tabs.firstOrNull { it.id == savedActive }?.id ?: tabs.first().id
+                }
+            }
         }
     }
 
@@ -1310,6 +1387,25 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         .setOnCancelListener { callback(false) }
                         .show()
                 }
+
+                override fun onFileChooserRequested(
+                    mimeTypes: List<String>,
+                    allowMultiple: Boolean,
+                    callback: (Array<Uri>?) -> Unit
+                ) {
+                    val cleanMimes = mimeTypes.map { it.trim() }.filter { it.isNotBlank() && it != "*/*" }
+                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = if (cleanMimes.size == 1) cleanMimes.first() else "*/*"
+                        if (cleanMimes.size > 1) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, cleanMimes.toTypedArray())
+                        }
+                        if (allowMultiple) {
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                    }
+                    launchSystemFileChooser(intent = intent, geckoCallback = callback)
+                }
             }
         ) ?: return null
         geckoTabs[tab.id] = ctrl
@@ -1661,6 +1757,108 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                             }
                             .setOnCancelListener { req.deny() }
                             .show()
+                    }
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    val cb = filePathCallback ?: return false
+                    val accepts = fileChooserParams?.acceptTypes.orEmpty()
+                        .flatMap { it.split(",") }
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .map { raw ->
+                            when {
+                                raw.startsWith(".") -> MimeTypeMap.getSingleton()
+                                    .getMimeTypeFromExtension(raw.removePrefix(".").lowercase(java.util.Locale.US))
+                                    ?: raw
+                                else -> raw
+                            }
+                        }
+                        .filter { it.contains("/") && it != "*/*" }
+                        .distinct()
+                    val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = if (accepts.size == 1) accepts.first() else "*/*"
+                        if (accepts.size > 1) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, accepts.toTypedArray())
+                        }
+                        if (allowMultiple) {
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                    }
+                    return launchSystemFileChooser(intent = intent, webCallback = cb)
+                }
+            }
+
+            setOnLongClickListener {
+                val hit = hitTestResult
+                val extra = hit.extra.orEmpty().trim()
+                val pageUrl = tab.url
+                when (hit.type) {
+                    WebView.HitTestResult.IMAGE_TYPE,
+                    WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                        if (extra.startsWith("http", ignoreCase = true) || extra.startsWith("data:", ignoreCase = true)) {
+                            showMobileContextMenu(
+                                title = "Image options",
+                                subtitle = FaviconLoader.displayHost(extra),
+                                items = listOf(
+                                    "Open image in new tab" to { createNewTab(extra, tab.isIncognito) },
+                                    "Download image" to { enqueueDownload(extra, null, null, "image/*", 0L) },
+                                    "Copy image address" to { copyTextToClipboard(extra, "Image URL copied") },
+                                    "Search image with Google Lens" to { searchWithGoogleLens(extra) },
+                                    "Ask Steroids about this page" to { showAskSteroidsSheet() },
+                                    "Print page…" to { printCurrentPage() }
+                                )
+                            )
+                            true
+                        } else false
+                    }
+                    WebView.HitTestResult.SRC_ANCHOR_TYPE -> {
+                        if (extra.startsWith("http", ignoreCase = true)) {
+                            showMobileContextMenu(
+                                title = "Link options",
+                                subtitle = extra.take(80),
+                                items = listOf(
+                                    "Open in new tab" to { createNewTab(extra, tab.isIncognito) },
+                                    "Open in Incognito tab" to { createNewTab(extra, true) },
+                                    "Copy link address" to { copyTextToClipboard(extra, "Link copied") },
+                                    "Share link" to {
+                                        startActivity(
+                                            Intent.createChooser(
+                                                Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, extra)
+                                                },
+                                                "Share link"
+                                            )
+                                        )
+                                    },
+                                    "Download link" to { enqueueDownload(extra, null, null, null, 0L) }
+                                )
+                            )
+                            true
+                        } else false
+                    }
+                    else -> {
+                        if (!pageUrl.startsWith("http", ignoreCase = true)) false
+                        else {
+                            showMobileContextMenu(
+                                title = tab.title.ifBlank { FaviconLoader.displayHost(pageUrl) },
+                                subtitle = FaviconLoader.displayHost(pageUrl),
+                                items = listOf(
+                                    "Search this tab with Google Lens" to { searchWithGoogleLens(pageUrl) },
+                                    "Ask Steroids" to { showAskSteroidsSheet() },
+                                    "Print…" to { printCurrentPage() },
+                                    "View page source" to { openViewSourceForCurrentTab() }
+                                )
+                            )
+                            true
+                        }
                     }
                 }
             }
@@ -2995,6 +3193,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             menuView.findViewById<View>(R.id.menuShare).setOnClickListener { popup.dismiss(); shareCurrentPage() }
             menuView.findViewById<View>(R.id.menuFindInPage).setOnClickListener { popup.dismiss(); openFindBar() }
             menuView.findViewById<View>(R.id.menuTranslate).setOnClickListener { popup.dismiss(); translateCurrentPage() }
+            menuView.findViewById<View>(R.id.menuPrint).setOnClickListener { popup.dismiss(); printCurrentPage() }
+            menuView.findViewById<View>(R.id.menuSearchLens).setOnClickListener { popup.dismiss(); searchWithGoogleLens(tab.url) }
             menuView.findViewById<View>(R.id.menuViewSource).setOnClickListener { popup.dismiss(); openViewSourceForCurrentTab() }
             val cbDesktop = menuView.findViewById<CheckBox>(R.id.cbDesktopSite)
             val isCws = com.frostysys.chrome.util.DesktopModeHelper.isChromeWebStoreUrl(tab.url)
@@ -3062,6 +3262,47 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val targetX = (loc[0] + anchor.width - menuWidth).coerceIn(margin, (screenW - menuWidth - margin).coerceAtLeast(margin))
         val targetY = (loc[1] + anchor.height / 2).coerceAtLeast(margin)
         popup.showAtLocation(b.rootContainer, Gravity.TOP or Gravity.START, targetX, targetY)
+    }
+
+    private fun copyTextToClipboard(text: String, toastMessage: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("Chrome on Steroids", text))
+        Toast.makeText(this, toastMessage, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showMobileContextMenu(
+        title: String,
+        subtitle: String,
+        items: List<Pair<String, () -> Unit>>
+    ) {
+        val labels = items.map { it.first }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(labels) { _, idx -> items.getOrNull(idx)?.second?.invoke() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun printCurrentPage() {
+        val wv = currentWebView()
+        if (wv == null) {
+            Toast.makeText(this, "Switch this site to Android WebView in Site Info to print directly", Toast.LENGTH_LONG).show()
+            return
+        }
+        val pm = getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager
+        val jobName = (activeTab()?.title?.takeIf { it.isNotBlank() } ?: "ChromeOnSteroids") + " - Print"
+        val adapter = wv.createPrintDocumentAdapter(jobName)
+        pm.print(jobName, adapter, android.print.PrintAttributes.Builder().build())
+    }
+
+    private fun searchWithGoogleLens(targetUrl: String) {
+        val clean = targetUrl.trim()
+        val lensUrl = if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+            "https://lens.google.com/uploadbyurl?url=" + Uri.encode(clean)
+        } else {
+            "https://images.google.com/"
+        }
+        createNewTab(lensUrl, activeTab()?.isIncognito == true)
     }
 
     private fun showCustomiseNtpSheet() {
