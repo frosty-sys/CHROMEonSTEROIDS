@@ -1,0 +1,107 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisplayBookmarksToolbar": "newtab",
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "SupportMenu": {
+      "Title": "Chrome on Steroids Releases",
+      "URL": "https://github.com/frosty-sys/CHROMEonSTEROIDS/releases"
+    },
+    "ExtensionSettings": {
+      "uBlock0@raymondhill.net": {
+        "installation_mode": "normal_installed",
+        "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
+        "default_area": "navbar"
+      },
+      "chrome-on-steroids-agent@frostysys": {
+        "installation_mode": "force_installed",
+        "install_url": "__COS_AGENT_XPI_URL__",
+        "default_area": "navbar",
+        "updates_disabled": true,
+        "locked": true
+      }
+    },
+    "Preferences": {
+      "toolkit.legacyUserProfileCustomizations.stylesheets": {
+        "Value": true,
+        "Status": "default"
+      },
+      "xpinstall.signatures.required": {
+        "Value": false,
+        "Status": "default"
+      },
+      "extensions.autoDisableScopes": {
+        "Value": 0,
+        "Status": "default"
+      },
+      "extensions.enabledScopes": {
+        "Value": 15,
+        "Status": "default"
+      },
+      "media.webspeech.synth.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "media.webspeech.recognition.enable": {
+        "Value": true,
+        "Status": "default"
+      },
+      "media.webspeech.recognition.force_enable": {
+        "Value": true,
+        "Status": "default"
+      },
+      "media.navigator.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "javascript.options.wasm": {
+        "Value": true,
+        "Status": "default"
+      },
+      "javascript.options.wasm_simd": {
+        "Value": true,
+        "Status": "default"
+      },
+      "webgl.disabled": {
+        "Value": false,
+        "Status": "default"
+      },
+      "dom.webgpu.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "dom.workers.modules.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "privacy.sanitize.sanitizeOnShutdown": {
+        "Value": false,
+        "Status": "default"
+      },
+      "privacy.resistFingerprinting": {
+        "Value": false,
+        "Status": "default"
+      },
+      "privacy.resistFingerprinting.letterboxing": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.contentblocking.category": {
+        "Value": "strict",
+        "Status": "default"
+      },
+      "browser.aboutConfig.showWarning": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.uiCustomization.state": {
+        "Value": "{\"placements\":{\"widget-overflow-fixed-list\":[],\"unified-extensions-area\":[\"ublock0_raymondhill_net-browser-action\"],\"nav-bar\":[\"back-button\",\"forward-button\",\"stop-reload-button\",\"customizableui-special-spring1\",\"urlbar-container\",\"chrome-on-steroids-agent_frostysys-browser-action\",\"customizableui-special-spring2\",\"save-to-pocket-button\",\"downloads-button\",\"fxa-toolbar-menu-button\",\"unified-extensions-button\"],\"toolbar-menubar\":[\"menubar-items\"],\"TabsToolbar\":[\"tabbrowser-tabs\",\"new-tab-button\",\"alltabs-button\"],\"PersonalToolbar\":[\"personal-bookmarks\"]},\"seen\":[\"chrome-on-steroids-agent_frostysys-browser-action\",\"ublock0_raymondhill_net-browser-action\"],\"dirtyAreaCache\":[\"nav-bar\",\"TabsToolbar\",\"PersonalToolbar\",\"unified-extensions-area\"],\"currentVersion\":20,\"newElementCount\":4}",
+        "Status": "default"
+      }
+    }
+  }
+}

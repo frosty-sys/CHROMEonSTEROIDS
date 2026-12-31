@@ -1,0 +1,203 @@
+/*
+ * Chrome on Steroids — Native Browser Disguise (userChrome.css)
+ * Palette extracted 1:1 from Android app/src/main/res/values-night/colors.xml & colors.xml:
+ *   Window/BG:      #131314 (chrome_bg)
+ *   Surface/Tabs:   #1E1F20 (chrome_surface)
+ *   Toolbar:        #1E1F22 (chrome_toolbar_bg)
+ *   Elevated/Menu:  #282A2C (chrome_surface_elevated)
+ *   Omnibox Pill:   #282A2D (chrome_surface_pill)
+ *   Variant:        #333538 (chrome_surface_variant)
+ *   Primary Text:   #E3E3E3 (chrome_text_primary)
+ *   Secondary Text: #9AA0A6 (chrome_text_secondary)
+ *   Icon Tint:      #C4C7C5 (chrome_icon_tint)
+ *   Accent:         #A8C7FA (chrome_accent)
+ *   Glow Blue:      #2962FF (steroids_glow_blue)
+ *   Glow Cyan:      #00B8D4 (steroids_glow_cyan)
+ */
+
+@namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+
+:root {
+  --cos-bg: #131314;
+  --cos-surface: #1e1f20;
+  --cos-toolbar: #1e1f22;
+  --cos-elevated: #282a2c;
+  --cos-pill: #282a2d;
+  --cos-variant: #333538;
+  --cos-divider: rgba(255, 255, 255, 0.12);
+  --cos-text: #e3e3e3;
+  --cos-text-sec: #9aa0a6;
+  --cos-icon: #c4c7c5;
+  --cos-accent: #a8c7fa;
+  --cos-accent-container: #004a77;
+  --cos-glow-blue: #2962ff;
+  --cos-glow-cyan: #00b8d4;
+  --cos-font: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+
+  --toolbar-bgcolor: var(--cos-toolbar) !important;
+  --toolbar-color: var(--cos-text) !important;
+  --lwt-accent-color: var(--cos-bg) !important;
+  --lwt-text-color: var(--cos-text) !important;
+  --lwt-toolbar-field-background-color: var(--cos-pill) !important;
+  --lwt-toolbar-field-color: var(--cos-text) !important;
+  --lwt-toolbar-field-focus: var(--cos-elevated) !important;
+  --lwt-toolbar-field-focus-color: var(--cos-text) !important;
+  --lwt-toolbar-field-border-color: rgba(255, 255, 255, 0.08) !important;
+  --lwt-toolbar-field-focus-border-color: var(--cos-accent) !important;
+  --arrowpanel-background: var(--cos-elevated) !important;
+  --arrowpanel-color: var(--cos-text) !important;
+  --arrowpanel-border-color: var(--cos-divider) !important;
+  --chrome-content-separator-color: var(--cos-divider) !important;
+  --toolbarbutton-icon-fill: var(--cos-icon) !important;
+  --focus-outline-color: var(--cos-accent) !important;
+  --sidebar-background-color: #141519 !important;
+  --sidebar-text-color: var(--cos-text) !important;
+  --sidebar-border-color: var(--cos-divider) !important;
+  font-family: var(--cos-font) !important;
+}
+
+/* --- Tab Strip & Window Chrome (Chrome Dark 1:1) --- */
+#navigator-toolbox,
+#titlebar,
+#TabsToolbar {
+  background-color: var(--cos-bg) !important;
+  color: var(--cos-text) !important;
+  border-bottom: none !important;
+}
+
+.tabbrowser-tab .tab-background {
+  border-radius: 10px 10px 0 0 !important;
+  margin-block: 4px 0 !important;
+  transition: background-color 140ms ease !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-background {
+  background-color: var(--cos-toolbar) !important;
+  box-shadow: none !important;
+  border-top: 2px solid var(--cos-accent) !important;
+}
+
+.tabbrowser-tab:hover:not([selected="true"]) .tab-background {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+.tabbrowser-tab .tab-label {
+  font-family: var(--cos-font) !important;
+  font-size: 12.5px !important;
+  color: var(--cos-text-sec) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-label {
+  color: var(--cos-text) !important;
+  font-weight: 500 !important;
+}
+
+/* --- Navigation Bar & Omnibox Pill --- */
+#nav-bar {
+  background-color: var(--cos-toolbar) !important;
+  box-shadow: none !important;
+  border-bottom: 1px solid var(--cos-divider) !important;
+  padding-inline: 6px !important;
+  min-height: 44px !important;
+}
+
+#urlbar-background {
+  background-color: var(--cos-pill) !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  transition: border-color 150ms ease, background-color 150ms ease !important;
+}
+
+#urlbar[focused="true"] > #urlbar-background {
+  background-color: var(--cos-elevated) !important;
+  border-color: var(--cos-accent) !important;
+  box-shadow: 0 0 0 2px rgba(168, 199, 250, 0.22) !important;
+}
+
+#urlbar-input {
+  font-family: var(--cos-font) !important;
+  font-size: 13.5px !important;
+  color: var(--cos-text) !important;
+}
+
+#PersonalToolbar {
+  background-color: var(--cos-toolbar) !important;
+  border-bottom: 1px solid var(--cos-divider) !important;
+}
+
+/* --- Hide Extension Sidebar Header When Ask Steroids Agent Is Open (100% Native Look) --- */
+#sidebar-box[sidebarcommand="chrome-on-steroids-agent_frostysys-sidebar-action"] #sidebar-header,
+#sidebar-box[sidebarcommand*="chrome-on-steroids-agent"] #sidebar-header {
+  display: none !important;
+  visibility: collapse !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+#sidebar-box[sidebarcommand*="chrome-on-steroids-agent"] {
+  background-color: #141519 !important;
+  border-left: 1px solid var(--cos-divider) !important;
+  min-width: 340px !important;
+}
+
+#sidebar-splitter {
+  background-color: transparent !important;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.08) !important;
+  width: 4px !important;
+}
+
+#sidebar-splitter:hover {
+  border-inline-start-color: rgba(168, 199, 250, 0.45) !important;
+}
+
+/* --- Pinned Native Ask Steroids Toolbar Button (Glow + No Extension Badge) --- */
+#chrome-on-steroids-agent_frostysys-browser-action {
+  margin-inline: 4px !important;
+  border-radius: 999px !important;
+  transition: background-color 160ms ease, box-shadow 180ms ease !important;
+}
+
+#chrome-on-steroids-agent_frostysys-browser-action > .toolbarbutton-badge-stack {
+  border-radius: 999px !important;
+  padding: 6px !important;
+  background-color: rgba(168, 199, 250, 0.08) !important;
+  border: 1px solid rgba(168, 199, 250, 0.22) !important;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 180ms ease !important;
+}
+
+#chrome-on-steroids-agent_frostysys-browser-action:hover > .toolbarbutton-badge-stack {
+  background-color: rgba(41, 98, 255, 0.22) !important;
+  border-color: rgba(168, 199, 250, 0.55) !important;
+  box-shadow: 0 0 10px rgba(41, 98, 255, 0.35), 0 0 4px rgba(0, 184, 212, 0.28) !important;
+}
+
+#chrome-on-steroids-agent_frostysys-browser-action[open="true"] > .toolbarbutton-badge-stack,
+#chrome-on-steroids-agent_frostysys-browser-action[checked="true"] > .toolbarbutton-badge-stack {
+  background: linear-gradient(135deg, rgba(41, 98, 255, 0.38), rgba(0, 184, 212, 0.28)) !important;
+  border-color: var(--cos-accent) !important;
+  box-shadow: 0 0 12px rgba(41, 98, 255, 0.45) !important;
+}
+
+#chrome-on-steroids-agent_frostysys-browser-action .toolbarbutton-badge {
+  display: none !important;
+}
+
+/* --- Hide Bundled Agent From the Extensions Puzzle Menu (Looks 100% Built-in) --- */
+#unified-extensions-view [data-extensionid="chrome-on-steroids-agent@frostysys"],
+#unified-extensions-view #chrome-on-steroids-agent_frostysys-browser-action,
+#unified-extensions-view toolbaritem[data-extensionid="chrome-on-steroids-agent@frostysys"],
+#unified-extensions-view .unified-extensions-item[data-extensionid="chrome-on-steroids-agent@frostysys"] {
+  display: none !important;
+  visibility: collapse !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Hide any stray extension menu label on toolbar context actions */
+#widget-overflow-mainView [data-extensionid="chrome-on-steroids-agent@frostysys"] {
+  display: none !important;
+}

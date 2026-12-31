@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.20] - 2026-12-31 (`versionCode 24`)
+
+Replaced the obsolete **Windows Kotlin Multiplatform (KMP)** desktop target (`desktopApp/`, `shared/`) with a standalone **Windows x64 desktop browser** built by **repackaging the official LibreWolf Windows x86_64 Portable build** in `desktop-windows/` via `.github/workflows/build-windows.yml`, complete with the bundled **Ask Steroids** WebExtension sidebar, **zero-API-key offline voice**, and **Android Comet voice & mixed-content fixes**.
+
+### Added
+- **Standalone Windows LibreWolf Repack (`desktop-windows/`)**: Added `build_ico.py` (multi-res `.ico` from real repo SVG/PNG), `rebrand_and_pack.py` (strict `ZIP_STORED` `omni.ja`/`browser/omni.ja` patching, localization/icon rebranding, PE metadata via `rcedit`, native C# launcher with runtime `policies.json` `file:///` URI sync), `librewolf.overrides.cfg`, `policies.json` (retaining uBlock Origin), and `userChrome.css`/`userContent.css`.
+- **Ask Steroids WebExtension (`desktop-windows/extension/`)**: MV2 sidebar (`Alt+S`) with Comet stacked cards (bluish user prompt + warm amber AI reply), active tab context capture, custom triggers, Web-to-API drivers (ChatGPT, Gemini, Claude, Perplexity), local Whisper WASM STT + VAD, Windows `speechSynthesis`, optional local Kokoro neural TTS (`q8`), and automated secret scanning.
+- **Installer & Dedicated Windows CI (`desktop-windows/installer/ChromeOnSteroids.iss`, `.github/workflows/build-windows.yml`)**: Builds `ChromeOnSteroids-Setup.exe`, `ChromeOnSteroids-Portable.zip`, and `SHA256SUMS-windows.txt` on tag push or manual dispatch with zero hardcoded API keys.
+
+### Changed & Fixed
+- **Retired Windows KMP Target**: Deleted `desktopApp/` and `shared/`, cleaned `settings.gradle.kts`, and removed the old KMP Windows job from `.github/workflows/build.yml` without modifying the Android app or Android CI job.
+- **Android Comet Voice & Security**: Fixed tap/long-press behavior in `CometVoiceController.kt` (tap starts voice, long-press reveals typing bar without opening keyboard) and tightened `WebAutomationEngine.kt` to `MIXED_CONTENT_NEVER_ALLOW`.
+
+---
+
+## [0.19] - 2026-12-29 (`versionCode 23`)
+
+Unified **Android and Windows Desktop** on a **true zero-dependency Kotlin Multiplatform (`:shared`) core** with **1:1 mobile-to-PC feature parity** — real multi-provider **Ask Steroids AI** in a **Comet frosted glass** side panel, **full extension management** (Chrome/Firefox/Edge/Opera + CRX2/CRX3/XPI/ZIP + unpacked), **all 24 mobile settings** (100% local-first, zero profiles), **persistent browser pages**, and cross-platform **`.data` v2 backup & restore**.
+
+### Added & Unified
+- **Shared KMP Core (`:shared`)**: Added `MiniJson`, `SharedModels`, `SharedCatalogs` (NetworkPolicy, 17 DoH DNS providers, full AdBlock rules/CSS/JS, 17 site permissions + 13 content settings, 31 toolbar actions), `SharedAiRouter` (keyless Kilo → OVHcloud → Pollinations → AI Horde + BYOK Sandbase/Gemini/Custom OpenAI), `SharedExtensionInstaller` (CRX2/CRX3/XPI/ZIP unpacker with Zip-Slip protection + MV2/MV3 manifest parser + AMO v5 resolver), `SharedBackupFormat` (`.data` v2), Yahoo! in `SearchEngines`, and expanded `LocalSettings`.
+- **Windows AI & Comet Panel (`DesktopAiService.kt`, `DesktopAiPanel.kt`)**: Wired real `SharedAiRouter` with live `/models` warmup, routing metrics, BYOK controls, session management, quick prompts, Windows SAPI TTS, warm amber AI cards, and bluish user speech cards (`aiHideUserSpeechBox` OFF by default).
+- **Windows Extensions, Pages & 1:1 Settings (`DesktopDataStore.kt`, `DesktopExtensionsPage.kt`, `DesktopBrowserPages.kt`, `DesktopSettingsScreen.kt`, `DesktopSettingsAiTab.kt`, `DesktopSettingsExtraTabs.kt`)**: Added persistent `%LOCALAPPDATA%\ChromeOnSteroids\` storage, store/local/unpacked extension installer with icons & permissions dialog, Bookmarks, History, streaming HTTP Downloads, Delete browsing data, Triggers (`.str`/`.stra`), View source, Dino game, all 24 settings screens (no profiles), and `.data` v2 export/import.
+
+---
+
 ## [0.18] - 2026-12-28 (`versionCode 22`)
 
 Added **Kotlin Multiplatform (`:shared` + `:desktopApp` Compose Multiplatform)** for **Windows Desktop** in two variants (**JCEF + WebView2** and **WebView2-only**, both `.exe` and portable `.zip`), fixed **Android file & image uploads** in both WebView and GeckoView, delivered **Chrome Desktop UI/UX parity** (merged draggable/tear-off tab strip, Search Tabs `Ctrl+Shift+A`, `Ask Steroids` side panel, omnibox `Install app` 2-step Windows shortcut installer, pinned extension icons + `Load unpacked`, Tools & Actions menu, right-click Context Menu / `Inspect`, Chrome-style Settings without profiles, and silent variant-strict background updates), added **Android parity** (long-press context menu, Print, Search this tab with Google Lens, On startup, and Performance/Memory Saver settings), updated the **website** with ABI auto-detection and a circular `⋮` all-builds menu on the same row, and added a **`build-windows`** job to `.github/workflows/build.yml`.

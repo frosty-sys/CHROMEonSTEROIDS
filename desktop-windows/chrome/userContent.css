@@ -1,0 +1,125 @@
+/*
+ * Chrome on Steroids — Internal Pages Disguise (userContent.css)
+ * Reskins about:newtab, about:home, and about:privatebrowsing to match
+ * Android Chrome on Steroids dark branding with zero LibreWolf logos or links.
+ */
+
+@-moz-document url("about:newtab"), url("about:home") {
+  :root,
+  body {
+    --newtab-background-color: #131314 !important;
+    --newtab-background-color-secondary: #1e1f20 !important;
+    --newtab-element-hover-color: #282a2c !important;
+    --newtab-text-primary-color: #e3e3e3 !important;
+    --newtab-text-secondary-color: #9aa0a6 !important;
+    --newtab-search-background-color: #282a2d !important;
+    --newtab-search-border-color: rgba(255, 255, 255, 0.12) !important;
+    --newtab-primary-action-background: #a8c7fa !important;
+    background-color: #131314 !important;
+    color: #e3e3e3 !important;
+    font-family: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important;
+  }
+
+  .logo-and-wordmark .wordmark {
+    background: none !important;
+    width: auto !important;
+    height: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .logo-and-wordmark .wordmark::after {
+    content: "Chrome on Steroids";
+    font-family: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #e3e3e3;
+    margin-inline-start: 12px;
+  }
+
+  .search-wrapper .search-handoff-button,
+  .search-wrapper input {
+    background-color: #282a2d !important;
+    color: #e3e3e3 !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35) !important;
+  }
+
+  .search-wrapper .search-handoff-button:hover,
+  .search-wrapper input:focus {
+    border-color: #a8c7fa !important;
+  }
+
+  .top-site-outer .tile {
+    background-color: #1e1f20 !important;
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  }
+
+  .top-site-outer:hover .tile {
+    background-color: #282a2c !important;
+    border-color: rgba(168, 199, 250, 0.32) !important;
+  }
+
+  /* Hide LibreWolf promotional/support links if present */
+  a[href*="librewolf"],
+  .librewolf-logo {
+    display: none !important;
+  }
+}
+
+@-moz-document url("about:privatebrowsing") {
+  :root,
+  html,
+  body {
+    --in-content-page-background: #202124 !important;
+    --in-content-page-color: #e8eaed !important;
+    --in-content-box-background: #2d2e31 !important;
+    background-color: #202124 !important;
+    color: #e8eaed !important;
+    font-family: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important;
+  }
+
+  .showPrivate .logo-and-wordmark .wordmark::after {
+    content: "Incognito";
+    font-size: 26px;
+    font-weight: 600;
+    color: #e8eaed;
+    margin-inline-start: 12px;
+  }
+
+  .search-handoff-button {
+    background-color: #2d2e31 !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  }
+
+  a[href*="librewolf"] {
+    display: none !important;
+  }
+}
+
+@-moz-document url-prefix("about:preferences"), url-prefix("about:settings"), url-prefix("about:addons") {
+  :root {
+    --in-content-page-background: #131314 !important;
+    --in-content-box-background: #1e1f20 !important;
+    --in-content-page-color: #e3e3e3 !important;
+    --in-content-primary-button-background: #a8c7fa !important;
+    --in-content-primary-button-text-color: #062e6f !important;
+    --in-content-primary-button-background-hover: #c2e7ff !important;
+    --in-content-accent-color: #a8c7fa !important;
+  }
+
+  /* Hide LibreWolf-branded category entries or links in preferences */
+  #librewolf-category-header,
+  a[href*="librewolf.net"] {
+    display: none !important;
+  }
+
+  /* Hide bundled Ask Steroids agent card on about:addons so it reads as built-in */
+  addon-card[addon-id="chrome-on-steroids-agent@frostysys"] {
+    display: none !important;
+  }
+}

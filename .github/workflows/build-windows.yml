@@ -1,0 +1,255 @@
+name: Build Windows Desktop (LibreWolf Repack)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override (e.g. 0.20). Defaults to app/build.gradle.kts."
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-librewolf:
+    name: Repackage LibreWolf & Build Windows Artifacts
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($ver) -and "${{ github.ref_type }}" -eq "tag") {
+            $ver = "${{ github.ref_name }}".TrimStart("v", "V")
+          }
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $gradle = Get-Content "app/build.gradle.kts" -Raw
+            if ($gradle -match 'versionName\s*=\s*"([^"]+)"') {
+              $ver = $matches[1]
+            } else {
+              $ver = "0.20"
+            }
+          }
+          $ver = $ver.TrimStart("v", "V")
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+          echo "Resolved version: $ver"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python packaging dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pillow
+          python -m pip install cairosvg || Write-Warning "cairosvg optional install skipped; build_ico.py will fall back to PNG assets"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download latest official LibreWolf Windows x86_64 Portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $workDir = Join-Path $PWD "desktop-windows\build"
+          New-Item -ItemType Directory -Force -Path $workDir | Out-Null
+          $zipPath = Join-Path $workDir "librewolf-portable.zip"
+          $rawDir  = Join-Path $workDir "librewolf-raw"
+
+          $headers = @{ "User-Agent" = "CHROMEonSTEROIDS-CI/1.0" }
+          $downloadUrl = $null
+
+          # Primary: Official LibreWolf Codeberg releases API
+          try {
+            $releases = Invoke-RestMethod -Uri "https://codeberg.org/api/v1/repos/librewolf/bsys6/releases?limit=10" -Headers $headers -TimeoutSec 30
+            foreach ($rel in $releases) {
+              if ($rel.draft -or $rel.prerelease) { continue }
+              $asset = $rel.assets | Where-Object { $_.name -match "windows-x86_64-portable\.zip$" } | Select-Object -First 1
+              if ($asset) {
+                $downloadUrl = $asset.browser_download_url
+                Write-Host "Found LibreWolf (Codeberg): $($asset.name)"
+                break
+              }
+            }
+          } catch {
+            Write-Warning "Codeberg API lookup failed: $_"
+          }
+
+          # Fallback: Official LibreWolf GitLab releases API
+          if (-not $downloadUrl) {
+            try {
+              $releases = Invoke-RestMethod -Uri "https://gitlab.com/api/v4/projects/44042130/releases?per_page=10" -Headers $headers -TimeoutSec 30
+              foreach ($rel in $releases) {
+                $link = $rel.assets.links | Where-Object { $_.name -match "windows-x86_64-portable\.zip$" -or $_.url -match "windows-x86_64-portable\.zip$" } | Select-Object -First 1
+                if ($link) {
+                  $downloadUrl = if ($link.direct_asset_url) { $link.direct_asset_url } else { $link.url }
+                  Write-Host "Found LibreWolf (GitLab): $($link.name)"
+                  break
+                }
+              }
+            } catch {
+              Write-Warning "GitLab API lookup failed: $_"
+            }
+          }
+
+          if (-not $downloadUrl) {
+            throw "Failed to locate an official LibreWolf Windows x86_64 Portable release zip."
+          }
+
+          Write-Host "Downloading $downloadUrl"
+          Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -Headers $headers -MaximumRedirection 10
+          if (Test-Path $rawDir) { Remove-Item -Recurse -Force $rawDir }
+          Expand-Archive -Path $zipPath -DestinationPath $rawDir -Force
+          Write-Host "Extracted LibreWolf Portable to $rawDir"
+
+      - name: Download rcedit-x64.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $toolsDir = Join-Path $PWD "desktop-windows\build\tools"
+          New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+          $rceditPath = Join-Path $toolsDir "rcedit-x64.exe"
+          Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe" -OutFile $rceditPath -MaximumRedirection 10
+
+      - name: Ensure Inno Setup (ISCC.exe) is installed
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            $found = Get-Command iscc.exe -ErrorAction SilentlyContinue
+            if ($found) { $iscc = $found.Source }
+          }
+          if (-not $iscc) { throw "ISCC.exe not found after installation attempt." }
+          echo "ISCC_PATH=$iscc" >> $env:GITHUB_ENV
+          Write-Host "Using Inno Setup compiler: $iscc"
+
+      - name: Generate branding assets (.ico, PNGs, SVGs)
+        shell: pwsh
+        run: |
+          python desktop-windows/scripts/build_ico.py desktop-windows/build/branding-assets
+
+      - name: Bundle Ask Steroids WebExtension (.xpi)
+        working-directory: desktop-windows/extension
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path "package-lock.json") {
+            npm ci --no-audit --no-fund
+          } else {
+            npm install --no-audit --no-fund
+          }
+          npm run build
+          if (-not (Test-Path "dist/chrome-on-steroids-agent@frostysys.xpi")) {
+            throw "Expected chrome-on-steroids-agent@frostysys.xpi was not generated."
+          }
+
+      - name: Deep rebrand & repackage LibreWolf into Chrome on Steroids
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python desktop-windows/scripts/rebrand_and_pack.py `
+            --input-dir "desktop-windows/build/librewolf-raw" `
+            --output-dir "desktop-windows/build/ChromeOnSteroids" `
+            --xpi "desktop-windows/extension/dist/chrome-on-steroids-agent@frostysys.xpi" `
+            --rcedit "desktop-windows/build/tools/rcedit-x64.exe" `
+            --version "${{ steps.ver.outputs.version }}"
+
+      - name: Build Inno Setup installer & Portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $srcDir  = (Resolve-Path "desktop-windows/build/ChromeOnSteroids").Path
+          $distDir = Join-Path $PWD "desktop-windows\build\dist"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          & "$env:ISCC_PATH" `
+            "/DMyAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DSourceDir=$srcDir" `
+            "/DOutputDir=$distDir" `
+            "desktop-windows/installer/ChromeOnSteroids.iss"
+
+          $portableZip = Join-Path $distDir "ChromeOnSteroids-Portable.zip"
+          if (Test-Path $portableZip) { Remove-Item -Force $portableZip }
+          Compress-Archive -Path "$srcDir\*" -DestinationPath $portableZip -CompressionLevel Optimal
+
+          # Verify both expected artifacts exist
+          $setupExe = Join-Path $distDir "ChromeOnSteroids-Setup.exe"
+          if (-not (Test-Path $setupExe)) { throw "Missing $setupExe" }
+          if (-not (Test-Path $portableZip)) { throw "Missing $portableZip" }
+
+          # Generate SHA-256 checksums
+          $sums = @()
+          foreach ($file in @($setupExe, $portableZip)) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $file
+            $sums += "$hash  $name"
+          }
+          $sumsPath = Join-Path $distDir "SHA256SUMS-windows.txt"
+          Set-Content -Path $sumsPath -Value ($sums -join "`n") -Encoding ascii -NoNewline
+          Write-Host "Generated artifacts:"
+          Get-ChildItem $distDir | Format-Table Name, Length
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChromeOnSteroids-Windows-v${{ steps.ver.outputs.version }}
+          path: |
+            desktop-windows/build/dist/ChromeOnSteroids-Setup.exe
+            desktop-windows/build/dist/ChromeOnSteroids-Portable.zip
+            desktop-windows/build/dist/SHA256SUMS-windows.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Attach Windows artifacts to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ github.ref_name }}"
+          $distDir = "desktop-windows/build/dist"
+          $assets = @(
+            "$distDir/ChromeOnSteroids-Setup.exe",
+            "$distDir/ChromeOnSteroids-Portable.zip",
+            "$distDir/SHA256SUMS-windows.txt"
+          )
+
+          # Wait briefly in case Android release job is creating the release concurrently
+          $exists = $false
+          for ($i = 0; $i -lt 12; $i++) {
+            gh release view $tag --json tagName *> $null
+            if ($LASTEXITCODE -eq 0) {
+              $exists = $true
+              break
+            }
+            Start-Sleep -Seconds 10
+          }
+
+          if ($exists) {
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets --title "Chrome on Steroids $tag" --generate-notes
+          }

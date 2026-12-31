@@ -1,0 +1,18 @@
+{
+  "name": "chrome-on-steroids-agent",
+  "version": "0.20.0",
+  "private": true,
+  "type": "module",
+  "description": "Bundled Ask Steroids AI Agent, Offline Voice (Whisper WASM + Kokoro TTS), and Web-to-API Extension for Chrome on Steroids Windows Desktop",
+  "scripts": {
+    "build": "node build-extension.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.4.0",
+    "kokoro-js": "^1.2.1"
+  },
+  "devDependencies": {
+    "archiver": "^7.0.1",
+    "esbuild": "^0.25.0"
+  }
+}

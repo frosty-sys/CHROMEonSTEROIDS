@@ -134,10 +134,7 @@ class CometVoiceController(
 
         applyPillDrawables(curPillBg, curPillStroke, curStopFill)
 
-        // Small square button stops and closes Live Voice Mode
-        btnStop.setOnClickListener { close() }
-
-        // Single tap on the voice pill activates voice listening (never opens keyboard)
+        // Single tap on either the voice pill OR the yellow/teal square activates voice listening (never opens keyboard)
         val activateVoice: () -> Unit = {
             if (isOpen) {
                 if (isTypingMode) toggleTypingMode(false)
@@ -149,15 +146,19 @@ class CometVoiceController(
             }
         }
         centerPill.setOnClickListener { activateVoice() }
+        btnStop.setOnClickListener { activateVoice() }
 
-        // Press & hold on the voice pill reveals the typing bar WITHOUT auto-opening keyboard
-        centerPill.setOnLongClickListener {
+        // Press & hold on the voice pill or yellow/teal square reveals the typing bar WITHOUT auto-opening keyboard
+        val openTypingNoIme = View.OnLongClickListener { v ->
             if (!isOpen) false
             else {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 showTypingRowWithoutKeyboard()
                 true
             }
         }
+        centerPill.setOnLongClickListener(openTypingNoIme)
+        btnStop.setOnLongClickListener(openTypingNoIme)
 
         // Tapping the reply card reveals the typing bar without auto-opening the keyboard
         responseCard.setOnClickListener {
@@ -460,6 +461,7 @@ class CometVoiceController(
         tvTranscript.visibility = View.GONE
         typingRow.visibility = View.VISIBLE
         etTypeInput.clearFocus()
+        etTypeInput.post { etTypeInput.clearFocus() }
     }
 
     private fun toggleTypingMode(enable: Boolean) {
@@ -802,7 +804,7 @@ class CometVoiceController(
 
         stopSquare.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = UiAnimUtil.dp(host, 4.5f.toInt()).toFloat()
+            cornerRadius = 4.5f * host.resources.displayMetrics.density
             setColor(stopFill)
         }
     }

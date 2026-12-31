@@ -1,0 +1,6 @@
+v0.19:
+- Moved the real AI router, CRX2/CRX3/XPI/ZIP extension installer, ad-block rules, 17-provider DNS catalog, site permissions, toolbar actions, and .data v2 backup format into shared Kotlin Multiplatform code.
+- Added the real Ask Steroids AI router and Comet frosted glass side panel to Windows Desktop with keyless Kilo/OVH/Pollinations/AI Horde, BYOK Gemini/Sandbase/OpenAI, and Windows SAPI TTS.
+- Added full Windows extension management (Chrome, Firefox, Edge, Opera stores, local packages, unpacked folders, permissions, DNR details, enable/pin/remove).
+- Added 1:1 mobile-to-PC Settings (all 24 screens, zero profiles), Bookmarks, History, real Downloads, Delete browsing data, Triggers, View source, and Chrome Dino game.
+- Cross-platform .data v2 backup and restore between Android and Windows.

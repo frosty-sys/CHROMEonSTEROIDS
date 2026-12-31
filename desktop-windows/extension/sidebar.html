@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ask Steroids</title>
+  <link rel="stylesheet" href="sidebar.css" />
+</head>
+<body>
+  <div id="app" class="cos-shell">
+    <!-- Native-styled header (replaces Firefox's hidden #sidebar-header) -->
+    <header class="cos-header">
+      <div class="cos-brand">
+        <img src="assets/agent-icon.svg" alt="" class="cos-brand-icon" />
+        <div class="cos-brand-text">
+          <span class="cos-brand-title">Ask Steroids</span>
+          <span id="statusLabel" class="cos-status">Ready</span>
+        </div>
+      </div>
+      <div class="cos-header-actions">
+        <button id="btnClear" class="cos-icon-btn" title="Clear history" aria-label="Clear history">
+          <svg viewBox="0 0 24 24"><path d="M6 7h12v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7zm3-4h6l1 1h4v2H4V4h4l1-1z"/></svg>
+        </button>
+        <button id="btnSettings" class="cos-icon-btn" title="Agent & Voice Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.9 7.9 0 0 0 .06-.94 7.9 7.9 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.4 7.4 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.49-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.7 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.9 7.9 0 0 0-.06.94c0 .32.02.63.06.94L2.82 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.12-.55 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Chat / Stacked Card History -->
+    <main id="chatScroll" class="cos-chat-scroll">
+      <!-- Empty welcome state -->
+      <section id="emptyState" class="cos-empty">
+        <img src="assets/chrome-steroids-logo.svg" alt="Chrome on Steroids" class="cos-empty-logo" />
+        <h2>Ask Steroids</h2>
+        <p>Use your AI sites with zero API keys, talk hands-free with offline voice, or prefix prompts with <code>/gpt</code>, <code>/gem</code>, <code>/claude</code>, or <code>/perp</code>.</p>
+        <div class="cos-quick-chips">
+          <button class="cos-chip" data-quick="Summarize this page in 5 concise bullet points." data-ctx="1">Summarize page</button>
+          <button class="cos-chip" data-quick="Explain the key takeaways and action items from this page." data-ctx="1">Key takeaways</button>
+          <button class="cos-chip" data-quick="/gem What are the latest updates on WebGPU in browsers?" data-ctx="0">Ask Gemini</button>
+        </div>
+      </section>
+
+      <!-- First-Run Voice Engine Choice Card (shown once when Mic/Voice tapped with no saved choice) -->
+      <section id="voiceChoiceCard" class="cos-card cos-voice-choice hidden">
+        <div class="cos-choice-title">Choose Your Free Offline Voice Engine</div>
+        <p class="cos-choice-sub">Zero API keys required. Change anytime in Settings.</p>
+        <button id="btnPickWindows" class="cos-choice-btn">
+          <strong>Windows Built-in Voice</strong>
+          <span>Instant &middot; 0 MB download &middot; native offline speechSynthesis</span>
+        </button>
+        <button id="btnPickLocalAi" class="cos-choice-btn cos-choice-btn-accent">
+          <strong>Download Local AI Natural Voice Pack</strong>
+          <span>Best quality &middot; 100% free &amp; offline &middot; Whisper WASM (~40 MB) + Kokoro Neural TTS</span>
+        </button>
+        <div id="voiceDownloadWrap" class="cos-progress-wrap hidden">
+          <div id="voiceDownloadText" class="cos-progress-text">Preparing download…</div>
+          <div class="cos-progress-track">
+            <div id="voiceDownloadBar" class="cos-progress-bar" style="width: 4%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Persistent Stacked Cards (User Prompt bluish + AI Reply warm amber) -->
+      <div id="messageList" class="cos-messages"></div>
+    </main>
+
+    <!-- Composer Dock -->
+    <footer class="cos-dock">
+      <div class="cos-dock-chips">
+        <button id="btnContextChip" class="cos-pill-chip" title="Include active tab URL, title, and page content">
+          <span class="cos-dot"></span>
+          <span id="contextLabel">Include tab context</span>
+        </button>
+        <select id="driverSelect" class="cos-driver-select" title="Active AI site driver">
+          <option value="chatgpt">ChatGPT (/gpt)</option>
+          <option value="gemini">Gemini (/gem)</option>
+          <option value="claude">Claude (/claude)</option>
+          <option value="perplexity">Perplexity (/perp)</option>
+          <option value="byok">BYOK API</option>
+        </select>
+      </div>
+
+      <!-- Inline Live Waveform Bar (matches Android Comet pill) -->
+      <div id="wavePill" class="cos-wave-pill hidden">
+        <div id="waveDots" class="cos-wave-dots"></div>
+        <span id="waveStatus" class="cos-wave-text">Listening…</span>
+        <button id="btnWaveStop" class="cos-wave-stop" title="Stop listening" aria-label="Stop listening"></button>
+      </div>
+
+      <div class="cos-input-bar">
+        <button id="btnMic" class="cos-round-btn" title="Voice input (offline)" aria-label="Voice input">
+          <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        </button>
+        <textarea id="promptInput" rows="1" placeholder="Ask anything… (/gpt, /gem, /claude, /perp)"></textarea>
+        <button id="btnSend" class="cos-send-btn" title="Send (Enter)" aria-label="Send">
+          <svg viewBox="0 0 24 24"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.59 5.58L20 12l-8-8-8 8z"/></svg>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Settings Overlay Panel -->
+    <aside id="settingsPanel" class="cos-settings hidden">
+      <div class="cos-settings-header">
+        <h3>Agent &amp; Voice Settings</h3>
+        <button id="btnCloseSettings" class="cos-icon-btn" aria-label="Close settings">
+          <svg viewBox="0 0 24 24"><path d="M18.3 5.71L12 12l6.3 6.29-1.41 1.41L10.59 13.41 4.29 19.7 2.88 18.29 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
+      </div>
+      <div class="cos-settings-body">
+        <div class="cos-setting-group">
+          <label>Speech-to-Text Engine (Free &amp; Offline)</label>
+          <select id="setVoiceEngine">
+            <option value="">Ask on first voice tap</option>
+            <option value="windows">Windows Built-in (0 MB)</option>
+            <option value="local_ai">Local Whisper WASM (Offline)</option>
+            <option value="byok_groq">BYOK Groq Cloud STT (Optional)</option>
+          </select>
+        </div>
+
+        <div class="cos-setting-group">
+          <label>Whisper Model</label>
+          <select id="setWhisperModel">
+            <option value="onnx-community/whisper-tiny.en">whisper-tiny.en (~40 MB, fastest)</option>
+            <option value="onnx-community/whisper-base">whisper-base (multilingual / Indian English)</option>
+          </select>
+        </div>
+
+        <div class="cos-setting-group">
+          <label>Voice Output (TTS Engine)</label>
+          <select id="setTtsEngine">
+            <option value="windows">Windows Native Voices (Instant)</option>
+            <option value="local_neural">Natural Neural Voice (Kokoro-82M Local)</option>
+          </select>
+        </div>
+
+        <div class="cos-setting-group">
+          <label>Windows Voice</label>
+          <select id="setTtsVoice"></select>
+        </div>
+
+        <div class="cos-setting-group">
+          <label>Speech Rate: <span id="rateVal">1.0×</span></label>
+          <input id="setTtsRate" type="range" min="0.6" max="1.8" step="0.1" value="1.0" />
+        </div>
+
+        <label class="cos-toggle-row">
+          <input id="setAutoSpeak" type="checkbox" checked />
+          <span>Auto-speak AI replies while streaming</span>
+        </label>
+
+        <label class="cos-toggle-row">
+          <input id="setAutoListen" type="checkbox" />
+          <span>Auto-start listening when Agent opens</span>
+        </label>
+
+        <button id="btnDownloadLocalNow" class="cos-secondary-btn">Download / Warm Local AI Voice Pack</button>
+
+        <hr class="cos-sep" />
+
+        <div class="cos-setting-group">
+          <label>Optional BYOK Groq API Key (Whisper STT only)</label>
+          <input id="setGroqKey" type="password" placeholder="Optional — leave blank for 100% offline" autocomplete="off" />
+        </div>
+
+        <div class="cos-setting-group">
+          <label>Optional BYOK OpenAI-Compatible Endpoint</label>
+          <input id="setByokBaseUrl" type="url" placeholder="https://api.openai.com/v1" />
+          <input id="setByokModel" type="text" placeholder="Model ID (e.g. gpt-4o-mini)" />
+          <input id="setByokKey" type="password" placeholder="Optional API key (stored locally only)" autocomplete="off" />
+        </div>
+
+        <hr class="cos-sep" />
+
+        <div class="cos-setting-group">
+          <label>Custom Triggers (.str / .stra keywords)</label>
+          <div id="customTriggersList" class="cos-triggers-list"></div>
+          <div class="cos-trigger-form">
+            <input id="trgPrefix" type="text" placeholder="Prefix (e.g. /myai)" />
+            <input id="trgName" type="text" placeholder="Site name" />
+            <input id="trgUrl" type="url" placeholder="https://example.com/chat" />
+            <button id="btnAddTrigger" class="cos-secondary-btn">Add Trigger</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="drivers/selectors.js"></script>
+  <script src="voice/voice-engine.js"></script>
+  <script src="sidebar.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+Chrome on Steroids v0.20
+- Replaced obsolete Windows KMP target with repackaged official LibreWolf x86_64 desktop browser (Setup & Portable via dedicated Windows CI).
+- Added bundled Ask Steroids WebExtension sidebar (Alt+S) with Comet stacked cards, active tab context, custom triggers, and Web-to-API drivers.
+- Added zero-API-key offline voice pack (Whisper WASM STT + VAD + Windows speechSynthesis + optional Kokoro neural TTS).
+- Improved Android Comet voice tap/long-press controls and tightened mixed-content policy to NEVER_ALLOW.

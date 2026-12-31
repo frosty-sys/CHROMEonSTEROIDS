@@ -447,7 +447,7 @@ object WebAutomationEngine {
                     domStorageEnabled = true
                     databaseEnabled = true
                     loadsImagesAutomatically = true
-                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     userAgentString = settings.userAgentString.replace("; wv", "")
                 }
                 CookieManager.getInstance().setAcceptCookie(true)

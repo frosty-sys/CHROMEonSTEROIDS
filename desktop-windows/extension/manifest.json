@@ -1,0 +1,78 @@
+{
+  "manifest_version": 2,
+  "name": "Ask Steroids",
+  "version": "0.20.0",
+  "description": "Built-in AI assistant, offline voice engine, and Web-to-API trigger runner for Chrome on Steroids.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "chrome-on-steroids-agent@frostysys",
+      "strict_min_version": "109.0"
+    }
+  },
+  "icons": {
+    "16": "assets/logo-16.png",
+    "32": "assets/logo-32.png",
+    "48": "assets/logo-48.png",
+    "128": "assets/logo-128.png"
+  },
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "storage",
+    "unlimitedStorage",
+    "contextMenus",
+    "clipboardWrite",
+    "<all_urls>"
+  ],
+  "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self' blob:; connect-src https: http://127.0.0.1:* http://localhost:* blob: data:;",
+  "background": {
+    "scripts": [
+      "drivers/selectors.js",
+      "background.js"
+    ],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_icon": {
+      "16": "assets/agent-icon.svg",
+      "32": "assets/agent-icon.svg",
+      "64": "assets/agent-icon.svg"
+    },
+    "default_title": "Ask Steroids (Alt+S)"
+  },
+  "sidebar_action": {
+    "default_title": "Ask Steroids",
+    "default_icon": "assets/agent-icon.svg",
+    "default_panel": "sidebar.html",
+    "open_at_install": false
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": {
+        "default": "Alt+S"
+      },
+      "description": "Open Ask Steroids AI Agent"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "https://www.perplexity.ai/*",
+        "https://perplexity.ai/*"
+      ],
+      "js": [
+        "drivers/selectors.js",
+        "content/site-driver.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    "vendor/*",
+    "assets/*"
+  ]
+}
