@@ -140,12 +140,18 @@ class ExtensionsActivity : AppCompatActivity() {
             if (callingPackage == packageName) {
                 installFromStore(id)
             } else {
-                AlertDialog.Builder(this)
-                    .setTitle("Install extension?")
-                    .setMessage("An external app requested installing:\n\n$id")
-                    .setPositiveButton("Install") { _, _ -> installFromStore(id) }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                SteroidsExpressiveDialog.showConfirm(
+                    context = this,
+                    title = "Install extension?",
+                    message = "An external app requested installing this extension.",
+                    badge = "EXTENSION",
+                    iconRes = R.drawable.ic_extension,
+                    metaPrimary = id,
+                    positiveLabel = "Install",
+                    negativeLabel = "Cancel"
+                ) { ok ->
+                    if (ok) installFromStore(id)
+                }
             }
         }
 
@@ -202,6 +208,10 @@ class ExtensionsActivity : AppCompatActivity() {
             res.onSuccess { ext ->
                 ExtensionRuleEngine.invalidate()
                 ExtensionBackgroundHost.restartExtension(this@ExtensionsActivity, ext)
+                if (useGecko()) {
+                    ExtensionStore.ensureGeckoIdInManifest(this@ExtensionsActivity, ext.id)
+                    ExtensionStore.registerFallbackContentScriptsForGecko(this@ExtensionsActivity, ext)
+                }
                 b.etStoreUrlOrId.setText("")
                 setStatus("Installed ${ext.name} v${ext.version} (${ExtensionStore.sourceLabel(ext.source)})")
                 Toast.makeText(this@ExtensionsActivity, "Installed ${ext.name}!", Toast.LENGTH_SHORT).show()
@@ -390,11 +400,14 @@ class ExtensionsActivity : AppCompatActivity() {
                     ext.permissions.forEach { appendLine("• $it") }
                 }
             }
-            AlertDialog.Builder(this@ExtensionsActivity)
-                .setTitle(ext.name)
-                .setMessage(msg.trim())
-                .setPositiveButton("OK", null)
-                .show()
+            SteroidsExpressiveDialog.show(
+                context = this@ExtensionsActivity,
+                title = ext.name,
+                message = msg.trim(),
+                badge = "DETAILS",
+                iconRes = R.drawable.ic_extension,
+                primaryLabel = "OK"
+            )
         })
         actionsRow.addView(leftBtns)
         actionsRow.addView(ImageButton(this).apply {
@@ -404,17 +417,23 @@ class ExtensionsActivity : AppCompatActivity() {
             contentDescription = "Remove ${ext.name}"
             layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48))
             setOnClickListener {
-                AlertDialog.Builder(this@ExtensionsActivity)
-                    .setTitle("Remove ${ext.name}?")
-                    .setMessage("This uninstalls the add-on from GeckoView.")
-                    .setPositiveButton("Remove") { _, _ ->
-                        BrowserEngineManager.uninstallGeckoExtension(this@ExtensionsActivity, ext.id) { ok, msg ->
-                            if (!ok) Toast.makeText(this@ExtensionsActivity, msg, Toast.LENGTH_LONG).show()
+                SteroidsExpressiveDialog.showConfirm(
+                    context = this@ExtensionsActivity,
+                    title = "Remove ${ext.name}?",
+                    message = "This uninstalls the add-on from GeckoView.",
+                    badge = "REMOVE",
+                    iconRes = R.drawable.ic_delete,
+                    positiveLabel = "Remove",
+                    negativeLabel = "Cancel",
+                    destructive = true
+                ) { ok ->
+                    if (ok) {
+                        BrowserEngineManager.uninstallGeckoExtension(this@ExtensionsActivity, ext.id) { uok, msg ->
+                            if (!uok) Toast.makeText(this@ExtensionsActivity, msg, Toast.LENGTH_LONG).show()
                             renderList()
                         }
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                }
             }
         })
         card.addView(actionsRow)
@@ -590,17 +609,23 @@ class ExtensionsActivity : AppCompatActivity() {
             contentDescription = "Remove ${ext.name}"
             layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48))
             setOnClickListener {
-                AlertDialog.Builder(this@ExtensionsActivity)
-                    .setTitle("Remove ${ext.name}?")
-                    .setMessage("This deletes the extension files and saved extension storage.")
-                    .setPositiveButton("Remove") { _, _ ->
+                SteroidsExpressiveDialog.showConfirm(
+                    context = this@ExtensionsActivity,
+                    title = "Remove ${ext.name}?",
+                    message = "This deletes the extension files and saved extension storage.",
+                    badge = "REMOVE",
+                    iconRes = R.drawable.ic_delete,
+                    positiveLabel = "Remove",
+                    negativeLabel = "Cancel",
+                    destructive = true
+                ) { ok ->
+                    if (ok) {
                         ExtensionBackgroundHost.stopExtension(ext.id)
                         ExtensionStore.remove(this@ExtensionsActivity, ext.id)
                         ExtensionRuleEngine.invalidate()
                         renderList()
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                }
             }
         })
 
@@ -633,11 +658,14 @@ class ExtensionsActivity : AppCompatActivity() {
                 perms.forEach { appendLine("• $it") }
             }
         }
-        AlertDialog.Builder(this)
-            .setTitle(ext.name)
-            .setMessage(msg.trim())
-            .setPositiveButton("OK", null)
-            .show()
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = ext.name,
+            message = msg.trim(),
+            badge = "DETAILS",
+            iconRes = R.drawable.ic_extension,
+            primaryLabel = "OK"
+        )
     }
 
     companion object {

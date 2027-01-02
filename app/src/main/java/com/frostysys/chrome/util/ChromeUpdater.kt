@@ -677,6 +677,26 @@ object ChromeUpdater {
         sheet.setContentView(view)
         sheet.setCancelable(cancelable)
         sheet.setCanceledOnTouchOutside(cancelable)
+        val maxH = (activity.resources.displayMetrics.heightPixels * 0.86f).toInt()
+        sheet.setOnShowListener {
+            val bottomSheet = sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            bottomSheet?.let { bs ->
+                val lp = bs.layoutParams
+                if (lp != null && bs.height > maxH) {
+                    lp.height = maxH
+                    bs.layoutParams = lp
+                }
+                bs.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    if (v.height > maxH) {
+                        v.layoutParams = v.layoutParams.apply { height = maxH }
+                    }
+                }
+                val beh = com.google.android.material.bottomsheet.BottomSheetBehavior.from(bs)
+                beh.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                beh.skipCollapsed = true
+                beh.maxHeight = maxH
+            }
+        }
         return sheet to view
     }
 

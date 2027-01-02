@@ -524,26 +524,28 @@ class SettingsActivity : AppCompatActivity() {
         }
         addSection("Startup pages")
         addRow(0, 1, "Edit startup URLs", "One URL per line (${urls.size} saved)", R.drawable.ic_edit, showChevron = true) {
-            val input = EditText(this).apply {
-                hint = "https://example.com"
-                minLines = 3
-                setText(urls.joinToString("\n"))
-                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_primary))
-                setHintTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
-                val p = UiAnimUtil.dp(this@SettingsActivity, 16)
-                setPadding(p, p, p, p)
-            }
-            AlertDialog.Builder(this)
-                .setTitle("Startup pages")
-                .setView(input)
-                .setPositiveButton("Save") { _, _ ->
+            val input = SteroidsExpressiveDialog.makePillInput(
+                this,
+                "https://example.com",
+                urls.joinToString("\n"),
+                singleLine = false
+            ).apply { minLines = 3 }
+            SteroidsExpressiveDialog.show(
+                context = this,
+                title = "Startup pages",
+                message = "Enter one URL per line.",
+                badge = "STARTUP",
+                iconRes = R.drawable.ic_edit,
+                customView = input,
+                primaryLabel = "Save",
+                onPrimary = {
                     val list = input.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
                     ChromePrefs.setStartupUrls(this, list)
                     if (list.isNotEmpty()) ChromePrefs.setStartupMode(this, ChromePrefs.STARTUP_SPECIFIC)
                     renderCurrent()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+                },
+                secondaryLabel = "Cancel"
+            )
         }
     }
 
@@ -639,16 +641,27 @@ class SettingsActivity : AppCompatActivity() {
         addRow(0, 9, "Delete browsing data", "History, cookies, cache, AI chats", R.drawable.ic_delete, showChevron = true) {
             UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
         }
-        addRow(1, 9, "Ad & Tracker Blocker", "Blocked ${AdBlocker.getBlockedCount()} trackers this session", checked = ChromePrefs.isAdBlockEnabled(this), onToggle = { ChromePrefs.setAdBlockEnabled(this, it) })
+        addRow(1, 9, "Ad & Tracker Blocker", "Blocked ${AdBlocker.getBlockedCount()} trackers this session", checked = ChromePrefs.isAdBlockEnabled(this), onToggle = {
+            ChromePrefs.setAdBlockEnabled(this, it)
+            com.frostysys.chrome.engine.BrowserEngineManager.pushFeatureConfig(this)
+        })
         addRow(2, 9, "Third-party cookies", "Allow cookies across sites", checked = ChromePrefs.isThirdPartyCookiesEnabled(this), onToggle = { ChromePrefs.setThirdPartyCookiesEnabled(this, it) })
         addRow(3, 9, "Send \"Do Not Track\" request", "Include DNT header with requests", checked = ChromePrefs.isDoNotTrackEnabled(this), onToggle = { ChromePrefs.setDoNotTrackEnabled(this, it) })
         addRow(4, 9, "Preload pages", "Faster browsing and searching", checked = ChromePrefs.isPreloadPagesEnabled(this), onToggle = { ChromePrefs.setPreloadPagesEnabled(this, it) })
         addRow(5, 9, "Lock Incognito tabs", "Require confirmation when switching back", checked = ChromePrefs.isLockIncognitoEnabled(this), onToggle = { ChromePrefs.setLockIncognitoEnabled(this, it) })
         addRow(6, 9, "Safe Browsing", ChromePrefs.getSafeBrowsingMode(this), showChevron = true) {
-            val modes = arrayOf("Enhanced protection", "Standard protection", "No protection")
-            AlertDialog.Builder(this).setTitle("Safe Browsing").setItems(modes) { _, w ->
-                ChromePrefs.setSafeBrowsingMode(this, modes[w]); renderCurrent()
-            }.show()
+            val modes = listOf("Enhanced protection", "Standard protection", "No protection")
+            SteroidsExpressiveDialog.showSingleChoice(
+                context = this,
+                title = "Safe Browsing",
+                badge = "SECURITY",
+                iconRes = R.drawable.ic_lock,
+                options = modes,
+                selectedIndex = modes.indexOf(ChromePrefs.getSafeBrowsingMode(this))
+            ) { w ->
+                ChromePrefs.setSafeBrowsingMode(this, modes[w])
+                renderCurrent()
+            }
         }
         addRow(7, 9, "Always use secure connections", "Upgrade HTTP links to HTTPS", checked = ChromePrefs.isHttpsFirstEnabled(this), onToggle = { ChromePrefs.setHttpsFirstEnabled(this, it) })
         addRow(8, 9, "Use secure DNS", com.frostysys.chrome.util.DnsCatalog.find(ChromePrefs.getSecureDnsMode(this)).name, R.drawable.ic_dns, showChevron = true) {
@@ -703,28 +716,30 @@ class SettingsActivity : AppCompatActivity() {
                 ).apply { bottomMargin = UiAnimUtil.dp(this@SettingsActivity, 8) }
                 setOnClickListener {
                     if (opt.id == "Custom") {
-                        val et = EditText(this@SettingsActivity).apply {
-                            hint = "https://dns.example.com/dns-query"
-                            setText(ChromePrefs.getCustomDnsUrl(this@SettingsActivity))
-                        }
-                        AlertDialog.Builder(this@SettingsActivity)
-                            .setTitle("Custom DoH Endpoint")
-                            .setView(et)
-                            .setPositiveButton("Save") { _, _ ->
-                                val url = et.text.toString().trim()
-                                if (url.startsWith("https://")) {
-                                    ChromePrefs.setCustomDnsUrl(this@SettingsActivity, url)
-                                    ChromePrefs.setSecureDnsMode(this@SettingsActivity, "Custom")
-                                    com.frostysys.chrome.util.SecureDnsResolver.clearCache()
-                                    Toast.makeText(this@SettingsActivity, "Custom DoH enabled", Toast.LENGTH_SHORT).show()
-                                    sheet.dismiss()
-                                    renderCurrent()
-                                } else {
-                                    Toast.makeText(this@SettingsActivity, "Enter a valid https:// DoH URL", Toast.LENGTH_SHORT).show()
-                                }
+                        SteroidsExpressiveDialog.showInput(
+                            context = this@SettingsActivity,
+                            title = "Custom DoH Endpoint",
+                            badge = "DNS",
+                            iconRes = R.drawable.ic_dns,
+                            hint = "https://dns.example.com/dns-query",
+                            initialValue = ChromePrefs.getCustomDnsUrl(this@SettingsActivity),
+                            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+                            positiveLabel = "Save",
+                            negativeLabel = "Cancel"
+                        ) { raw ->
+                            val url = raw?.trim().orEmpty()
+                            if (url.isEmpty()) return@showInput
+                            if (url.startsWith("https://")) {
+                                ChromePrefs.setCustomDnsUrl(this@SettingsActivity, url)
+                                ChromePrefs.setSecureDnsMode(this@SettingsActivity, "Custom")
+                                com.frostysys.chrome.util.SecureDnsResolver.clearCache()
+                                Toast.makeText(this@SettingsActivity, "Custom DoH enabled", Toast.LENGTH_SHORT).show()
+                                sheet.dismiss()
+                                renderCurrent()
+                            } else {
+                                Toast.makeText(this@SettingsActivity, "Enter a valid https:// DoH URL", Toast.LENGTH_SHORT).show()
                             }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                        }
                     } else {
                         ChromePrefs.setSecureDnsMode(this@SettingsActivity, opt.id)
                         com.frostysys.chrome.util.SecureDnsResolver.clearCache()
@@ -908,11 +923,19 @@ class SettingsActivity : AppCompatActivity() {
         tvTitle.text = "Tabs and tab groups"
         addSection("Tab management")
         addRow(0, 2, "Archive inactive tabs", "After ${ChromePrefs.getInactiveTabDays(this)} days", showChevron = true) {
-            val opts = arrayOf("7 days", "14 days", "21 days", "Never")
+            val opts = listOf("7 days", "14 days", "21 days", "Never")
             val vals = intArrayOf(7, 14, 21, 999)
-            AlertDialog.Builder(this).setTitle("Archive inactive tabs").setItems(opts) { _, w ->
-                ChromePrefs.setInactiveTabDays(this, vals[w]); renderCurrent()
-            }.show()
+            SteroidsExpressiveDialog.showSingleChoice(
+                context = this,
+                title = "Archive inactive tabs",
+                badge = "TABS",
+                iconRes = R.drawable.ic_tune,
+                options = opts,
+                selectedIndex = vals.indexOf(ChromePrefs.getInactiveTabDays(this))
+            ) { w ->
+                ChromePrefs.setInactiveTabDays(this, vals[w])
+                renderCurrent()
+            }
         }
         addRow(1, 2, "Auto-open tab groups", "Automatically show group view when switching", checked = ChromePrefs.isAutoOpenTabGroups(this), onToggle = { ChromePrefs.setAutoOpenTabGroups(this, it) })
     }
@@ -927,12 +950,19 @@ class SettingsActivity : AppCompatActivity() {
         }
         val totalRows = 17
         addRow(0, totalRows, "Theme", themeLabel, showChevron = true) {
-            val labels = arrayOf("System default", "Light", "Dark")
+            val labels = listOf("System default", "Light", "Dark")
             val vals = arrayOf(ChromePrefs.THEME_SYSTEM, ChromePrefs.THEME_LIGHT, ChromePrefs.THEME_DARK)
-            AlertDialog.Builder(this).setTitle("Theme").setItems(labels) { _, w ->
+            SteroidsExpressiveDialog.showSingleChoice(
+                context = this,
+                title = "Theme",
+                badge = "DISPLAY",
+                iconRes = R.drawable.ic_tune,
+                options = labels,
+                selectedIndex = vals.indexOf(ChromePrefs.getThemeMode(this))
+            ) { w ->
                 ChromePrefs.setThemeMode(this, vals[w])
                 recreate()
-            }.show()
+            }
         }
         addRow(1, totalRows, "App logo & name", LogoHelper.selectedLogoLabel(this), R.drawable.ic_image, showChevron = true) { pushScreen(SCREEN_LOGO) }
         addRow(2, totalRows, "Show search engine logo", "Display Google / engine branding on home screen", checked = ChromePrefs.isShowSearchEngineLogo(this), onToggle = { ChromePrefs.setShowSearchEngineLogo(this, it) })
@@ -1300,60 +1330,63 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showSandbaseDialog() {
-        val et = EditText(this).apply {
-            hint = "Sandbase API key (leave empty to clear)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(SteroidsAiRouter.getSandbaseKey(this@SettingsActivity))
-        }
-        val pad = UiAnimUtil.dp(this, 20)
-        val wrap = LinearLayout(this).apply { setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0); addView(et) }
-        AlertDialog.Builder(this)
-            .setTitle("Sandbase API Key")
-            .setView(wrap)
-            .setPositiveButton("Save & Fetch") { _, _ ->
-                val key = et.text.toString().trim()
-                if (key.isBlank()) {
-                    SteroidsAiRouter.saveSandbaseKey(this, "")
-                    renderCurrent()
-                } else {
-                    SteroidsAiRouter.saveSandbaseKey(this, key)
-                    lifecycleScope.launch {
-                        val res = SteroidsAiRouter.fetchSandbaseModels(key)
-                        res.onSuccess {
-                            SteroidsAiRouter.saveSandbaseKey(this@SettingsActivity, key, it)
-                            Toast.makeText(this@SettingsActivity, "Saved · ${it.size} Sandbase models", Toast.LENGTH_SHORT).show()
-                        }.onFailure {
-                            Toast.makeText(this@SettingsActivity, "Key saved (fetch failed: ${it.message})", Toast.LENGTH_SHORT).show()
-                        }
-                        renderCurrent()
+        SteroidsExpressiveDialog.showInput(
+            context = this,
+            title = "Sandbase API Key",
+            badge = "AI KEY",
+            iconRes = R.drawable.ic_lock,
+            hint = "Sandbase API key (leave empty to clear)",
+            initialValue = SteroidsAiRouter.getSandbaseKey(this@SettingsActivity),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            positiveLabel = "Save & Fetch",
+            negativeLabel = "Cancel"
+        ) { raw ->
+            if (raw == null) return@showInput
+            val key = raw.trim()
+            if (key.isBlank()) {
+                SteroidsAiRouter.saveSandbaseKey(this, "")
+                renderCurrent()
+            } else {
+                SteroidsAiRouter.saveSandbaseKey(this, key)
+                lifecycleScope.launch {
+                    val res = SteroidsAiRouter.fetchSandbaseModels(key)
+                    res.onSuccess {
+                        SteroidsAiRouter.saveSandbaseKey(this@SettingsActivity, key, it)
+                        Toast.makeText(this@SettingsActivity, "Saved · ${it.size} Sandbase models", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(this@SettingsActivity, "Key saved (fetch failed: ${it.message})", Toast.LENGTH_SHORT).show()
                     }
+                    renderCurrent()
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
     }
 
     private fun showGeminiDialog() {
+        val etKey = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Gemini API key (leave empty to clear)",
+            SteroidsAiRouter.getGeminiKey(this@SettingsActivity),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val etModel = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Model ID (e.g. gemini-2.5-flash-lite)",
+            SteroidsAiRouter.getSelectedGeminiModel(this@SettingsActivity)
+        )
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = UiAnimUtil.dp(this, 20)
-            setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0)
+            addView(etKey)
+            addView(etModel)
         }
-        val etKey = EditText(this).apply {
-            hint = "Gemini API key (leave empty to clear)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(SteroidsAiRouter.getGeminiKey(this@SettingsActivity))
-        }
-        val etModel = EditText(this).apply {
-            hint = "Model ID (e.g. gemini-2.5-flash-lite)"
-            setText(SteroidsAiRouter.getSelectedGeminiModel(this@SettingsActivity))
-        }
-        box.addView(etKey)
-        box.addView(etModel)
-        AlertDialog.Builder(this)
-            .setTitle("Google Gemini BYOK")
-            .setView(box)
-            .setPositiveButton("Save & Fetch") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Google Gemini BYOK",
+            badge = "AI KEY",
+            iconRes = R.drawable.ic_lock,
+            customView = box,
+            primaryLabel = "Save & Fetch",
+            onPrimary = {
                 val key = etKey.text.toString().trim()
                 val mod = etModel.text.toString().trim().ifBlank { "gemini-2.5-flash-lite" }
                 SteroidsAiRouter.saveGeminiKey(this, key, autoEnable = key.isNotBlank())
@@ -1372,37 +1405,43 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     renderCurrent()
                 }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun showCustomOpenAiDialog() {
+        val etUrl = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Base URL (e.g. https://api.openai.com/v1)",
+            SteroidsAiRouter.getCustomEndpoint(this@SettingsActivity),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val etKey = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "API key (optional for local LAN Ollama)",
+            SteroidsAiRouter.getCustomApiKey(this@SettingsActivity),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val etModel = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Model IDs (comma-separated, optional auto-fetch)",
+            SteroidsAiRouter.getCustomModels(this@SettingsActivity).joinToString(", ") { it.openAiModelId }
+        )
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = UiAnimUtil.dp(this, 20)
-            setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0)
+            addView(etUrl)
+            addView(etKey)
+            addView(etModel)
         }
-        val etUrl = EditText(this).apply {
-            hint = "Base URL (e.g. https://api.openai.com/v1)"
-            setText(SteroidsAiRouter.getCustomEndpoint(this@SettingsActivity))
-        }
-        val etKey = EditText(this).apply {
-            hint = "API key (optional for local LAN Ollama)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(SteroidsAiRouter.getCustomApiKey(this@SettingsActivity))
-        }
-        val etModel = EditText(this).apply {
-            hint = "Model IDs (comma-separated, optional auto-fetch)"
-            setText(SteroidsAiRouter.getCustomModels(this@SettingsActivity).joinToString(", ") { it.openAiModelId })
-        }
-        box.addView(etUrl)
-        box.addView(etKey)
-        box.addView(etModel)
-        AlertDialog.Builder(this)
-            .setTitle("Custom OpenAI Endpoint")
-            .setView(box)
-            .setPositiveButton("Save") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Custom OpenAI Endpoint",
+            badge = "ENDPOINT",
+            iconRes = R.drawable.ic_globe,
+            customView = box,
+            primaryLabel = "Save",
+            onPrimary = {
                 val url = etUrl.text.toString().trim()
                 val key = etKey.text.toString().trim()
                 val manual = etModel.text.toString().split(",").map { it.trim() }.filter { it.isNotBlank() }
@@ -1429,9 +1468,9 @@ class SettingsActivity : AppCompatActivity() {
                         renderCurrent()
                     }
                 }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun showUsageLogsDialog() {
@@ -1441,15 +1480,19 @@ class SettingsActivity : AppCompatActivity() {
             val status = if (it.success) "OK" else "FAIL"
             "[${fmt.format(Date(it.timestampMs))}] $status · ${SteroidsAiRouter.prettyProvider(it.provider)} / ${it.modelName} (${it.latencyMs}ms)\n\"${it.promptSnippet}\""
         }
-        AlertDialog.Builder(this)
-            .setTitle("AI Usage Logs")
-            .setMessage(text)
-            .setPositiveButton("Close", null)
-            .setNeutralButton("Clear") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "AI Usage Logs",
+            message = text,
+            badge = "LOGS",
+            iconRes = R.drawable.ic_info,
+            primaryLabel = "Close",
+            secondaryLabel = if (logs.isNotEmpty()) "Clear" else null,
+            onSecondary = {
                 SteroidsAiRouter.clearLogs(this)
                 renderCurrent()
             }
-            .show()
+        )
     }
 
     // ── ACCESSIBILITY (with live "The Wonderful Wizard of Oz" zoom preview card!) ─────────────
@@ -1582,7 +1625,10 @@ class SettingsActivity : AppCompatActivity() {
             "Apply dark styling when supported",
             R.drawable.ic_edit,
             checked = ChromePrefs.isDarkWebsitesEnabled(this),
-            onToggle = { ChromePrefs.setDarkWebsitesEnabled(this, it) }
+            onToggle = {
+                ChromePrefs.setDarkWebsitesEnabled(this, it)
+                com.frostysys.chrome.engine.BrowserEngineManager.pushFeatureConfig(this)
+            }
         )
         val zoomCount = ChromePrefs.getAllSiteZooms(this).size
         addRow(
@@ -1613,9 +1659,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun showPermissionModeDialog(entry: SitePermissionEntry) {
         val options = if (entry.supportsAsk) {
-            arrayOf("Ask first", "Allowed", "Blocked")
+            listOf("Ask first", "Allowed", "Blocked")
         } else {
-            arrayOf("Allowed", "Blocked")
+            listOf("Allowed", "Blocked")
         }
         val values = if (entry.supportsAsk) {
             arrayOf(SitePermissionCatalog.MODE_ASK, SitePermissionCatalog.MODE_ALLOW, SitePermissionCatalog.MODE_BLOCK)
@@ -1624,27 +1670,29 @@ class SettingsActivity : AppCompatActivity() {
         }
         val current = ChromePrefs.getGlobalSitePermissionMode(this, entry.key)
         val checkedIdx = values.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(entry.title)
-            .setSingleChoiceItems(options, checkedIdx) { dlg, which ->
-                val chosen = values[which]
-                if (chosen == SitePermissionCatalog.MODE_ALLOW) {
-                    ensureSiteAndroidPermissions(entry.key) { granted ->
-                        if (granted) {
-                            ChromePrefs.setGlobalSitePermissionMode(this, entry.key, chosen)
-                        } else {
-                            Toast.makeText(this, "Android permission required to allow ${entry.title}", Toast.LENGTH_SHORT).show()
-                        }
-                        renderCurrent()
+        SteroidsExpressiveDialog.showSingleChoice(
+            context = this,
+            title = entry.title,
+            badge = "PERMISSION",
+            iconRes = entry.iconRes,
+            options = options,
+            selectedIndex = checkedIdx
+        ) { which ->
+            val chosen = values[which]
+            if (chosen == SitePermissionCatalog.MODE_ALLOW) {
+                ensureSiteAndroidPermissions(entry.key) { granted ->
+                    if (granted) {
+                        ChromePrefs.setGlobalSitePermissionMode(this, entry.key, chosen)
+                    } else {
+                        Toast.makeText(this, "Android permission required to allow ${entry.title}", Toast.LENGTH_SHORT).show()
                     }
-                } else {
-                    ChromePrefs.setGlobalSitePermissionMode(this, entry.key, chosen)
                     renderCurrent()
                 }
-                dlg.dismiss()
+            } else {
+                ChromePrefs.setGlobalSitePermissionMode(this, entry.key, chosen)
+                renderCurrent()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
     }
 
     private fun renderAllSites() {
@@ -1843,21 +1891,24 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showDeleteSiteConfirmDialog(host: String, onDeleted: () -> Unit) {
-        val dlgView = inflater.inflate(R.layout.dialog_delete_site_confirm, null)
-        dlgView.findViewById<TextView>(R.id.tvDeleteSiteDesc).text =
-            "This will delete all cookies and site data and reset permissions for $host."
-        val dlg = AlertDialog.Builder(this)
-            .setView(dlgView)
-            .create()
-        dlgView.findViewById<View>(R.id.btnCancelDeleteSite).setOnClickListener { dlg.dismiss() }
-        dlgView.findViewById<View>(R.id.btnConfirmDeleteSite).setOnClickListener {
-            clearCookiesForHost(host)
-            ChromePrefs.clearAllPerSiteDataForHost(this, host)
-            Toast.makeText(this, "Deleted data and reset permissions for $host", Toast.LENGTH_SHORT).show()
-            dlg.dismiss()
-            onDeleted()
+        SteroidsExpressiveDialog.showConfirm(
+            context = this,
+            title = "Delete site data?",
+            message = "This will delete all cookies and site data and reset permissions for $host.",
+            badge = "DELETE",
+            iconRes = R.drawable.ic_delete,
+            metaPrimary = host,
+            positiveLabel = "Delete & reset",
+            negativeLabel = "Cancel",
+            destructive = true
+        ) { ok ->
+            if (ok) {
+                clearCookiesForHost(host)
+                ChromePrefs.clearAllPerSiteDataForHost(this, host)
+                Toast.makeText(this, "Deleted data and reset permissions for $host", Toast.LENGTH_SHORT).show()
+                onDeleted()
+            }
         }
-        dlg.show()
     }
 
     private fun clearCookiesForHost(host: String) {
@@ -2004,84 +2055,76 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun promptBackupPassphraseAndExport(requirePassphrase: Boolean) {
+        val etPass = SteroidsExpressiveDialog.makePillInput(
+            this,
+            if (requirePassphrase) "Passphrase (8+ chars required)" else "Passphrase (optional)",
+            "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val etConfirm = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Confirm passphrase",
+            "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = UiAnimUtil.dp(this@SettingsActivity, 22)
-            setPadding(pad, pad / 2, pad, 0)
+            addView(etPass)
+            addView(etConfirm)
         }
-        wrap.addView(TextView(this).apply {
-            text = if (requirePassphrase) {
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = if (requirePassphrase) "Encrypt backup" else "Protect backup",
+            message = if (requirePassphrase) {
                 "Site data and session cookies grant full access to signed-in accounts. Enter a passphrase (8+ characters) to encrypt this backup."
             } else {
                 "Optional: enter a passphrase (8+ characters) to encrypt this backup with AES-256-GCM, or leave blank."
-            }
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
-        })
-        val etPass = EditText(this).apply {
-            hint = if (requirePassphrase) "Passphrase (8+ chars required)" else "Passphrase (optional)"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val etConfirm = EditText(this).apply {
-            hint = "Confirm passphrase"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        wrap.addView(etPass)
-        wrap.addView(etConfirm)
-        AlertDialog.Builder(this)
-            .setTitle(if (requirePassphrase) "Encrypt backup" else "Protect backup")
-            .setView(wrap)
-            .setPositiveButton("Continue") { _, _ ->
+            },
+            badge = "BACKUP",
+            iconRes = R.drawable.ic_lock,
+            customView = wrap,
+            primaryLabel = "Continue",
+            onPrimary = {
                 val p1 = etPass.text?.toString().orEmpty()
                 val p2 = etConfirm.text?.toString().orEmpty()
                 if (requirePassphrase && p1.length < 8) {
                     Toast.makeText(this, "Passphrase must be at least 8 characters.", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
+                    return@show
                 }
                 if (p1.isNotEmpty() && p1.length < 8) {
                     Toast.makeText(this, "Use at least 8 characters or leave blank.", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
+                    return@show
                 }
                 if (p1 != p2) {
                     Toast.makeText(this, "Passphrases do not match.", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+                    return@show
                 }
                 pendingBackupPassphrase = p1
                 backupExportLauncher.launch(BackupRestoreManager.suggestedFileName())
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun showBackupDecryptDialog(envelope: org.json.JSONObject) {
-        val etPass = EditText(this).apply {
-            hint = "Backup passphrase"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        SteroidsExpressiveDialog.showInput(
+            context = this,
+            title = "Unlock encrypted backup",
+            message = "This .data backup is encrypted with AES-256-GCM. Enter your passphrase to unlock it.",
+            badge = "BACKUP",
+            iconRes = R.drawable.ic_lock,
+            hint = "Backup passphrase",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            positiveLabel = "Decrypt",
+            negativeLabel = "Cancel"
+        ) { raw ->
+            if (raw == null) return@showInput
+            BackupRestoreManager.decryptEnvelope(envelope, raw)
+                .onSuccess { inspection -> showBackupImportDialog(inspection) }
+                .onFailure { err ->
+                    Toast.makeText(this, err.message ?: "Decryption failed", Toast.LENGTH_LONG).show()
+                }
         }
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = UiAnimUtil.dp(this@SettingsActivity, 22)
-            setPadding(pad, pad / 2, pad, 0)
-            addView(TextView(this@SettingsActivity).apply {
-                text = "This .data backup is encrypted with AES-256-GCM. Enter your passphrase to unlock it."
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
-            })
-            addView(etPass)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Unlock encrypted backup")
-            .setView(wrap)
-            .setPositiveButton("Decrypt") { _, _ ->
-                val pass = etPass.text?.toString().orEmpty()
-                BackupRestoreManager.decryptEnvelope(envelope, pass)
-                    .onSuccess { inspection -> showBackupImportDialog(inspection) }
-                    .onFailure { err ->
-                        Toast.makeText(this, err.message ?: "Decryption failed", Toast.LENGTH_LONG).show()
-                    }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun showBackupImportDialog(inspection: BackupInspection) {
@@ -2142,10 +2185,14 @@ class SettingsActivity : AppCompatActivity() {
         }
         listOf(cbBookmarks, cbCookies, cbHistory, cbFavorites, cbPerSite, cbGeneral).forEach { wrap.addView(it) }
 
-        AlertDialog.Builder(this)
-            .setTitle("Restore backup (.data)")
-            .setView(wrap)
-            .setPositiveButton("Restore") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Restore backup (.data)",
+            badge = "RESTORE",
+            iconRes = R.drawable.ic_folder,
+            customView = wrap,
+            primaryLabel = "Restore",
+            onPrimary = {
                 val opts = BackupOptions(
                     includeBookmarks = cbBookmarks.isChecked && cbBookmarks.isEnabled,
                     includeSiteDataAndCookies = cbCookies.isChecked && cbCookies.isEnabled,
@@ -2164,9 +2211,9 @@ class SettingsActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG
                 ).show()
                 renderCurrent()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun renderLanguages() {
@@ -2183,12 +2230,19 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         addRow(langs.size, langs.size + 1, "Add language", "Add a preferred browsing language", R.drawable.ic_add) {
-            val all = arrayOf("English (United States)", "English (India)", "Spanish", "French", "German", "Hindi", "Japanese", "Chinese (Simplified)")
-            AlertDialog.Builder(this).setTitle("Add language").setItems(all) { _, w ->
+            val all = listOf("English (United States)", "English (India)", "Spanish", "French", "German", "Hindi", "Japanese", "Chinese (Simplified)")
+            SteroidsExpressiveDialog.showItems(
+                context = this,
+                title = "Add language",
+                badge = "LANGUAGES",
+                iconRes = R.drawable.ic_globe,
+                items = all.map { it to null },
+                cancelLabel = "Cancel"
+            ) { w ->
                 val updated = (langs + all[w]).distinct()
                 ChromePrefs.setPreferredLanguages(this, updated)
                 renderCurrent()
-            }.show()
+            }
         }
         addSection("Translation")
         addRow(0, 1, "Offer to send pages in other languages", "Use Google Translate wrapper", checked = ChromePrefs.isOfferTranslate(this), onToggle = { ChromePrefs.setOfferTranslate(this, it) })
@@ -2201,6 +2255,39 @@ class SettingsActivity : AppCompatActivity() {
         addRow(1, 3, "Ask where to save files", "Prompt before downloading", checked = ChromePrefs.isAskDownloadLocation(this), onToggle = { ChromePrefs.setAskDownloadLocation(this, it) })
         addRow(2, 3, "Open Downloads", "View downloaded files history", R.drawable.ic_download_done, showChevron = true) {
             UiAnimUtil.startSlideActivity(this, Intent(this, DownloadsActivity::class.java))
+        }
+        val webApps = com.frostysys.chrome.util.WebAppRegistry.list(this)
+        addSection("Installed Web Apps (${webApps.size})")
+        if (webApps.isEmpty()) {
+            addRow(0, 1, "No installed web apps yet", "Use Menu → Add to Home screen → Install Web App on any site", R.drawable.ic_globe)
+        } else {
+            webApps.forEachIndexed { idx, app ->
+                addRow(idx, webApps.size, app.name, app.origin.ifBlank { app.startUrl }, R.drawable.ic_new_window, showChevron = true) {
+                    SteroidsExpressiveDialog.showItems(
+                        context = this,
+                        title = app.name,
+                        message = app.startUrl,
+                        badge = "WEB APP",
+                        iconRes = R.drawable.ic_new_window,
+                        items = listOf(
+                            "Open Web App" to "Launches in a standalone window",
+                            "Remove from list" to "Removes registry entry (home screen icon can be removed manually)"
+                        ),
+                        cancelLabel = "Close"
+                    ) { w ->
+                        if (w == 0) {
+                            startActivity(
+                                com.frostysys.chrome.util.WebAppRegistry.buildLaunchIntent(
+                                    this, app.startUrl, app.name
+                                )
+                            )
+                        } else {
+                            com.frostysys.chrome.util.WebAppRegistry.remove(this, app.id)
+                            renderCurrent()
+                        }
+                    }
+                }
+            }
         }
     }
 

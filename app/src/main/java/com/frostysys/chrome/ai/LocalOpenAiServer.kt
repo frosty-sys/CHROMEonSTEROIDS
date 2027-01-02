@@ -31,7 +31,7 @@ object LocalOpenAiServer {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val MAX_CONCURRENT_COMPLETIONS = 2
-    private const val COMPLETION_TIMEOUT_MS = 95_000L
+    private const val COMPLETION_TIMEOUT_MS = 60_000L
     private val completionSlots = java.util.concurrent.Semaphore(MAX_CONCURRENT_COMPLETIONS, true)
 
     @Volatile private var serverSocket: ServerSocket? = null
@@ -256,14 +256,27 @@ object LocalOpenAiServer {
             sendResponse(output, 429, "Too Many Requests", "application/json", """{"error":{"message":"Server busy — max concurrent AI completions reached"}}""")
             return
         }
-        val result = try {
-            runBlocking {
+        val timedOut: Boolean
+        val result: Result<String>? = try {
+            val res = runBlocking(Dispatchers.IO) {
                 kotlinx.coroutines.withTimeoutOrNull(COMPLETION_TIMEOUT_MS) {
                     WebAutomationEngine.runWebAiCompletion(app, targetConfig, requestedModel.ifBlank { null }, flattenedPrompt)
-                } ?: Result.failure(IllegalStateException("Completion timed out after ${COMPLETION_TIMEOUT_MS / 1000}s"))
+                }
             }
+            timedOut = (res == null)
+            res
         } finally {
             completionSlots.release()
+        }
+        if (timedOut || result == null) {
+            val eJson = JSONObject().put(
+                "error",
+                JSONObject()
+                    .put("message", "Completion timed out after ${COMPLETION_TIMEOUT_MS / 1000}s")
+                    .put("type", "timeout_error")
+            )
+            sendResponse(output, 408, "Request Timeout", "application/json", eJson.toString())
+            return
         }
         result.onSuccess { reply ->
             val modelId = requestedModel.ifBlank { slug(targetConfig.name) }

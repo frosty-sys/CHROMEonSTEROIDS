@@ -107,16 +107,23 @@ object HardenedWebViewFactory {
             return true
         }
         val appLabel = runCatching { resolveInfo.loadLabel(pm).toString() }.getOrDefault("external app")
-        val targetPreview = uri.toString().take(120)
-        AlertDialog.Builder(activity)
-            .setTitle("Open in $appLabel?")
-            .setMessage("This website wants to open $targetPreview in $appLabel.")
-            .setPositiveButton("Open") { _, _ ->
+        val targetPreview = uri.toString().take(180)
+        com.frostysys.chrome.ui.SteroidsExpressiveDialog.showConfirm(
+            context = activity,
+            title = "Open in $appLabel?",
+            message = "This website wants to leave Chrome on Steroids and open an external app.",
+            badge = "EXTERNAL APP",
+            iconRes = com.frostysys.R.drawable.ic_new_window,
+            metaPrimary = appLabel,
+            metaSecondary = targetPreview,
+            positiveLabel = "Open",
+            negativeLabel = "Stay here"
+        ) { ok ->
+            if (ok) {
                 runCatching { activity.startActivity(intent) }
                     .onFailure { Toast.makeText(activity, "Could not launch $appLabel", Toast.LENGTH_SHORT).show() }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
         return true
     }
 

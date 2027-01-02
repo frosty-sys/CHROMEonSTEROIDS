@@ -89,21 +89,28 @@ class BookmarksActivity : AppCompatActivity() {
     }
 
     private fun showAddOrEditDialog(existing: BookmarkItem?) {
+        val etTitle = SteroidsExpressiveDialog.makePillInput(this, "Name", existing?.title.orEmpty())
+        val etUrl = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "https://example.com",
+            existing?.url.orEmpty(),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = UiAnimUtil.dp(this, 20)
-            setPadding(pad, UiAnimUtil.dp(this, 10), pad, 0)
+            addView(etTitle)
+            addView(etUrl)
         }
-        val etTitle = EditText(this).apply { hint = "Name"; setText(existing?.title.orEmpty()) }
-        val etUrl = EditText(this).apply { hint = "https://example.com"; setText(existing?.url.orEmpty()) }
-        box.addView(etTitle)
-        box.addView(etUrl)
-        AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Add bookmark" else "Edit bookmark")
-            .setView(box)
-            .setPositiveButton("Save") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = if (existing == null) "Add bookmark" else "Edit bookmark",
+            badge = "BOOKMARK",
+            iconRes = R.drawable.ic_edit,
+            customView = box,
+            primaryLabel = "Save",
+            onPrimary = {
                 var url = etUrl.text.toString().trim()
-                if (url.isBlank()) return@setPositiveButton
+                if (url.isBlank()) return@show
                 if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) url = "https://$url"
                 val title = etTitle.text.toString().trim().ifBlank { url }
                 if (existing == null) {
@@ -114,8 +121,8 @@ class BookmarksActivity : AppCompatActivity() {
                 }
                 ChromeStore.saveBookmarks(this, allItems)
                 renderList()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 }

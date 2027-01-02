@@ -27,6 +27,14 @@ data class NativeGeckoExtension(
     val permissions: List<String> = emptyList()
 )
 
+data class GeckoSecuritySummary(
+    val isSecure: Boolean,
+    val host: String,
+    val issuer: String,
+    val subject: String,
+    val securityMode: String
+)
+
 /**
  * Callbacks emitted by a GeckoView tab session back to MainActivity.
  */
@@ -38,6 +46,9 @@ interface GeckoTabCallbacks {
     fun onPageStop(success: Boolean) {}
     fun onCanGoBackChanged(canGoBack: Boolean) {}
     fun onCanGoForwardChanged(canGoForward: Boolean) {}
+    fun onSecurityChanged(info: GeckoSecuritySummary) {}
+    fun onFullScreenChanged(fullScreen: Boolean) {}
+    fun onSessionCrashed(url: String, autoReloaded: Boolean) {}
     fun onExternalDownload(
         url: String,
         contentDisposition: String?,
@@ -61,7 +72,7 @@ interface GeckoTabCallbacks {
 }
 
 /**
- * Thin wrapper around a single GeckoView tab (`GeckoView` + `GeckoSession`).
+ * Thin wrapper around a single GeckoView tab session.
  * Lives in `src/main` with zero GeckoView class references so the `webview`
  * flavor compiles cleanly without the GeckoView dependency.
  */
@@ -71,6 +82,8 @@ interface GeckoTabController {
     var currentTitle: String
     val canGoBack: Boolean
     val canGoForward: Boolean
+    val securitySummary: GeckoSecuritySummary?
+    val isFullScreen: Boolean
 
     fun loadUrl(url: String)
     fun reload()
@@ -81,6 +94,9 @@ interface GeckoTabController {
     fun setDesktopMode(enabled: Boolean)
     fun setJavascriptEnabled(enabled: Boolean)
     fun setTrackingProtection(enabled: Boolean)
+    fun printPage()
+    fun exitFullScreenIfActive(): Boolean
+    fun attachToPersistentView()
     fun findAll(query: String, onResult: ((current: Int, total: Int) -> Unit)? = null)
     fun findNext(forward: Boolean, onResult: ((current: Int, total: Int) -> Unit)? = null)
     fun clearFind()
@@ -92,6 +108,7 @@ interface GeckoTabController {
  */
 interface GeckoEngineBridge {
     fun versionLabel(): String
+    fun createPersistentView(context: Context): View
     fun createTab(
         context: Context,
         incognito: Boolean,
@@ -100,6 +117,8 @@ interface GeckoEngineBridge {
         trackingProtection: Boolean,
         callbacks: GeckoTabCallbacks
     ): GeckoTabController
+    fun attachTabToView(persistentView: View, tab: GeckoTabController)
+    fun detachSessionFromView(persistentView: View)
 
     fun installExtension(
         context: Context,
@@ -143,12 +162,18 @@ interface GeckoEngineBridge {
         onResult: (ok: Boolean, result: String, label: String) -> Unit
     )
 
+    fun pushFeatureConfig(context: Context, config: JSONObject)
+
+    fun registerDynamicContentScript(context: Context, spec: JSONObject)
+
     fun notifyAmoInstallResult(ok: Boolean, message: String)
 
     fun setHostHandlers(
         onAmoInstallRequest: ((xpiOrDirectUrl: String, pageUrl: String, title: String) -> Unit)?,
         onOpenNewTab: ((url: String) -> Unit)?
     )
+
+    fun setAutomationRecordListener(listener: ((selector: String, label: String, isInput: Boolean) -> Unit)?)
 
     fun setCurrentActivity(activity: Activity?)
 
@@ -398,6 +423,36 @@ object BrowserEngineManager {
         }.onFailure {
             onResult(false, "", "")
         }
+    }
+
+    fun createPersistentGeckoView(context: Context): View? {
+        val bridge = getBridge() ?: return null
+        return runCatching { bridge.createPersistentView(context) }.getOrNull()
+    }
+
+    fun attachTabToPersistentView(persistentView: View, tab: GeckoTabController) {
+        runCatching { cachedBridge?.attachTabToView(persistentView, tab) }
+    }
+
+    fun detachSessionFromPersistentView(persistentView: View) {
+        runCatching { cachedBridge?.detachSessionFromView(persistentView) }
+    }
+
+    fun pushFeatureConfig(context: Context) {
+        val cfg = JSONObject()
+            .put("adBlock", ChromePrefs.isAdBlockEnabled(context))
+            .put("youtubeAdBlock", ChromePrefs.isAdBlockEnabled(context))
+            .put("sponsorBlock", ChromePrefs.isAdBlockEnabled(context))
+            .put("darkMode", ChromePrefs.isDarkWebsitesEnabled(context))
+        runCatching { getBridge()?.pushFeatureConfig(context, cfg) }
+    }
+
+    fun registerDynamicContentScript(context: Context, spec: JSONObject) {
+        runCatching { getBridge()?.registerDynamicContentScript(context, spec) }
+    }
+
+    fun setAutomationRecordListener(listener: ((selector: String, label: String, isInput: Boolean) -> Unit)?) {
+        runCatching { cachedBridge?.setAutomationRecordListener(listener) }
     }
 
     fun notifyAmoInstallResult(ok: Boolean, message: String) {

@@ -1,0 +1,8 @@
+v0.22:
+- Fixed Install as Web App with real site icons, confirmation dialog, and reliable Pin Shortcut callback.
+- Added real multi-window browser support (SecondaryBrowserActivity) with isolated per-window tabs.
+- Permanently fixed the GeckoView black screen bug using a persistent view and crash recovery.
+- Added GeckoView parity: printing, view source, TLS Site Info, fullscreen exit, media sniffing, and automation record/replay.
+- Added automatic gecko ID manifest injection and fallback content scripts for Chrome extensions.
+- Unified all dialogs across the app to match the expressive updater bottom sheet and fixed updater scrolling.
+- Hardened GeckoView onLoadRequest routing (HTTPS-first, blocklist, external schemes) and LocalOpenAiServer 60s timeout (HTTP 408).

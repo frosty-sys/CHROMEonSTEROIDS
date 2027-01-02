@@ -1149,4 +1149,58 @@ object ExtensionStore {
             installedAtMs = o.optLong("installedAtMs", System.currentTimeMillis())
         )
     }
+
+    /**
+     * Auto-injects `browser_specific_settings.gecko.id` into an unpacked Chrome extension's
+     * `manifest.json` when missing so GeckoView can identify/load unpacked packages cleanly.
+     */
+    fun ensureGeckoIdInManifest(ctx: Context, extId: String): String? {
+        val manifestFile = resolveSafeExtensionFile(ctx, extId, "manifest.json") ?: return null
+        if (!manifestFile.isFile) return null
+        return runCatching {
+            val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
+            val bss = manifest.optJSONObject("browser_specific_settings") ?: JSONObject().also {
+                manifest.put("browser_specific_settings", it)
+            }
+            val gecko = bss.optJSONObject("gecko") ?: JSONObject().also {
+                bss.put("gecko", it)
+            }
+            val existing = gecko.optString("id").trim()
+            if (existing.isNotBlank()) return@runCatching existing
+            val syntheticId = "${sanitizeId(extId).take(32)}@chromeonsteroids.local"
+            gecko.put("id", syntheticId)
+            manifestFile.writeText(manifest.toString(2), Charsets.UTF_8)
+            syntheticId
+        }.getOrNull()
+    }
+
+    /**
+     * Registers inline JS/CSS content scripts from a Chrome MV2/MV3 extension into the
+     * GeckoView `cos_agent` WebExtension bridge so incompatible Chrome extensions still run
+     * their page scripts/styles natively in GeckoView.
+     */
+    fun registerFallbackContentScriptsForGecko(ctx: Context, ext: com.frostysys.chrome.model.ChromeExtension): Int {
+        var count = 0
+        ext.contentScripts.forEach { cs ->
+            val matchesArr = JSONArray(cs.matches)
+            val jsText = cs.jsFiles.mapNotNull { rel ->
+                resolveSafeExtensionFile(ctx, ext.id, rel)?.takeIf { it.isFile && it.length() < 512_000L }
+                    ?.let { f -> runCatching { f.readText(Charsets.UTF_8) }.getOrNull() }
+            }.joinToString("\n;\n")
+            val cssText = cs.cssFiles.mapNotNull { rel ->
+                resolveSafeExtensionFile(ctx, ext.id, rel)?.takeIf { it.isFile && it.length() < 256_000L }
+                    ?.let { f -> runCatching { f.readText(Charsets.UTF_8) }.getOrNull() }
+            }.joinToString("\n")
+            if (jsText.isNotBlank() || cssText.isNotBlank()) {
+                val spec = JSONObject()
+                    .put("id", "${ext.id}_$count")
+                    .put("matches", matchesArr)
+                    .put("js", jsText)
+                    .put("css", cssText)
+                com.frostysys.chrome.engine.BrowserEngineManager.registerDynamicContentScript(ctx, spec)
+                count++
+            }
+        }
+        return count
+    }
 }

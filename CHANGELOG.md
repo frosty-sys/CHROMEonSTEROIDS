@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.22] - 2027-01-02 (`versionCode 26`)
+
+Fixed **Install as Web App**, added **real multi-window browser instances**, permanently resolved the **GeckoView black-screen bug**, completed **GeckoView feature parity & automatic extension injection**, unified **every dialog in the app** with the expressive updater bottom sheet (plus fixed updater sheet scrolling), and hardened **GeckoView `onLoadRequest()`** and **`LocalOpenAiServer` timeouts**.
+
+### Added
+- **Multi-Window Support (`SecondaryBrowserActivity.kt`, `ChromeStore.kt`, `MainActivity.kt`)**: Added independent `windowId`-scoped tab stacks, `cos-window://$windowId` data URIs, adjacent multi-task launching, and New Window actions across menus, tab context options, shortcuts, and link long-press menus.
+- **Installed Web Apps Registry (`WebAppRegistry.kt`, `SettingsActivity.kt`)**: Persists pinned web apps and exposes an **Installed Web Apps** management section inside Settings.
+- **Unified Expressive Dialogs (`SteroidsExpressiveDialog.kt`, `dialog_expressive_sheet.xml`)**: Shared bottom-sheet dialog matching `dialog_updater_sheet.xml` 1:1 with pill inputs, radio/multi-choice lists, bitmap icon support, and single-fire cancel/dismiss guards.
+- **Automatic GeckoView Extension Injection (`ExtensionStore.kt`, `ExtensionsActivity.kt`, `MainActivity.kt`)**: Auto-injects `browser_specific_settings.gecko.id` into extension manifests and registers fallback content scripts when installing Chrome extensions on GeckoView.
+- **GeckoView Parity (`GeckoEngineImpl.kt`, `cos_agent/`)**: Added native `printPageContent()`, `get_outer_html` view source, TLS security summary in Site Info, `ContentDelegate.onFullScreen` with Back exit, `scan_videos` media sniffing, `automation_record_start`/`stop` & `automation_replay`, and live `ChromePrefs` feature config push.
+
+### Changed & Fixed
+- **Install as Web App (`MainActivity.kt`, `WebAppActivity.kt`, `AndroidManifest.xml`)**: Stopped stealing focus from Android's system pin prompt, fetched real manifest/favicon bitmaps, used SHA-256 `shortcutId` and broadcast `IntentSender` callbacks with a Snackbar **Open App** action, and respected the chosen browser engine.
+- **GeckoView Black-Screen Fix (`GeckoEngineImpl.kt`, `MainActivity.kt`)**: Maintained a single persistent `GeckoView` inside `webViewHost` with visibility toggling, clean `releaseSession()`/`setActive()` swaps, `webExtensionController.setTabActive`, `isAttachedToWindow` guards, crash auto-recovery (up to 2 reloads in 10s), and proper `onResume()`/`onPause()` forwarding.
+- **Updater Sheet Scrolling (`dialog_updater_sheet.xml`, `ChromeUpdater.kt`)**: Wrapped dialog content in `NestedScrollView` with pinned header/buttons and an 86% max height.
+- **Dialog Migration**: Replaced all remaining `AlertDialog.Builder` calls across `MainActivity`, `SettingsActivity`, `DownloadsActivity`, `ExtensionsActivity`, `TriggersActivity`, `BookmarksActivity`, `HardenedWebViewFactory`, `WebViewDialogHelper`, and `GeckoEngineImpl`.
+
+### Security & Hardening
+- **GeckoView `onLoadRequest()` (`GeckoEngineImpl.kt`)**: Routes external schemes through `HardenedWebViewFactory.handleExternalScheme()` and returns `DENY`, while enforcing main-frame HTTPS-first upgrades and ad/malware blocklist filtering.
+- **Local OpenAI Server (`LocalOpenAiServer.kt`)**: Switched to `runBlocking(Dispatchers.IO)` with `withTimeoutOrNull(60_000L)`, returning HTTP `408 Request Timeout` (`timeout_error` JSON) on expiry.
+
+---
+
 ## [0.21] - 2027-01-01 (`versionCode 25`)
 
 Full security and stability hardening pass across Android WebViews, encrypted backups, extension isolation, and GeckoView permissions, plus the **Windows LibreWolf CI packaging fix**, **legacy RNA-TV cleanup**, and **automated screenshot workflow**.

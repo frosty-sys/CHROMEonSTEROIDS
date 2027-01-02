@@ -23,8 +23,14 @@ object ChromeStore {
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     // ── Active Tabs ───────────────────────────────────────────────────────────────────────────
-    fun loadTabs(ctx: Context): MutableList<BrowserTab> {
-        val raw = p(ctx).getString("tabs_json", null) ?: return mutableListOf()
+    private fun tabsKey(windowId: String): String =
+        if (windowId == "primary" || windowId.isBlank()) "tabs_json" else "tabs_json_$windowId"
+
+    private fun activeTabKey(windowId: String): String =
+        if (windowId == "primary" || windowId.isBlank()) "active_tab_id" else "active_tab_id_$windowId"
+
+    fun loadTabs(ctx: Context, windowId: String = "primary"): MutableList<BrowserTab> {
+        val raw = p(ctx).getString(tabsKey(windowId), null) ?: return mutableListOf()
         val list = mutableListOf<BrowserTab>()
         runCatching {
             val arr = JSONArray(raw)
@@ -47,7 +53,7 @@ object ChromeStore {
         return list
     }
 
-    fun saveTabs(ctx: Context, tabs: List<BrowserTab>, activeTabId: String?) {
+    fun saveTabs(ctx: Context, tabs: List<BrowserTab>, activeTabId: String?, windowId: String = "primary") {
         val arr = JSONArray()
         tabs.filterNot { it.isIncognito }.forEach { t ->
             arr.put(
@@ -63,12 +69,18 @@ object ChromeStore {
             )
         }
         p(ctx).edit()
-            .putString("tabs_json", arr.toString())
-            .putString("active_tab_id", activeTabId ?: "")
+            .putString(tabsKey(windowId), arr.toString())
+            .putString(activeTabKey(windowId), activeTabId ?: "")
             .apply()
     }
 
-    fun getActiveTabId(ctx: Context): String? = p(ctx).getString("active_tab_id", null)?.takeIf { it.isNotBlank() }
+    fun getActiveTabId(ctx: Context, windowId: String = "primary"): String? =
+        p(ctx).getString(activeTabKey(windowId), null)?.takeIf { it.isNotBlank() }
+
+    fun clearWindowTabs(ctx: Context, windowId: String) {
+        if (windowId == "primary" || windowId.isBlank()) return
+        p(ctx).edit().remove(tabsKey(windowId)).remove(activeTabKey(windowId)).apply()
+    }
 
     // ── Tab Thumbnails ────────────────────────────────────────────────────────────────────────
     private fun thumbDir(ctx: Context): File = File(ctx.cacheDir, "tab_thumbs").apply { if (!exists()) mkdirs() }

@@ -299,15 +299,21 @@ class TriggersActivity : AppCompatActivity() {
                 showManualTriggerDialog(existing = trig)
             })
             actions.addView(makeIconAction(R.drawable.ic_delete, "Delete trigger") {
-                AlertDialog.Builder(this)
-                    .setTitle("Delete trigger?")
-                    .setMessage("Remove \"${trig.name}\"?")
-                    .setPositiveButton("Delete") { _, _ ->
+                SteroidsExpressiveDialog.showConfirm(
+                    context = this,
+                    title = "Delete trigger?",
+                    message = "Remove \"${trig.name}\"?",
+                    badge = "DELETE",
+                    iconRes = R.drawable.ic_delete,
+                    positiveLabel = "Delete",
+                    negativeLabel = "Cancel",
+                    destructive = true
+                ) { ok ->
+                    if (ok) {
                         TriggerStore.deleteTrigger(this, trig.id)
                         render()
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                }
             })
             card.addView(actions)
             content.addView(card)
@@ -416,21 +422,27 @@ class TriggersActivity : AppCompatActivity() {
             setPadding(p, UiAnimUtil.dp(this, 8), p, 0)
             addView(et)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Click & Show Trigger")
-            .setMessage("Enter the starting website URL. You will navigate to the exact page, tap ✓, then click buttons to record steps.")
-            .setView(wrap)
-            .setPositiveButton("Open in browser") { _, _ ->
-                var url = et.text.toString().trim()
-                if (url.isBlank()) url = "https://www.google.com"
-                if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
-                startActivity(Intent(this, MainActivity::class.java).apply {
-                    putExtra(MainActivity.EXTRA_RECORD_TRIGGER_URL, url)
-                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                })
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        SteroidsExpressiveDialog.showInput(
+            context = this,
+            title = "Click & Show Trigger",
+            message = "Enter the starting website URL. You will navigate to the exact page, tap ✓, then click buttons to record steps.",
+            badge = "TRIGGER",
+            iconRes = R.drawable.ic_globe,
+            hint = "https://example.com",
+            initialValue = "https://",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            positiveLabel = "Open in browser",
+            negativeLabel = "Cancel"
+        ) { raw ->
+            if (raw == null) return@showInput
+            var url = raw.trim()
+            if (url.isBlank()) url = "https://www.google.com"
+            if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                putExtra(MainActivity.EXTRA_RECORD_TRIGGER_URL, url)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        }
     }
 
     private fun showManualTriggerDialog(existing: BrowserTrigger?) {
@@ -600,10 +612,14 @@ class TriggersActivity : AppCompatActivity() {
         box.addView(tvSteps)
         box.addView(pickerBtnRow)
 
-        AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Manual Trigger Builder" else "Edit Trigger")
-            .setView(scroll)
-            .setPositiveButton("Save") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = if (existing == null) "Manual Trigger Builder" else "Edit Trigger",
+            badge = "TRIGGER",
+            iconRes = R.drawable.ic_edit,
+            customView = scroll,
+            primaryLabel = "Save",
+            onPrimary = {
                 val url = etStartUrl.text.toString().trim().let {
                     if (it.isNotBlank() && !it.startsWith("http")) "https://$it" else it
                 }
@@ -635,9 +651,9 @@ class TriggersActivity : AppCompatActivity() {
                 TriggerStore.upsertTrigger(this, trig)
                 Toast.makeText(this, "Trigger saved", Toast.LENGTH_SHORT).show()
                 render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     /** Visual WebView popup allowing users to inspect & click buttons by name OR tap directly on the page. */
@@ -721,15 +737,19 @@ class TriggersActivity : AppCompatActivity() {
                         Toast.makeText(this@TriggersActivity, "No visible buttons found yet.", Toast.LENGTH_SHORT).show()
                         return@evaluateJavascript
                     }
-                    val labels = (0 until arr.length()).map { arr.optJSONObject(it)?.optString("label").orEmpty() }.toTypedArray()
-                    AlertDialog.Builder(this@TriggersActivity)
-                        .setTitle("Pick a button")
-                        .setItems(labels) { _, w ->
-                            val o = arr.optJSONObject(w) ?: return@setItems
-                            onPickStep(TriggerStep(type = "click", selector = o.optString("selector"), label = o.optString("label")))
-                            Toast.makeText(this@TriggersActivity, "Added: ${o.optString("label")}", Toast.LENGTH_SHORT).show()
-                        }
-                        .show()
+                    val labels = (0 until arr.length()).map { arr.optJSONObject(it)?.optString("label").orEmpty() }
+                    SteroidsExpressiveDialog.showItems(
+                        context = this@TriggersActivity,
+                        title = "Pick a button",
+                        badge = "PICKER",
+                        iconRes = R.drawable.ic_check_circle,
+                        items = labels.map { it to null },
+                        cancelLabel = "Cancel"
+                    ) { w ->
+                        val o = arr.optJSONObject(w) ?: return@showItems
+                        onPickStep(TriggerStep(type = "click", selector = o.optString("selector"), label = o.optString("label")))
+                        Toast.makeText(this@TriggersActivity, "Added: ${o.optString("label")}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         })
@@ -980,15 +1000,21 @@ class TriggersActivity : AppCompatActivity() {
                 })
             })
             btns.addView(makeIconAction(R.drawable.ic_delete, "Delete AI API") {
-                AlertDialog.Builder(this)
-                    .setTitle("Delete AI API?")
-                    .setMessage("Remove \"${cfg.name}\"?")
-                    .setPositiveButton("Delete") { _, _ ->
+                SteroidsExpressiveDialog.showConfirm(
+                    context = this,
+                    title = "Delete AI API?",
+                    message = "Remove \"${cfg.name}\"?",
+                    badge = "DELETE",
+                    iconRes = R.drawable.ic_delete,
+                    positiveLabel = "Delete",
+                    negativeLabel = "Cancel",
+                    destructive = true
+                ) { ok ->
+                    if (ok) {
                         TriggerStore.deleteAiApi(this, cfg.id)
                         render()
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                }
             })
             card.addView(btns)
             content.addView(card)
@@ -996,25 +1022,27 @@ class TriggersActivity : AppCompatActivity() {
     }
 
     private fun startAiApiSetupWizard() {
+        val etName = SteroidsExpressiveDialog.makePillInput(this, "Name (e.g. My AI Site)")
+        val etUrl = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "https://...",
+            "https://",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        )
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val p = UiAnimUtil.dp(this, 20)
-            setPadding(p, UiAnimUtil.dp(this, 8), p, 0)
+            addView(etName)
+            addView(etUrl)
         }
-        val etName = EditText(this).apply { hint = "Name (e.g. My AI Site)" }
-        val etUrl = EditText(this).apply {
-            hint = "https://..."
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
-            setText("https://")
-            setSelection(text.length)
-        }
-        box.addView(etName)
-        box.addView(etUrl)
-        AlertDialog.Builder(this)
-            .setTitle("Setup Steroids AI API (.stra)")
-            .setMessage("Experimental: You will log in to the website, then follow the bottom prompt bar to pick Input, Send, Stop, Copy, New Chat, and Model dropdown selectors.")
-            .setView(box)
-            .setPositiveButton("Start Setup") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Setup Steroids AI API (.stra)",
+            message = "Experimental: Log in to the website, then follow the bottom prompt bar to pick Input, Send, Stop, Copy, New Chat, and Model dropdown selectors.",
+            badge = "AI API",
+            iconRes = R.drawable.ic_globe,
+            customView = box,
+            primaryLabel = "Start Setup",
+            onPrimary = {
                 var url = etUrl.text.toString().trim()
                 if (!url.startsWith("http")) url = "https://$url"
                 val name = etName.text.toString().trim().ifBlank {
@@ -1025,38 +1053,43 @@ class TriggersActivity : AppCompatActivity() {
                     putExtra(MainActivity.EXTRA_RECORD_AI_API_NAME, name)
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 })
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun showServerConfigDialog() {
+        val etHost = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Loopback host (127.0.0.1 or localhost)",
+            ChromePrefs.getLocalAiServerHost(this@TriggersActivity)
+        )
+        val etPort = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Port (default 11435)",
+            ChromePrefs.getLocalAiServerPort(this@TriggersActivity).toString(),
+            InputType.TYPE_CLASS_NUMBER
+        )
+        val etKey = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "Required Bearer API Key (auto-generated)",
+            ChromePrefs.getOrCreateLocalAiServerKey(this@TriggersActivity)
+        )
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val p = UiAnimUtil.dp(this, 20)
-            setPadding(p, UiAnimUtil.dp(this, 8), p, 0)
+            addView(etHost)
+            addView(etPort)
+            addView(etKey)
         }
-        val etHost = EditText(this).apply {
-            hint = "Loopback host (127.0.0.1 or localhost)"
-            setText(ChromePrefs.getLocalAiServerHost(this@TriggersActivity))
-        }
-        val etPort = EditText(this).apply {
-            hint = "Port (default 11435)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(ChromePrefs.getLocalAiServerPort(this@TriggersActivity).toString())
-        }
-        val etKey = EditText(this).apply {
-            hint = "Required Bearer API Key (auto-generated)"
-            setText(ChromePrefs.getOrCreateLocalAiServerKey(this@TriggersActivity))
-        }
-        box.addView(etHost)
-        box.addView(etPort)
-        box.addView(etKey)
-        AlertDialog.Builder(this)
-            .setTitle("Local OpenAI Server Settings")
-            .setMessage("Server binds strictly to loopback (127.0.0.1) and requires this Bearer API key for /v1/* endpoints.")
-            .setView(box)
-            .setPositiveButton("Save & Restart") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Local OpenAI Server Settings",
+            message = "Server binds strictly to loopback (127.0.0.1) and requires this Bearer API key for /v1/* endpoints.",
+            badge = "SERVER",
+            iconRes = R.drawable.ic_lock,
+            customView = box,
+            primaryLabel = "Save & Restart",
+            onPrimary = {
                 val h = etHost.text.toString().trim().ifBlank { "127.0.0.1" }
                 val port = etPort.text.toString().toIntOrNull()?.coerceIn(1024, 65535) ?: 11435
                 ChromePrefs.setLocalAiServerHost(this, h)
@@ -1077,9 +1110,9 @@ class TriggersActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
                 render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun testHealthEndpoint(host: String, port: Int) {

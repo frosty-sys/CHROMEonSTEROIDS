@@ -15,13 +15,15 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import com.frostysys.BuildConfig
 import com.frostysys.R
 import com.frostysys.chrome.data.ChromePrefs
+import com.frostysys.chrome.ui.SteroidsExpressiveDialog
 import com.frostysys.chrome.ui.UiAnimUtil
+import com.frostysys.chrome.util.AdBlocker
 import com.frostysys.chrome.util.FirefoxThemeHelper
 import com.frostysys.chrome.util.FirefoxThemePalette
+import com.frostysys.chrome.util.HardenedWebViewFactory
 import com.frostysys.chrome.util.SitePermissionCatalog
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -79,6 +81,12 @@ class GeckoEngineImpl : GeckoEngineBridge {
 
     @Volatile
     private var appContextRef: Context? = null
+
+    @Volatile
+    private var automationRecordListener: ((String, String, Boolean) -> Unit)? = null
+
+    @Volatile
+    private var lastFeatureConfig: JSONObject? = null
 
     @Volatile
     private var delegatesConfigured = false
@@ -162,19 +170,19 @@ class GeckoEngineImpl : GeckoEngineBridge {
                     } else {
                         allPerms.take(10).joinToString("\n") { "• $it" }
                     }
-                    AlertDialog.Builder(act)
-                        .setTitle(if (isTheme) "Apply $name?" else "Add $name?")
-                        .setMessage("Install natively in GeckoView.\n\nPermissions:\n$permText")
-                        .setPositiveButton("Add") { _, _ ->
-                            result.complete(WebExtension.PermissionPromptResponse(true, true, false))
-                        }
-                        .setNegativeButton("Cancel") { _, _ ->
-                            result.complete(WebExtension.PermissionPromptResponse(false, false, false))
-                        }
-                        .setOnCancelListener {
-                            result.complete(WebExtension.PermissionPromptResponse(false, false, false))
-                        }
-                        .show()
+                    SteroidsExpressiveDialog.showConfirm(
+                        context = act,
+                        title = if (isTheme) "Apply $name?" else "Add $name?",
+                        message = "Install natively in GeckoView.",
+                        badge = if (isTheme) "THEME" else "EXTENSION",
+                        iconRes = R.drawable.ic_add,
+                        metaPrimary = if (allPerms.isEmpty()) "No special permissions required" else "${allPerms.size} permission(s) requested",
+                        metaSecondary = permText,
+                        positiveLabel = if (isTheme) "Apply" else "Add",
+                        negativeLabel = "Cancel"
+                    ) { ok ->
+                        result.complete(WebExtension.PermissionPromptResponse(ok, ok, false))
+                    }
                 }
                 return result
             }
@@ -286,6 +294,15 @@ class GeckoEngineImpl : GeckoEngineBridge {
     private val agentMessageDelegate = object : WebExtension.MessageDelegate {
         override fun onConnect(port: WebExtension.Port) {
             agentPort = port
+            // Immediately push active ChromePrefs feature config to cos_agent on connect
+            appContextRef?.let { ctx ->
+                val cfg = lastFeatureConfig ?: JSONObject()
+                    .put("adBlock", ChromePrefs.isAdBlockEnabled(ctx))
+                    .put("youtubeAdBlock", ChromePrefs.isAdBlockEnabled(ctx))
+                    .put("sponsorBlock", ChromePrefs.isAdBlockEnabled(ctx))
+                    .put("darkMode", ChromePrefs.isDarkWebsitesEnabled(ctx))
+                runCatching { port.postMessage(JSONObject().put("cmd", "update_feature_config").put("config", cfg)) }
+            }
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
                     val json = when (message) {
@@ -309,6 +326,16 @@ class GeckoEngineImpl : GeckoEngineBridge {
                             val title = json.optString("title", "")
                             mainHandler.post {
                                 amoInstallHandler?.invoke(directUrl, pageUrl, title)
+                            }
+                        }
+                        "automation_recorded" -> {
+                            val selector = json.optString("selector", "")
+                            val label = json.optString("label", "")
+                            val isInput = json.optBoolean("isInput", false)
+                            if (selector.isNotBlank()) {
+                                mainHandler.post {
+                                    automationRecordListener?.invoke(selector, label, isInput)
+                                }
                             }
                         }
                     }
@@ -521,6 +548,11 @@ class GeckoEngineImpl : GeckoEngineBridge {
 
     override fun versionLabel(): String = BuildConfig.GECKOVIEW_VERSION
 
+    override fun createPersistentView(context: Context): View {
+        ensureRuntimeReady(context)
+        return GeckoView(context)
+    }
+
     override fun createTab(
         context: Context,
         incognito: Boolean,
@@ -538,8 +570,23 @@ class GeckoEngineImpl : GeckoEngineBridge {
             jsEnabled = jsEnabled,
             trackingProtection = trackingProtection,
             callbacks = callbacks,
-            mainHandler = mainHandler
+            mainHandler = mainHandler,
+            activityProvider = { hostActivityRef?.get() }
         )
+    }
+
+    override fun attachTabToView(persistentView: View, tab: GeckoTabController) {
+        val gv = persistentView as? GeckoView ?: return
+        val impl = tab as? GeckoTabControllerImpl ?: return
+        impl.bindTo(gv)
+    }
+
+    override fun detachSessionFromView(persistentView: View) {
+        val gv = persistentView as? GeckoView ?: return
+        runCatching {
+            val prev = gv.releaseSession()
+            prev?.setActive(false)
+        }
     }
 
     override fun installExtension(
@@ -855,6 +902,21 @@ class GeckoEngineImpl : GeckoEngineBridge {
         }
     }
 
+    override fun pushFeatureConfig(context: Context, config: JSONObject) {
+        lastFeatureConfig = config
+        val payload = JSONObject().put("cmd", "update_feature_config").put("config", config)
+        sendAgentCommand(context, payload) { _, _, _ -> }
+    }
+
+    override fun registerDynamicContentScript(context: Context, spec: JSONObject) {
+        val payload = JSONObject().put("cmd", "register_dynamic_content_script").put("spec", spec)
+        sendAgentCommand(context, payload) { _, _, _ -> }
+    }
+
+    override fun setAutomationRecordListener(listener: ((selector: String, label: String, isInput: Boolean) -> Unit)?) {
+        automationRecordListener = listener
+    }
+
     override fun notifyAmoInstallResult(ok: Boolean, message: String) {
         val port = agentPort ?: return
         val msg = JSONObject().apply {
@@ -966,10 +1028,12 @@ private class GeckoTabControllerImpl(
     jsEnabled: Boolean,
     trackingProtection: Boolean,
     private val callbacks: GeckoTabCallbacks,
-    private val mainHandler: Handler
+    private val mainHandler: Handler,
+    private val activityProvider: () -> Activity?
 ) : GeckoTabController {
 
-    private val geckoView = GeckoView(context)
+    private var boundViewRef: WeakReference<GeckoView>? = null
+    private val fallbackDummyView: View by lazy { View(context) }
     private val sessionSettings = GeckoSessionSettings.Builder()
         .usePrivateMode(incognito)
         .useTrackingProtection(trackingProtection)
@@ -982,6 +1046,8 @@ private class GeckoTabControllerImpl(
 
     private val session = GeckoSession(sessionSettings)
     private var lastFindQuery: String = ""
+    private var lastKnownUrl: String = ""
+    private var crashTimestamps = mutableListOf<Long>()
 
     override var currentUrl: String = ""
     override var currentTitle: String = ""
@@ -989,9 +1055,69 @@ private class GeckoTabControllerImpl(
         private set
     override var canGoForward: Boolean = false
         private set
+    override var securitySummary: GeckoSecuritySummary? = null
+        private set
+    override var isFullScreen: Boolean = false
+        private set
 
     override val view: View
-        get() = geckoView
+        get() = boundViewRef?.get() ?: fallbackDummyView
+
+    fun bindTo(geckoView: GeckoView) {
+        boundViewRef = WeakReference(geckoView)
+        val doAttach = {
+            if (!session.isOpen) {
+                runCatching { session.open(runtime) }
+            }
+            val current = geckoView.session
+            if (current !== session) {
+                runCatching {
+                    val prev = geckoView.releaseSession()
+                    prev?.setActive(false)
+                }
+                runCatching { geckoView.setSession(session) }
+            }
+            runCatching { session.setActive(true) }
+            runCatching { runtime.webExtensionController.setTabActive(session, true) }
+        }
+        if (geckoView.isAttachedToWindow) {
+            doAttach()
+        } else {
+            geckoView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    if (boundViewRef?.get() === geckoView) doAttach()
+                }
+                override fun onViewDetachedFromWindow(v: View) {}
+            })
+        }
+    }
+
+    private fun handleSessionCrashOrKill() {
+        val now = System.currentTimeMillis()
+        crashTimestamps.removeAll { now - it > 10_000L }
+        val shouldAutoReload = crashTimestamps.size < 2
+        if (shouldAutoReload) {
+            crashTimestamps.add(now)
+            runCatching {
+                if (!session.isOpen) session.open(runtime)
+                boundViewRef?.get()?.let { gv ->
+                    if (gv.isAttachedToWindow) {
+                        runCatching { gv.releaseSession() }
+                        gv.setSession(session)
+                    }
+                }
+                session.setActive(true)
+                runtime.webExtensionController.setTabActive(session, true)
+                val target = lastKnownUrl.ifBlank { currentUrl }
+                if (target.isNotBlank() && !target.startsWith("about:blank")) {
+                    session.loadUri(target)
+                }
+            }
+        }
+        val target = lastKnownUrl.ifBlank { currentUrl }
+        mainHandler.post { callbacks.onSessionCrashed(target, shouldAutoReload) }
+    }
 
     init {
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
@@ -1004,6 +1130,7 @@ private class GeckoTabControllerImpl(
                 val safeUrl = url.orEmpty()
                 if (safeUrl.isNotBlank()) {
                     currentUrl = safeUrl
+                    if (!safeUrl.startsWith("about:blank")) lastKnownUrl = safeUrl
                     mainHandler.post { callbacks.onLocationChanged(safeUrl) }
                 }
             }
@@ -1032,6 +1159,35 @@ private class GeckoTabControllerImpl(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny> {
+                val uriStr = request.uri.trim()
+                if (uriStr.isBlank()) return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                val parsed = runCatching { android.net.Uri.parse(uriStr) }.getOrNull()
+                val scheme = parsed?.scheme?.lowercase().orEmpty()
+                val isInternal = scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "resource" || scheme == "moz-extension"
+                if (!isInternal && scheme != "http" && scheme != "https") {
+                    val act = activityProvider() ?: (context as? Activity)
+                    if (act != null && parsed != null) {
+                        mainHandler.post { HardenedWebViewFactory.handleExternalScheme(act, parsed) }
+                    }
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                // Main-frame AdBlock / malware domain check
+                if (scheme == "http" || scheme == "https") {
+                    if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT &&
+                        ChromePrefs.isAdBlockEnabled(context) &&
+                        AdBlocker.isAdOrTracker(uriStr, isMainFrame = true)
+                    ) {
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                    // Enforce HTTPS-First upgrade on main-frame HTTP navigations (excluding localhost/LAN)
+                    if (scheme == "http" && ChromePrefs.isHttpsFirstEnabled(context) && !request.isRedirect) {
+                        val upgraded = HardenedWebViewFactory.maybeUpgradeToHttps(uriStr, true)
+                        if (upgraded != uriStr) {
+                            mainHandler.post { session.loadUri(upgraded) }
+                            return GeckoResult.fromValue(AllowOrDeny.DENY)
+                        }
+                    }
+                }
                 return GeckoResult.fromValue(AllowOrDeny.ALLOW)
             }
         }
@@ -1042,12 +1198,35 @@ private class GeckoTabControllerImpl(
             }
 
             override fun onPageStart(session: GeckoSession, url: String) {
-                if (url.isNotBlank()) currentUrl = url
+                if (url.isNotBlank()) {
+                    currentUrl = url
+                    if (!url.startsWith("about:blank")) lastKnownUrl = url
+                }
                 mainHandler.post { callbacks.onPageStart(url) }
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 mainHandler.post { callbacks.onPageStop(success) }
+            }
+
+            override fun onSecurityChange(
+                session: GeckoSession,
+                securityInfo: GeckoSession.ProgressDelegate.SecurityInformation
+            ) {
+                val cert = securityInfo.certificate
+                val summary = GeckoSecuritySummary(
+                    isSecure = securityInfo.isSecure,
+                    host = securityInfo.host.orEmpty(),
+                    issuer = cert?.issuerX500Principal?.name.orEmpty(),
+                    subject = cert?.subjectX500Principal?.name.orEmpty(),
+                    securityMode = when (securityInfo.securityMode) {
+                        GeckoSession.ProgressDelegate.SecurityInformation.SECURITY_MODE_IDENTIFIED -> "Verified HTTPS"
+                        GeckoSession.ProgressDelegate.SecurityInformation.SECURITY_MODE_VERIFIED -> "EV Verified HTTPS"
+                        else -> if (securityInfo.isSecure) "Secure (HTTPS)" else "Not secure (HTTP)"
+                    }
+                )
+                securitySummary = summary
+                mainHandler.post { callbacks.onSecurityChanged(summary) }
             }
         }
 
@@ -1058,6 +1237,19 @@ private class GeckoTabControllerImpl(
                     currentTitle = safeTitle
                     mainHandler.post { callbacks.onTitleChanged(safeTitle) }
                 }
+            }
+
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                isFullScreen = fullScreen
+                mainHandler.post { callbacks.onFullScreenChanged(fullScreen) }
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                handleSessionCrashOrKill()
+            }
+
+            override fun onKill(session: GeckoSession) {
+                handleSessionCrashOrKill()
             }
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
@@ -1227,8 +1419,10 @@ private class GeckoTabControllerImpl(
             }
         }
 
-        session.open(runtime)
-        geckoView.setSession(session)
+        // Defer setSession() until persistent GeckoView is attached to a Window (fixes black screen!)
+        if (!session.isOpen) {
+            session.open(runtime)
+        }
         session.promptDelegate = object : GeckoSession.PromptDelegate {
             override fun onAlertPrompt(
                 session: GeckoSession,
@@ -1342,10 +1536,13 @@ private class GeckoTabControllerImpl(
 
     override fun loadUrl(url: String) {
         currentUrl = url
+        if (!url.startsWith("about:blank")) lastKnownUrl = url
+        if (!session.isOpen) runCatching { session.open(runtime) }
         session.loadUri(url)
     }
 
     override fun reload() {
+        if (!session.isOpen) runCatching { session.open(runtime) }
         session.reload()
     }
 
@@ -1362,6 +1559,7 @@ private class GeckoTabControllerImpl(
     }
 
     override fun setActive(active: Boolean) {
+        runCatching { session.setActive(active) }
         runCatching { runtime.webExtensionController.setTabActive(session, active) }
     }
 
@@ -1379,6 +1577,21 @@ private class GeckoTabControllerImpl(
 
     override fun setTrackingProtection(enabled: Boolean) {
         session.settings.useTrackingProtection = enabled
+    }
+
+    override fun printPage() {
+        runCatching { session.printPageContent() }
+    }
+
+    override fun exitFullScreenIfActive(): Boolean {
+        if (!isFullScreen) return false
+        isFullScreen = false
+        runCatching { session.exitFullScreen() }
+        return true
+    }
+
+    override fun attachToPersistentView() {
+        boundViewRef?.get()?.let { bindTo(it) }
     }
 
     override fun findAll(query: String, onResult: ((current: Int, total: Int) -> Unit)?) {
@@ -1410,8 +1623,14 @@ private class GeckoTabControllerImpl(
     }
 
     override fun destroy() {
+        runCatching { session.setActive(false) }
         runCatching { runtime.webExtensionController.setTabActive(session, false) }
-        runCatching { geckoView.releaseSession() }
+        boundViewRef?.get()?.let { gv ->
+            if (gv.session === session) {
+                runCatching { gv.releaseSession() }
+            }
+        }
+        boundViewRef = null
         runCatching { session.close() }
     }
 }

@@ -103,7 +103,10 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost {
+open class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost {
+
+    open val isSecondaryWindow: Boolean = false
+    private var windowId: String = "primary"
 
     companion object {
         const val EXTRA_OPEN_URL = "extra_open_url"
@@ -142,6 +145,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private val tabGroups = mutableListOf<TabGroup>()
     private val webViews = mutableMapOf<String, WebView>()
     private val geckoTabs = mutableMapOf<String, com.frostysys.chrome.engine.GeckoTabController>()
+    private var persistentGeckoView: View? = null
+    private var geckoFullScreenActive: Boolean = false
     private val innerCanScrollUp = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private var activeTabId: String? = null
     private var activeEngineMode: String = ""
@@ -274,6 +279,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         setContentView(b.root)
         UiAnimUtil.applySystemBarInsets(b.rootContainer)
 
+        windowId = if (isSecondaryWindow) {
+            intent?.data?.takeIf { it.scheme.equals("cos-window", true) }?.host?.takeIf { it.isNotBlank() }
+                ?: ("win_" + java.util.UUID.randomUUID().toString().take(12))
+        } else {
+            "primary"
+        }
         loadState()
         setupAdapters()
         setupClicks()
@@ -360,6 +371,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         com.frostysys.chrome.engine.BrowserEngineManager.setThemeChangedListener {
             runOnUiThread { applyFirefoxThemeIfActive() }
         }
+        com.frostysys.chrome.engine.BrowserEngineManager.setAutomationRecordListener { selector, label, isInput ->
+            runOnUiThread { handleRecordedElement(selector, label, isInput) }
+        }
+        com.frostysys.chrome.engine.BrowserEngineManager.pushFeatureConfig(this)
         applyAppearancePreferences()
         renderActiveTab()
         renderNtp()
@@ -411,6 +426,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         com.frostysys.chrome.engine.BrowserEngineManager.setThemeChangedListener {
             runOnUiThread { applyFirefoxThemeIfActive() }
         }
+        com.frostysys.chrome.engine.BrowserEngineManager.setAutomationRecordListener { selector, label, isInput ->
+            runOnUiThread { handleRecordedElement(selector, label, isInput) }
+        }
         val currentEngine = com.frostysys.chrome.engine.BrowserEngineManager.activeEngineId(this)
         if (activeEngineMode.isNotEmpty() && activeEngineMode != currentEngine) {
             activeEngineMode = currentEngine
@@ -423,6 +441,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         } else {
             activeEngineMode = currentEngine
         }
+        com.frostysys.chrome.engine.BrowserEngineManager.pushFeatureConfig(this)
+        currentWebView()?.onResume()
+        currentGeckoTab()?.let {
+            it.setActive(true)
+            it.attachToPersistentView()
+        }
         applyAppearancePreferences()
         renderNtp()
         renderActiveTab()
@@ -430,7 +454,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     override fun onPause() {
         captureActiveThumbnail()
-        ChromeStore.saveTabs(this, tabs, activeTabId)
+        currentGeckoTab()?.setActive(false)
+        currentWebView()?.onPause()
+        saveTabsScoped()
         ChromeStore.saveTabGroups(this, tabGroups)
         runCatching { CookieManager.getInstance().flush() }
         super.onPause()
@@ -462,11 +488,40 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         }
         webViews.clear()
         geckoTabs.values.forEach { gt ->
-            (gt.view.parent as? ViewGroup)?.removeView(gt.view)
-            gt.destroy()
+            runCatching { gt.destroy() }
         }
         geckoTabs.clear()
+        persistentGeckoView?.let { gv ->
+            com.frostysys.chrome.engine.BrowserEngineManager.detachSessionFromPersistentView(gv)
+            (gv.parent as? ViewGroup)?.removeView(gv)
+        }
+        persistentGeckoView = null
         b.webViewHost.removeAllViews()
+    }
+
+    private fun saveTabsScoped() {
+        ChromeStore.saveTabs(this, tabs, activeTabId, windowId)
+    }
+
+    private fun openNewWindow(initialUrl: String? = null) {
+        val newWinId = "win_" + java.util.UUID.randomUUID().toString().take(12)
+        val launchIntent = Intent(this, SecondaryBrowserActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("cos-window://$newWinId")
+            var flags = Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+                Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                Intent.FLAG_ACTIVITY_NEW_TASK
+            val isTabletOrSplit = isInMultiWindowMode || resources.configuration.smallestScreenWidthDp >= 600
+            if (isTabletOrSplit) {
+                flags = flags or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+            }
+            addFlags(flags)
+            if (!initialUrl.isNullOrBlank()) {
+                putExtra(EXTRA_OPEN_URL, initialUrl)
+            }
+        }
+        runCatching { startActivity(launchIntent) }
+            .onFailure { Toast.makeText(this, "Could not open new window", Toast.LENGTH_SHORT).show() }
     }
 
     override fun getVisibleWebViewForBridge(): WebView? = currentWebView()
@@ -515,6 +570,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        intent.getStringExtra(EXTRA_OPEN_URL)?.takeIf { it.isNotBlank() }?.let { openUrl ->
+            intent.removeExtra(EXTRA_OPEN_URL)
+            b.rootContainer.post {
+                if (tabs.size == 1 && tabs.first().isNewTab) loadInActiveTab(openUrl)
+                else createNewTab(openUrl, false)
+            }
+            return
+        }
         intent.getStringExtra(EXTRA_OPEN_STORE_URL)?.takeIf { it.isNotBlank() }?.let { storeUrl ->
             intent.removeExtra(EXTRA_OPEN_STORE_URL)
             b.rootContainer.post { openStoreInNewTab(storeUrl) }
@@ -625,13 +688,13 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
             }
             else -> {
-                tabs.addAll(ChromeStore.loadTabs(this))
+                tabs.addAll(ChromeStore.loadTabs(this, windowId))
                 if (tabs.isEmpty()) {
                     val first = BrowserTab(url = BrowserTab.NEW_TAB_URL, title = "New tab")
                     tabs.add(first)
                     activeTabId = first.id
                 } else {
-                    val savedActive = ChromeStore.getActiveTabId(this)
+                    val savedActive = ChromeStore.getActiveTabId(this, windowId)
                     activeTabId = tabs.firstOrNull { it.id == savedActive }?.id ?: tabs.first().id
                 }
             }
@@ -650,14 +713,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private fun switchTabEngineAndReload(tab: BrowserTab, forceWebView: Boolean) {
         ChromePrefs.setSiteForcedWebView(this, tab.url, forceWebView)
         geckoTabs.remove(tab.id)?.let { gt ->
-            runCatching { (gt.view.parent as? ViewGroup)?.removeView(gt.view) }
             runCatching { gt.destroy() }
         }
         webViews.remove(tab.id)?.let { wv ->
             runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
             runCatching { wv.destroy() }
         }
-        b.webViewHost.removeAllViews()
         renderActiveTab()
         val label = if (forceWebView) "Android WebView" else "GeckoView"
         Toast.makeText(this, "Switched ${FaviconLoader.displayHost(tab.url)} to $label", Toast.LENGTH_SHORT).show()
@@ -960,7 +1021,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             )
             ToolbarActionCatalog.NEW_INCOGNITO_TAB -> createNewTab(BrowserTab.INCOGNITO_URL, true)
             ToolbarActionCatalog.ADD_TO_GROUP -> tab?.let { showAddToGroupDialog(it) }
-            ToolbarActionCatalog.NEW_WINDOW -> Toast.makeText(this, "Multi-window supported via Android Recents", Toast.LENGTH_SHORT).show()
+            ToolbarActionCatalog.NEW_WINDOW -> openNewWindow()
             ToolbarActionCatalog.HISTORY -> openUrlLauncher.launch(Intent(this, HistoryActivity::class.java))
             ToolbarActionCatalog.DELETE_DATA -> UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java))
             ToolbarActionCatalog.DOWNLOADS_QUICK -> openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java))
@@ -1061,57 +1122,72 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun showShortcutOptions(sc: ShortcutItem) {
-        val opts = arrayOf("Open in new tab", "Remove shortcut")
-        AlertDialog.Builder(this)
-            .setTitle(sc.title)
-            .setItems(opts) { _, which ->
-                when (which) {
-                    0 -> createNewTab(sc.url, false)
-                    1 -> {
-                        val list = ChromeStore.loadShortcuts(this)
-                        val removedIdx = list.indexOfFirst { it.id == sc.id }
-                        if (removedIdx >= 0) {
-                            list.removeAt(removedIdx)
-                            ChromeStore.saveShortcuts(this, list)
-                            renderNtp()
-                            Snackbar.make(b.rootContainer, R.string.site_hidden_msg, Snackbar.LENGTH_LONG)
-                                .setAction(R.string.undo) {
-                                    val restore = ChromeStore.loadShortcuts(this)
-                                    restore.add(removedIdx.coerceAtMost(restore.size), sc)
-                                    ChromeStore.saveShortcuts(this, restore)
-                                    renderNtp()
-                                }.show()
-                        }
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = sc.title,
+            message = sc.url,
+            badge = "SHORTCUT",
+            iconRes = R.drawable.ic_globe,
+            items = listOf(
+                "Open in new tab" to "Loads inside a normal tab",
+                "Open in new window" to "Opens in a separate browser window",
+                "Remove shortcut" to "Hide from New Tab page"
+            )
+        ) { which ->
+            when (which) {
+                0 -> createNewTab(sc.url, false)
+                1 -> openNewWindow(sc.url)
+                2 -> {
+                    val list = ChromeStore.loadShortcuts(this)
+                    val removedIdx = list.indexOfFirst { it.id == sc.id }
+                    if (removedIdx >= 0) {
+                        list.removeAt(removedIdx)
+                        ChromeStore.saveShortcuts(this, list)
+                        renderNtp()
+                        Snackbar.make(b.rootContainer, R.string.site_hidden_msg, Snackbar.LENGTH_LONG)
+                            .setAction(R.string.undo) {
+                                val restore = ChromeStore.loadShortcuts(this)
+                                restore.add(removedIdx.coerceAtMost(restore.size), sc)
+                                ChromeStore.saveShortcuts(this, restore)
+                                renderNtp()
+                            }.show()
                     }
                 }
-            }.show()
+            }
+        }
     }
 
     private fun showAddShortcutDialog() {
+        val etName = SteroidsExpressiveDialog.makePillInput(this, "Name (e.g. Reddit)")
+        val etUrl = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "URL (e.g. reddit.com)",
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val p = UiAnimUtil.dp(this, 20)
-            setPadding(p, UiAnimUtil.dp(this, 10), p, 0)
+            addView(etName)
+            addView(etUrl)
         }
-        val etName = EditText(this).apply { hint = "Name (e.g. Reddit)" }
-        val etUrl = EditText(this).apply { hint = "URL (e.g. reddit.com)" }
-        box.addView(etName)
-        box.addView(etUrl)
-        AlertDialog.Builder(this)
-            .setTitle("Add shortcut")
-            .setView(box)
-            .setPositiveButton("Add") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Add shortcut",
+            badge = "NEW TAB",
+            iconRes = R.drawable.ic_add,
+            customView = box,
+            primaryLabel = "Add",
+            onPrimary = {
                 var url = etUrl.text.toString().trim()
-                if (url.isBlank()) return@setPositiveButton
+                if (url.isBlank()) return@show
                 if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) url = "https://$url"
                 val name = etName.text.toString().trim().ifBlank { FaviconLoader.displayHost(url) }
                 val list = ChromeStore.loadShortcuts(this)
                 list.add(0, ShortcutItem(title = name, url = url))
                 ChromeStore.saveShortcuts(this, list)
                 renderNtp()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     // ── Tabs & WebView Management ─────────────────────────────────────────────────────────────
@@ -1125,7 +1201,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         )
         tabs.add(tab)
         activeTabId = tab.id
-        ChromeStore.saveTabs(this, tabs, activeTabId)
+        saveTabsScoped()
         renderActiveTab()
         updateTabCounts()
         return tab
@@ -1141,8 +1217,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             wv.destroy()
         }
         geckoTabs.remove(tab.id)?.let { gt ->
-            (gt.view.parent as? ViewGroup)?.removeView(gt.view)
-            gt.destroy()
+            runCatching { gt.destroy() }
         }
         tabs.removeAt(idx)
         if (tabs.isEmpty()) {
@@ -1152,7 +1227,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         } else if (activeTabId == tab.id) {
             activeTabId = tabs.getOrNull((idx - 1).coerceAtLeast(0))?.id ?: tabs.first().id
         }
-        ChromeStore.saveTabs(this, tabs, activeTabId)
+        saveTabsScoped()
         updateTabCounts()
         refreshSwitcherLists()
         renderActiveTab()
@@ -1164,7 +1239,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         if (target == BrowserTab.NEW_TAB_URL || target == BrowserTab.INCOGNITO_URL) {
             tab.url = target
             tab.title = if (tab.isIncognito) "Incognito" else "New tab"
-            ChromeStore.saveTabs(this, tabs, activeTabId)
+            saveTabsScoped()
             renderActiveTab()
             return
         }
@@ -1181,7 +1256,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             } else {
                 getOrCreateWebView(tab).loadUrl(buildDinoAssetUrl(offline = false, failedUrl = "", errName = ""))
             }
-            ChromeStore.saveTabs(this, tabs, activeTabId)
+            saveTabsScoped()
             renderActiveTab()
             return
         }
@@ -1222,8 +1297,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         } else {
             getOrCreateWebView(tab).loadUrl(target)
         }
-        ChromeStore.saveTabs(this, tabs, activeTabId)
+        saveTabsScoped()
         renderActiveTab()
+    }
+
+    private fun ensurePersistentGeckoView(): View? {
+        persistentGeckoView?.let { gv ->
+            if (gv.parent !== b.webViewHost) {
+                (gv.parent as? ViewGroup)?.removeView(gv)
+                b.webViewHost.addView(
+                    gv,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+            }
+            return gv
+        }
+        val gv = com.frostysys.chrome.engine.BrowserEngineManager.createPersistentGeckoView(this) ?: return null
+        persistentGeckoView = gv
+        b.webViewHost.addView(
+            gv,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        return gv
     }
 
     private fun renderActiveTab() {
@@ -1235,6 +1330,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             b.findBar.visibility = View.GONE
             b.pageProgressBar.visibility = View.GONE
             b.webSwipeRefresh.visibility = View.GONE
+            geckoTabs.values.forEach { it.setActive(false) }
+            persistentGeckoView?.visibility = View.GONE
+            webViews.values.forEach { it.visibility = View.GONE }
             renderFloatingTriggerButtons("")
             if (tab.isIncognito) {
                 b.ntpScrollView.visibility = View.GONE
@@ -1255,16 +1353,17 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
         if (useGeckoForTab(tab)) {
             val gt = getOrCreateGeckoTab(tab)
-            if (gt != null) {
+            val gv = ensurePersistentGeckoView()
+            if (gt != null && gv != null) {
+                // Keep ONE persistent GeckoView attached to b.webViewHost; toggle visibility only.
+                webViews.values.forEach { it.visibility = View.GONE }
+                gv.visibility = View.VISIBLE
                 geckoTabs.forEach { (id, ctrl) -> ctrl.setActive(id == tab.id) }
-                if (gt.view.parent !== b.webViewHost) {
-                    b.webViewHost.removeAllViews()
-                    (gt.view.parent as? ViewGroup)?.removeView(gt.view)
-                    b.webViewHost.addView(gt.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                }
+                com.frostysys.chrome.engine.BrowserEngineManager.attachTabToPersistentView(gv, gt)
                 gt.setDesktopMode(tab.desktopMode || ChromePrefs.isDesktopSiteDefault(this))
                 gt.setJavascriptEnabled(ChromePrefs.isJsEnabled(this))
                 gt.setTrackingProtection(ChromePrefs.isAdBlockEnabled(this))
+                com.frostysys.chrome.engine.BrowserEngineManager.pushFeatureConfig(this)
                 renderFloatingTriggerButtons(tab.url)
                 if (gt.currentUrl.isBlank()) {
                     gt.loadUrl(if (isDinoUrl(tab.url)) buildGeckoDinoAssetUrl() else tab.url)
@@ -1273,9 +1372,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             }
         }
 
+        // Switching to a WebView tab: deactivate Gecko sessions and hide (never detach) persistent GeckoView.
+        geckoTabs.values.forEach { it.setActive(false) }
+        persistentGeckoView?.visibility = View.GONE
         val wv = getOrCreateWebView(tab)
+        webViews.forEach { (id, view) -> view.visibility = if (id == tab.id) View.VISIBLE else View.GONE }
         if (wv.parent !== b.webViewHost) {
-            b.webViewHost.removeAllViews()
             (wv.parent as? ViewGroup)?.removeView(wv)
             b.webViewHost.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
@@ -1346,7 +1448,42 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         b.pageProgressBar.visibility = View.GONE
                         b.webSwipeRefresh.isRefreshing = false
                     }
-                    ChromeStore.saveTabs(this@MainActivity, tabs, activeTabId)
+                    saveTabsScoped()
+                }
+
+                override fun onSecurityChanged(info: com.frostysys.chrome.engine.GeckoSecuritySummary) {
+                    if (activeTabId == tab.id) {
+                        b.ivSiteStatus.setImageResource(
+                            if (isDinoUrl(tab.url)) R.drawable.ic_info
+                            else if (info.isSecure) R.drawable.ic_lock
+                            else R.drawable.ic_info
+                        )
+                    }
+                }
+
+                override fun onFullScreenChanged(fullScreen: Boolean) {
+                    geckoFullScreenActive = fullScreen
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    if (fullScreen) {
+                        controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        b.topWebToolbar.visibility = View.GONE
+                        b.bottomToolbar.visibility = View.GONE
+                    } else if (!isFullscreenActive) {
+                        controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        if (activeTab()?.isNewTab == false) b.topWebToolbar.visibility = View.VISIBLE
+                        b.bottomToolbar.visibility = if (ChromePrefs.isBottomToolbarEnabled(this@MainActivity)) View.VISIBLE else View.GONE
+                    }
+                }
+
+                override fun onSessionCrashed(url: String, autoReloaded: Boolean) {
+                    if (autoReloaded) {
+                        Toast.makeText(this@MainActivity, "Recovering tab…", Toast.LENGTH_SHORT).show()
+                    } else if (activeTabId == tab.id) {
+                        Snackbar.make(b.rootContainer, "This tab crashed", Snackbar.LENGTH_INDEFINITE)
+                            .setAction("Reload") { geckoTabs[tab.id]?.loadUrl(url.ifBlank { tab.url }) }
+                            .show()
+                    }
                 }
 
                 override fun onExternalDownload(
@@ -1371,10 +1508,17 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     val entry = com.frostysys.chrome.util.SitePermissionCatalog.byKey(permissionKey)
                     val titleLabel = entry?.title ?: permissionKey.replaceFirstChar { it.uppercase() }
                     val androidPerms = com.frostysys.chrome.util.SitePermissionCatalog.androidPermissionsFor(permissionKey)
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("$titleLabel request")
-                        .setMessage("$hostLabel wants to use $titleLabel.")
-                        .setPositiveButton("Allow") { _, _ ->
+                    SteroidsExpressiveDialog.showConfirm(
+                        context = this@MainActivity,
+                        title = "$titleLabel request",
+                        message = "$hostLabel wants to use $titleLabel.",
+                        badge = "PERMISSION",
+                        iconRes = R.drawable.ic_lock,
+                        metaPrimary = hostLabel,
+                        positiveLabel = "Allow",
+                        negativeLabel = "Block"
+                    ) { allow ->
+                        if (allow) {
                             if (androidPerms.isNotEmpty()) {
                                 ensureRuntimePermissions(androidPerms) { granted ->
                                     ChromePrefs.setSitePermission(this@MainActivity, origin, permissionKey, granted)
@@ -1384,13 +1528,11 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                                 ChromePrefs.setSitePermission(this@MainActivity, origin, permissionKey, true)
                                 callback(true)
                             }
-                        }
-                        .setNegativeButton("Block") { _, _ ->
+                        } else {
                             ChromePrefs.setSitePermission(this@MainActivity, origin, permissionKey, false)
                             callback(false)
                         }
-                        .setOnCancelListener { callback(false) }
-                        .show()
+                    }
                 }
 
                 override fun onFileChooserRequested(
@@ -1668,7 +1810,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                                 }
                             }, 3200L)
                         }
-                        ChromeStore.saveTabs(this@MainActivity, tabs, activeTabId)
+                        saveTabsScoped()
                         com.frostysys.chrome.ext.ExtensionBackgroundHost.notifyTabEvent("onUpdated", tabs.indexOfFirst { it.id == tab.id } + 1, url, tab.title)
                     }
                 }
@@ -1760,21 +1902,26 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         }
                         return
                     }
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Location request")
-                        .setMessage("$hostLabel wants to know your location.")
-                        .setPositiveButton("Allow") { _, _ ->
+                    SteroidsExpressiveDialog.showConfirm(
+                        context = this@MainActivity,
+                        title = "Location request",
+                        message = "$hostLabel wants to know your location.",
+                        badge = "PERMISSION",
+                        iconRes = R.drawable.ic_lock,
+                        metaPrimary = hostLabel,
+                        positiveLabel = "Allow",
+                        negativeLabel = "Block"
+                    ) { allow ->
+                        if (allow) {
                             ensureRuntimePermission(Manifest.permission.ACCESS_FINE_LOCATION) { granted ->
                                 ChromePrefs.setSitePermission(this@MainActivity, safeOrigin, "location", granted)
                                 callback?.invoke(safeOrigin, granted, true)
                             }
-                        }
-                        .setNegativeButton("Block") { _, _ ->
+                        } else {
                             ChromePrefs.setSitePermission(this@MainActivity, safeOrigin, "location", false)
                             callback?.invoke(safeOrigin, false, false)
                         }
-                        .setOnCancelListener { callback?.invoke(safeOrigin, false, false) }
-                        .show()
+                    }
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
@@ -1822,23 +1969,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
                     val label = listOfNotNull(if (needsCam) "camera" else null, if (needsMic) "microphone" else null).joinToString(" and ")
                     runOnUiThread {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Site permission")
-                            .setMessage("$hostLabel wants to use your $label.")
-                            .setPositiveButton("Allow") { _, _ ->
+                        SteroidsExpressiveDialog.showConfirm(
+                            context = this@MainActivity,
+                            title = "Site permission",
+                            message = "$hostLabel wants to use your $label.",
+                            badge = "PERMISSION",
+                            iconRes = R.drawable.ic_lock,
+                            metaPrimary = hostLabel,
+                            positiveLabel = "Allow",
+                            negativeLabel = "Block"
+                        ) { allow ->
+                            if (allow) {
                                 ensureRuntimePermissions(neededAndroidPerms) { ok ->
                                     if (needsCam) ChromePrefs.setSitePermission(this@MainActivity, origin, "camera", ok)
                                     if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "microphone", ok)
                                     if (ok) req.grant(req.resources) else req.deny()
                                 }
-                            }
-                            .setNegativeButton("Block") { _, _ ->
+                            } else {
                                 if (needsCam) ChromePrefs.setSitePermission(this@MainActivity, origin, "camera", false)
                                 if (needsMic) ChromePrefs.setSitePermission(this@MainActivity, origin, "microphone", false)
                                 req.deny()
                             }
-                            .setOnCancelListener { req.deny() }
-                            .show()
+                        }
                     }
                 }
 
@@ -1907,6 +2059,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                                 subtitle = extra.take(80),
                                 items = listOf(
                                     "Open in new tab" to { createNewTab(extra, tab.isIncognito) },
+                                    "Open in new window" to { openNewWindow(extra) },
                                     "Open in Incognito tab" to { createNewTab(extra, true) },
                                     "Copy link address" to { copyTextToClipboard(extra, "Link copied") },
                                     "Share link" to {
@@ -2032,12 +2185,19 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         if (target.isBlank()) return@addWebMessageListener
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Install extension?")
-                                .setMessage("Install extension from ${FaviconLoader.displayHost(originStr)}?\n\n$target")
-                                .setPositiveButton("Install") { _, _ -> installExtensionWithFeedback(target) }
-                                .setNegativeButton("Cancel", null)
-                                .show()
+                            SteroidsExpressiveDialog.showConfirm(
+                                context = this@MainActivity,
+                                title = "Install extension?",
+                                message = "This extension will be installed into Chrome on Steroids.",
+                                badge = "EXTENSION",
+                                iconRes = R.drawable.ic_extension,
+                                metaPrimary = FaviconLoader.displayHost(originStr),
+                                metaSecondary = target,
+                                positiveLabel = "Install",
+                                negativeLabel = "Cancel"
+                            ) { ok ->
+                                if (ok) installExtensionWithFeedback(target)
+                            }
                         }
                     }
                 }
@@ -2190,7 +2350,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     }
                 }
             }
-            ChromeStore.saveTabs(this, tabs, activeTabId)
+            saveTabsScoped()
         }
     }
 
@@ -2312,6 +2472,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
             }
             res.onSuccess { ext ->
+                if (useGeckoEngine()) {
+                    com.frostysys.chrome.ext.ExtensionStore.ensureGeckoIdInManifest(this@MainActivity, ext.id)
+                    com.frostysys.chrome.ext.ExtensionStore.registerFallbackContentScriptsForGecko(this@MainActivity, ext)
+                }
                 Toast.makeText(
                     this@MainActivity,
                     "Added ${ext.name} v${ext.version}!",
@@ -2404,7 +2568,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 tabs.add(bgTab)
                 val bgWv = getOrCreateWebView(bgTab)
                 bgWv.loadUrl(targetUrl)
-                ChromeStore.saveTabs(this, tabs, activeTabId)
+                saveTabsScoped()
                 updateTabCounts()
                 Toast.makeText(this, "Opened ${trig.name.ifBlank { "page" }} in background tab", Toast.LENGTH_SHORT).show()
                 if (trig.steps.isNotEmpty()) {
@@ -2667,44 +2831,54 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         lifecycleScope.launch {
             val res = VideoDownloadHelper.resolveWithCobalt(targetUrl, title, audioOnly)
             if (res.ok && res.downloadUrl.isNotBlank()) {
+                val safeUa = currentWebView()?.settings?.userAgentString ?: com.frostysys.chrome.util.DesktopModeHelper.DESKTOP_USER_AGENT
                 if (res.pickerOptions.size > 1) {
-                    val labels = res.pickerOptions.map { it.first }.toTypedArray()
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Choose media stream")
-                        .setItems(labels) { _, which ->
-                            val pickedUrl = res.pickerOptions[which].second
-                            enqueueDownload(
-                                pickedUrl,
-                                currentWebView()?.settings?.userAgentString,
-                                "attachment; filename=\"${res.suggestedFileName}\"",
-                                res.mimeType,
-                                0L
-                            )
-                        }
-                        .show()
+                    SteroidsExpressiveDialog.showItems(
+                        context = this@MainActivity,
+                        title = "Choose media stream",
+                        badge = "MEDIA",
+                        iconRes = R.drawable.ic_download,
+                        items = res.pickerOptions.map { it.first to null },
+                        cancelLabel = "Cancel"
+                    ) { which ->
+                        val pickedUrl = res.pickerOptions[which].second
+                        enqueueDownload(
+                            pickedUrl,
+                            safeUa,
+                            "attachment; filename=\"${res.suggestedFileName}\"",
+                            res.mimeType,
+                            0L
+                        )
+                    }
                 } else {
                     enqueueDownload(
                         res.downloadUrl,
-                        currentWebView()?.settings?.userAgentString,
+                        safeUa,
                         "attachment; filename=\"${res.suggestedFileName}\"",
                         res.mimeType,
                         0L
                     )
                 }
             } else {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Could not fetch direct stream")
-                    .setMessage("${res.errorMessage}\n\nPublic download servers sometimes rate-limit YouTube. You can copy the link or open cobalt.tools in a new tab.")
-                    .setPositiveButton("Open in tab") { _, _ ->
+                SteroidsExpressiveDialog.show(
+                    context = this@MainActivity,
+                    title = "Could not fetch direct stream",
+                    message = "${res.errorMessage}\n\nPublic download servers sometimes rate-limit YouTube. You can copy the link or open cobalt.tools in a new tab.",
+                    badge = "MEDIA",
+                    iconRes = R.drawable.ic_info,
+                    tone = SteroidsExpressiveDialog.Tone.ERROR,
+                    primaryLabel = "Open in tab",
+                    onPrimary = {
                         createNewTab("https://cobalt.tools/?u=${URLEncoder.encode(targetUrl, "UTF-8")}", activeTab()?.isIncognito == true)
-                    }
-                    .setNeutralButton("Copy link") { _, _ ->
+                    },
+                    secondaryLabel = "Copy link",
+                    onSecondary = {
                         val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         cm.setPrimaryClip(android.content.ClipData.newPlainText("Video URL", targetUrl))
                         Toast.makeText(this@MainActivity, "Link copied", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Close", null)
-                    .show()
+                    },
+                    tertiaryLabel = "Close"
+                )
             }
         }
     }
@@ -3094,68 +3268,116 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun showSwitcherMenu() {
-        val opts = arrayOf("New tab", "New Incognito tab", "New tab group", "Close all tabs", "Close Incognito tabs", "Settings")
-        AlertDialog.Builder(this).setItems(opts) { _, w ->
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = "Tabs menu",
+            badge = "TABS",
+            iconRes = R.drawable.ic_new_window,
+            items = listOf(
+                "New tab" to null,
+                "New Incognito tab" to null,
+                "New window" to "Open a separate browser window",
+                "New tab group" to null,
+                "Close all tabs" to null,
+                "Close Incognito tabs" to null,
+                "Settings" to null
+            )
+        ) { w ->
             when (w) {
                 0 -> { createNewTab(BrowserTab.NEW_TAB_URL, false); closeTabSwitcher() }
                 1 -> { createNewTab(BrowserTab.INCOGNITO_URL, true); closeTabSwitcher() }
-                2 -> createTabGroupWithDialog(null)
-                3 -> {
+                2 -> { closeTabSwitcher(); openNewWindow() }
+                3 -> createTabGroupWithDialog(null)
+                4 -> {
                     tabs.filterNot { it.isIncognito }.toList().forEach { closeTab(it) }
                     refreshSwitcherLists()
                 }
-                4 -> {
+                5 -> {
                     tabs.filter { it.isIncognito }.toList().forEach { closeTab(it) }
                     refreshSwitcherLists()
                 }
-                5 -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
+                6 -> UiAnimUtil.startSlideActivity(this, Intent(this, SettingsActivity::class.java))
             }
-        }.show()
+        }
     }
 
     private fun showTabContextDialog(tab: BrowserTab) {
-        val opts = arrayOf("Add tab to group", "Close tab")
-        AlertDialog.Builder(this).setTitle(tab.title).setItems(opts) { _, w ->
-            if (w == 0) showAddToGroupDialog(tab) else closeTab(tab)
-        }.show()
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = tab.title.ifBlank { "Tab options" },
+            message = tab.url.takeIf { !tab.isNewTab },
+            badge = "TAB",
+            iconRes = R.drawable.ic_globe,
+            items = listOf(
+                "Add tab to group" to null,
+                "Move to new window" to null,
+                "Close tab" to null
+            )
+        ) { w ->
+            when (w) {
+                0 -> showAddToGroupDialog(tab)
+                1 -> {
+                    openNewWindow(tab.url.takeIf { !tab.isNewTab })
+                    closeTab(tab)
+                }
+                2 -> closeTab(tab)
+            }
+        }
     }
 
     private fun showAddToGroupDialog(tab: BrowserTab) {
         val names = mutableListOf("+ Create new group")
         names.addAll(tabGroups.map { it.title.ifBlank { "Unnamed group" } })
-        AlertDialog.Builder(this).setTitle("Add tab to group").setItems(names.toTypedArray()) { _, w ->
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = "Add tab to group",
+            badge = "GROUPS",
+            iconRes = R.drawable.ic_add,
+            items = names.map { it to null }
+        ) { w ->
             if (w == 0) {
                 createTabGroupWithDialog(tab)
             } else {
                 tab.groupId = tabGroups[w - 1].id
-                ChromeStore.saveTabs(this, tabs, activeTabId)
+                saveTabsScoped()
                 Toast.makeText(this, "Added to ${names[w]}", Toast.LENGTH_SHORT).show()
                 refreshSwitcherLists()
             }
-        }.show()
+        }
     }
 
     private fun createTabGroupWithDialog(initialTab: BrowserTab?) {
-        val et = EditText(this).apply { hint = "Group name (e.g. Research)" }
-        val pad = UiAnimUtil.dp(this, 20)
-        val wrap = LinearLayout(this).apply { setPadding(pad, UiAnimUtil.dp(this, 8), pad, 0); addView(et) }
-        AlertDialog.Builder(this).setTitle(R.string.new_tab_group).setView(wrap)
-            .setPositiveButton("Create") { _, _ ->
-                val g = TabGroup(title = et.text.toString().trim().ifBlank { "Tab group" }, colorId = TabGroupColor.BLUE.id)
-                tabGroups.add(0, g)
-                initialTab?.groupId = g.id
-                ChromeStore.saveTabGroups(this, tabGroups)
-                ChromeStore.saveTabs(this, tabs, activeTabId)
-                switcherMode = SWITCHER_GROUPS
-                refreshSwitcherLists()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        SteroidsExpressiveDialog.showInput(
+            context = this,
+            title = getString(R.string.new_tab_group),
+            badge = "GROUPS",
+            iconRes = R.drawable.ic_add,
+            hint = "Group name (e.g. Research)",
+            positiveLabel = "Create",
+            negativeLabel = "Cancel"
+        ) { raw ->
+            if (raw == null) return@showInput
+            val g = TabGroup(title = raw.trim().ifBlank { "Tab group" }, colorId = TabGroupColor.BLUE.id)
+            tabGroups.add(0, g)
+            initialTab?.groupId = g.id
+            ChromeStore.saveTabGroups(this, tabGroups)
+            saveTabsScoped()
+            switcherMode = SWITCHER_GROUPS
+            refreshSwitcherLists()
+        }
     }
 
     private fun showTabGroupOptions(group: TabGroup) {
-        val opts = arrayOf("Open group", "Delete group")
-        AlertDialog.Builder(this).setTitle(group.title.ifBlank { "Tab group" }).setItems(opts) { _, w ->
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = group.title.ifBlank { "Tab group" },
+            badge = "GROUP",
+            iconRes = R.drawable.ic_globe,
+            items = listOf(
+                "Open group" to null,
+                "Delete group" to "Tabs will be ungrouped"
+            )
+        ) { w ->
             if (w == 0) {
                 showTabGroupModal(group)
             } else {
@@ -3163,17 +3385,17 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 backupTabs.forEach { it.groupId = null }
                 tabGroups.removeAll { it.id == group.id }
                 ChromeStore.saveTabGroups(this, tabGroups)
-                ChromeStore.saveTabs(this, tabs, activeTabId)
+                saveTabsScoped()
                 refreshSwitcherLists()
                 Snackbar.make(b.rootContainer, "Group closed", Snackbar.LENGTH_LONG).setAction(R.string.undo) {
                     tabGroups.add(0, group)
                     backupTabs.forEach { it.groupId = group.id }
                     ChromeStore.saveTabGroups(this, tabGroups)
-                    ChromeStore.saveTabs(this, tabs, activeTabId)
+                    saveTabsScoped()
                     refreshSwitcherLists()
                 }.show()
             }
-        }.show()
+        }
     }
 
     private fun showTabGroupModal(group: TabGroup) {
@@ -3333,7 +3555,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         menuView.findViewById<View>(R.id.menuNewTab).setOnClickListener { popup.dismiss(); createNewTab(BrowserTab.NEW_TAB_URL, false) }
         menuView.findViewById<View>(R.id.menuNewIncognitoTab).setOnClickListener { popup.dismiss(); createNewTab(BrowserTab.INCOGNITO_URL, true) }
         menuView.findViewById<View>(R.id.menuAddToGroup).setOnClickListener { popup.dismiss(); activeTab()?.let { showAddToGroupDialog(it) } }
-        menuView.findViewById<View>(R.id.menuNewWindow).setOnClickListener { popup.dismiss(); Toast.makeText(this, "Multi-window supported via Android Recents", Toast.LENGTH_SHORT).show() }
+        menuView.findViewById<View>(R.id.menuNewWindow).setOnClickListener { popup.dismiss(); openNewWindow() }
         menuView.findViewById<View>(R.id.menuHistory).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, HistoryActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuDeleteData).setOnClickListener { popup.dismiss(); UiAnimUtil.startSlideActivity(this, Intent(this, DeleteDataActivity::class.java)) }
         menuView.findViewById<View>(R.id.menuDownloads).setOnClickListener { popup.dismiss(); openUrlLauncher.launch(Intent(this, DownloadsActivity::class.java)) }
@@ -3377,18 +3599,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         subtitle: String,
         items: List<Pair<String, () -> Unit>>
     ) {
-        val labels = items.map { it.first }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setItems(labels) { _, idx -> items.getOrNull(idx)?.second?.invoke() }
-            .setNegativeButton("Close", null)
-            .show()
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = title,
+            message = subtitle.takeIf { it.isNotBlank() },
+            badge = "OPTIONS",
+            iconRes = R.drawable.ic_info,
+            items = items.map { it.first to null },
+            cancelLabel = "Close"
+        ) { idx ->
+            items.getOrNull(idx)?.second?.invoke()
+        }
     }
 
     private fun printCurrentPage() {
+        val gt = currentGeckoTab()
+        if (gt != null) {
+            gt.printPage()
+            return
+        }
         val wv = currentWebView()
         if (wv == null) {
-            Toast.makeText(this, "Switch this site to Android WebView in Site Info to print directly", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Open a webpage first to print", Toast.LENGTH_SHORT).show()
             return
         }
         val pm = getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager
@@ -3530,123 +3762,151 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         FaviconLoader.load(ivShortcutFav, tab.url, tab.title)
         com.frostysys.chrome.util.LogoHelper.applySelectedLogo(this, ivCorner)
 
-        // Card 1: Install / launch as separate standalone WebView window (works on ALL sites!)
+        // Card 1: Install as standalone Web App — fetch real manifest/icon, show confirmation, pin WITHOUT stealing focus!
         v.findViewById<View>(R.id.cardInstallWebApp).setOnClickListener {
             dialog.dismiss()
-            pinSiteShortcut(tab.title, tab.url, openInWebApp = true)
-            val appIntent = Intent(this, WebAppActivity::class.java).apply {
-                action = WebAppActivity.ACTION_OPEN_WEBAPP
-                putExtra(WebAppActivity.EXTRA_URL, tab.url)
-                putExtra(WebAppActivity.EXTRA_TITLE, tab.title)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-            }
-            startActivity(appIntent)
+            showInstallWebAppConfirmation(tab.title, tab.url, openInWebApp = true)
         }
 
-        // Card 2: Create shortcut — ask Browser vs Separate WebView Window
+        // Card 2: Create shortcut — ask Browser vs Separate Web App Window
         v.findViewById<View>(R.id.cardCreateShortcut).setOnClickListener {
             dialog.dismiss()
-            val sheet = BottomSheetDialog(this, R.style.Theme_ChromeOnSteroids_BottomSheet)
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.bg_steroids_sheet)
-                val p = UiAnimUtil.dp(this, 20)
-                setPadding(p, UiAnimUtil.dp(this, 16), p, UiAnimUtil.dp(this, 26))
+            SteroidsExpressiveDialog.showItems(
+                context = this,
+                title = "How should this shortcut open?",
+                badge = "SHORTCUT",
+                iconRes = R.drawable.ic_add,
+                items = listOf(
+                    "Open in Chrome on Steroids" to "Opens inside a normal browser tab",
+                    "Separate Web App window" to "Standalone app window respecting your chosen engine"
+                ),
+                cancelLabel = "Cancel"
+            ) { idx ->
+                showInstallWebAppConfirmation(tab.title, tab.url, openInWebApp = (idx == 1))
             }
-            root.addView(TextView(this).apply {
-                text = "How should this shortcut open?"
-                textSize = 18f
-                paint.isFakeBoldText = true
-                setTextColor(Color.WHITE)
-                setPadding(0, 0, 0, UiAnimUtil.dp(this, 14))
-            })
-
-            fun addChoice(iconRes: Int, title: String, subtitle: String, onPick: () -> Unit) {
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.bg_cosmic_card)
-                    val cp = UiAnimUtil.dp(this, 14)
-                    setPadding(cp, cp, cp, cp)
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 10) }
-                    setOnClickListener { sheet.dismiss(); onPick() }
-                }
-                val iv = ImageView(this).apply {
-                    setImageResource(iconRes)
-                    imageTintList = ColorStateList.valueOf(Color.parseColor("#22D3EE"))
-                }
-                val col = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = UiAnimUtil.dp(this@MainActivity, 12)
-                    }
-                }
-                col.addView(TextView(this).apply {
-                    text = title
-                    textSize = 15f
-                    paint.isFakeBoldText = true
-                    setTextColor(Color.WHITE)
-                })
-                col.addView(TextView(this).apply {
-                    text = subtitle
-                    textSize = 12.5f
-                    setTextColor(Color.parseColor("#B0B8C4"))
-                })
-                card.addView(iv, LinearLayout.LayoutParams(UiAnimUtil.dp(this, 24), UiAnimUtil.dp(this, 24)))
-                card.addView(col)
-                root.addView(card)
-            }
-
-            addChoice(R.drawable.ic_globe, "Open in Chrome on Steroids", "Opens inside a normal browser tab") {
-                pinSiteShortcut(tab.title, tab.url, openInWebApp = false)
-            }
-            addChoice(R.drawable.ic_new_window, "Separate WebView window", "Clean standalone app window with quick switch notification") {
-                pinSiteShortcut(tab.title, tab.url, openInWebApp = true)
-            }
-            sheet.setContentView(root)
-            sheet.show()
         }
         dialog.show()
     }
 
-    private fun pinSiteShortcut(title: String, url: String, openInWebApp: Boolean) {
+    private fun showInstallWebAppConfirmation(pageTitle: String, pageUrl: String, openInWebApp: Boolean) {
+        Toast.makeText(this, "Fetching site icon…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val meta = com.frostysys.chrome.util.WebAppRegistry.fetchMetadata(pageUrl, pageTitle)
+            if (isFinishing || isDestroyed) return@launch
+            val nameInput = SteroidsExpressiveDialog.makePillInput(
+                this@MainActivity,
+                "App name",
+                meta.name
+            )
+            SteroidsExpressiveDialog.show(
+                context = this@MainActivity,
+                title = if (openInWebApp) "Install Web App" else "Create shortcut",
+                message = if (openInWebApp) {
+                    "Adds a standalone app icon to your home screen using your real site icon."
+                } else {
+                    "Pins a direct shortcut to your home screen."
+                },
+                badge = if (openInWebApp) "WEB APP" else "SHORTCUT",
+                iconRes = R.drawable.ic_globe,
+                iconBitmap = meta.iconBitmap,
+                metaPrimary = FaviconLoader.displayHost(meta.origin),
+                metaSecondary = meta.startUrl,
+                customView = nameInput,
+                primaryLabel = if (openInWebApp) "Install" else "Add shortcut",
+                onPrimary = {
+                    val chosenName = nameInput.text?.toString()?.trim()?.ifBlank { meta.name } ?: meta.name
+                    pinSiteShortcut(
+                        chosenName,
+                        meta.startUrl,
+                        openInWebApp,
+                        meta.origin,
+                        meta.iconBitmap,
+                        meta.display,
+                        meta.themeColor
+                    )
+                },
+                secondaryLabel = "Cancel"
+            )
+        }
+    }
+
+    private fun pinSiteShortcut(
+        title: String,
+        url: String,
+        openInWebApp: Boolean,
+        originOverride: String? = null,
+        iconBitmap: android.graphics.Bitmap? = null,
+        display: String = "standalone",
+        themeColor: String = ""
+    ) {
         val label = title.ifBlank { FaviconLoader.displayHost(url) }.take(28)
+        val origin = originOverride ?: com.frostysys.chrome.util.WebAppRegistry.computeOrigin(url)
+        val shortcutId = com.frostysys.chrome.util.WebAppRegistry.shortcutIdFor(origin, url)
+        val iconPath = if (openInWebApp && iconBitmap != null) {
+            com.frostysys.chrome.util.WebAppRegistry.saveIconToDisk(this, shortcutId, iconBitmap)
+        } else ""
+
         val launchIntent = if (openInWebApp) {
-            Intent(this, WebAppActivity::class.java).apply {
-                action = WebAppActivity.ACTION_OPEN_WEBAPP
-                putExtra(WebAppActivity.EXTRA_URL, url)
-                putExtra(WebAppActivity.EXTRA_TITLE, label)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-            }
+            com.frostysys.chrome.util.WebAppRegistry.buildLaunchIntent(this, url, label)
         } else {
             Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 data = Uri.parse(url)
             }
         }
-        val shortcutId = "cos_${url.hashCode()}_${if (openInWebApp) "app" else "tab"}"
-        val iconRes = com.frostysys.chrome.util.LogoHelper.getSelectedLogoRes(this)
+        val iconCompat = if (iconBitmap != null && !iconBitmap.isRecycled) {
+            androidx.core.graphics.drawable.IconCompat.createWithAdaptiveBitmap(
+                com.frostysys.chrome.util.WebAppRegistry.createAdaptiveBitmap(iconBitmap, themeColor.ifBlank { null })
+            )
+        } else {
+            androidx.core.graphics.drawable.IconCompat.createWithResource(
+                this,
+                com.frostysys.chrome.util.LogoHelper.getSelectedLogoRes(this)
+            )
+        }
         val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, shortcutId)
             .setShortLabel(label)
             .setLongLabel(label)
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, iconRes))
+            .setIcon(iconCompat)
             .setIntent(launchIntent)
             .build()
+
         val supported = androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)
-        if (supported) {
-            androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
-            Toast.makeText(
-                this,
-                if (openInWebApp) "Adding Web App shortcut…" else "Adding browser shortcut…",
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
+        if (!supported) {
             Toast.makeText(this, "Launcher does not support pinned shortcuts", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // Broadcast IntentSender callback saves to persistent WebAppRegistry ONLY after launcher confirms;
+        // never auto-launch WebAppActivity here because that steals focus from the system pin dialog!
+        val successSender = if (openInWebApp) {
+            val callbackIntent = Intent(this, com.frostysys.chrome.util.WebAppPinnedReceiver::class.java).apply {
+                action = com.frostysys.chrome.util.WebAppRegistry.ACTION_WEBAPP_PINNED
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_APP_ID, shortcutId)
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_APP_NAME, label)
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_START_URL, url)
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_ORIGIN, origin)
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_DISPLAY, display)
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_THEME_COLOR, themeColor)
+                putExtra(com.frostysys.chrome.util.WebAppRegistry.EXTRA_ICON_PATH, iconPath)
+            }
+            val piFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) android.app.PendingIntent.FLAG_MUTABLE else 0)
+            android.app.PendingIntent.getBroadcast(
+                this,
+                shortcutId.hashCode(),
+                callbackIntent,
+                piFlags
+            ).intentSender
+        } else null
+
+        androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, shortcut, successSender)
+        if (openInWebApp) {
+            Snackbar.make(b.rootContainer, "Confirm home screen prompt to install $label", Snackbar.LENGTH_LONG)
+                .setAction("Open App") { startActivity(launchIntent) }
+                .show()
+        } else {
+            Toast.makeText(this, "Confirm home screen prompt to add $label", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -3738,7 +3998,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             if (gt != null) {
                 gt.setDesktopMode(true)
                 gt.loadUrl(url)
-                ChromeStore.saveTabs(this, tabs, activeTabId)
+                saveTabsScoped()
                 renderActiveTab()
                 updateTabCounts()
                 return
@@ -3748,7 +4008,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         applyWebViewPrefs(wv, tab, url)
         wv.stopLoading()
         wv.loadUrl(url)
-        ChromeStore.saveTabs(this, tabs, activeTabId)
+        saveTabsScoped()
         renderActiveTab()
         updateTabCounts()
     }
@@ -3831,6 +4091,21 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         Toast.makeText(this, "Running trigger: ${trig.name}", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             delay(if (trig.startUrl.isNotBlank()) 2_200L else 300L)
+            val gt = currentGeckoTab()
+            if (gt != null) {
+                val arr = org.json.JSONArray()
+                trig.steps.forEach { st ->
+                    arr.put(org.json.JSONObject().put("type", st.type).put("selector", st.selector).put("value", st.value))
+                }
+                com.frostysys.chrome.engine.BrowserEngineManager.sendGeckoAgentCommand(
+                    this@MainActivity,
+                    org.json.JSONObject().put("cmd", "automation_replay").put("steps", arr)
+                ) { ok, res, _ ->
+                    val label = if (ok) "Trigger finished ($res/${trig.steps.size} steps)" else "Trigger replay unavailable"
+                    Toast.makeText(this@MainActivity, label, Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
             val wv = currentWebView() ?: return@launch
             val done = WebAutomationEngine.replaySteps(wv, trig.steps)
             Toast.makeText(this@MainActivity, "Trigger finished ($done/${trig.steps.size} steps)", Toast.LENGTH_SHORT).show()
@@ -3963,11 +4238,19 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun onRecordTick() {
         val wv = currentWebView()
+        val gt = currentGeckoTab()
         when (recordMode) {
             RecordMode.TRIGGER_NAV -> {
                 recordedTriggerStartUrl = activeTab()?.url ?: recordedTriggerStartUrl
                 recordMode = RecordMode.TRIGGER_STEPS
-                wv?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                if (gt != null) {
+                    com.frostysys.chrome.engine.BrowserEngineManager.sendGeckoAgentCommand(
+                        this,
+                        org.json.JSONObject().put("cmd", "automation_record_start")
+                    ) { _, _, _ -> }
+                } else {
+                    wv?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                }
                 updateRecorderBarUi()
             }
             RecordMode.TRIGGER_STEPS -> {
@@ -3977,7 +4260,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 aiRecUrl = activeTab()?.url ?: aiRecUrl
                 recordMode = RecordMode.AI_INPUT
                 lastPickedSelector = ""
-                wv?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                if (gt != null) {
+                    com.frostysys.chrome.engine.BrowserEngineManager.sendGeckoAgentCommand(
+                        this,
+                        org.json.JSONObject().put("cmd", "automation_record_start")
+                    ) { _, _, _ -> }
+                } else {
+                    wv?.evaluateJavascript(WebAutomationEngine.buildRecorderScript(), null)
+                }
                 updateRecorderBarUi()
             }
             RecordMode.AI_INPUT -> {
@@ -4049,25 +4339,26 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     val optSel = lastPickedSelector
                     val optLbl = lastPickedLabel
                     val ddSel = pendingModelDropdownSel
-                    val et = android.widget.EditText(this).apply {
-                        hint = "OpenAI API model name (e.g. gpt-web-fast)"
-                        setText(LocalOpenAiServer.slug(optLbl))
+                    SteroidsExpressiveDialog.showInput(
+                        context = this,
+                        title = "Name this model",
+                        badge = "AI API",
+                        iconRes = R.drawable.ic_edit,
+                        hint = "OpenAI API model name (e.g. gpt-web-fast)",
+                        initialValue = LocalOpenAiServer.slug(optLbl),
+                        positiveLabel = "Save model",
+                        negativeLabel = "Cancel"
+                    ) { raw ->
+                        if (raw == null) return@showInput
+                        val apiName = raw.trim().ifBlank { LocalOpenAiServer.slug(optLbl) }
+                        aiRecModels.add(AiModelBinding(apiName, ddSel, optSel, optLbl))
+                        lastPickedSelector = ""
+                        lastPickedLabel = ""
+                        pendingModelDropdownSel = ""
+                        recordMode = RecordMode.AI_MODEL_DROPDOWN
+                        Toast.makeText(this, "Added model \"$apiName\" — tap + for another or ✓ to finish", Toast.LENGTH_LONG).show()
+                        updateRecorderBarUi()
                     }
-                    androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("Name this model")
-                        .setView(et)
-                        .setPositiveButton("Save model") { _, _ ->
-                            val apiName = et.text.toString().trim().ifBlank { LocalOpenAiServer.slug(optLbl) }
-                            aiRecModels.add(AiModelBinding(apiName, ddSel, optSel, optLbl))
-                            lastPickedSelector = ""
-                            lastPickedLabel = ""
-                            pendingModelDropdownSel = ""
-                            recordMode = RecordMode.AI_MODEL_DROPDOWN
-                            Toast.makeText(this, "Added model \"$apiName\" — tap + for another or ✓ to finish", Toast.LENGTH_LONG).show()
-                            updateRecorderBarUi()
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
                 }
             }
             RecordMode.NONE -> Unit
@@ -4075,27 +4366,28 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private fun promptSaveRecordedTrigger() {
-        val et = android.widget.EditText(this).apply {
-            hint = "Trigger name"
-            setText(FaviconLoader.displayHost(recordedTriggerStartUrl).ifBlank { "Recorded trigger" })
+        SteroidsExpressiveDialog.showInput(
+            context = this,
+            title = "Save Trigger (${recordedTriggerSteps.size} steps)",
+            badge = "TRIGGER",
+            iconRes = R.drawable.ic_check_circle,
+            hint = "Trigger name",
+            initialValue = FaviconLoader.displayHost(recordedTriggerStartUrl).ifBlank { "Recorded trigger" },
+            positiveLabel = "Save",
+            negativeLabel = "Keep recording"
+        ) { raw ->
+            if (raw == null) return@showInput
+            val trig = BrowserTrigger(
+                name = raw.trim().ifBlank { "Recorded trigger" },
+                mode = BrowserTrigger.MODE_MANUAL,
+                urlPattern = recordedTriggerStartUrl,
+                startUrl = recordedTriggerStartUrl,
+                steps = recordedTriggerSteps.toList()
+            )
+            TriggerStore.upsertTrigger(this, trig)
+            exitRecordingMode("Saved trigger: ${trig.name}")
+            UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Save Trigger (${recordedTriggerSteps.size} steps)")
-            .setView(et)
-            .setPositiveButton("Save") { _, _ ->
-                val trig = BrowserTrigger(
-                    name = et.text.toString().trim().ifBlank { "Recorded trigger" },
-                    mode = BrowserTrigger.MODE_MANUAL,
-                    urlPattern = recordedTriggerStartUrl,
-                    startUrl = recordedTriggerStartUrl,
-                    steps = recordedTriggerSteps.toList()
-                )
-                TriggerStore.upsertTrigger(this, trig)
-                exitRecordingMode("Saved trigger: ${trig.name}")
-                UiAnimUtil.startSlideActivity(this, Intent(this, TriggersActivity::class.java))
-            }
-            .setNegativeButton("Keep recording", null)
-            .show()
     }
 
     private fun promptFinishSaveAiApi() {
@@ -4122,7 +4414,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun exitRecordingMode(toastMsg: String) {
         recordMode = RecordMode.NONE
-        WebAutomationEngine.disableRecorder(currentWebView())
+        if (currentGeckoTab() != null) {
+            com.frostysys.chrome.engine.BrowserEngineManager.sendGeckoAgentCommand(
+                this,
+                org.json.JSONObject().put("cmd", "automation_record_stop")
+            ) { _, _, _ -> }
+        } else {
+            WebAutomationEngine.disableRecorder(currentWebView())
+        }
         updateRecorderBarUi()
         Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
     }
@@ -4149,8 +4448,33 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
     private fun openViewSourceForCurrentTab() {
         val tab = activeTab() ?: return
+        if (tab.isNewTab) {
+            Toast.makeText(this, "Open a webpage first to view its source", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val launchWithHtml: (String) -> Unit = { html ->
+            val cacheFile = File(cacheDir, "view_source_temp.html")
+            runCatching { cacheFile.writeText(html, Charsets.UTF_8) }
+            val intent = Intent(this, ViewSourceActivity::class.java)
+                .putExtra(ViewSourceActivity.EXTRA_URL, tab.url)
+                .putExtra(ViewSourceActivity.EXTRA_HTML_FILE, cacheFile.absolutePath)
+            UiAnimUtil.startSlideActivity(this, intent)
+        }
+        if (currentGeckoTab() != null) {
+            com.frostysys.chrome.engine.BrowserEngineManager.sendGeckoAgentCommand(
+                this,
+                org.json.JSONObject().put("cmd", "get_outer_html")
+            ) { ok, html, _ ->
+                if (ok && html.isNotBlank()) {
+                    launchWithHtml(html)
+                } else {
+                    Toast.makeText(this, "Could not read page source in GeckoView", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
         val wv = currentWebView()
-        if (wv == null || tab.isNewTab) {
+        if (wv == null) {
             Toast.makeText(this, "Open a webpage first to view its source", Toast.LENGTH_SHORT).show()
             return
         }
@@ -4158,13 +4482,7 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             val decoded = runCatching {
                 if (raw.isNullOrBlank() || raw == "null") "" else JSONTokener(raw).nextValue()?.toString().orEmpty()
             }.getOrDefault("")
-            // Save to cache file to avoid Binder TransactionTooLargeException crashes on real pages!
-            val cacheFile = File(cacheDir, "view_source_temp.html")
-            runCatching { cacheFile.writeText(decoded, Charsets.UTF_8) }
-            val intent = Intent(this, ViewSourceActivity::class.java)
-                .putExtra(ViewSourceActivity.EXTRA_URL, tab.url)
-                .putExtra(ViewSourceActivity.EXTRA_HTML_FILE, cacheFile.absolutePath)
-            UiAnimUtil.startSlideActivity(this, intent)
+            launchWithHtml(decoded)
         }
     }
 
@@ -4172,8 +4490,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         val tab = activeTab() ?: return
         if (tab.isNewTab) return
         val wv = currentWebView()
-        val host = FaviconLoader.displayHost(tab.url)
-        val secure = FaviconLoader.isSecureUrl(tab.url)
+        val gt = currentGeckoTab()
+        val geckoSec = gt?.securitySummary
+        val host = geckoSec?.host?.ifBlank { FaviconLoader.displayHost(tab.url) } ?: FaviconLoader.displayHost(tab.url)
+        val secure = geckoSec?.isSecure ?: FaviconLoader.isSecureUrl(tab.url)
         val origin = runCatching {
             val u = Uri.parse(tab.url)
             "${u.scheme}://${u.host}"
@@ -4205,7 +4525,12 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
 
         val cert = wv?.certificate
         val df = SimpleDateFormat("MMM dd, yyyy", Locale.US)
-        tvCert.text = if (cert != null) {
+        tvCert.text = if (geckoSec != null && wv == null) {
+            val modeLine = "Security: ${geckoSec.securityMode}"
+            val issuedTo = geckoSec.subject.takeIf { it.isNotBlank() }?.let { "\nIssued to: $it" }.orEmpty()
+            val issuedBy = geckoSec.issuer.takeIf { it.isNotBlank() }?.let { "\nIssued by: $it" }.orEmpty()
+            modeLine + issuedTo + issuedBy
+        } else if (cert != null) {
             "Issued to: ${cert.issuedTo.cName.ifBlank { host }}\n" +
                 "Issued by: ${cert.issuedBy.oName.ifBlank { cert.issuedBy.cName }}\n" +
                 "Valid: ${df.format(cert.validNotBeforeDate)} – ${df.format(cert.validNotAfterDate)}"
@@ -4528,91 +4853,21 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
             add(Triple("Edge Add-ons", "Experimental", Pair("#0284C7", com.frostysys.chrome.ext.ExtensionStore.EDGE_HOME_URL)))
             add(Triple("Opera Add-ons", "Experimental", Pair("#DC2626", com.frostysys.chrome.ext.ExtensionStore.OPERA_HOME_URL)))
         }
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val hp = UiAnimUtil.dp(this, 20)
-            setPadding(hp, UiAnimUtil.dp(this, 18), hp, UiAnimUtil.dp(this, 10))
-            setBackgroundResource(R.drawable.bg_steroids_sheet)
-        }
-        wrap.addView(TextView(this).apply {
-            text = if (includeFirefox) "Extension Stores (Experimental)" else "More Stores (Experimental)"
-            textSize = 18f
-            paint.isFakeBoldText = true
-            setTextColor(Color.WHITE)
-        })
-        wrap.addView(TextView(this).apply {
-            text = if (includeFirefox) {
+        SteroidsExpressiveDialog.showItems(
+            context = this,
+            title = if (includeFirefox) "Extension Stores (Experimental)" else "More Stores (Experimental)",
+            message = if (includeFirefox) {
                 "Android WebView uses an experimental extension shim. Switch to GeckoView in Settings for native Firefox extensions and themes."
             } else {
-                "These stores run via experimental compatibility mode. Use the Firefox Store for native GeckoView add-ons & themes."
-            }
-            textSize = 12.5f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, UiAnimUtil.dp(this, 6), 0, UiAnimUtil.dp(this, 14))
-        })
-        val dialog = AlertDialog.Builder(this)
-            .setView(wrap)
-            .create()
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-
-        stores.forEach { (title, sub, meta) ->
-            val (hex, url) = meta
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_cosmic_card)
-                val p = UiAnimUtil.dp(this, 12)
-                setPadding(p, p, p, p)
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = UiAnimUtil.dp(this@MainActivity, 8) }
-                setOnClickListener {
-                    dialog.dismiss()
-                    openStoreInNewTab(url)
-                }
-            }
-            val dot = View(this).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(Color.parseColor(hex))
-                }
-                layoutParams = LinearLayout.LayoutParams(UiAnimUtil.dp(this, 14), UiAnimUtil.dp(this, 14)).apply {
-                    marginEnd = UiAnimUtil.dp(this@MainActivity, 12)
-                }
-            }
-            val tc = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            tc.addView(TextView(this).apply {
-                text = title
-                textSize = 14.5f
-                paint.isFakeBoldText = true
-                setTextColor(Color.WHITE)
-            })
-            tc.addView(TextView(this).apply {
-                text = sub
-                textSize = 11.5f
-                setTextColor(Color.parseColor("#FBBF24"))
-            })
-            card.addView(dot)
-            card.addView(tc)
-            wrap.addView(card)
+                "These stores run via compatibility mode. Use the Firefox Store for native GeckoView add-ons & themes."
+            },
+            badge = "STORES",
+            iconRes = R.drawable.ic_extension,
+            items = stores.map { (title, sub, _) -> title to sub },
+            cancelLabel = "Close"
+        ) { idx ->
+            openStoreInNewTab(stores[idx].third.second)
         }
-        wrap.addView(com.google.android.material.button.MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
-            text = "Close"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#94A3B8"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                UiAnimUtil.dp(this@MainActivity, 44)
-            ).apply { gravity = Gravity.END }
-            setOnClickListener { dialog.dismiss() }
-        })
-        dialog.show()
     }
 
     private fun showExtensionsQuickSheet() {
@@ -4849,6 +5104,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    geckoFullScreenActive && currentGeckoTab()?.exitFullScreenIfActive() == true -> Unit
+                    currentGeckoTab()?.exitFullScreenIfActive() == true -> Unit
                     customFullscreenView != null -> {
                         val wv = currentWebView()
                         if (wv != null) wv.webChromeClient?.onHideCustomView() else {
@@ -4896,16 +5153,23 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         if (!cleanUrl.startsWith("http://", true) && !cleanUrl.startsWith("https://", true)) return
         val label = dlName?.takeIf { it.isNotBlank() } ?: cleanUrl.substringAfterLast('/').substringBefore('?').ifBlank { cleanUrl }
         b.rootContainer.post {
-            AlertDialog.Builder(this)
-                .setTitle("Download file?")
-                .setMessage("Another app requested downloading:\n\n$label\n\nFrom: ${FaviconLoader.displayHost(cleanUrl)}")
-                .setPositiveButton("Download") { _, _ ->
+            SteroidsExpressiveDialog.showConfirm(
+                context = this,
+                title = "Download file?",
+                message = "Another app requested downloading this file.",
+                badge = "DOWNLOAD",
+                iconRes = R.drawable.ic_download,
+                metaPrimary = label,
+                metaSecondary = FaviconLoader.displayHost(cleanUrl),
+                positiveLabel = "Download",
+                negativeLabel = "Cancel"
+            ) { ok ->
+                if (ok) {
                     val safeName = dlName?.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                     val disp = if (!safeName.isNullOrBlank()) "attachment; filename=\"$safeName\"" else null
                     enqueueDownload(cleanUrl, null, disp, null, 0L)
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
+            }
         }
     }
 

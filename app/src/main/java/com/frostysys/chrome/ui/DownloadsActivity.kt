@@ -121,17 +121,23 @@ class DownloadsActivity : AppCompatActivity() {
             llSearchBar.visibility = View.GONE
         }
         findViewById<ImageButton>(R.id.btnDlClear).setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Clear download list?")
-                .setMessage("This removes items from your download history without deleting completed files from ${DownloadEngine.publicFolderDisplay()}.")
-                .setPositiveButton("Clear") { _, _ ->
+            SteroidsExpressiveDialog.showConfirm(
+                context = this,
+                title = "Clear download list?",
+                message = "This removes items from your download history without deleting completed files from ${DownloadEngine.publicFolderDisplay()}.",
+                badge = "DOWNLOADS",
+                iconRes = R.drawable.ic_delete,
+                positiveLabel = "Clear",
+                negativeLabel = "Cancel",
+                destructive = true
+            ) { ok ->
+                if (ok) {
                     allItems.filter { it.isActive }.forEach { DownloadEngine.pause(this, it.id) }
                     allItems.clear()
                     ChromeStore.saveDownloads(this, emptyList())
                     renderList()
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
+            }
         }
 
         findViewById<ImageButton>(R.id.btnDlSelectClose).setOnClickListener { exitSelectionMode() }
@@ -384,19 +390,22 @@ class DownloadsActivity : AppCompatActivity() {
             textSize = 13.5f
             setTextColor(ContextCompat.getColor(this@DownloadsActivity, R.color.chrome_text_secondary))
         })
-        val etUrl = EditText(this).apply {
-            hint = "https://... (optional new download link)"
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
-            setText(item.url)
-            setSelection(text.length)
-            setPadding(UiAnimUtil.dp(this, 4), UiAnimUtil.dp(this, 14), UiAnimUtil.dp(this, 4), UiAnimUtil.dp(this, 8))
-        }
+        val etUrl = SteroidsExpressiveDialog.makePillInput(
+            this,
+            "https://example.com/file",
+            item.url,
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
         container.addView(etUrl)
 
-        AlertDialog.Builder(this)
-            .setTitle("Continue from new link")
-            .setView(container)
-            .setPositiveButton("Continue") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Continue from new link",
+            badge = "RESUME",
+            iconRes = R.drawable.ic_download,
+            customView = container,
+            primaryLabel = "Continue",
+            onPrimary = {
                 val url = etUrl.text.toString().trim()
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     if (DownloadEngine.needsLegacyWritePermission() && !DownloadEngine.hasWritePermission(this)) {
@@ -408,12 +417,11 @@ class DownloadsActivity : AppCompatActivity() {
                 } else {
                     Toast.makeText(this, "Enter a valid http/https link", Toast.LENGTH_SHORT).show()
                 }
-            }
-            .setNeutralButton("Open browser") { _, _ ->
-                UiAnimUtil.finishWithSlide(this)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Open browser",
+            onSecondary = { UiAnimUtil.finishWithSlide(this) },
+            tertiaryLabel = "Cancel"
+        )
     }
 
     private fun shareSingle(item: DownloadItem) {
@@ -451,39 +459,46 @@ class DownloadsActivity : AppCompatActivity() {
     }
 
     private fun showRenameDialog(item: DownloadItem) {
-        val et = EditText(this).apply {
-            setText(item.fileName)
-            setSelection(text.length)
-            setPadding(UiAnimUtil.dp(this, 20), UiAnimUtil.dp(this, 16), UiAnimUtil.dp(this, 20), UiAnimUtil.dp(this, 10))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Rename")
-            .setView(et)
-            .setPositiveButton("Save") { _, _ ->
-                val name = et.text.toString().trim()
-                if (name.isNotBlank()) {
-                    val ok = DownloadEngine.renameItem(this, item.id, name)
-                    if (!ok) Toast.makeText(this, "Could not rename file", Toast.LENGTH_SHORT).show()
-                }
+        SteroidsExpressiveDialog.showInput(
+            context = this,
+            title = "Rename file",
+            badge = "DOWNLOAD",
+            iconRes = R.drawable.ic_edit,
+            hint = "File name",
+            initialValue = item.fileName,
+            positiveLabel = "Save",
+            negativeLabel = "Cancel"
+        ) { raw ->
+            val name = raw?.trim().orEmpty()
+            if (name.isNotBlank()) {
+                val ok = DownloadEngine.renameItem(this, item.id, name)
+                if (!ok) Toast.makeText(this, "Could not rename file", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
     }
 
     private fun confirmDeleteSingle(item: DownloadItem) {
         val cb = CheckBox(this).apply {
             text = "Also delete file from storage"
             isChecked = true
-            setPadding(UiAnimUtil.dp(this, 16), UiAnimUtil.dp(this, 8), UiAnimUtil.dp(this, 16), 0)
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@DownloadsActivity, R.color.chrome_text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(
+                androidx.core.content.ContextCompat.getColor(this@DownloadsActivity, R.color.chrome_accent)
+            )
+            minimumHeight = UiAnimUtil.dp(this, 48)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Delete ${item.fileName}?")
-            .setView(cb)
-            .setPositiveButton("Delete") { _, _ ->
-                DownloadEngine.deleteItem(this, item.id, cb.isChecked)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Delete ${item.fileName}?",
+            badge = "DELETE",
+            iconRes = R.drawable.ic_delete,
+            tone = SteroidsExpressiveDialog.Tone.ERROR,
+            customView = cb,
+            primaryLabel = "Delete",
+            primaryDestructive = true,
+            onPrimary = { DownloadEngine.deleteItem(this, item.id, cb.isChecked) },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun confirmDeleteSelected() {
@@ -492,17 +507,27 @@ class DownloadsActivity : AppCompatActivity() {
         val cb = CheckBox(this).apply {
             text = "Also delete files from storage"
             isChecked = true
-            setPadding(UiAnimUtil.dp(this, 16), UiAnimUtil.dp(this, 8), UiAnimUtil.dp(this, 16), 0)
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@DownloadsActivity, R.color.chrome_text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(
+                androidx.core.content.ContextCompat.getColor(this@DownloadsActivity, R.color.chrome_accent)
+            )
+            minimumHeight = UiAnimUtil.dp(this, 48)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Delete ${ids.size} item(s)?")
-            .setView(cb)
-            .setPositiveButton("Delete") { _, _ ->
+        SteroidsExpressiveDialog.show(
+            context = this,
+            title = "Delete ${ids.size} item(s)?",
+            badge = "DELETE",
+            iconRes = R.drawable.ic_delete,
+            tone = SteroidsExpressiveDialog.Tone.ERROR,
+            customView = cb,
+            primaryLabel = "Delete",
+            primaryDestructive = true,
+            onPrimary = {
                 ids.forEach { DownloadEngine.deleteItem(this, it, cb.isChecked) }
                 exitSelectionMode()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            },
+            secondaryLabel = "Cancel"
+        )
     }
 
     private fun showItemOverflowMenu(anchor: View, item: DownloadItem) {
@@ -664,14 +689,18 @@ class DownloadsActivity : AppCompatActivity() {
             btnContinue.setOnClickListener { triggerResume(item) }
             btnNewLink.setOnClickListener { showNewLinkDialog(item) }
             btnCancel.setOnClickListener {
-                AlertDialog.Builder(this@DownloadsActivity)
-                    .setTitle("Cancel ${item.fileName}?")
-                    .setMessage("This will stop the download and remove its saved partial file.")
-                    .setPositiveButton("Cancel download") { _, _ ->
-                        DownloadEngine.cancel(this@DownloadsActivity, item.id, removeFromList = true)
-                    }
-                    .setNegativeButton("Keep", null)
-                    .show()
+                SteroidsExpressiveDialog.showConfirm(
+                    context = this@DownloadsActivity,
+                    title = "Cancel ${item.fileName}?",
+                    message = "This will stop the download and remove its saved partial file.",
+                    badge = "CANCEL",
+                    iconRes = R.drawable.ic_delete,
+                    positiveLabel = "Cancel download",
+                    negativeLabel = "Keep",
+                    destructive = true
+                ) { ok ->
+                    if (ok) DownloadEngine.cancel(this@DownloadsActivity, item.id, removeFromList = true)
+                }
             }
             btnMore.setOnClickListener { v -> showItemOverflowMenu(v, item) }
 

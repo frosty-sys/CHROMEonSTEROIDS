@@ -340,10 +340,23 @@
         </activity>
 
         <activity
+            android:name=".chrome.ui.SecondaryBrowserActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:launchMode="standard"
+            android:maxRecents="8"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.ChromeOnSteroids"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".chrome.ui.WebAppActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:documentLaunchMode="intoExisting"
             android:exported="true"
+            android:resizeableActivity="true"
             android:theme="@style/Theme.ChromeOnSteroids">
             <intent-filter>
                 <action android:name="com.frostysys.chrome.ACTION_OPEN_WEBAPP" />
@@ -357,6 +370,14 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.frostysys.chrome.ACTION_WEBAPP_COPY_URL" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".chrome.util.WebAppPinnedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.frostysys.chromeonsteroids.ACTION_WEBAPP_PINNED" />
             </intent-filter>
         </receiver>
 

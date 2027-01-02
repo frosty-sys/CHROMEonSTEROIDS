@@ -2,10 +2,9 @@ package com.frostysys.chrome.util
 
 import android.content.Context
 import android.text.InputType
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.frostysys.R
+import com.frostysys.chrome.ui.SteroidsExpressiveDialog
 
 /**
  * Shared dialogs for JS alert/confirm/prompt and HTTP Basic/Digest authentication across
@@ -14,29 +13,36 @@ import androidx.appcompat.app.AlertDialog
 object WebViewDialogHelper {
 
     fun showAlert(context: Context, title: String, message: String, onDone: () -> Unit) {
-        AlertDialog.Builder(context)
-            .setTitle(title.ifBlank { "Page alert" })
-            .setMessage(message)
-            .setPositiveButton("OK") { _, _ -> onDone() }
-            .setOnCancelListener { onDone() }
-            .show()
+        var answered = false
+        fun done() {
+            if (!answered) {
+                answered = true
+                onDone()
+            }
+        }
+        SteroidsExpressiveDialog.show(
+            context = context,
+            title = title.ifBlank { "Page alert" },
+            message = message,
+            badge = "SITE PROMPT",
+            iconRes = R.drawable.ic_info,
+            primaryLabel = "OK",
+            onPrimary = { done() },
+            onCancelOrDismiss = { done() }
+        )
     }
 
     fun showConfirm(context: Context, title: String, message: String, onResult: (Boolean) -> Unit) {
-        var answered = false
-        fun reply(ok: Boolean) {
-            if (!answered) {
-                answered = true
-                onResult(ok)
-            }
-        }
-        AlertDialog.Builder(context)
-            .setTitle(title.ifBlank { "Confirm" })
-            .setMessage(message)
-            .setPositiveButton("OK") { _, _ -> reply(true) }
-            .setNegativeButton("Cancel") { _, _ -> reply(false) }
-            .setOnCancelListener { reply(false) }
-            .show()
+        SteroidsExpressiveDialog.showConfirm(
+            context = context,
+            title = title.ifBlank { "Confirm" },
+            message = message,
+            badge = "SITE PROMPT",
+            iconRes = R.drawable.ic_info,
+            positiveLabel = "OK",
+            negativeLabel = "Cancel",
+            onResult = onResult
+        )
     }
 
     fun showPrompt(
@@ -46,33 +52,18 @@ object WebViewDialogHelper {
         defaultValue: String,
         onResult: (String?) -> Unit
     ) {
-        var answered = false
-        fun reply(value: String?) {
-            if (!answered) {
-                answered = true
-                onResult(value)
-            }
-        }
-        val input = EditText(context).apply {
-            setText(defaultValue)
-            setSelection(defaultValue.length)
-        }
-        val wrap = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (20 * context.resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-            if (message.isNotBlank()) {
-                addView(TextView(context).apply { text = message })
-            }
-            addView(input)
-        }
-        AlertDialog.Builder(context)
-            .setTitle(title.ifBlank { "Input required" })
-            .setView(wrap)
-            .setPositiveButton("OK") { _, _ -> reply(input.text?.toString().orEmpty()) }
-            .setNegativeButton("Cancel") { _, _ -> reply(null) }
-            .setOnCancelListener { reply(null) }
-            .show()
+        SteroidsExpressiveDialog.showInput(
+            context = context,
+            title = title.ifBlank { "Input required" },
+            message = message.takeIf { it.isNotBlank() },
+            badge = "SITE PROMPT",
+            iconRes = R.drawable.ic_edit,
+            hint = "Enter value",
+            initialValue = defaultValue,
+            positiveLabel = "OK",
+            negativeLabel = "Cancel",
+            onResult = onResult
+        )
     }
 
     fun showHttpAuth(
@@ -88,28 +79,34 @@ object WebViewDialogHelper {
                 onResult(u, p)
             }
         }
-        val userInput = EditText(context).apply { hint = "Username" }
-        val passInput = EditText(context).apply {
-            hint = "Password"
+        val userInput = SteroidsExpressiveDialog.makePillInput(context, "Username")
+        val passInput = SteroidsExpressiveDialog.makePillInput(
+            context,
+            "Password",
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
+        )
         val wrap = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = (20 * context.resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-            val detail = if (realm.isNotBlank()) "$host ($realm) requires sign in." else "$host requires sign in."
-            addView(TextView(context).apply { text = detail })
             addView(userInput)
             addView(passInput)
         }
-        AlertDialog.Builder(context)
-            .setTitle("Authentication required")
-            .setView(wrap)
-            .setPositiveButton("Sign in") { _, _ ->
+        val detail = if (realm.isNotBlank()) "$host ($realm) requires sign in." else "$host requires sign in."
+        SteroidsExpressiveDialog.show(
+            context = context,
+            title = "Authentication required",
+            message = detail,
+            badge = "AUTH",
+            iconRes = R.drawable.ic_lock,
+            metaPrimary = host,
+            metaSecondary = realm.takeIf { it.isNotBlank() },
+            customView = wrap,
+            primaryLabel = "Sign in",
+            onPrimary = {
                 reply(userInput.text?.toString().orEmpty(), passInput.text?.toString().orEmpty())
-            }
-            .setNegativeButton("Cancel") { _, _ -> reply(null, null) }
-            .setOnCancelListener { reply(null, null) }
-            .show()
+            },
+            secondaryLabel = "Cancel",
+            onSecondary = { reply(null, null) },
+            onCancelOrDismiss = { reply(null, null) }
+        )
     }
 }

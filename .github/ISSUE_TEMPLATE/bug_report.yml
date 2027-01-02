@@ -13,7 +13,7 @@ body:
     attributes:
       label: Chrome on Steroids Version
       description: Which version are you running? (Check Settings → About Chrome or Updates)
-      placeholder: e.g., v0.21
+      placeholder: e.g., v0.22
     validations:
       required: true
 
