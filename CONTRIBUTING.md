@@ -50,7 +50,7 @@ We welcome ideas for Chrome-faithful UI refinements, tab productivity features, 
 1. **Fork & Clone** the repository:
    ```bash
    git clone https://github.com/frosty-sys/CHROMEonSTEROIDS.git
-   cd rnatv
+   cd CHROMEonSTEROIDS
    ```
 2. **Sync & Open:** Open the repository root in Android Studio and let Gradle sync using `gradle/libs.versions.toml`.
 3. **Do Not Commit Secrets:** Never create or commit `.env` secrets, upload keystores (`*.jks`), passwords, or real AI API keys. Debug builds use `debug.keystore`.

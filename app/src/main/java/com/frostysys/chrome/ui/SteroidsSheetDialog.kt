@@ -119,26 +119,26 @@ class SteroidsSheetDialog(
 
         findViewById<ImageView>(R.id.ivSteroidsHeroLogo)?.let { LogoHelper.applySelectedLogo(context, it) }
 
-        tvProviderBadge = findViewById(R.id.tvSheetProviderBadge)!!
-        shimmerView = findViewById(R.id.steroidsShimmer)!!
-        heroView = findViewById(R.id.steroidsHero)!!
-        rvMessages = findViewById(R.id.rvAiMessages)!!
-        attachedChip = findViewById(R.id.attachedTabChip)!!
-        ivAttachedFavicon = findViewById(R.id.ivAttachedFavicon)!!
-        tvAttachedTitle = findViewById(R.id.tvAttachedTitle)!!
-        etInput = findViewById(R.id.etSteroidsInput)!!
-        btnMic = findViewById(R.id.btnSteroidsMic)!!
-        btnSend = findViewById(R.id.btnSteroidsSend)!!
-        ivLive = findViewById(R.id.ivLiveIcon)!!
-        ivSend = findViewById(R.id.ivSendIcon)!!
-        pbSending = findViewById(R.id.pbSteroidsSending)!!
-        inlineDictationPill = findViewById(R.id.inlineDictationPill)!!
-        tvInlineDictationLabel = findViewById(R.id.tvInlineDictationLabel)!!
-        cometSiteHeader = findViewById(R.id.cometSiteHeader)!!
-        ivCometSiteFavicon = findViewById(R.id.ivCometSiteFavicon)!!
-        tvCometSiteTitle = findViewById(R.id.tvCometSiteTitle)!!
-        tvCometSiteHost = findViewById(R.id.tvCometSiteHost)!!
-        cometQuickTilesRow = findViewById(R.id.cometQuickTilesRow)!!
+        tvProviderBadge = requireNotNull(findViewById(R.id.tvSheetProviderBadge)) { "Missing tvSheetProviderBadge" }
+        shimmerView = requireNotNull(findViewById(R.id.steroidsShimmer)) { "Missing steroidsShimmer" }
+        heroView = requireNotNull(findViewById(R.id.steroidsHero)) { "Missing steroidsHero" }
+        rvMessages = requireNotNull(findViewById(R.id.rvAiMessages)) { "Missing rvAiMessages" }
+        attachedChip = requireNotNull(findViewById(R.id.attachedTabChip)) { "Missing attachedTabChip" }
+        ivAttachedFavicon = requireNotNull(findViewById(R.id.ivAttachedFavicon)) { "Missing ivAttachedFavicon" }
+        tvAttachedTitle = requireNotNull(findViewById(R.id.tvAttachedTitle)) { "Missing tvAttachedTitle" }
+        etInput = requireNotNull(findViewById(R.id.etSteroidsInput)) { "Missing etSteroidsInput" }
+        btnMic = requireNotNull(findViewById(R.id.btnSteroidsMic)) { "Missing btnSteroidsMic" }
+        btnSend = requireNotNull(findViewById(R.id.btnSteroidsSend)) { "Missing btnSteroidsSend" }
+        ivLive = requireNotNull(findViewById(R.id.ivLiveIcon)) { "Missing ivLiveIcon" }
+        ivSend = requireNotNull(findViewById(R.id.ivSendIcon)) { "Missing ivSendIcon" }
+        pbSending = requireNotNull(findViewById(R.id.pbSteroidsSending)) { "Missing pbSteroidsSending" }
+        inlineDictationPill = requireNotNull(findViewById(R.id.inlineDictationPill)) { "Missing inlineDictationPill" }
+        tvInlineDictationLabel = requireNotNull(findViewById(R.id.tvInlineDictationLabel)) { "Missing tvInlineDictationLabel" }
+        cometSiteHeader = requireNotNull(findViewById(R.id.cometSiteHeader)) { "Missing cometSiteHeader" }
+        ivCometSiteFavicon = requireNotNull(findViewById(R.id.ivCometSiteFavicon)) { "Missing ivCometSiteFavicon" }
+        tvCometSiteTitle = requireNotNull(findViewById(R.id.tvCometSiteTitle)) { "Missing tvCometSiteTitle" }
+        tvCometSiteHost = requireNotNull(findViewById(R.id.tvCometSiteHost)) { "Missing tvCometSiteHost" }
+        cometQuickTilesRow = requireNotNull(findViewById(R.id.cometQuickTilesRow)) { "Missing cometQuickTilesRow" }
 
         rvMessages.layoutManager = LinearLayoutManager(context).apply { stackFromEnd = true }
         rvMessages.adapter = adapter
@@ -216,7 +216,7 @@ class SteroidsSheetDialog(
                 Toast.LENGTH_SHORT
             ).show()
         }
-        val btnMore = findViewById<ImageButton>(R.id.btnSheetMore)!!
+        val btnMore = requireNotNull(findViewById<ImageButton>(R.id.btnSheetMore)) { "Missing btnSheetMore" }
         btnMore.setOnClickListener { showModernSheetMenu(btnMore) }
         findViewById<ImageButton>(R.id.btnSteroidsModels)?.setOnClickListener { showModernModelPicker() }
         // Inline mic button dictates directly into the prompt input box (Comet-style)

@@ -29,13 +29,10 @@
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Keep WebView JavaScript bridge methods and sandboxed runtime types
+# Keep WebView JavaScript bridge methods
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keep class com.frostysys.runtime.RnaAppManifest { *; }
--keep class com.frostysys.runtime.RnaCapabilityBridge { *; }
--keep @androidx.annotation.Keep class com.frostysys.runtime.** { *; }
 
 # Keep smbj & mbassy reflective event handlers and protocol/crypto classes
 -keep @net.engio.mbassy.listener.Listener class * { *; }

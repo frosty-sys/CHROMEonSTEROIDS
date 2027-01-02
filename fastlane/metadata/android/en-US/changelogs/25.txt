@@ -1,0 +1,6 @@
+v0.21 — Security Hardening, Windows CI Fix & Automated Screenshots
+• Encrypted v3 .data backups (PBKDF2-HMAC-SHA256 + AES-256-GCM), cookies off by default.
+• Unified WebView sandboxing, HTTPS-first upgrades, allowlisted external intent prompts, and bang shortcuts (!g, !ddg, !w, !gh, !yt, !so, !mdn).
+• Origin-checked extension bridge, SSRF-safe DNS, and fail-closed GeckoView permissions/prompts.
+• Fixed WebAppActivity uploads, dialogs, Safe Browsing, and HTML5 fullscreen video + PiP.
+• Fixed Windows LibreWolf CI .xpi path, cleaned legacy RNA-TV tokens, and added automated screenshots workflow.

@@ -1107,7 +1107,7 @@ private class GeckoTabControllerImpl(
                     GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE -> "media_autoplay"
                     GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> "protected_content"
                     else -> null
-                } ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                } ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
 
                 if (key == "protected_content") {
                     val allowed = ChromePrefs.isContentSettingEnabled(context, key, true)
@@ -1230,6 +1230,84 @@ private class GeckoTabControllerImpl(
         session.open(runtime)
         geckoView.setSession(session)
         session.promptDelegate = object : GeckoSession.PromptDelegate {
+            override fun onAlertPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.AlertPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                mainHandler.post {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showAlert(
+                        context,
+                        prompt.title.orEmpty(),
+                        prompt.message.orEmpty()
+                    ) {
+                        result.complete(prompt.dismiss())
+                    }
+                }
+                return result
+            }
+
+            override fun onButtonPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.ButtonPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                mainHandler.post {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showConfirm(
+                        context,
+                        prompt.title.orEmpty(),
+                        prompt.message.orEmpty()
+                    ) { ok ->
+                        val type = if (ok) {
+                            GeckoSession.PromptDelegate.ButtonPrompt.Type.POSITIVE
+                        } else {
+                            GeckoSession.PromptDelegate.ButtonPrompt.Type.NEGATIVE
+                        }
+                        result.complete(prompt.confirm(type))
+                    }
+                }
+                return result
+            }
+
+            override fun onTextPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.TextPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                mainHandler.post {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showPrompt(
+                        context,
+                        prompt.title.orEmpty(),
+                        prompt.message.orEmpty(),
+                        prompt.defaultValue.orEmpty()
+                    ) { text ->
+                        result.complete(if (text != null) prompt.confirm(text) else prompt.dismiss())
+                    }
+                }
+                return result
+            }
+
+            override fun onAuthPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.AuthPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                mainHandler.post {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showHttpAuth(
+                        context,
+                        prompt.authOptions.uri.orEmpty().ifBlank { currentUrl },
+                        prompt.message.orEmpty()
+                    ) { user, pass ->
+                        if (user != null && pass != null) {
+                            result.complete(prompt.confirm(user, pass))
+                        } else {
+                            result.complete(prompt.dismiss())
+                        }
+                    }
+                }
+                return result
+            }
+
             override fun onFilePrompt(
                 session: GeckoSession,
                 prompt: GeckoSession.PromptDelegate.FilePrompt

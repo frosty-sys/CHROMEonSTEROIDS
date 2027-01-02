@@ -62,6 +62,30 @@ class WebAppActivity : AppCompatActivity() {
     private var currentUrl: String = ""
     private var currentTitle: String = ""
     @Volatile private var innerCanScrollUp = false
+    private var pendingFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private var customFullscreenView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val cb = pendingFileCallback ?: return@registerForActivityResult
+        pendingFileCallback = null
+        if (res.resultCode != RESULT_OK || res.data == null) {
+            cb.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val data = res.data
+        val uris = when {
+            data?.clipData != null -> {
+                val clip = data.clipData
+                if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.toTypedArray() else null
+            }
+            data?.data != null -> data.data?.let { arrayOf(it) }
+            else -> null
+        }
+        cb.onReceiveValue(uris)
+    }
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -104,23 +128,13 @@ class WebAppActivity : AppCompatActivity() {
             webView.reload()
         }
 
-        webView.settings.apply {
-            javaScriptEnabled = ChromePrefs.isJsEnabled(this@WebAppActivity)
-            domStorageEnabled = true
-            databaseEnabled = true
-            loadWithOverviewMode = true
-            useWideViewPort = true
-            builtInZoomControls = true
-            displayZoomControls = false
-            setSupportZoom(true)
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                safeBrowsingEnabled = true
-            }
-        }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(
-            webView,
-            ChromePrefs.isThirdPartyCookiesEnabled(this)
+        com.frostysys.chrome.util.HardenedWebViewFactory.configure(
+            webView = webView,
+            ctx = this@WebAppActivity,
+            isIncognito = false,
+            allowJs = ChromePrefs.isJsEnabled(this@WebAppActivity),
+            allowDomStorage = true,
+            allowThirdPartyCookies = ChromePrefs.isThirdPartyCookiesEnabled(this@WebAppActivity)
         )
 
         webView.webViewClient = object : WebViewClient() {
@@ -132,7 +146,7 @@ class WebAppActivity : AppCompatActivity() {
                 }
                 if (!isMain) {
                     val host = request?.url?.host.orEmpty()
-                    if (host.isNotBlank() && com.frostysys.chrome.util.SecureDnsResolver.isBlockedByActiveDns(this@WebAppActivity, host)) {
+                    if (host.isNotBlank() && com.frostysys.chrome.util.SecureDnsResolver.checkCachedAndWarmAsync(this@WebAppActivity, host)) {
                         return AdBlocker.emptyResponseForUrl(u)
                     }
                 }
@@ -173,6 +187,32 @@ class WebAppActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onReceivedHttpAuthRequest(
+                view: WebView?,
+                handler: android.webkit.HttpAuthHandler?,
+                host: String?,
+                realm: String?
+            ) {
+                com.frostysys.chrome.util.WebViewDialogHelper.showHttpAuth(
+                    this@WebAppActivity, host.orEmpty(), realm.orEmpty()
+                ) { user, pass ->
+                    if (user != null && pass != null) handler?.proceed(user, pass) else handler?.cancel()
+                }
+            }
+
+            override fun onSafeBrowsingHit(
+                view: WebView?,
+                request: WebResourceRequest?,
+                threatType: Int,
+                callback: android.webkit.SafeBrowsingResponse?
+            ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    callback?.backToSafety(true)
+                } else {
+                    super.onSafeBrowsingHit(view, request, threatType, callback)
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase().orEmpty()
@@ -186,10 +226,7 @@ class WebAppActivity : AppCompatActivity() {
                     }
                     return false
                 }
-                return runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    true
-                }.getOrDefault(false)
+                return com.frostysys.chrome.util.HardenedWebViewFactory.handleExternalScheme(this@WebAppActivity, uri)
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -256,10 +293,82 @@ class WebAppActivity : AppCompatActivity() {
                     postWebAppNotification()
                 }
             }
+
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean {
+                com.frostysys.chrome.util.WebViewDialogHelper.showAlert(
+                    this@WebAppActivity, FaviconLoader.displayHost(url.orEmpty()), message.orEmpty()
+                ) { result?.confirm() }
+                return true
+            }
+
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean {
+                com.frostysys.chrome.util.WebViewDialogHelper.showConfirm(
+                    this@WebAppActivity, FaviconLoader.displayHost(url.orEmpty()), message.orEmpty()
+                ) { ok -> if (ok) result?.confirm() else result?.cancel() }
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult?
+            ): Boolean {
+                com.frostysys.chrome.util.WebViewDialogHelper.showPrompt(
+                    this@WebAppActivity, FaviconLoader.displayHost(url.orEmpty()), message.orEmpty(), defaultValue.orEmpty()
+                ) { value -> if (value != null) result?.confirm(value) else result?.cancel() }
+                return true
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: android.webkit.ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                val cb = filePathCallback ?: return false
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = cb
+                val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    if (allowMultiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                return runCatching {
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "Choose file"))
+                    true
+                }.getOrElse {
+                    pendingFileCallback = null
+                    false
+                }
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) { callback?.onCustomViewHidden(); return }
+                if (customFullscreenView != null) { callback?.onCustomViewHidden(); return }
+                customFullscreenView = view
+                customViewCallback = callback
+                (window.decorView as? android.widget.FrameLayout)?.addView(
+                    view,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+
+            override fun onHideCustomView() {
+                val v = customFullscreenView ?: return
+                (window.decorView as? android.widget.FrameLayout)?.removeView(v)
+                customFullscreenView = null
+                customViewCallback?.onCustomViewHidden()
+                customViewCallback = null
+            }
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (customFullscreenView != null) {
+                    webView.webChromeClient?.onHideCustomView()
+                    return
+                }
                 if (webView.canGoBack()) webView.goBack() else finish()
             }
         })

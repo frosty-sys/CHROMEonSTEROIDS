@@ -14,6 +14,7 @@ import android.webkit.WebViewClient
 import com.frostysys.chrome.data.ChromePrefs
 import com.frostysys.chrome.model.ChromeExtension
 import okhttp3.ConnectionSpec
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,7 +22,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -61,9 +65,24 @@ object ExtensionBackgroundHost {
     @Volatile
     var tabsProvider: (() -> String)? = null
 
+    private val ssrfSafeDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val host = hostname.trim().lowercase(Locale.US)
+            if (host.isBlank() || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
+                throw UnknownHostException("Blocked internal host: $host")
+            }
+            val addrs = Dns.SYSTEM.lookup(hostname)
+            if (addrs.isEmpty() || addrs.any { isBlockedAddress(it) }) {
+                throw UnknownHostException("Blocked private or reserved address for $host")
+            }
+            return addrs
+        }
+    }
+
     private val proxyClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            .dns(ssrfSafeDns)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .followRedirects(false)
@@ -151,9 +170,20 @@ object ExtensionBackgroundHost {
                     settings.databaseEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
+                    @Suppress("DEPRECATION")
+                    settings.allowFileAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    settings.allowUniversalAccessFromFileURLs = false
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    addJavascriptInterface(createBridge(appCtx, ext, isBackground = true), "CosExtBridge")
+                    val bgWvRef = WeakReference(this)
+                    addJavascriptInterface(createBridge(appCtx, ext, isBackground = true, hostWebViewRef = bgWvRef), "CosExtBridge")
                     webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val u = request?.url?.toString().orEmpty()
+                            // Strictly confine background WebView to this extension's own virtual origin
+                            return !ExtensionEngine.matchesExtensionOrigin(u, ext.id)
+                        }
+
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                             val uri = request?.url ?: return null
                             if (ExtensionEngine.matchesExtensionOrigin(uri.toString(), ext.id)) {
@@ -316,6 +346,39 @@ object ExtensionBackgroundHost {
         }
     }
 
+    private fun isBlockedAddress(addr: InetAddress): Boolean {
+        if (addr.isLoopbackAddress ||
+            addr.isAnyLocalAddress ||
+            addr.isSiteLocalAddress ||
+            addr.isLinkLocalAddress ||
+            addr.isMulticastAddress
+        ) return true
+        val bytes = addr.address
+        if (addr is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            // CGNAT 100.64.0.0/10, 0.0.0.0/8, benchmarking 198.18.0.0/15, reserved 240.0.0.0/4
+            if (b0 == 100 && b1 in 64..127) return true
+            if (b0 == 0) return true
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return true
+            if (b0 >= 240) return true
+        }
+        if (addr is Inet6Address && bytes.size == 16) {
+            // Unique local fc00::/7
+            val first = bytes[0].toInt() and 0xFF
+            if ((first and 0xFE) == 0xFC) return true
+            // IPv4-mapped IPv6 ::ffff:a.b.c.d
+            val isV4Mapped = (0..9).all { bytes[it].toInt() == 0 } &&
+                (bytes[10].toInt() and 0xFF) == 0xFF &&
+                (bytes[11].toInt() and 0xFF) == 0xFF
+            if (isV4Mapped) {
+                val mappedV4 = InetAddress.getByAddress(bytes.copyOfRange(12, 16))
+                return isBlockedAddress(mappedV4)
+            }
+        }
+        return false
+    }
+
     private fun isBlockedSsrfHost(urlStr: String): Boolean {
         val uri = runCatching { Uri.parse(urlStr) }.getOrNull() ?: return true
         val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
@@ -324,14 +387,8 @@ object ExtensionBackgroundHost {
         if (host.isBlank() || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return true
         return runCatching {
             val addrs = InetAddress.getAllByName(host)
-            addrs.any { addr ->
-                addr.isLoopbackAddress ||
-                    addr.isAnyLocalAddress ||
-                    addr.isSiteLocalAddress ||
-                    addr.isLinkLocalAddress ||
-                    addr.isMulticastAddress
-            }
-        }.getOrDefault(false)
+            addrs.isEmpty() || addrs.any { isBlockedAddress(it) }
+        }.getOrDefault(true) // Fail closed on DNS failure
     }
 
     /** CORS-bypassing native HTTP fetch helper strictly for privileged extension background/popup contexts. */
@@ -431,10 +488,33 @@ object ExtensionBackgroundHost {
         }
     }
 
-    private fun createBridge(appCtx: Context, ext: ChromeExtension, isBackground: Boolean) = object {
-        // Every method enforces `ext.id` (ignoring caller-supplied extId) to prevent cross-extension spoofing.
+    private fun isCallerOriginTrusted(extId: String, hostWebViewRef: WeakReference<WebView>?): Boolean {
+        if (hostWebViewRef == null) return true
+        val wv = hostWebViewRef.get() ?: return false
+        var current = ""
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            current = wv.url.orEmpty()
+        } else {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            mainHandler.post {
+                current = wv.url.orEmpty()
+                latch.countDown()
+            }
+            latch.await(500, TimeUnit.MILLISECONDS)
+        }
+        return current.isNotBlank() && ExtensionEngine.matchesExtensionOrigin(current, extId)
+    }
+
+    private fun createBridge(
+        appCtx: Context,
+        ext: ChromeExtension,
+        isBackground: Boolean,
+        hostWebViewRef: WeakReference<WebView>? = null
+    ) = object {
+        // Every method enforces `ext.id` and validates the calling WebView's active origin.
         @JavascriptInterface
         fun storageSet(@Suppress("UNUSED_PARAMETER") extId: String, area: String, itemsJson: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             runCatching {
                 val obj = JSONObject(itemsJson)
                 ExtensionStore.setStorageKeys(appCtx, ext.id, area, obj)
@@ -450,6 +530,7 @@ object ExtensionBackgroundHost {
 
         @JavascriptInterface
         fun storageRemove(@Suppress("UNUSED_PARAMETER") extId: String, area: String, keysJson: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             runCatching {
                 val arr = JSONArray(keysJson)
                 val keys = (0 until arr.length()).map { arr.optString(it) }
@@ -459,57 +540,77 @@ object ExtensionBackgroundHost {
 
         @JavascriptInterface
         fun storageClear(@Suppress("UNUSED_PARAMETER") extId: String, area: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             ExtensionStore.clearStorage(appCtx, ext.id, area)
         }
 
         @JavascriptInterface
-        fun queryTabsJson(): String = queryTabsSnapshotJson()
+        fun queryTabsJson(): String {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return "[]"
+            return queryTabsSnapshotJson()
+        }
 
         @JavascriptInterface
         fun sendMessageToActiveTab(@Suppress("UNUSED_PARAMETER") extId: String, msgJson: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             routeMessage(ext.id, msgJson, if (isBackground) "background" else "popup", "")
         }
 
         @JavascriptInterface
         fun sendMessageToActiveTabWithReply(@Suppress("UNUSED_PARAMETER") extId: String, msgJson: String, reqId: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             routeMessage(ext.id, msgJson, if (isBackground) "background" else "popup", reqId)
         }
 
         @JavascriptInterface
         fun routeRuntimeMessage(@Suppress("UNUSED_PARAMETER") extId: String, msgJson: String, source: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             routeMessage(ext.id, msgJson, source, "")
         }
 
         @JavascriptInterface
         fun routeRuntimeMessageWithId(@Suppress("UNUSED_PARAMETER") extId: String, msgJson: String, source: String, reqId: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             routeMessage(ext.id, msgJson, source, reqId)
         }
 
         @JavascriptInterface
         fun replyRuntimeMessage(@Suppress("UNUSED_PARAMETER") extId: String, reqId: String, replyJson: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             routeMessageReply(ext.id, reqId, replyJson)
         }
 
         @JavascriptInterface
         fun nativeFetch(url: String, method: String, body: String, contentType: String): String {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) {
+                return JSONObject().put("ok", false).put("status", 403).put("body", "Untrusted caller origin").toString()
+            }
             return performNativeFetch(url, method, body, contentType)
         }
 
         @JavascriptInterface
         fun nativeFetchWithHeaders(url: String, method: String, headersJson: String, body: String, contentType: String): String {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) {
+                return JSONObject().put("ok", false).put("status", 403).put("body", "Untrusted caller origin").toString()
+            }
             return performNativeFetchWithHeaders(url, method, headersJson, body, contentType)
         }
 
         @JavascriptInterface
-        fun getDynamicRulesJson(): String = ExtensionRuleEngine.getDynamicRulesJson(ext.id)
+        fun getDynamicRulesJson(): String {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return "[]"
+            return ExtensionRuleEngine.getDynamicRulesJson(ext.id)
+        }
 
         @JavascriptInterface
         fun updateDynamicRules(removeIdsJson: String, addRulesJson: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             ExtensionRuleEngine.updateDynamicRules(ext.id, removeIdsJson, addRulesJson)
         }
 
         @JavascriptInterface
         fun executeScriptOnActiveTab(@Suppress("UNUSED_PARAMETER") extId: String, code: String, fileRel: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             mainHandler.post {
                 val wv = activeTabWebViewRef?.get() ?: return@post
                 val script = if (code.isNotBlank()) code else {
@@ -525,6 +626,7 @@ object ExtensionBackgroundHost {
 
         @JavascriptInterface
         fun insertCssOnActiveTab(@Suppress("UNUSED_PARAMETER") extId: String, cssCode: String, fileRel: String) {
+            if (!isCallerOriginTrusted(ext.id, hostWebViewRef)) return
             mainHandler.post {
                 val wv = activeTabWebViewRef?.get() ?: return@post
                 val css = if (cssCode.isNotBlank()) cssCode else {

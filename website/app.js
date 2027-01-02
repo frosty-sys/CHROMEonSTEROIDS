@@ -4,7 +4,7 @@
   var REPO = "frosty-sys/CHROMEonSTEROIDS";
   var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
   var FEED_URL = "./update.json";
-  var DEFAULT_TAG = "v0.20";
+  var DEFAULT_TAG = "v0.21";
   var THEME_KEY = "cos_site_theme";
   var currentReleaseTag = DEFAULT_TAG;
   var currentReleaseAssets = [];
@@ -430,7 +430,7 @@
       desktopBtn.addEventListener("click", function () {
         state.menuDesktop = !state.menuDesktop;
         desktopState.textContent = state.menuDesktop ? "ON" : "OFF";
-        desktopState.style.color = state.menuDesktop ? "#60a5fa" : "var(--rna-muted)";
+        desktopState.style.color = state.menuDesktop ? "#60a5fa" : "var(--cos-muted)";
         setToast("Desktop site turned " + (state.menuDesktop ? "ON" : "OFF"));
       });
     }

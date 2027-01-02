@@ -4,4 +4,8 @@
     <exclude domain="sharedpref" path="cos_extensions_store.xml" />
     <exclude domain="sharedpref" path="chrome_on_steroids_prefs.xml" />
     <exclude domain="sharedpref" path="chrome_store.xml" />
+    <exclude domain="root" path="app_webview" />
+    <exclude domain="database" path="." />
+    <exclude domain="file" path="mozilla" />
+    <exclude domain="file" path="extensions" />
 </full-backup-content>

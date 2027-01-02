@@ -134,7 +134,10 @@ async function main() {
   let esbuild = null;
   try {
     esbuild = (await import("esbuild")).default;
-  } catch {
+  } catch (err) {
+    if (process.env.CI) {
+      throw new Error(`esbuild is required in CI to bundle WASM voice workers: ${err?.message || err}`);
+    }
     console.warn("WARN: esbuild not installed — copying raw worker sources (run npm ci to bundle WASM workers).");
   }
   if (esbuild) {

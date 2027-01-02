@@ -71,6 +71,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -121,7 +122,7 @@
         <activity
             android:name=".chrome.ui.SettingsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/settings"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -139,7 +140,7 @@
         <activity
             android:name=".chrome.ui.BookmarksActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/bookmarks">
             <intent-filter>
                 <action android:name="com.frostysys.chromeonsteroids.action.OPEN_BOOKMARKS" />
@@ -156,7 +157,7 @@
         <activity
             android:name=".chrome.ui.HistoryActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/history">
             <intent-filter>
                 <action android:name="com.frostysys.chromeonsteroids.action.OPEN_HISTORY" />
@@ -173,7 +174,7 @@
         <activity
             android:name=".chrome.ui.DownloadsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/downloads">
             <intent-filter>
                 <action android:name="com.frostysys.chromeonsteroids.action.OPEN_DOWNLOADS" />
@@ -190,7 +191,7 @@
         <activity
             android:name=".chrome.ui.RecentTabsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/recent_tabs">
             <intent-filter>
                 <action android:name="com.frostysys.chromeonsteroids.action.OPEN_RECENT_TABS" />
@@ -207,7 +208,7 @@
         <activity
             android:name=".chrome.ui.DeleteDataActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/delete_browsing_data">
             <intent-filter>
                 <action android:name="com.frostysys.chromeonsteroids.action.OPEN_DELETE_DATA" />
@@ -224,7 +225,7 @@
         <activity
             android:name=".chrome.ui.SetupWizardActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/app_name"
             android:theme="@style/Theme.ChromeOnSteroids">
             <intent-filter>
@@ -242,7 +243,7 @@
         <activity
             android:name=".chrome.ui.ViewSourceActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/view_source"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -260,7 +261,7 @@
         <activity
             android:name=".chrome.ui.TriggersActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/triggers"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -278,7 +279,7 @@
         <activity
             android:name=".chrome.ui.ExtensionsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/extensions"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

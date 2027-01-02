@@ -104,11 +104,16 @@ class SettingsActivity : AppCompatActivity() {
         pendingSitePermCallback = null
     }
 
+    private var pendingBackupPassphrase: String = ""
+
     private val backupExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri == null) return@registerForActivityResult
-        BackupRestoreManager.exportToUri(this, uri, pendingBackupOptions)
+        val pass = pendingBackupPassphrase
+        pendingBackupPassphrase = ""
+        BackupRestoreManager.exportToUri(this, uri, pendingBackupOptions, pass)
             .onSuccess { count ->
-                Toast.makeText(this, "Backup saved ($count items exported)", Toast.LENGTH_LONG).show()
+                val note = if (pass.isNotEmpty()) " (AES-256-GCM encrypted)" else ""
+                Toast.makeText(this, "Backup saved ($count items exported)$note", Toast.LENGTH_LONG).show()
             }
             .onFailure { err ->
                 Toast.makeText(this, "Backup failed: ${err.message}", Toast.LENGTH_LONG).show()
@@ -117,8 +122,13 @@ class SettingsActivity : AppCompatActivity() {
 
     private val backupImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        BackupRestoreManager.inspectBackup(this, uri)
-            .onSuccess { inspection -> showBackupImportDialog(inspection) }
+        BackupRestoreManager.inspectBackupOutcome(this, uri)
+            .onSuccess { outcome ->
+                when (outcome) {
+                    is com.frostysys.chrome.util.BackupInspectOutcome.Ready -> showBackupImportDialog(outcome.inspection)
+                    is com.frostysys.chrome.util.BackupInspectOutcome.PassphraseRequired -> showBackupDecryptDialog(outcome.rawEnvelope)
+                }
+            }
             .onFailure { err ->
                 Toast.makeText(this, err.message ?: "Could not read backup file", Toast.LENGTH_LONG).show()
             }
@@ -1952,7 +1962,10 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val cbBookmarks = CheckBox(this).apply { text = "Bookmarks"; isChecked = pendingBackupOptions.includeBookmarks }
-        val cbSiteData = CheckBox(this).apply { text = "Site data, logins & cookies (SQLite + localStorage)"; isChecked = pendingBackupOptions.includeSiteDataAndCookies }
+        val cbSiteData = CheckBox(this).apply {
+            text = "Site data, logins & cookies (requires passphrase encryption)"
+            isChecked = false
+        }
         val cbHistory = CheckBox(this).apply { text = "Browsing history"; isChecked = pendingBackupOptions.includeHistory }
         val cbFavorites = CheckBox(this).apply { text = "Favorites & shortcuts"; isChecked = pendingBackupOptions.includeFavorites }
         val cbPerSite = CheckBox(this).apply { text = "Per-site configs (permissions, zoom, WebView overrides)"; isChecked = pendingBackupOptions.includePerSiteConfigs }
@@ -1966,7 +1979,7 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(optionsWrap)
 
         addSection("Actions")
-        addRow(0, 2, "Export backup (.data)", "Save selected data to a portable .data file", R.drawable.ic_download, showChevron = true) {
+        addRow(0, 2, "Export backup (.data)", "Encrypt with a passphrase (required when exporting cookies)", R.drawable.ic_download, showChevron = true) {
             pendingBackupOptions = BackupOptions(
                 includeBookmarks = cbBookmarks.isChecked,
                 includeSiteDataAndCookies = cbSiteData.isChecked,
@@ -1975,19 +1988,100 @@ class SettingsActivity : AppCompatActivity() {
                 includePerSiteConfigs = cbPerSite.isChecked,
                 includeGeneralSettings = cbGeneral.isChecked
             )
-            backupExportLauncher.launch(BackupRestoreManager.suggestedFileName())
+            promptBackupPassphraseAndExport(requirePassphrase = cbSiteData.isChecked)
         }
-        addRow(1, 2, "Restore from .data file", "Import from GeckoView+WebView or WebView-only backup", R.drawable.ic_folder, showChevron = true) {
+        addRow(1, 2, "Restore from .data file", "Import encrypted v3 or legacy backup files", R.drawable.ic_folder, showChevron = true) {
             backupImportLauncher.launch(arrayOf("*/*"))
         }
 
-        addSection("Cross-edition compatibility")
+        addSection("Security & compatibility")
         addRow(
             0, 1,
-            "Works on both editions",
-            "Exports real cookies (including root-domain auth cookies) and WebView localStorage cleanly between GeckoView+WebView and WebView-only editions. Per-site WebView rules are preserved safely.",
-            R.drawable.ic_info
+            "AES-256-GCM passphrase encryption",
+            "Exports containing site logins, cookies, or localStorage are encrypted with PBKDF2-HMAC-SHA256 (200,000 iterations) + AES-256-GCM before being saved. Works across GeckoView+WebView and WebView-only editions.",
+            R.drawable.ic_lock
         )
+    }
+
+    private fun promptBackupPassphraseAndExport(requirePassphrase: Boolean) {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = UiAnimUtil.dp(this@SettingsActivity, 22)
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        wrap.addView(TextView(this).apply {
+            text = if (requirePassphrase) {
+                "Site data and session cookies grant full access to signed-in accounts. Enter a passphrase (8+ characters) to encrypt this backup."
+            } else {
+                "Optional: enter a passphrase (8+ characters) to encrypt this backup with AES-256-GCM, or leave blank."
+            }
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+        })
+        val etPass = EditText(this).apply {
+            hint = if (requirePassphrase) "Passphrase (8+ chars required)" else "Passphrase (optional)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val etConfirm = EditText(this).apply {
+            hint = "Confirm passphrase"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        wrap.addView(etPass)
+        wrap.addView(etConfirm)
+        AlertDialog.Builder(this)
+            .setTitle(if (requirePassphrase) "Encrypt backup" else "Protect backup")
+            .setView(wrap)
+            .setPositiveButton("Continue") { _, _ ->
+                val p1 = etPass.text?.toString().orEmpty()
+                val p2 = etConfirm.text?.toString().orEmpty()
+                if (requirePassphrase && p1.length < 8) {
+                    Toast.makeText(this, "Passphrase must be at least 8 characters.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                if (p1.isNotEmpty() && p1.length < 8) {
+                    Toast.makeText(this, "Use at least 8 characters or leave blank.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                if (p1 != p2) {
+                    Toast.makeText(this, "Passphrases do not match.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                pendingBackupPassphrase = p1
+                backupExportLauncher.launch(BackupRestoreManager.suggestedFileName())
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showBackupDecryptDialog(envelope: org.json.JSONObject) {
+        val etPass = EditText(this).apply {
+            hint = "Backup passphrase"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = UiAnimUtil.dp(this@SettingsActivity, 22)
+            setPadding(pad, pad / 2, pad, 0)
+            addView(TextView(this@SettingsActivity).apply {
+                text = "This .data backup is encrypted with AES-256-GCM. Enter your passphrase to unlock it."
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.chrome_text_secondary))
+            })
+            addView(etPass)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Unlock encrypted backup")
+            .setView(wrap)
+            .setPositiveButton("Decrypt") { _, _ ->
+                val pass = etPass.text?.toString().orEmpty()
+                BackupRestoreManager.decryptEnvelope(envelope, pass)
+                    .onSuccess { inspection -> showBackupImportDialog(inspection) }
+                    .onFailure { err ->
+                        Toast.makeText(this, err.message ?: "Decryption failed", Toast.LENGTH_LONG).show()
+                    }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showBackupImportDialog(inspection: BackupInspection) {

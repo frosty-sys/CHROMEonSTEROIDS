@@ -23,8 +23,15 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.frostysys.R
 import com.frostysys.chrome.doc.DocxCodec
+import com.frostysys.chrome.doc.DocxSanitizer
 import com.frostysys.chrome.doc.PdfTextParser
+import com.frostysys.chrome.util.HardenedWebViewFactory
 import com.frostysys.databinding.ActivityDocumentViewerBinding
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,12 +81,27 @@ class DocumentViewerActivity : AppCompatActivity() {
         b = ActivityDocumentViewerBinding.inflate(layoutInflater)
         setContentView(b.root)
 
-        b.docWebView.settings.javaScriptEnabled = true
-        b.docWebView.settings.builtInZoomControls = true
-        b.docWebView.settings.displayZoomControls = false
-        b.docWebView.settings.setSupportZoom(true)
-        b.docWebView.settings.useWideViewPort = true
-        b.docWebView.settings.loadWithOverviewMode = true
+        HardenedWebViewFactory.configure(
+            webView = b.docWebView,
+            ctx = this,
+            isIncognito = true,
+            allowJs = true,
+            allowDomStorage = false,
+            allowThirdPartyCookies = false
+        )
+        b.docWebView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return true
+                return HardenedWebViewFactory.handleExternalScheme(this@DocumentViewerActivity, uri)
+            }
+
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val scheme = request?.url?.scheme?.lowercase(Locale.US).orEmpty()
+                if (scheme == "data" || scheme == "about") return null
+                // Block all external network/file/content requests inside the sandboxed doc viewer
+                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            }
+        }
 
         wireToolbar()
         loadFromIntent(intent)
@@ -205,7 +227,7 @@ class DocumentViewerActivity : AppCompatActivity() {
     }
 
     private suspend fun openDocxFile(file: File) = withContext(Dispatchers.IO) {
-        docxBodyHtml = DocxCodec.docxToHtmlBody(file)
+        docxBodyHtml = DocxSanitizer.sanitizeBodyHtml(DocxCodec.docxToHtmlBody(file))
     }
 
     private fun setMode(next: ViewMode) {
@@ -259,7 +281,9 @@ class DocumentViewerActivity : AppCompatActivity() {
                         .joinToString("") { para ->
                             "<p>${para.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")}</p>"
                         }
-                    val html = DocxCodec.buildPreviewHtml(safeHtml, mobileMode = true, darkMode = darkMode, editable = false, fontScalePct = zoomPct)
+                    val html = DocxSanitizer.injectCsp(
+                        DocxCodec.buildPreviewHtml(safeHtml, mobileMode = true, darkMode = darkMode, editable = false, fontScalePct = zoomPct)
+                    )
                     b.docWebView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
                 }
                 ViewMode.EDIT -> {
@@ -275,7 +299,10 @@ class DocumentViewerActivity : AppCompatActivity() {
             val isMobile = mode == ViewMode.MOBILE || mode == ViewMode.EDIT
             val editable = mode == ViewMode.EDIT
             b.docxFormatBar.visibility = if (editable) View.VISIBLE else View.GONE
-            val html = DocxCodec.buildPreviewHtml(docxBodyHtml, mobileMode = isMobile, darkMode = darkMode, editable = editable, fontScalePct = zoomPct)
+            val safeBody = DocxSanitizer.sanitizeBodyHtml(docxBodyHtml)
+            val html = DocxSanitizer.injectCsp(
+                DocxCodec.buildPreviewHtml(safeBody, mobileMode = isMobile, darkMode = darkMode, editable = editable, fontScalePct = zoomPct)
+            )
             b.docWebView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
         }
     }

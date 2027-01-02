@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.21] - 2027-01-01 (`versionCode 25`)
+
+Full security and stability hardening pass across Android WebViews, encrypted backups, extension isolation, and GeckoView permissions, plus the **Windows LibreWolf CI packaging fix**, **legacy RNA-TV cleanup**, and **automated screenshot workflow**.
+
+### Added
+- **Security & Browsing Helpers (`HardenedWebViewFactory.kt`, `WebViewDialogHelper.kt`, `DocxSanitizer.kt`)**: Unified hardened WebView settings, HTTPS-first upgrades, allowlisted external intent confirmations, exact Dino asset matching, omnibox bang shortcuts (`!g`, `!ddg`, `!b`/`!brave`, `!w`/`!wiki`, `!gh`, `!yt`, `!r`/`!reddit`, `!so`, `!mdn`), and nonce-CSP HTML sanitization for DOCX previews.
+- **Encrypted v3 `.data` Backups (`BackupRestoreManager.kt`, `SettingsActivity.kt`)**: PBKDF2-HMAC-SHA256 (200,000 iterations) + AES-256-GCM encrypted backup envelope with cookies unchecked by default and an 8+ character passphrase requirement when exporting site data/cookies.
+- **HTML5 Fullscreen Video, PiP & WebApp Parity (`MainActivity.kt`, `WebAppActivity.kt`)**: Added fullscreen video playback (`onShowCustomView`/`onHideCustomView` + back exit), Android 8.0+ Picture-in-Picture on leaving fullscreen video, file upload picker, JS/HTTP auth dialogs, and Safe Browsing warnings.
+- **Automated Screenshot CI (`.github/workflows/screenshots.yml`, `app/src/debug/AndroidManifest.xml`, `README.md`)**: Debug-only manifest export overlay capturing 11 key screens into `screenshots/` with a gallery in `README.md`.
+
+### Changed & Fixed
+- **Extension & Network Isolation (`ExtensionBackgroundHost.kt`, `LocalOpenAiServer.kt`, `GeckoEngineImpl.kt`, `DocumentViewerActivity.kt`)**: Added `isCallerOriginTrusted` checks on every `CosExtBridge` method, SSRF-safe DNS blocking private/reserved/CGNAT/mapped-IPv6 targets (fail-closed), fail-closed GeckoView permission defaults + prompt delegates, bounded `LocalOpenAiServer` concurrency (`Semaphore(2, true)` + 95s timeout), sandboxed document viewer, and Android backup exclusions (`backup_rules.xml`, `data_extraction_rules.xml`).
+- **Windows LibreWolf CI & Installer (`.github/workflows/build-windows.yml`, `ChromeOnSteroids.iss`, `build-extension.mjs`)**: Fixed `.xpi` output path, normalized 4-part Inno Setup version, verified `omni.ja` `ZIP_STORED`, switched portable archive packaging to Python `zipfile`, and required `esbuild` in CI.
+- **Legacy Cleanup & Null Safety**: Removed unused `com.frostysys.runtime` ProGuard rules, fixed `cd rnatv` and FAQ copy in `README.md`/`CONTRIBUTING.md`, renamed `--rna-*`/`.rna-*` tokens across `website/` to `--cos-*`/`.cos-*`, locked 10 internal activities to `android:exported="false"` in release builds, and removed remaining unsafe Kotlin `!!` assertions.
+
+---
+
 ## [0.20] - 2026-12-31 (`versionCode 24`)
 
 Replaced the obsolete **Windows Kotlin Multiplatform (KMP)** desktop target (`desktopApp/`, `shared/`) with a standalone **Windows x64 desktop browser** built by **repackaging the official LibreWolf Windows x86_64 Portable build** in `desktop-windows/` via `.github/workflows/build-windows.yml`, complete with the bundled **Ask Steroids** WebExtension sidebar, **zero-API-key offline voice**, and **Android Comet voice & mixed-content fixes**.

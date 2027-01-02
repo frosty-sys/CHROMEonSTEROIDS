@@ -6,7 +6,7 @@
   ***A 1:1 Chrome-styled Android browser built with pure Kotlin + XML Views, Android 6.0+ support, ad blocking, and Steroids on Chrome free multi-provider AI routing***
 
   [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
-  [![Version v0.20](https://img.shields.io/badge/Release-v0.20-1A73E8?style=flat-square)](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest)
+  [![Version v0.21](https://img.shields.io/badge/Release-v0.21-1A73E8?style=flat-square)](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest)
   [![Android 6.0+](https://img.shields.io/badge/Android-6.0%2B%20(API%2023)-2B3137?style=flat-square&logo=android)](https://developer.android.com/about/versions/marshmallow)
   [![Pure Kotlin + XML](https://img.shields.io/badge/UI-Kotlin%20%2B%20XML%20Views-0F9D58?style=flat-square)](#architecture-and-tech-stack)
   [![Zero Compose](https://img.shields.io/badge/Jetpack%20Compose-None-EA4335?style=flat-square)](#architecture-and-tech-stack)
@@ -15,7 +15,7 @@
 
 <br>
 
-**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.20`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, featuring **native desktop Chrome Extensions & Chrome Web Store support** (CRX2/CRX3/ZIP unpacking, MV2/MV3 manifest parsing, `chrome.*` JS API shim, popup/options UI, toolbar slot), a built-in **Chrome Dino game** (`steroids://dino` & offline with persistent high score), an **in-app PDF & DOCX viewer & text editor** with mobile mode and system document handling, **Triggers (`.str`)** interactive Click & Show web automation and URL rewrite rules, the **Steroids AI API Bridge (`.stra`)** with progressive copy retry backoff (`1s → 2s → 3s → 4s → 5s → 5s…`) and a pure-Kotlin localhost OpenAI-compatible server (`127.0.0.1:11435/v1`), **hands-free multi-step autonomous Voice & Text agents** with rolling memory and auto-listen after speaking, **deep Settings search** across every toggle, expandable scroll-safe bottom sheets, **scroll-safe pull-to-refresh** (inner-container guard + **Settings → Appearance → Pull down to reload** toggle), seamless transparent vector logos (**Chrome on Steroids** and **Classic Chrome**, plus custom Photo Picker) with proper `26dp` adaptive launcher icon padding and working **launcher app name & icon switching** (`Chrome on Steroids` ↔ `Chrome`), **customizable top-bar button slots** (Tabs button hidden by default, both Tabs and Share replaceable with any three-dot menu action), a **universal press-and-hold video downloader** (direct `DownloadManager` + dynamic Cobalt API resolver for YouTube/social platforms), **real-time SPA URL synchronization**, a **vertically centered New Tab Page** with a **Show search engine logo** toggle and Settings gear icon, a **5-step Comet-style onboarding wizard**, **Steroids on Chrome** modern dark AI dropdowns with persistent **Chat History**, **Incognito AI chats** (locked inside Incognito tabs), **live webpage clickable-button & form control**, **watch-only YouTube trailing-dot AdBlock** with loop and blank-screen recovery, crash-free **View Source** HTML viewer, **standalone Web App windows**, active **17-provider Secure DNS (DoH)** blocking, **swipe-to-close tabs**, **Site Info SSL & per-origin permissions**, Chrome-style **Downloads** management, online **Help Center** integration, and a strictly verified in-app APK updater and installer.
+**Chrome on Steroids** (`com.frostysys.chromeonsteroids`, **`v0.21`**) is a fast, lightweight, open-source Android browser designed to replicate Google Chrome's mobile look, feel, layouts, and animations using **100% pure Kotlin and classic Android XML Views** — with **zero Jetpack Compose**. It runs smoothly all the way back to **Android 6.0 Marshmallow (API 23)** through **Android 16 (API 36)**, featuring **native desktop Chrome Extensions & Chrome Web Store support** (CRX2/CRX3/ZIP unpacking, MV2/MV3 manifest parsing, `chrome.*` JS API shim, popup/options UI, toolbar slot), a built-in **Chrome Dino game** (`steroids://dino` & offline with persistent high score), an **in-app PDF & DOCX viewer & text editor** with mobile mode and system document handling, **Triggers (`.str`)** interactive Click & Show web automation and URL rewrite rules, the **Steroids AI API Bridge (`.stra`)** with progressive copy retry backoff (`1s → 2s → 3s → 4s → 5s → 5s…`) and a pure-Kotlin localhost OpenAI-compatible server (`127.0.0.1:11435/v1`), **hands-free multi-step autonomous Voice & Text agents** with rolling memory and auto-listen after speaking, **deep Settings search** across every toggle, expandable scroll-safe bottom sheets, **scroll-safe pull-to-refresh** (inner-container guard + **Settings → Appearance → Pull down to reload** toggle), seamless transparent vector logos (**Chrome on Steroids** and **Classic Chrome**, plus custom Photo Picker) with proper `26dp` adaptive launcher icon padding and working **launcher app name & icon switching** (`Chrome on Steroids` ↔ `Chrome`), **customizable top-bar button slots** (Tabs button hidden by default, both Tabs and Share replaceable with any three-dot menu action), a **universal press-and-hold video downloader** (direct `DownloadManager` + dynamic Cobalt API resolver for YouTube/social platforms), **real-time SPA URL synchronization**, a **vertically centered New Tab Page** with a **Show search engine logo** toggle and Settings gear icon, a **5-step Comet-style onboarding wizard**, **Steroids on Chrome** modern dark AI dropdowns with persistent **Chat History**, **Incognito AI chats** (locked inside Incognito tabs), **live webpage clickable-button & form control**, **watch-only YouTube trailing-dot AdBlock** with loop and blank-screen recovery, crash-free **View Source** HTML viewer, **standalone Web App windows**, active **17-provider Secure DNS (DoH)** blocking, **swipe-to-close tabs**, **Site Info SSL & per-origin permissions**, Chrome-style **Downloads** management, online **Help Center** integration, and a strictly verified in-app APK updater and installer.
 
 > **Quick links:** [Latest Release](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest) · [Help Center (62 Guides)](website/help/index.html) · [Changelog](CHANGELOG.md) · [Technical Documentation](documentation.md) · [AI System Guide](AI_SYSTEM.md) · [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
@@ -23,16 +23,23 @@
 
 ## 📸 Screenshots
 
-Official **Chrome on Steroids** screenshots are **coming soon**. The showcase website (`website/index.html`) already provides live interactive HTML/CSS replicas of the key browser screens while real device captures are prepared for an upcoming release.
+Screenshots are automatically captured from the debug build by [`.github/workflows/screenshots.yml`](.github/workflows/screenshots.yml) on release tags and manual runs, and saved directly in [`screenshots/`](screenshots/).
 
-| Planned Capture | Screen Description |
-| :--- | :--- |
-| **New Tab Page (NTP)** | Turbo Serum mark, authentic search engine wordmark & logo, pill Omnibox, Voice & real Lens intent, `AI Mode` / `Incognito` pills, clean customizable shortcuts |
-| **Setup Wizard (Comet-style)** | 5-step cosmic dark onboarding: Welcome slider, AI toggle, search engine picker, bookmarks toggle, optional Google Assistant login |
-| **Steroids on Chrome AI & Voice Agent** | Dark bottom sheet assistant + animated equalizer Voice Agent triggered via hardware volume keys |
-| **Tabs & Tab Groups** | Grid/List tab switcher, Incognito toggle track, color-coded group chips, and creation dialog |
-| **Chrome Overflow Menu, View Source & Site Info** | Right-aligned popup menu with View Source HTML viewer, SSL Site Info with per-origin Camera/Mic/Location permissions, and grouped Settings cards |
-| **Downloads & Updates** | Chrome-style Downloads with storage summary & category filter chips, plus in-app SHA-256 verified APK updater |
+| Setup Wizard | Home / New Tab Page | Settings |
+| :---: | :---: | :---: |
+| ![Setup Wizard](screenshots/01-setup-wizard.png) | ![Home / New Tab Page](screenshots/02-home-ntp.png) | ![Settings](screenshots/03-settings.png) |
+
+| Extensions | Bookmarks | History |
+| :---: | :---: | :---: |
+| ![Extensions](screenshots/04-extensions.png) | ![Bookmarks](screenshots/05-bookmarks.png) | ![History](screenshots/06-history.png) |
+
+| Downloads | Recent Tabs | Triggers |
+| :---: | :---: | :---: |
+| ![Downloads](screenshots/07-downloads.png) | ![Recent Tabs](screenshots/08-recent-tabs.png) | ![Triggers](screenshots/09-triggers.png) |
+
+| Delete Browsing Data | View Source | |
+| :---: | :---: | :---: |
+| ![Delete Browsing Data](screenshots/10-delete-data.png) | ![View Source](screenshots/11-view-source.png) | |
 
 ---
 
@@ -86,7 +93,7 @@ Instead of a locked-in chatbot, the AI button opens the Chrome-styled **Steroids
   - **Downloads** preferences
   - **Site Settings** & **Languages**
   - **Updates & Installer** (check updates, download APK, verify SHA-256 + `packageName`, manage unknown-app permission)
-  - **About** (`v0.20`, `versionCode 24`, quick update check, links)
+  - **About** (`v0.21`, `versionCode 25`, quick update check, links)
 - **Built-In Ad & Tracker Blocker (`AdBlocker.kt`):** Filters advertising and tracking requests inside `WebViewClient` interception and automatically injects a trailing dot after `.com` on YouTube URLs when enabled.
 - **Strict Network Policy (`NetworkPolicy.kt`):** Enforces HTTPS for public AI endpoints while allowing HTTP only on private LAN/loopback hosts.
 
@@ -123,7 +130,7 @@ Built directly into **Settings → Updates & installer** and **Settings → Abou
 
 ### Option 1: Direct APK Download (Recommended)
 1. Open the [Latest Release](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases/latest) page or the project website (`website/index.html`).
-2. Download **`ChromeOnSteroids-v0.20-github.apk`** (or the latest automatically versioned `-github` APK).
+2. Download **`ChromeOnSteroids-v0.21-github.apk`** (or the latest automatically versioned `-github` APK).
 3. *(Optional)* Verify integrity using the published `SHA256SUMS.txt`:
    ```bash
    sha256sum -c SHA256SUMS.txt --ignore-missing
@@ -132,11 +139,11 @@ Built directly into **Settings → Updates & installer** and **Settings → Abou
 
 ### Option 2: Install via ADB
 ```bash
-adb install ChromeOnSteroids-v0.20-github.apk
+adb install ChromeOnSteroids-v0.21-github.apk
 ```
 To upgrade an existing installation in place:
 ```bash
-adb install -r ChromeOnSteroids-v0.20-github.apk
+adb install -r ChromeOnSteroids-v0.21-github.apk
 ```
 
 ### Option 3: Update In-App After First Install
@@ -193,7 +200,7 @@ Chrome on Steroids is designed around local-first privacy with minimal permissio
 
 ```bash
 git clone https://github.com/frosty-sys/CHROMEonSTEROIDS.git
-cd rnatv
+cd CHROMEonSTEROIDS
 ```
 
 Build the debug APK:
@@ -270,7 +277,7 @@ python3 .github/scripts/bump_version.py --sync-current
 chrome-on-steroids/  (GitHub repo: frosty-sys/CHROMEonSTEROIDS)
 ├── app/
 │   ├── releases/
-│   │   ├── RELEASE_NOTES_v0.20.md          # Current release notes (v0.20)
+│   │   ├── RELEASE_NOTES_v0.21.md          # Current release notes (v0.21)
 │   │   ├── RELEASE_NOTES_v0.01.md          # Previous release notes
 │   │   └── TEMPLATE.md                     # Template for future releases
 │   ├── src/
@@ -323,7 +330,7 @@ chrome-on-steroids/  (GitHub repo: frosty-sys/CHROMEonSTEROIDS)
 │   ├── workflows/                          # build.yml, bump-version.yml, deploy-website.yml
 │   └── pull_request_template.md
 ├── AI_SYSTEM.md                            # Deep-dive Steroids on Chrome AI routing docs
-├── CHANGELOG.md                            # Release changelog (v0.20)
+├── CHANGELOG.md                            # Release changelog (v0.21)
 ├── CODE_OF_CONDUCT.md                      # Contributor Covenant Code of Conduct
 ├── CONTRIBUTING.md                         # Developer setup & PR guidelines
 ├── documentation.md                        # Complete technical & user manual
@@ -339,7 +346,7 @@ chrome-on-steroids/  (GitHub repo: frosty-sys/CHROMEonSTEROIDS)
 ## 🛠️ Troubleshooting
 
 ### App will not install on my device
-- Confirm you downloaded **`ChromeOnSteroids-v0.20-github.apk`** from the official [Releases page](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases).
+- Confirm you downloaded **`ChromeOnSteroids-v0.21-github.apk`** from the official [Releases page](https://github.com/frosty-sys/CHROMEonSTEROIDS/releases).
 - On Android 8.0+, enable **Install unknown apps** for the browser, file manager, or Chrome on Steroids itself (when updating in-app).
 - Check free storage space and verify the download digest against `SHA256SUMS.txt`.
 - If switching from a differently signed debug build, uninstall the debug APK first (different signing keys cannot upgrade in place).
@@ -437,7 +444,7 @@ Open **⋮ Menu → Settings** (or use the built-in Settings search bar) to conf
 8. **Downloads, Site Settings & Languages:** Manage local download behavior, JavaScript/cookie/site controls, and preferred languages.
 9. **Default Browser & Notifications:** Guidance for setting Chrome on Steroids as your default Android browser and managing notification preferences.
 10. **Updates & Installer (`ChromeUpdater.kt`):**
-    - Shows installed `versionName` (`v0.20`) and `versionCode` (`24`).
+    - Shows installed `versionName` (`v0.21`) and `versionCode` (`25`).
     - Checks `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json` with automatic fallback to GitHub Releases REST API.
     - Displays release summary, APK filename, download size, and SHA-256 verification status.
     - Offers one-tap **Download & Install** with live horizontal progress bar and Android 8.0+ unknown-source permission management.
@@ -471,18 +478,18 @@ Although **ChromeUpdater** verifies SHA-256 checksums automatically inside the a
 sha256sum -c SHA256SUMS.txt --ignore-missing
 
 # Compute digest directly
-sha256sum ChromeOnSteroids-v0.20-github.apk
+sha256sum ChromeOnSteroids-v0.21-github.apk
 ```
 
 ### Windows (PowerShell)
 ```powershell
-Get-FileHash .\ChromeOnSteroids-v0.20-github.apk -Algorithm SHA256
+Get-FileHash .\ChromeOnSteroids-v0.21-github.apk -Algorithm SHA256
 # Compare output (case-insensitive) against SHA256SUMS.txt
 ```
 
 ### Verify APK Signature Schemes (`v1 + v2 + v3`)
 ```bash
-apksigner verify --verbose --print-certs ChromeOnSteroids-v0.20-github.apk
+apksigner verify --verbose --print-certs ChromeOnSteroids-v0.21-github.apk
 ```
 
 Confirm that `Verified using v1 scheme (JAR signing): true` and `v2`/`v3` are enabled so the APK installs cleanly on **Android 6.0 Marshmallow** as well as modern Android 12–16 devices.
@@ -494,8 +501,8 @@ Confirm that `Verified using v1 scheme (JAR signing): true` and `v2`/`v3` are en
 **Does Chrome on Steroids use Jetpack Compose?**
 No. Every screen, list row, popup menu, and dialog is built strictly with pure Kotlin and Android XML layouts using `ViewBinding`.
 
-**Why are there still `rnatv` references inside GitHub URLs?**
-The repository itself is hosted at `github.com/frosty-sys/CHROMEonSTEROIDS` so GitHub Pages update feeds (`https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json`), existing stars/issues, and release history stay intact without breaking links. All app code, package IDs (`com.frostysys.chromeonsteroids`), APK filenames (`ChromeOnSteroids-v0.20-github.apk`), docs, website UI, and Help Center guides are fully branded for **Chrome on Steroids**.
+**Where is the repository hosted?**
+The repository is hosted at `github.com/frosty-sys/CHROMEonSTEROIDS`, with GitHub Pages update feeds served from `https://frosty-sys.github.io/CHROMEonSTEROIDS/update.json`. All app code, package IDs (`com.frostysys.chromeonsteroids`), APK filenames (`ChromeOnSteroids-v0.21-github.apk`), docs, website UI, and Help Center guides are fully branded for **Chrome on Steroids**.
 
 **Is an F-Droid build published?**
 No. By design, `.github/workflows/build.yml` builds and publishes only the signed `-github` universal APK (`:app:assembleGithubRelease`), its matching source archive, and `SHA256SUMS.txt`.
@@ -513,7 +520,7 @@ Yes. `minSdk = 23` is explicitly configured and maintained, with API-level guard
 
 ## 🗺️ Roadmap
 
-- [ ] Capture and publish official **Chrome on Steroids** screenshots for `README.md`, `website/index.html`, and Fastlane listings.
+- [x] Automate **Chrome on Steroids** screenshots via `.github/workflows/screenshots.yml` and publish the gallery in `README.md`.
 - [ ] Expand custom **AdBlocker** filter rules with user allowlist/denylist toggles per site.
 - [ ] Add export/import for bookmarks and custom shortcut tiles using zero-permission Android document pickers.
 - [ ] Add streaming token rendering inside `SteroidsSheetDialog` for supported OpenAI-compatible providers.

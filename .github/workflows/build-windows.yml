@@ -41,8 +41,12 @@ jobs:
             }
           }
           $ver = $ver.TrimStart("v", "V")
+          $parts = $ver.Split(".")
+          while ($parts.Count -lt 4) { $parts += "0" }
+          $winVer4 = ($parts[0..3]) -join "."
           echo "version=$ver" >> $env:GITHUB_OUTPUT
-          echo "Resolved version: $ver"
+          echo "winver4=$winVer4" >> $env:GITHUB_OUTPUT
+          echo "Resolved version: $ver (Windows 4-part: $winVer4)"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -54,7 +58,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install pillow
-          python -m pip install cairosvg || Write-Warning "cairosvg optional install skipped; build_ico.py will fall back to PNG assets"
+          python -m pip install cairosvg
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning "cairosvg optional install skipped; build_ico.py will fall back to PNG assets"
+            $global:LASTEXITCODE = 0
+          }
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -65,6 +73,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
           $workDir = Join-Path $PWD "desktop-windows\build"
           New-Item -ItemType Directory -Force -Path $workDir | Out-Null
           $zipPath = Join-Path $workDir "librewolf-portable.zip"
@@ -120,10 +129,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
           $toolsDir = Join-Path $PWD "desktop-windows\build\tools"
           New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
           $rceditPath = Join-Path $toolsDir "rcedit-x64.exe"
           Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe" -OutFile $rceditPath -MaximumRedirection 10
+          if (-not (Test-Path $rceditPath) -or (Get-Item $rceditPath).Length -lt 10000) {
+            throw "Downloaded rcedit-x64.exe appears invalid."
+          }
 
       - name: Ensure Inno Setup (ISCC.exe) is installed
         shell: pwsh
@@ -148,7 +161,11 @@ jobs:
       - name: Generate branding assets (.ico, PNGs, SVGs)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           python desktop-windows/scripts/build_ico.py desktop-windows/build/branding-assets
+          if (-not (Test-Path "desktop-windows/build/branding-assets/ChromeOnSteroids.ico")) {
+            throw "ChromeOnSteroids.ico was not generated."
+          }
 
       - name: Bundle Ask Steroids WebExtension (.xpi)
         working-directory: desktop-windows/extension
@@ -161,9 +178,14 @@ jobs:
             npm install --no-audit --no-fund
           }
           npm run build
-          if (-not (Test-Path "dist/chrome-on-steroids-agent@frostysys.xpi")) {
-            throw "Expected chrome-on-steroids-agent@frostysys.xpi was not generated."
+          if ($LASTEXITCODE -ne 0) {
+            throw "npm run build failed with exit code $LASTEXITCODE"
           }
+          $xpiPath = "chrome-on-steroids-agent@frostysys.xpi"
+          if (-not (Test-Path $xpiPath)) {
+            throw "Expected $PWD\$xpiPath was not generated."
+          }
+          Write-Host "Verified XPI: $((Get-Item $xpiPath).FullName) ($((Get-Item $xpiPath).Length) bytes)"
 
       - name: Deep rebrand & repackage LibreWolf into Chrome on Steroids
         shell: pwsh
@@ -172,9 +194,16 @@ jobs:
           python desktop-windows/scripts/rebrand_and_pack.py `
             --input-dir "desktop-windows/build/librewolf-raw" `
             --output-dir "desktop-windows/build/ChromeOnSteroids" `
-            --xpi "desktop-windows/extension/dist/chrome-on-steroids-agent@frostysys.xpi" `
+            --xpi "desktop-windows/extension/chrome-on-steroids-agent@frostysys.xpi" `
             --rcedit "desktop-windows/build/tools/rcedit-x64.exe" `
             --version "${{ steps.ver.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) {
+            throw "rebrand_and_pack.py failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path "desktop-windows/build/ChromeOnSteroids/ChromeOnSteroids.exe")) {
+            throw "Root launcher ChromeOnSteroids.exe was not generated."
+          }
+          python -c "import zipfile, pathlib; [(_ for _ in ()).throw(SystemExit(f'Compressed entry in {p}: {i.filename}')) for p in [pathlib.Path('desktop-windows/build/ChromeOnSteroids/app/omni.ja'), pathlib.Path('desktop-windows/build/ChromeOnSteroids/app/browser/omni.ja')] if p.is_file() for i in zipfile.ZipFile(p).infolist() if i.compress_type != zipfile.ZIP_STORED]; print('OK: omni.ja ZIP_STORED verified')"
 
       - name: Build Inno Setup installer & Portable ZIP
         shell: pwsh
@@ -186,18 +215,25 @@ jobs:
 
           & "$env:ISCC_PATH" `
             "/DMyAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DMyAppVersion4=${{ steps.ver.outputs.winver4 }}" `
             "/DSourceDir=$srcDir" `
             "/DOutputDir=$distDir" `
             "desktop-windows/installer/ChromeOnSteroids.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
+          }
 
           $portableZip = Join-Path $distDir "ChromeOnSteroids-Portable.zip"
           if (Test-Path $portableZip) { Remove-Item -Force $portableZip }
-          Compress-Archive -Path "$srcDir\*" -DestinationPath $portableZip -CompressionLevel Optimal
+          python -c "import os, pathlib, zipfile; src = pathlib.Path(r'$srcDir'); dst = pathlib.Path(r'$portableZip'); z = zipfile.ZipFile(dst, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True); [z.write(p, p.relative_to(src).as_posix()) for p in sorted(src.rglob('*')) if p.is_file()]; z.close(); print(f'Packed {dst} ({dst.stat().st_size} bytes)')"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to create ChromeOnSteroids-Portable.zip"
+          }
 
-          # Verify both expected artifacts exist
+          # Verify both expected artifacts exist and are non-empty
           $setupExe = Join-Path $distDir "ChromeOnSteroids-Setup.exe"
-          if (-not (Test-Path $setupExe)) { throw "Missing $setupExe" }
-          if (-not (Test-Path $portableZip)) { throw "Missing $portableZip" }
+          if (-not (Test-Path $setupExe) -or (Get-Item $setupExe).Length -lt 1000000) { throw "Missing or invalid $setupExe" }
+          if (-not (Test-Path $portableZip) -or (Get-Item $portableZip).Length -lt 1000000) { throw "Missing or invalid $portableZip" }
 
           # Generate SHA-256 checksums
           $sums = @()

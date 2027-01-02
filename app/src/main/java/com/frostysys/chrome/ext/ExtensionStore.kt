@@ -563,9 +563,9 @@ object ExtensionStore {
             )
             // Backfill localized name/description from AMO metadata if manifest used unresolved __MSG_*__
             val finalExt = installed.copy(
-                name = if (installed.name.startsWith("__MSG_") && !apiName.isNullOrBlank()) apiName!! else installed.name,
+                name = if (installed.name.startsWith("__MSG_") && !apiName.isNullOrBlank()) apiName else installed.name,
                 description = if ((installed.description.isBlank() || installed.description.startsWith("__MSG_")) && !apiSummary.isNullOrBlank()) {
-                    apiSummary!!
+                    apiSummary
                 } else installed.description
             )
             if (finalExt != installed) upsert(ctx, finalExt)

@@ -158,6 +158,9 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private var pendingRuntimePermCallback: ((Boolean) -> Unit)? = null
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingGeckoFileCallback: ((Array<Uri>?) -> Unit)? = null
+    private var customFullscreenView: View? = null
+    private var customFullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var shownWebViewIncognitoNotice: Boolean = false
     private var lastVolumeKeyDownTimeMs: Long = 0L
     private var lastVolumeKeyCode: Int = 0
     private var downloadReceiverRegistered = false
@@ -214,14 +217,14 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     }
 
     private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val uris: Array<Uri>? = if (res.resultCode == Activity.RESULT_OK && res.data != null) {
-            val data = res.data!!
+        val data = res.data
+        val uris: Array<Uri>? = if (res.resultCode == Activity.RESULT_OK && data != null) {
             val clip = data.clipData
             when {
                 clip != null && clip.itemCount > 0 -> {
                     Array(clip.itemCount) { i -> clip.getItemAt(i).uri }.filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
                 }
-                data.data != null -> arrayOf(data.data!!)
+                data.data != null -> data.data?.let { arrayOf(it) }
                 else -> WebChromeClient.FileChooserParams.parseResult(res.resultCode, data)
             }
         } else {
@@ -361,9 +364,11 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         renderActiveTab()
         renderNtp()
 
-        if (!ChromePrefs.isSetupCompleted(this)) {
+        val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val skipSetupForDebug = isDebuggable && intent?.getBooleanExtra("extra_skip_setup", false) == true
+        if (!ChromePrefs.isSetupCompleted(this) && !skipSetupForDebug) {
             setupWizardLauncher.launch(Intent(this, SetupWizardActivity::class.java))
-        } else {
+        } else if (!skipSetupForDebug) {
             maybeCheckForUpdatesOnLaunch()
         }
     }
@@ -1416,22 +1421,22 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
     private fun getOrCreateWebView(tab: BrowserTab): WebView {
         webViews[tab.id]?.let { return it }
         val wv = WebView(this).apply {
-            settings.javaScriptEnabled = ChromePrefs.isJsEnabled(this@MainActivity)
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            settings.builtInZoomControls = true
-            settings.displayZoomControls = false
-            settings.setSupportZoom(true)
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                settings.safeBrowsingEnabled = true
+            com.frostysys.chrome.util.HardenedWebViewFactory.configure(
+                webView = this,
+                ctx = this@MainActivity,
+                isIncognito = tab.isIncognito,
+                allowJs = ChromePrefs.isJsEnabled(this@MainActivity),
+                allowDomStorage = !tab.isIncognito,
+                allowThirdPartyCookies = !tab.isIncognito && ChromePrefs.isThirdPartyCookiesEnabled(this@MainActivity)
+            )
+            if (tab.isIncognito && !useGeckoEngine() && !shownWebViewIncognitoNotice) {
+                shownWebViewIncognitoNotice = true
+                Toast.makeText(
+                    this@MainActivity,
+                    "Note: Android WebView Incognito clears history/cache, but 1st-party cookies are shared by the OS WebView.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-            if (tab.isIncognito) {
-                settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, !tab.isIncognito && ChromePrefs.isThirdPartyCookiesEnabled(this@MainActivity))
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -1519,6 +1524,32 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                     }
                 }
 
+                override fun onReceivedHttpAuthRequest(
+                    view: WebView?,
+                    handler: android.webkit.HttpAuthHandler?,
+                    host: String?,
+                    realm: String?
+                ) {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showHttpAuth(
+                        this@MainActivity, host.orEmpty(), realm.orEmpty()
+                    ) { user, pass ->
+                        if (user != null && pass != null) handler?.proceed(user, pass) else handler?.cancel()
+                    }
+                }
+
+                override fun onSafeBrowsingHit(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    threatType: Int,
+                    callback: android.webkit.SafeBrowsingResponse?
+                ) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        callback?.backToSafety(true)
+                    } else {
+                        super.onSafeBrowsingHit(view, request, threatType, callback)
+                    }
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
                     val rawUrl = uri.toString()
@@ -1539,13 +1570,10 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                         }
                         return false
                     }
-                    if (scheme == "file" && rawUrl.contains("android_asset/dino/")) {
+                    if (scheme == "file" && com.frostysys.chrome.util.HardenedWebViewFactory.isExactDinoAssetUrl(rawUrl)) {
                         return false
                     }
-                    return runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    }.getOrDefault(false)
+                    return com.frostysys.chrome.util.HardenedWebViewFactory.handleExternalScheme(this@MainActivity, uri)
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -1659,8 +1687,62 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
 
                 override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                    AlertDialog.Builder(this@MainActivity).setMessage(message).setPositiveButton("OK") { _, _ -> result?.confirm() }.setOnCancelListener { result?.cancel() }.show()
+                    com.frostysys.chrome.util.WebViewDialogHelper.showAlert(
+                        this@MainActivity, FaviconLoader.displayHost(url.orEmpty()), message.orEmpty()
+                    ) { result?.confirm() }
                     return true
+                }
+
+                override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showConfirm(
+                        this@MainActivity, FaviconLoader.displayHost(url.orEmpty()), message.orEmpty()
+                    ) { ok -> if (ok) result?.confirm() else result?.cancel() }
+                    return true
+                }
+
+                override fun onJsPrompt(
+                    view: WebView?,
+                    url: String?,
+                    message: String?,
+                    defaultValue: String?,
+                    result: android.webkit.JsPromptResult?
+                ): Boolean {
+                    com.frostysys.chrome.util.WebViewDialogHelper.showPrompt(
+                        this@MainActivity, FaviconLoader.displayHost(url.orEmpty()), message.orEmpty(), defaultValue.orEmpty()
+                    ) { value -> if (value != null) result?.confirm(value) else result?.cancel() }
+                    return true
+                }
+
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view == null) { callback?.onCustomViewHidden(); return }
+                    if (customFullscreenView != null) { callback?.onCustomViewHidden(); return }
+                    customFullscreenView = view
+                    customFullscreenCallback = callback
+                    (window.decorView as? android.widget.FrameLayout)?.addView(
+                        view,
+                        android.widget.FrameLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        runCatching {
+                            androidx.core.view.WindowCompat.getInsetsController(window, view)
+                                .hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        }
+                    }
+                }
+
+                override fun onHideCustomView() {
+                    val v = customFullscreenView ?: return
+                    (window.decorView as? android.widget.FrameLayout)?.removeView(v)
+                    customFullscreenView = null
+                    customFullscreenCallback?.onCustomViewHidden()
+                    customFullscreenCallback = null
+                    runCatching {
+                        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                            .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                    }
                 }
 
                 override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
@@ -2394,14 +2476,32 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         root.addView(header)
 
         val popupWv = WebView(this).apply {
-            settings.javaScriptEnabled = ChromePrefs.isJsEnabled(this@MainActivity)
-            settings.domStorageEnabled = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            val isIncog = activeTab()?.isIncognito == true
+            com.frostysys.chrome.util.HardenedWebViewFactory.configure(
+                webView = this,
+                ctx = this@MainActivity,
+                isIncognito = isIncog,
+                allowJs = ChromePrefs.isJsEnabled(this@MainActivity),
+                allowDomStorage = !isIncog,
+                allowThirdPartyCookies = !isIncog && ChromePrefs.isThirdPartyCookiesEnabled(this@MainActivity)
+            )
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: android.webkit.SslErrorHandler?,
+                    error: android.net.http.SslError?
+                ) {
+                    handler?.cancel()
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    val s = uri.scheme?.lowercase().orEmpty()
+                    if (s == "http" || s == "https") return false
+                    return com.frostysys.chrome.util.HardenedWebViewFactory.handleExternalScheme(this@MainActivity, uri)
+                }
+
                 override fun onPageFinished(view: WebView?, loaded: String?) {
                     view?.title?.takeIf { it.isNotBlank() }?.let { tvTitle.text = it }
                     if (trig.steps.isNotEmpty() && view != null) {
@@ -2863,6 +2963,8 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         closeOmnibox()
         val url = when {
             isDinoUrl(q) -> "steroids://dino"
+            com.frostysys.chrome.util.HardenedWebViewFactory.resolveBangShortcut(q) != null ->
+                com.frostysys.chrome.util.HardenedWebViewFactory.resolveBangShortcut(q).orEmpty()
             looksLikeUrl(q) -> if (q.startsWith("http://", true) || q.startsWith("https://", true)) q else "https://$q"
             else -> buildSearchUrl(q)
         }
@@ -4259,9 +4361,31 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         header.addView(btnClose, LinearLayout.LayoutParams(UiAnimUtil.dp(this, 48), UiAnimUtil.dp(this, 48)))
 
         val miniWebView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = WebViewClient()
+            val isIncog = activeTab()?.isIncognito == true
+            com.frostysys.chrome.util.HardenedWebViewFactory.configure(
+                webView = this,
+                ctx = this@MainActivity,
+                isIncognito = isIncog,
+                allowJs = true,
+                allowDomStorage = !isIncog,
+                allowThirdPartyCookies = !isIncog && ChromePrefs.isThirdPartyCookiesEnabled(this@MainActivity)
+            )
+            webViewClient = object : WebViewClient() {
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: android.webkit.SslErrorHandler?,
+                    error: android.net.http.SslError?
+                ) {
+                    handler?.cancel()
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    val s = uri.scheme?.lowercase().orEmpty()
+                    if (s == "http" || s == "https") return false
+                    return com.frostysys.chrome.util.HardenedWebViewFactory.handleExternalScheme(this@MainActivity, uri)
+                }
+            }
             loadUrl(searchUrl)
         }
         container.addView(header)
@@ -4725,6 +4849,15 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    customFullscreenView != null -> {
+                        val wv = currentWebView()
+                        if (wv != null) wv.webChromeClient?.onHideCustomView() else {
+                            (window.decorView as? android.widget.FrameLayout)?.removeView(customFullscreenView)
+                            customFullscreenView = null
+                            customFullscreenCallback?.onCustomViewHidden()
+                            customFullscreenCallback = null
+                        }
+                    }
                     ::cometVoiceController.isInitialized && cometVoiceController.isOpen -> cometVoiceController.close()
                     isFullscreenActive -> toggleFullscreenMode()
                     activePopup?.isShowing == true -> activePopup?.dismiss()
@@ -4744,6 +4877,19 @@ class MainActivity : AppCompatActivity(), WebAutomationEngine.ActiveBrowserHost 
                 }
             }
         })
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (customFullscreenView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                enterPictureInPictureMode(
+                    android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(android.util.Rational(16, 9))
+                        .build()
+                )
+            }
+        }
     }
     private fun promptExternalDownload(dlUrl: String, dlName: String?) {
         val cleanUrl = dlUrl.trim()

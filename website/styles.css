@@ -39,26 +39,26 @@
   --max-w: 1200px;
 
   /* Exact Chrome on Steroids App Design Tokens (used inside 1:1 replicas) */
-  --rna-canvas: #070A12;
-  --rna-ultra-bg: #0A0E17;
-  --rna-rail: #0B0F1A;
-  --rna-surface: #0E1320;
-  --rna-surface-2: #101624;
-  --rna-ultra-surf: #131823;
-  --rna-ultra-tile: #141923;
-  --rna-elevated: #151D30;
-  --rna-ultra-pill: #171C28;
-  --rna-ultra-focus: #222E46;
-  --rna-ultra-sel: #263354;
-  --rna-border: rgba(255, 255, 255, 0.11);
-  --rna-border-soft: rgba(255, 255, 255, 0.07);
-  --rna-accent: #BAC3FF;
-  --rna-emerald: #A6F2D1;
-  --rna-amber: #FFD584;
-  --rna-coral: #FFB4AB;
-  --rna-violet: #E6BADA;
-  --rna-ink: #F2F4FC;
-  --rna-muted: #9AA3B5;
+  --cos-canvas: #070A12;
+  --cos-ultra-bg: #0A0E17;
+  --cos-rail: #0B0F1A;
+  --cos-surface: #0E1320;
+  --cos-surface-2: #101624;
+  --cos-ultra-surf: #131823;
+  --cos-ultra-tile: #141923;
+  --cos-elevated: #151D30;
+  --cos-ultra-pill: #171C28;
+  --cos-ultra-focus: #222E46;
+  --cos-ultra-sel: #263354;
+  --cos-border: rgba(255, 255, 255, 0.11);
+  --cos-border-soft: rgba(255, 255, 255, 0.07);
+  --cos-accent: #BAC3FF;
+  --cos-emerald: #A6F2D1;
+  --cos-amber: #FFD584;
+  --cos-coral: #FFB4AB;
+  --cos-violet: #E6BADA;
+  --cos-ink: #F2F4FC;
+  --cos-muted: #9AA3B5;
   color-scheme: light;
 }
 
@@ -673,15 +673,15 @@ img { max-width: 100%; height: auto; display: block; }
 .showcase-frame.warm { background: var(--card-sky-warm); }
 
 /* ── Common Real Chrome on Steroids App Window Shell (1:1 Dark Obsidian!) ── */
-.rna-app-window {
+.cos-app-window {
   position: relative;
   z-index: 2;
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  background: var(--rna-ultra-bg);
-  color: var(--rna-ink);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-ultra-bg);
+  color: var(--cos-ink);
+  border: 1px solid var(--cos-border);
   border-radius: 18px;
   overflow: hidden;
   box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.65);
@@ -689,7 +689,7 @@ img { max-width: 100%; height: auto; display: block; }
   font-family: "Inter", "Plus Jakarta Sans", -apple-system, sans-serif;
 }
 
-.rna-app-window.centered {
+.cos-app-window.centered {
   max-width: 1000px;
   margin: 0 auto;
 }
@@ -704,7 +704,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 
 /* ── DEMO 1: 1:1 Chrome on Steroids Home / NTP (Hero) ── */
-.rna-tv-shell {
+.cos-tv-shell {
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -713,17 +713,17 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 @media (min-width: 640px) {
-  .rna-tv-shell { padding: 16px 20px; min-height: 410px; }
+  .cos-tv-shell { padding: 16px 20px; min-height: 410px; }
 }
 
-.rna-tv-topbar {
+.cos-tv-topbar {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-.rna-tv-brand {
+.cos-tv-brand {
   font-weight: 800;
   font-size: 1.05rem;
   color: #fff;
@@ -731,7 +731,7 @@ img { max-width: 100%; height: auto; display: block; }
   letter-spacing: -0.02em;
 }
 
-.rna-pill {
+.cos-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -739,31 +739,31 @@ img { max-width: 100%; height: auto; display: block; }
   height: 30px;
   padding: 0 11px;
   border-radius: 999px;
-  background: var(--rna-ultra-pill);
+  background: var(--cos-ultra-pill);
   border: 1px solid #262E40;
-  color: var(--rna-ink);
+  color: var(--cos-ink);
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
-.rna-pill:hover,
-.rna-pill.focused {
-  background: var(--rna-accent);
+.cos-pill:hover,
+.cos-pill.focused {
+  background: var(--cos-accent);
   color: #0A0E17;
-  border-color: var(--rna-accent);
+  border-color: var(--cos-accent);
 }
 
-.rna-pill.active {
-  background: var(--rna-ultra-sel);
-  border-color: var(--rna-accent);
+.cos-pill.active {
+  background: var(--cos-ultra-sel);
+  border-color: var(--cos-accent);
   color: #fff;
 }
 
-.rna-tv-spacer { flex: 1 1 auto; }
+.cos-tv-spacer { flex: 1 1 auto; }
 
-.rna-tv-clock {
+.cos-tv-clock {
   font-family: "JetBrains Mono", monospace;
   font-size: 0.85rem;
   font-weight: 700;
@@ -771,32 +771,32 @@ img { max-width: 100%; height: auto; display: block; }
   padding-left: 4px;
 }
 
-.rna-tv-section-lbl {
+.cos-tv-section-lbl {
   font-size: 0.72rem;
   font-weight: 700;
-  color: var(--rna-accent);
+  color: var(--cos-accent);
   letter-spacing: 0.02em;
   margin: 4px 0 6px;
 }
 
-.rna-tv-row-scroll {
+.cos-tv-row-scroll {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.rna-tv-grid {
+.cos-tv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 @media (min-width: 560px) {
-  .rna-tv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cos-tv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-.rna-tv-tile {
-  background: var(--rna-ultra-tile);
+.cos-tv-tile {
+  background: var(--cos-ultra-tile);
   border: 1.5px solid #232B3D;
   border-radius: 10px;
   padding: 10px 8px;
@@ -805,19 +805,19 @@ img { max-width: 100%; height: auto; display: block; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: var(--rna-ink);
+  color: var(--cos-ink);
   transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
   min-width: 0;
 }
 
-.rna-tv-tile:hover,
-.rna-tv-tile.focused {
-  background: var(--rna-ultra-focus);
-  border-color: var(--rna-accent);
+.cos-tv-tile:hover,
+.cos-tv-tile.focused {
+  background: var(--cos-ultra-focus);
+  border-color: var(--cos-accent);
   transform: translateY(-1px);
 }
 
-.rna-tv-banner {
+.cos-tv-banner {
   width: 100%;
   height: 44px;
   border-radius: 7px;
@@ -829,7 +829,7 @@ img { max-width: 100%; height: auto; display: block; }
   letter-spacing: -0.01em;
 }
 
-.rna-tv-tile span {
+.cos-tv-tile span {
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
@@ -838,13 +838,13 @@ img { max-width: 100%; height: auto; display: block; }
   max-width: 100%;
 }
 
-.rna-tv-cw-row {
+.cos-tv-cw-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
 
-.rna-cw-card {
+.cos-cw-card {
   background: #141824;
   border: 1px solid #232B3D;
   border-radius: 10px;
@@ -853,10 +853,10 @@ img { max-width: 100%; height: auto; display: block; }
   gap: 3px;
 }
 
-.rna-cw-card strong { font-size: 0.78rem; color: var(--rna-ink); }
-.rna-cw-card small { font-size: 0.68rem; color: var(--rna-muted); }
+.cos-cw-card strong { font-size: 0.78rem; color: var(--cos-ink); }
+.cos-cw-card small { font-size: 0.68rem; color: var(--cos-muted); }
 
-.rna-tv-toast {
+.cos-tv-toast {
   margin-top: auto;
   display: flex;
   align-items: center;
@@ -867,10 +867,10 @@ img { max-width: 100%; height: auto; display: block; }
   background: #121826;
   border: 1px solid #222B3F;
   font-size: 0.72rem;
-  color: var(--rna-muted);
+  color: var(--cos-muted);
 }
 
-.rna-tv-toast strong { color: var(--rna-emerald); }
+.cos-tv-toast strong { color: var(--cos-emerald); }
 
 /* ── Sections & Feature Rows ── */
 .section {
@@ -955,7 +955,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* ── DEMO 2: 1:1 Ultra Lite Controls Dialog (exact item_ultra_control_row.xml) ── */
 .ultra-controls-window {
-  background: var(--rna-ultra-surf);
+  background: var(--cos-ultra-surf);
   padding: 14px;
   display: grid;
   gap: 10px;
@@ -971,12 +971,12 @@ img { max-width: 100%; height: auto; display: block; }
 
 .ultra-ctrl-hdr strong {
   font-size: 0.95rem;
-  color: var(--rna-ink);
+  color: var(--cos-ink);
 }
 
 .ultra-seg {
   display: inline-flex;
-  background: var(--rna-ultra-bg);
+  background: var(--cos-ultra-bg);
   border: 1px solid #232B3D;
   border-radius: 999px;
   padding: 2px;
@@ -986,7 +986,7 @@ img { max-width: 100%; height: auto; display: block; }
 .ultra-seg button {
   border: 0;
   background: transparent;
-  color: var(--rna-muted);
+  color: var(--cos-muted);
   font-size: 0.7rem;
   font-weight: 700;
   padding: 5px 10px;
@@ -994,7 +994,7 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 .ultra-seg button.active {
-  background: var(--rna-accent);
+  background: var(--cos-accent);
   color: #0A0E17;
 }
 
@@ -1012,9 +1012,9 @@ img { max-width: 100%; height: auto; display: block; }
   min-height: 44px;
   padding: 0 12px;
   border-radius: 8px;
-  background: var(--rna-ultra-surf);
+  background: var(--cos-ultra-surf);
   border: 1px solid #202736;
-  color: var(--rna-ink);
+  color: var(--cos-ink);
   font-size: 0.78rem;
   font-weight: 700;
   text-align: left;
@@ -1022,8 +1022,8 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 .ultra-ctrl-row:hover {
-  background: var(--rna-ultra-focus);
-  border-color: var(--rna-accent);
+  background: var(--cos-ultra-focus);
+  border-color: var(--cos-accent);
 }
 
 .ultra-controls-window[data-xml-anim="on"] .ultra-ctrl-row:hover {
@@ -1037,20 +1037,20 @@ img { max-width: 100%; height: auto; display: block; }
   padding: 3px 9px;
   border-radius: 6px;
   background: #1B2336;
-  color: var(--rna-muted);
+  color: var(--cos-muted);
   flex-shrink: 0;
 }
 
 .ultra-ctrl-badge.on {
   background: rgba(166, 242, 209, 0.16);
-  color: var(--rna-emerald);
+  color: var(--cos-emerald);
 }
 
 /* ── DEMO 3: Interactive Split-Pane App Showcase ── */
 .ai-tv-window {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  background: var(--rna-canvas);
+  background: var(--cos-canvas);
   min-height: 350px;
 }
 
@@ -1059,8 +1059,8 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 .ai-rail {
-  background: var(--rna-rail);
-  border-bottom: 1px solid var(--rna-border-soft);
+  background: var(--cos-rail);
+  border-bottom: 1px solid var(--cos-border-soft);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -1070,7 +1070,7 @@ img { max-width: 100%; height: auto; display: block; }
 @media (min-width: 600px) {
   .ai-rail {
     border-bottom: 0;
-    border-right: 1px solid var(--rna-border-soft);
+    border-right: 1px solid var(--cos-border-soft);
   }
 }
 
@@ -1083,7 +1083,7 @@ img { max-width: 100%; height: auto; display: block; }
   border-radius: 10px;
   border: 1px solid rgba(186, 195, 255, 0.35);
   background: rgba(186, 195, 255, 0.12);
-  color: var(--rna-accent);
+  color: var(--cos-accent);
   font-size: 0.74rem;
   font-weight: 700;
 }
@@ -1110,8 +1110,8 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 .ai-nav-item.active {
-  background: var(--rna-surface-2);
-  border-color: var(--rna-border-soft);
+  background: var(--cos-surface-2);
+  border-color: var(--cos-border-soft);
   color: #fff;
 }
 
@@ -1127,7 +1127,7 @@ img { max-width: 100%; height: auto; display: block; }
   padding: 3px 7px;
   border-radius: 999px;
   background: #141B2D;
-  border: 1px solid var(--rna-border-soft);
+  border: 1px solid var(--cos-border-soft);
   color: #CBD5E1;
 }
 
@@ -1151,7 +1151,7 @@ img { max-width: 100%; height: auto; display: block; }
 .ai-model-tag {
   font-family: "JetBrains Mono", monospace;
   font-size: 0.64rem;
-  color: var(--rna-emerald);
+  color: var(--cos-emerald);
   background: rgba(166, 242, 209, 0.12);
   border: 1px solid rgba(166, 242, 209, 0.28);
   padding: 3px 8px;
@@ -1179,16 +1179,16 @@ img { max-width: 100%; height: auto; display: block; }
 
 .ai-msg.user {
   align-self: flex-end;
-  background: var(--rna-ultra-sel);
+  background: var(--cos-ultra-sel);
   color: #fff;
   border: 1px solid rgba(186, 195, 255, 0.25);
 }
 
 .ai-msg.bot {
   align-self: flex-start;
-  background: var(--rna-surface-2);
+  background: var(--cos-surface-2);
   color: #E2E8F0;
-  border: 1px solid var(--rna-border-soft);
+  border: 1px solid var(--cos-border-soft);
 }
 
 .ai-quick-prompts {
@@ -1201,13 +1201,13 @@ img { max-width: 100%; height: auto; display: block; }
   font-size: 0.66rem;
   padding: 4px 8px;
   border-radius: 999px;
-  border: 1px solid var(--rna-border);
+  border: 1px solid var(--cos-border);
   background: #101727;
   color: #CBD5E1;
 }
 
 .ai-quick-prompts button:hover {
-  border-color: var(--rna-accent);
+  border-color: var(--cos-accent);
   color: #fff;
 }
 
@@ -1215,8 +1215,8 @@ img { max-width: 100%; height: auto; display: block; }
   display: flex;
   gap: 6px;
   align-items: center;
-  background: var(--rna-surface-2);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-surface-2);
+  border: 1px solid var(--cos-border);
   border-radius: 999px;
   padding: 4px 5px 4px 12px;
 }
@@ -1236,7 +1236,7 @@ img { max-width: 100%; height: auto; display: block; }
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
-  background: var(--rna-accent);
+  background: var(--cos-accent);
   color: #070A12;
   font-size: 0.72rem;
   font-weight: 800;
@@ -1245,7 +1245,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* ── DEMO 4: 1:1 Web Companion TV Remote (exact web_companion/styles.css) ── */
 .remote-window {
-  background: var(--rna-canvas);
+  background: var(--cos-canvas);
   padding: 14px;
   max-width: 380px;
   margin: 0 auto;
@@ -1267,25 +1267,25 @@ img { max-width: 100%; height: auto; display: block; }
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: var(--rna-surface);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
   font-size: 0.7rem;
   font-weight: 700;
-  color: var(--rna-ink);
+  color: var(--cos-ink);
 }
 
 .dot-emerald {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--rna-emerald);
+  background: var(--cos-emerald);
 }
 
 .rem-seg-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  background: var(--rna-surface);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
   border-radius: 999px;
   padding: 3px;
   gap: 2px;
@@ -1302,7 +1302,7 @@ img { max-width: 100%; height: auto; display: block; }
 }
 
 .rem-seg-btn.active {
-  background: var(--rna-accent);
+  background: var(--cos-accent);
   color: #041019;
 }
 
@@ -1314,8 +1314,8 @@ img { max-width: 100%; height: auto; display: block; }
   width: 176px;
   height: 176px;
   border-radius: 50%;
-  background: var(--rna-elevated);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-elevated);
+  border: 1px solid var(--cos-border);
   display: grid;
   place-items: center;
   box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -1328,14 +1328,14 @@ img { max-width: 100%; height: auto; display: block; }
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--rna-ink);
+  color: var(--cos-ink);
   font-size: 0.9rem;
   font-weight: 800;
   display: grid;
   place-items: center;
 }
 
-.real-dpad-dir:hover { background: rgba(186, 195, 255, 0.16); color: var(--rna-accent); }
+.real-dpad-dir:hover { background: rgba(186, 195, 255, 0.16); color: var(--cos-accent); }
 .real-dpad-dir.up { top: 6px; left: 50%; transform: translateX(-50%); }
 .real-dpad-dir.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
 .real-dpad-dir.left { left: 6px; top: 50%; transform: translateY(-50%); }
@@ -1346,7 +1346,7 @@ img { max-width: 100%; height: auto; display: block; }
   height: 64px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: var(--rna-accent);
+  background: var(--cos-accent);
   color: #041019;
   font-size: 0.85rem;
   font-weight: 800;
@@ -1358,7 +1358,7 @@ img { max-width: 100%; height: auto; display: block; }
   width: 100%;
   height: 146px;
   border-radius: 16px;
-  background: var(--rna-surface);
+  background: var(--cos-surface);
   border: 1px dashed rgba(186, 195, 255, 0.35);
   display: grid;
   place-items: center;
@@ -1375,8 +1375,8 @@ img { max-width: 100%; height: auto; display: block; }
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--rna-accent);
-  box-shadow: 0 0 12px var(--rna-accent);
+  background: var(--cos-accent);
+  box-shadow: 0 0 12px var(--cos-accent);
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
@@ -1392,8 +1392,8 @@ img { max-width: 100%; height: auto; display: block; }
 .beam-demo-box textarea {
   width: 100%;
   border-radius: 10px;
-  background: var(--rna-surface);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
   padding: 8px 10px;
   font-size: 0.74rem;
   color: #fff;
@@ -1409,22 +1409,22 @@ img { max-width: 100%; height: auto; display: block; }
 .rem-tonal-pill {
   height: 36px;
   border-radius: 12px;
-  border: 1px solid var(--rna-border);
-  background: var(--rna-elevated);
-  color: var(--rna-ink);
+  border: 1px solid var(--cos-border);
+  background: var(--cos-elevated);
+  color: var(--cos-ink);
   font-size: 0.72rem;
   font-weight: 700;
 }
 
-.rem-tonal-pill.cyan { background: rgba(186, 195, 255, 0.2); border-color: rgba(186, 195, 255, 0.45); color: var(--rna-accent); }
-.rem-tonal-pill.violet { background: rgba(230, 186, 218, 0.18); border-color: rgba(230, 186, 218, 0.4); color: var(--rna-violet); }
+.rem-tonal-pill.cyan { background: rgba(186, 195, 255, 0.2); border-color: rgba(186, 195, 255, 0.45); color: var(--cos-accent); }
+.rem-tonal-pill.violet { background: rgba(230, 186, 218, 0.18); border-color: rgba(230, 186, 218, 0.4); color: var(--cos-violet); }
 
 .rem-vol-capsule {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--rna-surface);
-  border: 1px solid var(--rna-border);
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 0.72rem;
@@ -1433,14 +1433,14 @@ img { max-width: 100%; height: auto; display: block; }
 .rem-vol-capsule input[type="range"] {
   flex: 1;
   min-width: 0;
-  accent-color: var(--rna-accent);
+  accent-color: var(--cos-accent);
 }
 
 .rem-status {
   text-align: center;
   font-family: "JetBrains Mono", monospace;
   font-size: 0.68rem;
-  color: var(--rna-emerald);
+  color: var(--cos-emerald);
   min-height: 16px;
 }
 
@@ -1481,7 +1481,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 .br-tab.active {
   background: #141B2D;
-  border-color: var(--rna-border);
+  border-color: var(--cos-border);
   border-bottom-color: #141B2D;
   color: #fff;
 }
@@ -1495,9 +1495,9 @@ img { max-width: 100%; height: auto; display: block; }
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  border: 1px solid var(--rna-border);
+  border: 1px solid var(--cos-border);
   background: #101624;
-  color: var(--rna-accent);
+  color: var(--cos-accent);
   font-weight: 800;
   flex-shrink: 0;
 }
@@ -1508,7 +1508,7 @@ img { max-width: 100%; height: auto; display: block; }
   gap: 6px;
   padding: 8px 10px;
   background: #141B2D;
-  border-bottom: 1px solid var(--rna-border-soft);
+  border-bottom: 1px solid var(--cos-border-soft);
   flex-wrap: wrap;
 }
 
@@ -1536,7 +1536,7 @@ img { max-width: 100%; height: auto; display: block; }
   border-radius: 999px;
   border: 1px solid rgba(166, 242, 209, 0.35);
   background: rgba(166, 242, 209, 0.14);
-  color: var(--rna-emerald);
+  color: var(--cos-emerald);
   font-size: 0.68rem;
   font-weight: 700;
   white-space: nowrap;
@@ -1545,7 +1545,7 @@ img { max-width: 100%; height: auto; display: block; }
 .br-shield-btn.off {
   border-color: rgba(255, 180, 171, 0.35);
   background: rgba(255, 180, 171, 0.14);
-  color: var(--rna-coral);
+  color: var(--cos-coral);
 }
 
 .br-viewport {
@@ -1565,7 +1565,7 @@ img { max-width: 100%; height: auto; display: block; }
   border-radius: 8px;
   border: 1px dashed rgba(255, 180, 171, 0.45);
   background: rgba(255, 180, 171, 0.08);
-  color: var(--rna-coral);
+  color: var(--cos-coral);
   font-size: 0.7rem;
   font-weight: 600;
 }
@@ -1604,7 +1604,7 @@ img { max-width: 100%; height: auto; display: block; }
   flex-wrap: wrap;
 }
 
-.remap-hdr strong { font-size: 0.9rem; color: var(--rna-ink); }
+.remap-hdr strong { font-size: 0.9rem; color: var(--cos-ink); }
 
 .remap-row {
   display: flex;
@@ -1613,7 +1613,7 @@ img { max-width: 100%; height: auto; display: block; }
   gap: 8px;
   padding: 9px 11px;
   border-radius: 10px;
-  background: var(--rna-ultra-surf);
+  background: var(--cos-ultra-surf);
   border: 1px solid #202736;
   flex-wrap: wrap;
 }
@@ -1626,7 +1626,7 @@ img { max-width: 100%; height: auto; display: block; }
   border-radius: 7px;
   background: #1B2336;
   border: 1px solid #2C3854;
-  color: var(--rna-accent);
+  color: var(--cos-accent);
   white-space: nowrap;
 }
 

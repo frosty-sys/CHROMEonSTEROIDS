@@ -2,7 +2,11 @@
 ; Produces ChromeOnSteroids-Setup.exe from the rebranded LibreWolf output directory.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.20"
+  #define MyAppVersion "0.21"
+#endif
+
+#ifndef MyAppVersion4
+  #define MyAppVersion4 MyAppVersion + ".0.0"
 #endif
 
 #ifndef SourceDir
@@ -45,7 +49,7 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion={#MyAppVersion}.0.0
+VersionInfoVersion={#MyAppVersion4}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Windows Installer
 VersionInfoProductName={#MyAppName}

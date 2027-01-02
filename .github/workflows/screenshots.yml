@@ -1,0 +1,109 @@
+name: Capture App Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    name: Capture Debug Screenshots on Emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_type == 'tag' && 'main' || github.ref_name }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build GitHub Gecko Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleGithubGeckoDebug --build-cache --stacktrace
+
+      - name: Capture screenshots via Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            mkdir -p screenshots
+
+            PKG="com.frostysys.chromeonsteroids"
+            APK=$(ls app/build/outputs/apk/githubGecko/debug/*.apk | head -n 1)
+            echo "Installing $APK"
+            adb install -r "$APK"
+
+            # Wait briefly for package manager and system UI to settle
+            adb shell input keyevent 82 || true
+            adb shell settings put global window_animation_scale 0 || true
+            adb shell settings put global transition_animation_scale 0 || true
+            adb shell settings put global animator_duration_scale 0 || true
+
+            capture() {
+              local file="$1"
+              local activity="$2"
+              shift 2
+              echo "Capturing $file -> $activity"
+              adb shell am force-stop "$PKG" || true
+              adb shell am start -W -n "$PKG/com.frostysys.chrome.ui.$activity" "$@"
+              sleep 3
+              adb exec-out screencap -p > "screenshots/$file"
+              test -s "screenshots/$file"
+            }
+
+            # Capture Setup Wizard first (fresh state)
+            capture "01-setup-wizard.png" "SetupWizardActivity"
+
+            # Capture Home / New Tab Page (skip setup wizard via debug-only intent extra)
+            capture "02-home-ntp.png" "MainActivity" --ez extra_skip_setup true
+
+            # Capture all debug-exported internal management screens
+            capture "03-settings.png" "SettingsActivity"
+            capture "04-extensions.png" "ExtensionsActivity"
+            capture "05-bookmarks.png" "BookmarksActivity"
+            capture "06-history.png" "HistoryActivity"
+            capture "07-downloads.png" "DownloadsActivity"
+            capture "08-recent-tabs.png" "RecentTabsActivity"
+            capture "09-triggers.png" "TriggersActivity"
+            capture "10-delete-data.png" "DeleteDataActivity"
+            capture "11-view-source.png" "ViewSourceActivity" --es extra_url "https://example.com"
+
+            ls -lh screenshots/*.png
+
+      - name: Commit and push captured screenshots
+        run: |
+          if [ -n "$(git status --porcelain screenshots/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add screenshots/*.png
+            git commit -m "chore: update automated app screenshots [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "No screenshot changes to commit."
+          fi

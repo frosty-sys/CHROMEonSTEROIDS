@@ -14,14 +14,19 @@ import com.frostysys.chrome.model.ShortcutItem
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 data class BackupOptions(
     val includeBookmarks: Boolean = true,
-    val includeSiteDataAndCookies: Boolean = true,
+    val includeSiteDataAndCookies: Boolean = false,
     val includeHistory: Boolean = true,
     val includeFavorites: Boolean = true,
     val includePerSiteConfigs: Boolean = true,
@@ -42,8 +47,14 @@ data class BackupInspection(
     val hasGeneralSettings: Boolean,
     val rawJson: JSONObject,
     val cookieEntriesCount: Int = 0,
-    val localStorageFilesCount: Int = 0
+    val localStorageFilesCount: Int = 0,
+    val isEncrypted: Boolean = false
 )
+
+sealed class BackupInspectOutcome {
+    data class Ready(val inspection: BackupInspection) : BackupInspectOutcome()
+    data class PassphraseRequired(val rawEnvelope: JSONObject) : BackupInspectOutcome()
+}
 
 data class BackupImportSummary(
     val bookmarksImported: Int = 0,
@@ -78,9 +89,85 @@ private data class PortableCookie(
  */
 object BackupRestoreManager {
     private const val FORMAT_ID = "chrome_on_steroids_backup"
-    private const val FORMAT_VERSION = 2
+    private const val ENCRYPTED_FORMAT_ID = "chrome_on_steroids_backup_enc"
+    private const val FORMAT_VERSION = 3
+    private const val KDF_ITERATIONS = 200_000
+    private const val SALT_BYTES = 16
+    private const val IV_BYTES = 12
     private const val CHROME_EPOCH_OFFSET_SEC = 11644473600L // seconds between 1601-01-01 and 1970-01-01
     private const val MAX_LOCAL_STORAGE_TOTAL_BYTES = 24L * 1024L * 1024L // 24 MB safety cap
+
+    /** RFC 2898 PBKDF2-HMAC-SHA256 using HmacSHA256 directly so it works on API 23+. */
+    private fun pbkdf2HmacSha256(password: CharArray, salt: ByteArray, iterations: Int, keyBytes: Int = 32): ByteArray {
+        val passBytes = String(password).toByteArray(Charsets.UTF_8)
+        val mac = Mac.getInstance("HmacSHA256").apply {
+            init(SecretKeySpec(passBytes, "HmacSHA256"))
+        }
+        val hLen = mac.macLength
+        val blocks = (keyBytes + hLen - 1) / hLen
+        val out = ByteArray(blocks * hLen)
+        val intBuf = ByteArray(4)
+        for (block in 1..blocks) {
+            intBuf[0] = (block ushr 24).toByte()
+            intBuf[1] = (block ushr 16).toByte()
+            intBuf[2] = (block ushr 8).toByte()
+            intBuf[3] = block.toByte()
+            mac.reset()
+            mac.update(salt)
+            var u = mac.doFinal(intBuf)
+            val t = u.copyOf()
+            for (i in 2..iterations) {
+                mac.reset()
+                u = mac.doFinal(u)
+                for (j in t.indices) {
+                    t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+                }
+            }
+            System.arraycopy(t, 0, out, (block - 1) * hLen, hLen)
+        }
+        passBytes.fill(0)
+        return out.copyOf(keyBytes)
+    }
+
+    private fun encryptPayload(plaintextJson: String, passphrase: String): JSONObject {
+        val rng = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also { rng.nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { rng.nextBytes(it) }
+        val key = pbkdf2HmacSha256(passphrase.toCharArray(), salt, KDF_ITERATIONS, 32)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        val ct = cipher.doFinal(plaintextJson.toByteArray(Charsets.UTF_8))
+        key.fill(0)
+        return JSONObject().apply {
+            put("format", ENCRYPTED_FORMAT_ID)
+            put("format_version", FORMAT_VERSION)
+            put("kdf", "PBKDF2-HMAC-SHA256")
+            put("iterations", KDF_ITERATIONS)
+            put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+            put("ciphertext", Base64.encodeToString(ct, Base64.NO_WRAP))
+        }
+    }
+
+    fun decryptEnvelope(envelope: JSONObject, passphrase: String): Result<BackupInspection> = runCatching {
+        require(passphrase.isNotEmpty()) { "Passphrase is required to decrypt this backup." }
+        val iterations = envelope.optInt("iterations", KDF_ITERATIONS).coerceIn(10_000, 1_000_000)
+        val salt = Base64.decode(envelope.getString("salt"), Base64.DEFAULT)
+        val iv = Base64.decode(envelope.getString("iv"), Base64.DEFAULT)
+        val ct = Base64.decode(envelope.getString("ciphertext"), Base64.DEFAULT)
+        val key = pbkdf2HmacSha256(passphrase.toCharArray(), salt, iterations, 32)
+        val plainBytes = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+            cipher.doFinal(ct)
+        } catch (_: Throwable) {
+            error("Incorrect passphrase or corrupted backup file.")
+        } finally {
+            key.fill(0)
+        }
+        val innerJson = JSONObject(String(plainBytes, Charsets.UTF_8))
+        buildInspection(innerJson, isEncrypted = true)
+    }
 
     fun suggestedFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
@@ -461,7 +548,15 @@ object BackupRestoreManager {
         return count
     }
 
-    fun exportToUri(ctx: Context, uri: Uri, options: BackupOptions): Result<Int> = runCatching {
+    fun exportToUri(
+        ctx: Context,
+        uri: Uri,
+        options: BackupOptions,
+        passphrase: String = ""
+    ): Result<Int> = runCatching {
+        if (options.includeSiteDataAndCookies && passphrase.length < 8) {
+            error("A passphrase of at least 8 characters is required when exporting cookies and session data.")
+        }
         val root = JSONObject().apply {
             put("format", FORMAT_ID)
             put("format_version", FORMAT_VERSION)
@@ -570,40 +665,60 @@ object BackupRestoreManager {
             totalItems++
         }
 
+        val finalOutput = if (passphrase.isNotEmpty()) {
+            encryptPayload(root.toString(), passphrase).toString()
+        } else {
+            root.toString()
+        }
+
         val stream = ctx.contentResolver.openOutputStream(uri)
             ?: error("Could not open destination .data file for writing.")
         stream.use { out ->
-            out.write(root.toString().toByteArray(Charsets.UTF_8))
+            out.write(finalOutput.toByteArray(Charsets.UTF_8))
             out.flush()
         }
         totalItems
     }
 
-    fun inspectBackup(ctx: Context, uri: Uri): Result<BackupInspection> = runCatching {
+    fun inspectBackupOutcome(ctx: Context, uri: Uri): Result<BackupInspectOutcome> = runCatching {
         val stream = ctx.contentResolver.openInputStream(uri)
             ?: error("Could not open selected .data file.")
         val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val json = JSONObject(raw)
-        val format = json.optString("format", "")
-        if (format != FORMAT_ID) {
+        when (json.optString("format", "")) {
+            ENCRYPTED_FORMAT_ID -> BackupInspectOutcome.PassphraseRequired(json)
+            FORMAT_ID -> BackupInspectOutcome.Ready(buildInspection(json, isEncrypted = false))
+            else -> error("This file is not a valid Chrome on Steroids .data backup.")
+        }
+    }
+
+    fun inspectBackup(ctx: Context, uri: Uri): Result<BackupInspection> = runCatching {
+        when (val out = inspectBackupOutcome(ctx, uri).getOrThrow()) {
+            is BackupInspectOutcome.Ready -> out.inspection
+            is BackupInspectOutcome.PassphraseRequired -> error("This backup is encrypted. Please enter your passphrase.")
+        }
+    }
+
+    private fun buildInspection(json: JSONObject, isEncrypted: Boolean): BackupInspection {
+        if (json.optString("format", "") != FORMAT_ID) {
             error("This file is not a valid Chrome on Steroids .data backup.")
         }
         val perSite = json.optJSONObject("per_site_configs")
         val sd = json.optJSONObject("site_data")
-        val entriesCount = sd?.optJSONArray("cookie_entries")?.length() ?: 0
+        val cookieEntries = sd?.optJSONArray("cookie_entries")
+        val entriesCount = cookieEntries?.length() ?: 0
         val legacyHosts = sd?.optJSONObject("cookies")?.length() ?: 0
         val lsCount = sd?.optJSONObject("webview_local_storage")?.length() ?: 0
-        val uniqueEntryHosts = if (entriesCount > 0) {
+        val uniqueEntryHosts = if (cookieEntries != null && entriesCount > 0) {
             val set = mutableSetOf<String>()
-            val arr = sd!!.optJSONArray("cookie_entries")!!
-            for (i in 0 until arr.length()) {
-                val d = arr.optJSONObject(i)?.optString("domain", "")?.trimStart('.')?.lowercase(Locale.US).orEmpty()
+            for (i in 0 until cookieEntries.length()) {
+                val d = cookieEntries.optJSONObject(i)?.optString("domain", "")?.trimStart('.')?.lowercase(Locale.US).orEmpty()
                 if (d.isNotEmpty()) set.add(d)
             }
             set.size
         } else legacyHosts
 
-        BackupInspection(
+        return BackupInspection(
             formatVersion = json.optInt("format_version", 1),
             sourceVersion = json.optString("app_version", "unknown"),
             sourceEdition = json.optString("source_edition", "unknown"),
@@ -617,7 +732,8 @@ object BackupRestoreManager {
             hasGeneralSettings = json.optJSONObject("general_settings") != null,
             rawJson = json,
             cookieEntriesCount = entriesCount,
-            localStorageFilesCount = lsCount
+            localStorageFilesCount = lsCount,
+            isEncrypted = isEncrypted
         )
     }
 

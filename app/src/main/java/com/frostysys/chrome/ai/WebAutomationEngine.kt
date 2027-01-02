@@ -442,18 +442,27 @@ object WebAutomationEngine {
         val appCtx = ctx.applicationContext
         val wv = bgWebViews.getOrPut(config.id) {
             WebView(appCtx).apply {
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    databaseEnabled = true
-                    loadsImagesAutomatically = true
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    userAgentString = settings.userAgentString.replace("; wv", "")
-                }
+                com.frostysys.chrome.util.HardenedWebViewFactory.configure(
+                    webView = this,
+                    ctx = appCtx,
+                    isIncognito = false,
+                    allowJs = true,
+                    allowDomStorage = true,
+                    allowThirdPartyCookies = ChromePrefs.isThirdPartyCookiesEnabled(appCtx),
+                    stripWvMarker = true
+                )
+                settings.loadsImagesAutomatically = true
                 CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onReceivedSslError(
+                        view: WebView?,
+                        handler: android.webkit.SslErrorHandler?,
+                        error: android.net.http.SslError?
+                    ) {
+                        handler?.cancel()
+                    }
+                }
             }
         }
         val last = loadedUrls[config.id].orEmpty()

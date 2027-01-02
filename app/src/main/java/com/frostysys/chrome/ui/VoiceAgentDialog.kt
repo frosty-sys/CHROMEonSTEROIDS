@@ -68,12 +68,12 @@ class VoiceAgentDialog(
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_voice_agent)
 
-        tvStatus = findViewById(R.id.tvVoiceStatus)!!
-        tvSubStatus = findViewById(R.id.tvVoiceSubStatus)!!
-        tvTranscript = findViewById(R.id.tvVoiceTranscript)!!
-        btnMute = findViewById(R.id.btnVoiceMute)!!
-        btnAutoListen = findViewById(R.id.btnVoiceAutoListen)!!
-        waveContainer = findViewById(R.id.voiceWaveContainer)!!
+        tvStatus = requireNotNull(findViewById(R.id.tvVoiceStatus)) { "Missing tvVoiceStatus" }
+        tvSubStatus = requireNotNull(findViewById(R.id.tvVoiceSubStatus)) { "Missing tvVoiceSubStatus" }
+        tvTranscript = requireNotNull(findViewById(R.id.tvVoiceTranscript)) { "Missing tvVoiceTranscript" }
+        btnMute = requireNotNull(findViewById(R.id.btnVoiceMute)) { "Missing btnVoiceMute" }
+        btnAutoListen = requireNotNull(findViewById(R.id.btnVoiceAutoListen)) { "Missing btnVoiceAutoListen" }
+        waveContainer = requireNotNull(findViewById(R.id.voiceWaveContainer)) { "Missing voiceWaveContainer" }
 
         tvSubStatus.visibility = View.GONE
         buildWaveBars()

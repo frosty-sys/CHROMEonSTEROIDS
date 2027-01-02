@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Debug-only export overlay so CI screenshot workflow can launch every screen via adb shell am start.
+         Release builds strictly keep all 10 internal management activities android:exported="false". -->
+    <application>
+        <activity android:name=".chrome.ui.SettingsActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.BookmarksActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.HistoryActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.DownloadsActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.RecentTabsActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.DeleteDataActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.SetupWizardActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.ViewSourceActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.TriggersActivity" android:exported="true" tools:replace="android:exported" />
+        <activity android:name=".chrome.ui.ExtensionsActivity" android:exported="true" tools:replace="android:exported" />
+    </application>
+</manifest>
